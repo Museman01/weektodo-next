@@ -11,7 +11,7 @@
         }"></span>
         <span v-else class="cicle-icon"
           :class="{ 'bi-check-circle': activeTodo.toDo.checked, 'bi-circle': !activeTodo.toDo.checked, }"></span>
-        <span v-html="todoText"></span>
+        <span class="task-title-ink" :class="{ 'task-title-ink--done': activeTodo.toDo.checked, 'task-title-ink--sweeping': activeTodo.toDo.checked && isTaskStriking(activeTodo.toDo) }" v-html="todoText"></span>
         <span class="time-details"> {{ timeFormat(activeTodo.toDo.time) }}
           <div class="alarm-indicator"
             :class="{ 'show-alarm-indicator': notificationIndicator && activeTodo.toDo.alarm }"></div>
@@ -39,8 +39,10 @@
 
 <script>
 import toDoListRepository from "../repositories/toDoListRepository";
+import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
 import { completionCue } from "../helpers/uiMotion.mjs";
-import { Modal, Toast } from "bootstrap";
+import { Modal } from "bootstrap";
+import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
 import moment from "moment";
 import notifications from "../helpers/notifications";
 import linkifyStr from 'linkify-string';
@@ -63,13 +65,16 @@ export default {
     };
   },
   methods: {
+    isTaskStriking,
     removeTodo: function () {
-      this.$store.commit("setUndoElement", { type: 'task', todo: this.activeTodo.toDo, index: this.activeTodo.index });
-      this.$store.commit("removeTodo", { toDoListId: this.activeTodo.toDoListId, index: this.activeTodo.index, });
-      notifications.refreshDayNotifications(this, this.activeTodo.toDoListId);
-      toDoListRepository.update(this.activeTodo.toDoListId, this.$store.getters.todoLists[this.activeTodo.toDoListId]);
-      let toast = new Toast(document.getElementById("taskRemoved"));
-      toast.show(); // The undo remove acction it's called in todoModal.vue:undoRemoveTask
+      const { toDoListId, index, toDo } = this.activeTodo;
+      const tasks = this.$store.getters.todoLists[toDoListId];
+      const before = taskPosition(tasks, index);
+      if (!before || before.task !== toDo) return;
+      this.$store.commit("removeTodo", { toDoListId, index });
+      notifications.refreshDayNotifications(this, toDoListId);
+      toDoListRepository.update(toDoListId, tasks);
+      offerTaskUndo(this, "deleted", before, toDoListId);
       this.hideToDoItem();
     },
     showToDoDetails: function () {
@@ -84,15 +89,18 @@ export default {
     checkTodoClickhandler: function (e) {
       if (e.target.href) return;
 
-      this.$store.commit("checkTodo", { toDoListId: this.activeTodo.toDoListId, index: this.activeTodo.index, });
-      var id = this.activeTodo.toDoListId;
-      var index = this.activeTodo.index;
+      const { toDoListId: id, index, toDo } = this.activeTodo;
+      const before = taskPosition(this.$store.getters.todoLists[id], index);
+      if (!before || before.task !== toDo) return;
+      if (!toDo.checked) markTaskStrike(toDo);
+      this.$store.commit("checkTodo", { toDoListId: id, index });
       const origin = e.currentTarget?.querySelector(".cicle-icon") || e.currentTarget;
-      this.clickhandler.handle(() => { this.checkToDo(id, index, origin) }, this.activeTodo.edit, `${this.activeTodo.toDoListId}${this.activeTodo.index}`);
+      this.clickhandler.handle(() => { this.checkToDo(id, index, origin, before) }, this.activeTodo.edit, `${id}${index}`);
     },
-    checkToDo: function (toDoListId, index, origin) {
+    checkToDo: function (toDoListId, index, origin, before) {
       const tasks = this.$store.getters.todoLists[toDoListId];
-      if (tasks?.[index]?.checked) completionCue(origin, tasks.every((task) => task.checked));
+      if (tasks?.[index] !== before.task) return;
+      if (tasks[index].checked) completionCue(origin, tasks.every((task) => task.checked));
       if (tasks?.[index]?.checked && this.$store.getters.config.moveCompletedTaskToBottom) {
         this.$refs.currentTodo.style.display = `none`;
         this.$store.commit("moveTodoToEnd", { toDoListId: toDoListId, index: index, });
@@ -103,7 +111,8 @@ export default {
       } else {
         toDoListRepository.update(toDoListId, this.$store.getters.todoLists[toDoListId]);
       }
-      notifications.refreshDayNotifications(this, this.activeTodo.toDoListId);
+      notifications.refreshDayNotifications(this, toDoListId);
+      if (before.before.checked !== before.task.checked) offerTaskUndo(this, "checked", before, toDoListId);
     },
     startDrag: function (event, item, index) {
       event.dataTransfer.dropEffect = "move";
@@ -254,7 +263,6 @@ export default {
 
 .checked-todo {
   color: #acacac;
-  text-decoration: line-through;
 
   .dark-theme & {
     color: #636363;

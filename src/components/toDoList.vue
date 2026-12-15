@@ -39,6 +39,7 @@ import { microFeedback } from "../helpers/uiMotion.mjs";
 import toDoItem from "./toDoItem";
 import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
+import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
 import listHeader from "./listHeader";
 import notifications from "../helpers/notifications";
 import repeatingEventHelper from "../helpers/repeatingEvents.js";
@@ -133,42 +134,40 @@ export default {
     moments: function (date) {
       return moment(date);
     },
-    onDrop: function (event, list, new_index) {
-      let toDo = JSON.parse(event.dataTransfer.getData("item"));
-      let index = event.dataTransfer.getData("index");
-      this.$store.commit("removeTodo", {
-        toDoListId: toDo.listId,
-        index: index,
-      });
-      this.updateTodoList(toDo.listId, this.$store.getters.todoLists[toDo.listId]);
-      if (toDo.listId != list) toDo.repeatingEvent = null;
-      toDo.listId = list;
-      this.$store.commit("insertTodo", {
-        toDoListId: list,
-        index: new_index,
-        toDo: toDo,
-      });
-      if(this.$store.getters.config.autoReorderTasks){
-        this.updateTodoList(list, tasksHelper.reorderTasksList(this.$store.getters.todoLists[list]));
-      } else {
-        this.updateTodoList(list, this.$store.getters.todoLists[list]);
-      }
+    onDrop(event, destination, index) {
+      this.moveDroppedTask(event, destination, index);
     },
-    onDropAtEnd: function (event, list) {
-      let toDo = JSON.parse(event.dataTransfer.getData("item"));
-      let index = event.dataTransfer.getData("index");
-      this.$store.commit("removeTodo", { toDoListId: toDo.listId, index: index, });
-      this.updateTodoList(toDo.listId, this.$store.getters.todoLists[toDo.listId]);
-      if (toDo.listId != list) toDo.repeatingEvent = null;
-      toDo.listId = list;
-      this.$store.commit("addTodo", toDo);
-
-      if(this.$store.getters.config.autoReorderTasks){
-        this.updateTodoList(list, tasksHelper.reorderTasksList(this.$store.getters.todoLists[list]));
-      } else {
-        this.updateTodoList(list, this.$store.getters.todoLists[list]);
-      }
+    onDropAtEnd(event, destination) {
+      this.moveDroppedTask(event, destination);
       this.fakeItemsDragHover = false;
+    },
+    moveDroppedTask(event, destination, newIndex) {
+      const lists = this.$store.getters.todoLists;
+      const drag = event.dataTransfer.getData("item");
+      const dragIndex = event.dataTransfer.getData("index");
+      if (!drag || dragIndex === "") return;
+      let snapshot;
+      try { snapshot = JSON.parse(drag); } catch { return; }
+      const source = snapshot?.listId;
+      const fromIndex = Number(dragIndex);
+      if (!Number.isInteger(fromIndex) || fromIndex < 0 || !lists[destination]) return;
+      const before = taskPosition(lists[source], fromIndex);
+      if (!before || JSON.stringify(before.task) !== JSON.stringify(snapshot)) return;
+      if (source === destination && (newIndex === fromIndex ||
+          (newIndex == null && fromIndex === lists[source].length - 1))) return;
+      const task = before.task;
+      lists[source].splice(fromIndex, 1);
+      if (source !== destination) {
+        task.listId = destination;
+        task.repeatingEvent = null;
+      }
+      const dest = lists[destination];
+      const index = newIndex == null ? dest.length : Math.min(newIndex, dest.length);
+      dest.splice(index, 0, task);
+      if (this.$store.getters.config.autoReorderTasks) tasksHelper.reorderTasksList(dest);
+      if (source !== destination) this.updateTodoList(source, lists[source]);
+      this.updateTodoList(destination, dest);
+      offerTaskUndo(this, "moved", before, source, destination, task);
     },
     updateTodoList: function (todoListId, TodoList) {
       notifications.refreshDayNotifications(this, todoListId);

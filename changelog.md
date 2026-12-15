@@ -1,3 +1,10 @@
+## 2.3.1
+
+- Undo completing, deleting, or moving a task directly from the confirmation message.
+- A less crowded task editor on phones, with wrapping titles, collapsible time presets, and more room for subtasks.
+- Four new palettes, a full-screen theme reveal, and a smooth light/dark transition.
+- Clearer settings switches, font controls at the end of Appearance, and a centered WebDAV Sync row.
+
 ## 2.3.0
 
 - A dedicated phone layout with Today, Week, and Lists; responsive task columns on desktop.

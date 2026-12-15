@@ -72,7 +72,7 @@ export function backgroundTokens(value, darkMode = false) {
   const material = glass[name];
   const source = palettes[name] || (material && palettes[material.palette]) || paper[name];
   const amount = material ? 0.38 : (paper[name] ? 0.72 : 0.55);
-  const roles = Object.fromEntries(
+  const roles = source.retainAccent ? source[mode] : Object.fromEntries(
     Object.entries(source[mode]).map(([role, value]) => [role, mutedColor(value, amount)])
   );
   const tokens = Object.fromEntries(

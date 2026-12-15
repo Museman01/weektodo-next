@@ -51,26 +51,6 @@
                   :options="startupOptions.map(value => ({value,label:$t('settings.openViews.' + value)}))"
                   @update:model-value="changeConfig(startupKey, $event)" />
               </section>
-              <section v-if="entry.id === 'display'" class="settings-group">
-                <h3>{{ $t('settings.font') }}</h3>
-                <div class="settings-card settings-font-card">
-                  <label for="ui-font">{{ $t('settings.interfaceFont') }}</label>
-                  <planner-select id="ui-font" class="settings-startup-picker" :label="$t('settings.interfaceFont')"
-                    :model-value="interfaceFontChoice"
-                    :options="[{ value: 'system', label: $t('settings.defaultFont') }, { value: 'googleSans', label: 'Google Sans' },
-                      { value: 'plannerSans', label: $t('settings.plannerSans') }]"
-                    @update:model-value="changeConfig('uiFont', $event)" />
-                  <p class="font-sample interface-font-sample"><span lang="zh-CN">安排本周任务</span><span aria-hidden="true"> · </span><span lang="en">Plan your week</span></p>
-                  <label for="task-font">{{ $t('settings.taskFont') }}</label>
-                  <planner-select id="task-font" class="settings-startup-picker" :label="$t('settings.taskFont')"
-                    :model-value="taskFontChoice"
-                    :options="[{ value: 'interface', label: $t('settings.followInterfaceFont') },
-                      { value: 'plannerSerif', label: $t('settings.plannerSerif') }]"
-                    @update:model-value="changeConfig('taskFont', $event)" />
-                  <p class="font-sample task-font-sample"><span lang="zh-CN">整理会议记录</span><span aria-hidden="true"> · </span><span lang="en">Review meeting notes</span></p>
-                </div>
-              </section>
-
               <div v-for="cluster in optionGroups(entry.id)" :key="cluster.title" class="settings-group">
                 <h3>{{ $t('settings.' + cluster.title) }}</h3>
                 <div class="settings-options">
@@ -117,6 +97,26 @@
                     </button>
                   </div>
                   <p class="settings-group-note">{{ $t('settings.densityHint') }}</p>
+                </div>
+              </section>
+
+              <section v-if="entry.id === 'display'" class="settings-group">
+                <h3>{{ $t('settings.font') }}</h3>
+                <div class="settings-card settings-font-card">
+                  <label for="ui-font">{{ $t('settings.interfaceFont') }}</label>
+                  <planner-select id="ui-font" class="settings-startup-picker" :label="$t('settings.interfaceFont')"
+                    :model-value="interfaceFontChoice"
+                    :options="[{ value: 'system', label: $t('settings.defaultFont') }, { value: 'googleSans', label: 'Google Sans' },
+                      { value: 'plannerSans', label: $t('settings.plannerSans') }]"
+                    @update:model-value="changeConfig('uiFont', $event)" />
+                  <p class="font-sample interface-font-sample"><span lang="zh-CN">安排本周任务</span><span aria-hidden="true"> · </span><span lang="en">Plan your week</span></p>
+                  <label for="task-font">{{ $t('settings.taskFont') }}</label>
+                  <planner-select id="task-font" class="settings-startup-picker" :label="$t('settings.taskFont')"
+                    :model-value="taskFontChoice"
+                    :options="[{ value: 'interface', label: $t('settings.followInterfaceFont') },
+                      { value: 'plannerSerif', label: $t('settings.plannerSerif') }]"
+                    @update:model-value="changeConfig('taskFont', $event)" />
+                  <p class="font-sample task-font-sample"><span lang="zh-CN">整理会议记录</span><span aria-hidden="true"> · </span><span lang="en">Review meeting notes</span></p>
                 </div>
               </section>
 

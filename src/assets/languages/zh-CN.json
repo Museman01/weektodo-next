@@ -1,4 +1,13 @@
 {
+  "undo": {
+    "completed": "已完成任务",
+    "reopened": "已恢复为未完成",
+    "deleted": "已删除任务",
+    "moved": "已移动任务",
+    "reordered": "已调整任务顺序",
+    "restored": "已撤销",
+    "failed": "任务或清单已变化，无法撤销"
+  },
   "settings": {
     "interfaceFont": "界面字体",
     "taskFont": "任务文字",
@@ -9,6 +18,10 @@
     "currentTheme": "当前主题：",
     "backgroundPick": "背景主题",
     "backgroundNames": {
+      "limeSlate": "青柠灰",
+      "amberNight": "琥珀蓝",
+      "coralAsh": "珊瑚灰",
+      "violetIce": "冰紫",
       "classic": "原版",
       "material": "雾紫",
       "iris": "鸢尾",

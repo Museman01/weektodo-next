@@ -1,4 +1,13 @@
 {
+  "undo": {
+    "completed": "Task completed",
+    "reopened": "Task reopened",
+    "deleted": "Task deleted",
+    "moved": "Task moved",
+    "reordered": "Task order changed",
+    "restored": "Undone",
+    "failed": "Could not undo because the task or list changed"
+  },
   "settings": {
     "interfaceFont": "Interface font",
     "taskFont": "Task text",
@@ -15,6 +24,10 @@
     "currentTheme": "Current theme:",
     "backgroundPick": "Background",
     "backgroundNames": {
+      "limeSlate": "Lime Slate",
+      "amberNight": "Amber Blue",
+      "coralAsh": "Coral Ash",
+      "violetIce": "Violet Ice",
       "classic": "Original",
       "material": "Soft Violet",
       "iris": "Iris",

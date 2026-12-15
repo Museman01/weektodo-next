@@ -107,6 +107,7 @@
     background: var(--settings-row); border: 1px solid var(--settings-stroke); border-radius: var(--settings-card-radius); min-width: 0;
   }
   .settings-card { padding: 12px; }
+  .settings-sync-card { padding: 0; }
   .settings-theme-card { margin-top: 13px; }
   .settings-theme-card .background-picker { margin-bottom: 0 !important; }
   .settings-row {
@@ -126,7 +127,7 @@
   }
   .settings-switch-track {
     position: relative; display: block; width: 48px; height: 28px; border-radius: 999px;
-    border: 2px solid var(--settings-accent); background: var(--settings-sheet);
+    border: 2px solid var(--settings-muted); background: var(--settings-sheet);
     transition: background-color var(--m3-fast-effects-time) var(--m3-fast-effects),
       border-color var(--m3-fast-effects-time) var(--m3-fast-effects);
   }
@@ -147,11 +148,10 @@
   .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
     transform: translate(18px, -50%) scale(1); background: var(--settings-on-accent);
   }
-  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb i { opacity: 1; }
+  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb i { opacity: 1; color: var(--settings-accent); }
   .settings-switch .form-check-input:focus-visible + .settings-switch-track {
     outline: 2px solid var(--settings-accent); outline-offset: 3px;
   }
-  .settings-switch .form-check-input:disabled + .settings-switch-track { opacity: .45; }
   #config-language input[type="radio"] { accent-color: var(--settings-accent); }
   .settings-view-hint { margin: 7px 2px 0; }
   .pwa-install-button {

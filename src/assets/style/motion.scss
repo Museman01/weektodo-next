@@ -233,17 +233,19 @@ html.week-colors-switching #app-container *::before,
 html.week-colors-switching #app-container *::after {
   transition: none !important;
 }
-.week-theme-expansion {
-  position: fixed;
-  z-index: 1084;
-  width: 64px;
-  height: 64px;
-  margin: -32px 0 0 -32px;
-  border-radius: 50%;
-  pointer-events: none;
+// Hold the old palette in place while the new frame expands from the selected card.
+html.week-theme-revealing::view-transition { pointer-events: none; }
+html.week-theme-revealing::view-transition-group(root),
+html.week-theme-revealing::view-transition-old(root) { animation: none; }
+html.week-theme-revealing::view-transition-image-pair(root) { isolation: auto; }
+html.week-theme-revealing::view-transition-old(root),
+html.week-theme-revealing::view-transition-new(root) { mix-blend-mode: normal; }
+html.week-theme-revealing::view-transition-new(root) {
+  animation: week-theme-reveal var(--week-reveal-duration) cubic-bezier(.25, .1, .25, 1) both;
 }
-@media (prefers-reduced-motion: reduce) {
-  .week-theme-expansion { display: none; }
+@keyframes week-theme-reveal {
+  from { clip-path: circle(0 at var(--week-reveal-x) var(--week-reveal-y)); }
+  to { clip-path: circle(var(--week-reveal-radius) at var(--week-reveal-x) var(--week-reveal-y)); }
 }
 
 // Only the old and new frames blend; colors and filters below swap once.
@@ -253,4 +255,20 @@ html.week-color-mode-fading::view-transition-old(root),
 html.week-color-mode-fading::view-transition-new(root) {
   animation-duration: 220ms;
   animation-timing-function: cubic-bezier(.25, .1, .25, 1);
+}
+
+/* Apply the line to inline title fragments instead of repainting the task card. */
+.task-title-ink--done { text-decoration: line-through; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .task-title-ink--done.task-title-ink--sweeping {
+    text-decoration: none;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    background: linear-gradient(currentColor, currentColor) left 53% / 100% max(1px, .072em) no-repeat;
+    animation: week-strike-sweep 235ms cubic-bezier(.2,.64,.3,1) both;
+  }
+}
+@keyframes week-strike-sweep {
+  from { background-size: 0% max(1px, .072em); }
+  to { background-size: 100% max(1px, .072em); }
 }

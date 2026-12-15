@@ -5,10 +5,14 @@
       <input :id="id" type="time" :value="time || ''" @change="selectTime($event.target.value)" />
       <button v-if="time" type="button" class="task-time-clear" :title="$t('todoDetails.clearTime')"
         :aria-label="$t('todoDetails.clearTime')" @click="selectTime('')"><i class="bi-x-lg" aria-hidden="true"></i></button>
+      <button v-if="compact" class="task-time-more" type="button" :aria-expanded="showPresets"
+        :aria-controls="id + '-presets'" @click="showPresets = !showPresets">{{ $t('todoDetails.timePresets') }}
+        <i :class="showPresets ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+      </button>
     </div>
-    <div class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
+    <div v-show="!compact || showPresets" :id="id + '-presets'" class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
       <button v-for="preset in presets" :key="preset" type="button"
-        :aria-pressed="time === preset" @click="selectTime(preset)">{{ preset }}</button>
+        :aria-pressed="time === preset" @click="selectPreset(preset)">{{ preset }}</button>
     </div>
   </div>
 </template>
@@ -16,9 +20,13 @@
 <script>
 export default {
   emits: ["timeSelected"],
-  props: { id: { type: String, required: true }, time: { type: String, default: null } },
-  data() { return { presets: ["09:00", "12:00", "15:00", "18:00"] }; },
+  props: { id: { type: String, required: true }, time: { type: String, default: null }, compact: { type: Boolean, default: false } },
+  data() { return { showPresets: false, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
   methods: {
+    selectPreset(preset) {
+      this.selectTime(preset);
+      if (this.compact) this.showPresets = false;
+    },
     selectTime(value) {
       const next = value || null;
       if (next !== (this.time || null)) this.$emit("timeSelected", next);
@@ -42,6 +50,8 @@ export default {
   cursor: pointer; transition: background-color var(--m3-fast-effects-time) var(--m3-fast-effects),
     color var(--m3-fast-effects-time) var(--m3-fast-effects);
 }
+.task-time-picker .task-time-more { background: transparent; padding-inline: 7px; white-space: nowrap; font-size: 13px; }
+.task-time-picker .task-time-more i { font-size: 10px; }
 .task-time-picker button:hover { background: var(--week-raised, rgba(128,128,128,.18)); }
 .task-time-picker .task-time-presets button[aria-pressed="true"] { background: var(--week-primary, #315e79); color: var(--week-onPrimary, white); }
 .task-time-picker :is(button,input):focus-visible { outline: 2px solid var(--week-primary, #397899); outline-offset: 1px; }

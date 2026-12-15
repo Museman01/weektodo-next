@@ -124,6 +124,7 @@
       <tips-modal></tips-modal>
       <to-do-modal :selectedTodo="selectedTodo"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
+      <task-undo-notice />
       <recurrent-events-modal></recurrent-events-modal>
       <importing-modal :id="'importingModal'" :text="$t('settings.importing')"></importing-modal>
       <importing-modal :id="'exportingModal'" :text="$t('settings.exporting')"></importing-modal>
@@ -191,6 +192,7 @@ import ReorderCustomListsModal from "./views/ReorderCustomListsModal.vue";
 import toastMessage from "./components/toastMessage";
 import activeToDo from "./components/activeToDo.vue";
 import tasksHelper from "./helpers/tasksHelper";
+import taskUndoNotice from "./components/taskUndoNotice.vue";
 
 export default {
   name: "App",
@@ -213,6 +215,7 @@ export default {
     clearListModal,
     toastMessage,
     activeToDo,
+    taskUndoNotice,
   },
   data() {
     return {

@@ -73,11 +73,11 @@
         </div>
         <template v-else>
           <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list">
-            <li v-for="row in openRows" :key="row.key" class="phone-task">
+            <li v-for="row in openRows" :key="row.key" class="phone-task" :class="{ 'phone-task-done': row.task.checked }">
               <label class="phone-check"><input type="checkbox" :checked="row.task.checked"
                 :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
               <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" @click="showTask(row)">
-                <span>{{ row.task.text }}</span>
+                <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
                 <small v-if="row.task.time || row.task.subTaskList?.length">
                   <span v-if="row.task.time"><i class="bi-clock" aria-hidden="true"></i> {{ row.task.time }}</span>
                   <span v-if="row.task.subTaskList?.length"><i class="bi-list-check" aria-hidden="true"></i> {{ subCount(row.task) }}</span>
@@ -93,7 +93,7 @@
                 <label class="phone-check"><input type="checkbox" checked
                   :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
                 <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" @click="showTask(row)">
-                  <span>{{ row.task.text }}</span>
+                  <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
                 </button>
                 <i class="bi-chevron-right phone-task-chevron" aria-hidden="true"></i>
               </li>
@@ -164,6 +164,8 @@ import { listProgress } from "../helpers/listProgress.mjs";
 import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
 import repeatingEvents from "../helpers/repeatingEvents.js";
 import toDoListRepository from "../repositories/toDoListRepository.js";
+import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
+import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
 import customListRepository from "../repositories/customToDoListIdsRepository.js";
 import dbRepository from "../repositories/dbRepository.js";
 import notifications from "../helpers/notifications.js";
@@ -221,8 +223,12 @@ export default {
       return this.view === "today" ? this.$t("phone.tasks") : this.displayDate(this.pickedDay);
     },
     taskRows() { return this.tasksFor(this.activeId).map((task, index) => ({ task, index, key: this.taskKey(task) })); },
-    openRows() { return this.taskRows.filter((row) => !row.task.checked); },
-    doneRows() { return this.taskRows.filter((row) => row.task.checked); },
+    openRows() {
+      return this.taskRows.filter((row) => !row.task.checked || (this.taskListMotion && isTaskStriking(row.task)));
+    },
+    doneRows() {
+      return this.taskRows.filter((row) => row.task.checked && !(this.taskListMotion && isTaskStriking(row.task)));
+    },
     progress() { return listProgress(this.tasksFor(this.activeId)); },
     percentage() { return this.progress.total ? Math.round(this.progress.completed / this.progress.total * 100) : 0; },
   },
@@ -247,6 +253,7 @@ export default {
     this.motionPreference?.removeEventListener?.("change", this.updateMotionPreference);
   },
   methods: {
+    isTaskStriking,
     listProgress,
     rememberView() {
       profileStorage.setItem("mobile-last-view", JSON.stringify({
@@ -400,9 +407,11 @@ export default {
     },
     toggleTask(index, event) {
       const toDoListId = this.activeId;
-      const task = this.tasksFor(toDoListId)[index];
+      const before = taskPosition(this.tasksFor(toDoListId), index);
+      const task = before?.task;
       if (!task) return;
       if (!task.checked) {
+        markTaskStrike(task);
         completionCue(event?.target, this.tasksFor(toDoListId).every((item) => item === task || item.checked));
       }
       this.$store.commit("checkTodo", { toDoListId, index });
@@ -414,6 +423,7 @@ export default {
       if (this.config.autoReorderTasks) tasksHelper.reorderTasksList(tasks);
       toDoListRepository.update(toDoListId, tasks);
       notifications.refreshDayNotifications(this, toDoListId);
+      offerTaskUndo(this, "checked", before, toDoListId);
     },
     showTask(row) {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: row.task, index: row.index });

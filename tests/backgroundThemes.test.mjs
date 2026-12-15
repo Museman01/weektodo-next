@@ -20,11 +20,11 @@ test("legacy backups and invalid theme values leave original styles intact", () 
   }
 });
 
-test("twelve optional palettes define distinct light and dark backgrounds", () => {
+test("modern palettes define distinct light and dark backgrounds", () => {
   const optional = backgroundNames.filter((name) => getBackgroundFamily(name) === "m3e");
-  assert.equal(optional.length, 16);
+  assert.equal(optional.length, 20);
   for (const darkMode of [false, true]) {
-    assert.equal(new Set(optional.map((name) => JSON.stringify(backgroundTokens(name, darkMode)))).size, 16);
+    assert.equal(new Set(optional.map((name) => JSON.stringify(backgroundTokens(name, darkMode)))).size, 20);
     for (const name of optional) {
       const tokens = backgroundTokens(name, darkMode);
       for (const [a, b] of [["surface", "ink"], ["surface", "muted"], ["primary", "onPrimary"],
@@ -39,7 +39,7 @@ test("twelve optional palettes define distinct light and dark backgrounds", () =
 
 test("modern and traditional each keep one coherent set of selectable choices", () => {
   assert.deepEqual(backgroundGroups.map((group) => group.id), ["modern", "traditional"]);
-  assert.equal(new Set(backgroundNames).size, 25);
+  assert.equal(new Set(backgroundNames).size, 29);
   assert.equal(getBackgroundFamily("glassFrost"), "glass");
   assert.equal(getBackgroundFamily("paper"), "flat");
   assert.equal(getBackgroundFamily("classic"), "flat");
@@ -89,5 +89,21 @@ test("glass colors are quieter without sacrificing contrast", () => {
       assert.ok(contrast(muted["--week-surface"], muted["--week-ink"]) >= 4.5);
       assert.ok(contrast(muted["--week-primary"], muted["--week-onPrimary"]) >= 4.5);
     }
+  }
+});
+
+
+test("expressive accents remain crisp on calm backgrounds in both modes", () => {
+  const ids = ["limeSlate", "amberNight", "coralAsh", "violetIce"];
+  const spread = (hex) => {
+    const channels = hex.slice(1).match(/../g).map((n) => parseInt(n, 16));
+    return Math.max(...channels) - Math.min(...channels);
+  };
+  for (const id of ids) for (const dark of [false, true]) {
+    const t = backgroundTokens(id, dark);
+    assert.ok(contrast(t["--week-spark"], t["--week-onSpark"]) >= 4.5, id);
+    assert.ok(contrast(t["--week-primary"], t["--week-raised"]) >= 4.5, id);
+    assert.ok(spread(t["--week-canvas"]) <= 22, id);
+    assert.ok(spread(t["--week-spark"]) >= 55, id);
   }
 });

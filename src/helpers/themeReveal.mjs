@@ -2,8 +2,9 @@ import { allowsMotion } from "./uiMotion.mjs";
 
 let version = 0;
 let active = null;
-let modeTransition = null;
 const atomicClass = "week-colors-switching";
+const fadeClass = "week-color-mode-fading";
+const revealClass = "week-theme-revealing";
 export const revealDuration = 1000;
 
 export function revealGeometry(rect, width, height) {
@@ -13,77 +14,64 @@ export function revealGeometry(rect, width, height) {
   return { x, y, radius };
 }
 
-
-// Dark/light changes need a continuous hand-off from the actual old pixels.
-export async function fadeColorMode(update) {
-  if (modeTransition) modeTransition.skipTransition();
-  active?.cancel();
-  active = null;
+async function applyColors(update, request) {
+  if (request !== version) return;
   const root = document.documentElement;
-  if (!allowsMotion() || document.visibilityState !== "visible" ||
-      typeof document.startViewTransition !== "function") {
-    return revealTheme(null, update);
+  root.classList.add(atomicClass);
+  try {
+    await update();
+  } finally {
+    // Wait until the new colors are painted before re-enabling control transitions.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (request === version) root.classList.remove(atomicClass);
+    }));
   }
-  root.classList.add("week-color-mode-fading");
-  // Keep the declarative theme mutation inside the callback, after the old frame is captured.
+}
+
+function switchColors(update, effectClass, geometry) {
+  const request = ++version;
+  const root = document.documentElement;
+  active?.skipTransition();
+  active = null;
+  root.classList.remove(fadeClass, revealClass);
+
+  const apply = () => applyColors(update, request);
+  if (!effectClass || !allowsMotion() || document.visibilityState !== "visible" ||
+      typeof document.startViewTransition !== "function") return apply();
+
+  if (geometry) {
+    root.style.setProperty("--week-reveal-x", geometry.x + "px");
+    root.style.setProperty("--week-reveal-y", geometry.y + "px");
+    root.style.setProperty("--week-reveal-radius", geometry.radius + "px");
+    root.style.setProperty("--week-reveal-duration", revealDuration + "ms");
+  }
+  root.classList.add(effectClass);
   let transition;
   try {
-    transition = document.startViewTransition(() => revealTheme(null, update, true));
+    // Capture the current frame before applying the new palette once.
+    transition = document.startViewTransition(apply);
   } catch {
-    root.classList.remove("week-color-mode-fading");
-    return revealTheme(null, update);
+    root.classList.remove(effectClass);
+    return apply();
   }
-  modeTransition = transition;
+  active = transition;
   transition.ready.catch(() => {});
   const finish = () => {
-    if (modeTransition !== transition) return;
-    modeTransition = null;
-    root.classList.remove("week-color-mode-fading");
+    if (active !== transition) return;
+    active = null;
+    root.classList.remove(effectClass);
   };
   transition.finished.then(finish, finish);
   return transition.updateCallbackDone;
 }
 
-// Commit colors before the next paint, without starting per-element transitions.
-export async function revealTheme(anchor, update, inModeTransition = false) {
-  if (!inModeTransition && modeTransition) modeTransition.skipTransition();
-  const request = ++version;
-  const root = document.documentElement;
-  active?.cancel();
-  active = null;
-  const rect = anchor?.isConnected && allowsMotion() && document.visibilityState === "visible"
-    ? anchor.getBoundingClientRect() : null;
-  root.classList.add(atomicClass);
-  try {
-    await update();
-    if (request !== version || !rect?.width || !rect.height ||
-        !allowsMotion() || typeof Element.prototype.animate !== "function") return;
-    const app = document.getElementById("app-container");
-    if (!app) return;
-    const color = app.style.getPropertyValue("--week-primary").trim() ||
-      (app.classList.contains("dark-theme") ? "#b9c7d5" : "#315a76");
-    const { x, y, radius } = revealGeometry(rect, window.innerWidth, window.innerHeight);
-    const cue = document.createElement("span");
-    cue.className = "week-theme-expansion";
-    cue.setAttribute("aria-hidden", "true");
-    Object.assign(cue.style, { left: x + "px", top: y + "px", backgroundColor: color });
-    document.body.append(cue);
-    // Animate just the tint layer. The text, filters and controls are never captured.
-    const motion = cue.animate([
-      { transform: "scale(0.08)", opacity: 0, offset: 0, easing: "ease-out" },
-      { transform: "scale(" + (radius / 32 * .34) + ")", opacity: 0.13, offset: .25, easing: "ease-out" },
-      { transform: "scale(" + (radius / 32) + ")", opacity: 0, offset: 1 },
-    ], { duration: revealDuration, fill: "both" });
-    active = motion;
-    const clean = () => {
-      cue.remove();
-      if (active === motion) active = null;
-    };
-    motion.finished.then(clean, clean);
-  } finally {
-    // One painted frame with the new tokens avoids starting an inherited-color tween.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (request === version) root.classList.remove(atomicClass);
-    }));
-  }
+export function fadeColorMode(update) {
+  return switchColors(update, fadeClass);
+}
+
+export function revealTheme(anchor, update) {
+  const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+  if (!rect?.width || !rect.height) return switchColors(update);
+  const geometry = revealGeometry(rect, window.innerWidth, window.innerHeight);
+  return switchColors(update, revealClass, geometry);
 }

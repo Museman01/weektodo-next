@@ -155,7 +155,7 @@ export default {
   inset: auto auto 4px 4px;
 }
 .swatch-accent {
-  background: var(--week-primary, #515867);
+  background: var(--week-spark, var(--week-primary, #515867));
   width: 25%;
   height: 10px;
   border-radius: 999px;

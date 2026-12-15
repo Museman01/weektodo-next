@@ -81,6 +81,11 @@ $canvas-dither: url("~@/assets/style/gradient-dither.png");
     color: var(--week-onPetal);
   }
 
+  .weekly-to-do-header:has(.today-date) .list-progress {
+    background: var(--week-spark, var(--week-petal));
+    color: var(--week-onSpark, var(--week-onPetal));
+  }
+
   .item-text:not(.checked-todo), .item-time:not(.checked-todo) {
     color: var(--week-ink);
   }

@@ -12,7 +12,7 @@
             }"></span>
             <span v-else class="cicle-icon"
               :class="{ 'bi-check-circle': toDo.checked, 'bi-circle': !toDo.checked, }"></span>
-            <span v-html="todoText"></span>
+            <span class="task-title-ink" :class="{ 'task-title-ink--done': toDo.checked, 'task-title-ink--sweeping': toDo.checked && isTaskStriking(toDo) }" v-html="todoText"></span>
             <span v-if="!compactView" class="item-time mx-2" :class="{ 'checked-todo': toDo.checked }"> {{
                 timeFormat(toDo.time)
             }} <div class="alarm-indicator" :class="{ 'show-alarm-indicator': notificationIndicator && toDo.alarm }">
@@ -32,6 +32,7 @@
 
 <script>
 import toDoListRepository from "../repositories/toDoListRepository";
+import { isTaskStriking } from "../helpers/taskStrike.js";
 import moment from "moment";
 import linkifyStr from 'linkify-string';
 
@@ -51,6 +52,7 @@ export default {
     };
   },
   methods: {
+    isTaskStriking,
     editToDo: function () {
       this.text = this.toDo.text;
       this.editing = true;
@@ -185,7 +187,6 @@ export default {
 
 .checked-todo {
   color: #acacac;
-  text-decoration: line-through;
 
   .dark-theme & {
     color: #636363;
