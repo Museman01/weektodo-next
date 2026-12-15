@@ -1,3 +1,4 @@
+import { bindMenuMotion } from "./helpers/menuMotion.js";
 import { demoMode } from "./platform/workspaceProfile.js";
 import { seedDemo } from "./platform/demoData.js";
 import { beginPwa, registerOfflineShell } from "./platform/webInstall.js";
@@ -64,6 +65,7 @@ app.use(store);
 app.use(i18n);
 const mount = () => {
   app.mount("#app");
+  bindMenuMotion(document.getElementById("app-container"));
   if (!isElectron()) registerOfflineShell();
 };
 if (demoMode && !isElectron()) seedDemo().then(mount, mount);

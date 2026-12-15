@@ -1,5 +1,6 @@
 <template>
   <div
+    v-if="!inline"
     id="reDropDown"
     class="header-menu-icons"
     type="button"
@@ -10,7 +11,8 @@
     <i id="btnRepeatingEvent" :class="{ 'bi-arrow-clockwise': !repeatingEvent, 'bi-arrow-repeat': repeatingEvent }"></i>
   </div>
 
-  <ul class="dropdown-menu repeating-event-dropdown" aria-labelledby="btnRepeatingEvent">
+  <component :is="inline ? 'div' : 'ul'" :class="{ 'dropdown-menu repeating-event-dropdown': !inline }"
+    :aria-labelledby="inline ? undefined : 'btnRepeatingEvent'">
     <div class="mx-3 d-flex flex-column drop-container">
       <planner-select class="re-input" id="task-repeat-frequency" :label="$t('todoDetails.repeatFrequency')"
         v-model="repeatingType" :options="frequencies" :disabled="!!repeatingEvent" />
@@ -76,7 +78,7 @@
         </button>
       </div>
     </div>
-  </ul>
+  </component>
 </template>
 
 <script>
@@ -105,6 +107,7 @@ export default {
     };
   },
   props: {
+    inline: Boolean,
     repeatingEvent: { required: true, type: [String, null] },
     todo: { required: true, type: [Object, null] },
   },
@@ -130,17 +133,13 @@ export default {
         repeatingEventId = null;
       }
 
-      let reDropDown = document.getElementById("reDropDown");
-      let dropdown = new Dropdown(reDropDown);
-      dropdown.hide();
+      if (!this.inline) Dropdown.getOrCreateInstance(document.getElementById("reDropDown")).hide();
 
       this.$emit("repeatingEventSelected", repeatingEventId);
     },
     split() {
       repeatingEventRepository.remove(this.repeatingEvent);
-      let reDropDown = document.getElementById("reDropDown");
-      let dropdown = new Dropdown(reDropDown);
-      dropdown.hide();
+      if (!this.inline) Dropdown.getOrCreateInstance(document.getElementById("reDropDown")).hide();
       this.$emit("repeatingEventSelected", null);
     },
     repeatingEventRule() {
@@ -212,7 +211,7 @@ export default {
     },
   },
   watch: {
-    repeatingEvent: function (newVal) {
+    repeatingEvent: { immediate: true, handler(newVal) {
       let re = this.$store.getters.repeatingEventList[newVal];
       this.weekdays = { mon: false, tue: false, wed: false, thu: false, fri: false, sat: false, sun: false };
       if (re) {
@@ -247,7 +246,7 @@ export default {
         this.ocurrences = null;
         this.untilDate = null;
       }
-    },
+    } },
   },
   computed: {
     frequencies() { return recurringOptions(this.$t, { value: "", label: this.$t("todoDetails.noRepeat") }); },

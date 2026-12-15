@@ -342,6 +342,7 @@ export default {
           { title: "orderingGroup", options: [
             { key: "autoReorderTasks", hint: "autoSortHint" }, { key: "moveCompletedTaskToBottom", wide: true }, { key: "moveCompletedSubTaskToBottom" },
           ] },
+          { title: "completionGroup", options: [{ key: "dailyConfetti", hint: "dailyConfettiHint" }] },
         ],
         display: [
           { title: "appearanceGroup", options: [{ key: "darkTheme" }, { key: "darkTrayIcon", desktop: true, handler: "setDarkTrayIcon" }] },

@@ -1,0 +1,76 @@
+/* The edge nearest the trigger is the visual hinge; never animate layout. */
+#app-container {
+  --menu-arrive: cubic-bezier(.18, .76, .29, 1.025);
+  --menu-opacity: cubic-bezier(.2, .55, .35, 1);
+  --menu-depart: cubic-bezier(.32, .04, .36, 1);
+  --menu-arrive-ms: 335ms;
+  --menu-depart-ms: 255ms;
+
+  .anchored-menu-enter-active,
+  .anchored-menu-leave-active {
+    transform-origin: var(--menu-origin, top left);
+    transition: opacity 235ms var(--menu-opacity), scale var(--menu-arrive-ms) var(--menu-arrive),
+      translate var(--menu-arrive-ms) var(--menu-arrive);
+  }
+  .anchored-menu-enter-from {
+    opacity: 0; scale: .965 .91; translate: var(--menu-lift, 0 -5px);
+  }
+  .anchored-menu-leave-active {
+    pointer-events: none;
+    transition: opacity 195ms var(--menu-depart), scale var(--menu-depart-ms) var(--menu-depart),
+      translate var(--menu-depart-ms) var(--menu-depart);
+  }
+  .anchored-menu-leave-to {
+    opacity: 0; scale: .979 .945; translate: var(--menu-lift, 0 -5px);
+  }
+
+  /* Bootstrap/Popper owns transform; individual properties don't move its anchor. */
+  .dropdown-menu {
+    --menu-origin: var(--menu-x, 0%) top; --menu-lift: 0 -7px;
+  }
+  .dropdown-menu-end { --menu-origin: var(--menu-x, 100%) top; }
+  .dropdown-menu:is([data-popper-placement^="top"],[data-week-placement^="top"]) {
+    --menu-origin: var(--menu-x, 0%) bottom; --menu-lift: 0 7px;
+  }
+  .dropdown-menu-end:is([data-popper-placement^="top"],[data-week-placement^="top"]) { --menu-origin: var(--menu-x, 100%) bottom; }
+  .dropdown-menu:is([data-popper-placement^="left"],[data-week-placement^="left"]) {
+    --menu-origin: right top; --menu-lift: 5px 0;
+  }
+  .dropdown-menu:is([data-popper-placement^="right"],[data-week-placement^="right"]) {
+    --menu-origin: left top; --menu-lift: -5px 0;
+  }
+  .dropdown-menu.show {
+    transform-origin: var(--menu-origin);
+    animation: week-menu-anchor-in var(--menu-arrive-ms) var(--menu-arrive) both;
+  }
+}
+@keyframes week-menu-anchor-in {
+  from { opacity: 0; scale: .965 .91; translate: var(--menu-lift); }
+  to { opacity: 1; scale: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app-container :is(.anchored-menu-enter-active,.anchored-menu-leave-active) { transition: none !important; }
+  #app-container .dropdown-menu.show { animation: none !important; }
+}
+
+@supports (transition-behavior: allow-discrete) {
+  #app-container .dropdown-menu[data-week-menu-motion] {
+    transform-origin: var(--menu-origin);
+    opacity: 0;
+    scale: .979 .945;
+    translate: var(--menu-lift);
+    pointer-events: none;
+    transition: opacity 195ms var(--menu-depart), scale var(--menu-depart-ms) var(--menu-depart),
+      translate var(--menu-depart-ms) var(--menu-depart), display var(--menu-depart-ms) allow-discrete;
+  }
+  #app-container .dropdown-menu[data-week-menu-motion].show {
+    opacity: 1; scale: 1; translate: 0 0; pointer-events: auto; animation: none;
+    transition: opacity 235ms var(--menu-opacity), scale var(--menu-arrive-ms) var(--menu-arrive),
+      translate var(--menu-arrive-ms) var(--menu-arrive), display var(--menu-arrive-ms) allow-discrete;
+  }
+  @starting-style {
+    #app-container .dropdown-menu[data-week-menu-motion].show {
+      opacity: 0; scale: .965 .91; translate: var(--menu-lift);
+    }
+  }
+}

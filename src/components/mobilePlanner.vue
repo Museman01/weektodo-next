@@ -66,7 +66,9 @@
           <button v-if="view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
             @click="openComposer('rename')"><i class="bi-pencil" aria-hidden="true"></i></button>
         </div>
-        <p v-if="!isLoaded" role="status" class="phone-empty">{{ $t('phone.loading') }}</p>
+        <p v-if="!isLoaded" role="status" class="phone-empty d-flex align-items-center justify-content-center gap-2">
+          <loading-indicator />{{ $t('phone.loading') }}
+        </p>
         <div v-else-if="!taskRows.length" class="phone-empty">
           <i class="bi-check2-square" aria-hidden="true"></i>
           <strong>{{ $t('phone.empty') }}</strong><span>{{ $t('phone.emptyHint') }}</span>
@@ -135,7 +137,7 @@
           <h2 id="phone-composer-title">{{ $t(mode === 'task' ? 'pwa.addTask' : mode === 'rename' ? 'phone.renameList' : 'phone.newList') }}</h2>
           <button type="button" class="phone-icon" :aria-label="$t('phone.close')" @click="$refs.composer.close()"><i class="bi-x-lg" aria-hidden="true"></i></button>
         </div>
-        <p v-if="mode === 'task'" class="phone-composer-context">{{ view === 'today' ? $t('phone.today') : sectionTitle }}</p>
+        <p v-if="mode === 'task'" class="phone-composer-context">{{ draftContext }}</p>
         <label class="visually-hidden" for="phone-draft">{{ $t(mode === 'task' ? 'phone.taskName' : 'phone.listName') }}</label>
         <input id="phone-draft" :class="{ 'phone-task-draft': mode === 'task' }" ref="draftInput" v-model="draft" type="text" :maxlength="mode === 'task' ? 1000 : 120"
           :placeholder="$t(mode === 'task' ? 'phone.taskName' : 'phone.listName')" enterkeyhint="done" autocomplete="off"
@@ -155,10 +157,12 @@
 
 <script>
 import moment from "moment";
+import loadingIndicator from "./loadingIndicator.vue";
 import timePicker from "../views/toDoModal/timePicker.vue";
 import { mobileStartup, visibleViews } from "../helpers/startupView.mjs";
 import { demoMode, profileStorage } from "../platform/workspaceProfile.js";
 import { Modal } from "bootstrap";
+import { celebrateToday } from "../helpers/dailyConfetti.mjs";
 import { completionCue, microFeedback, allowsMotion } from "../helpers/uiMotion.mjs";
 import { listProgress } from "../helpers/listProgress.mjs";
 import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
@@ -172,7 +176,7 @@ import notifications from "../helpers/notifications.js";
 import tasksHelper from "../helpers/tasksHelper.js";
 
 export default {
-  components: { timePicker },
+  components: { loadingIndicator, timePicker },
   props: { ready: Boolean },
   data() {
     const today = moment().format("YYYYMMDD");
@@ -183,7 +187,7 @@ export default {
       (value) => typeof value === "string" && moment(value, "YYYYMMDD", true).isValid());
     return {
       demoMode, today, ...initial, pendingDays: new Map(), loadedDays: new Set(),
-      draft: "", draftTime: null, draftNotes: "", composerRevision: 0, mode: "task", saving: false, saveError: false, taskKeys: new WeakMap(),
+      draft: "", draftTime: null, draftNotes: "", draftListId: null, draftContext: "", dayTimer: 0, composerRevision: 0, mode: "task", saving: false, saveError: false, taskKeys: new WeakMap(),
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(),
@@ -244,11 +248,17 @@ export default {
   },
   mounted() {
     this.dockY = this.scrollPosition();
+    this.refreshToday();
+    document.addEventListener("visibilitychange", this.refreshToday);
+    window.addEventListener("focus", this.refreshToday);
     window.addEventListener("scroll", this.onDockScroll, { passive: true });
     this.motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
   },
   beforeUnmount() {
+    clearTimeout(this.dayTimer);
+    document.removeEventListener("visibilitychange", this.refreshToday);
+    window.removeEventListener("focus", this.refreshToday);
     window.removeEventListener("scroll", this.onDockScroll);
     this.motionPreference?.removeEventListener?.("change", this.updateMotionPreference);
   },
@@ -328,10 +338,21 @@ export default {
       this.setDock(false);
     },
     shiftWeek(offset) { this.pickedDay = moment(this.pickedDay, "YYYYMMDD").add(offset, "week").format("YYYYMMDD"); },
+    refreshToday() {
+      const now = moment();
+      const current = now.format("YYYYMMDD");
+      if (current !== this.today) {
+        if (this.pickedDay === this.today) this.pickedDay = current;
+        this.today = current;
+      }
+      clearTimeout(this.dayTimer);
+      this.dayTimer = setTimeout(this.refreshToday, Math.max(1, now.clone().add(1, "day").startOf("day").diff(now) + 50));
+    },
     async loadCurrent() {
       if (!this.ready || !this.activeId || this.view === "lists") return;
       const id = this.activeId;
-      if (this.loadedDays.has(id) || this.pendingDays.has(id)) return;
+      if (this.loadedDays.has(id)) return;
+      if (this.pendingDays.has(id)) return this.pendingDays.get(id);
       if (this.$store.getters.repeatingEventByDate[id]) {
         this.loadedDays.add(id);
         return;
@@ -349,8 +370,17 @@ export default {
     openSettings() {
       Modal.getOrCreateInstance(document.getElementById("configModal")).show();
     },
-    openComposer(mode) {
+    async openComposer(mode) {
+      this.refreshToday();
+      const destination = this.activeId;
+      if (mode === "task") {
+        if (!this.isLoaded) await this.loadCurrent();
+        if (!destination || destination !== this.activeId || !this.isLoaded) return;
+      }
       this.mode = mode;
+      this.draftListId = mode === "task" ? destination : null;
+      this.draftContext = mode !== "task" ? "" : this.view === "lists"
+        ? this.sectionTitle : this.displayDate(destination);
       this.draftTime = null;
       this.draftNotes = "";
       this.composerRevision++;
@@ -378,12 +408,12 @@ export default {
           customListRepository.update(this.lists);
           this.pickedList = listId;
         } else {
-          const listId = this.activeId;
-          if (!listId || !this.isLoaded) return;
+          const listId = this.draftListId;
+          if (!listId) return;
           const task = { text, checked: false, listId, desc: this.draftNotes, subTaskList: [], color: "none", priority: 0, tags: [], time: this.draftTime, alarm: false, repeatingEvent: null };
-          const tasks = [...this.tasksFor(listId), task];
-          if (this.config.autoReorderTasks) tasksHelper.reorderTasksList(tasks);
-          await this.persistTasks(listId, tasks);
+          const { list: tasks } = await toDoListRepository.append(
+            listId, task, this.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
+          );
           this.$store.commit("loadTodoLists", { todoListId: listId, todoList: tasks });
           notifications.refreshDayNotifications(this, listId);
         }
@@ -424,6 +454,10 @@ export default {
       toDoListRepository.update(toDoListId, tasks);
       notifications.refreshDayNotifications(this, toDoListId);
       offerTaskUndo(this, "checked", before, toDoListId);
+      celebrateToday({
+        enabled: this.config.dailyConfetti,
+        listId: toDoListId, tasks, task, wasChecked: before.before.checked,
+      });
     },
     showTask(row) {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: row.task, index: row.index });

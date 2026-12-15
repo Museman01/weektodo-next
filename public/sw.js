@@ -3,10 +3,13 @@ const assets = ["__BUILD_ASSETS__"];
 const optionalFonts = new Set(["__OPTIONAL_FONTS__"].map((name) => new URL(name, self.registration.scope).href));
 const prefix = "weektodo-shell-" + self.registration.scope + ":";
 const key = prefix + revision;
-const urls = new Set(assets.map((name) => new URL(name, self.registration.scope).href));
-const home = new URL("index.html", self.registration.scope).href;
-const entryPath = new URL(self.registration.scope).pathname;
-const indexPath = new URL(home).pathname;
+const home = new URL(self.registration.scope).href;
+const index = new URL("index.html", home).href;
+// Cache the canonical directory URL, not the redirected index file.
+// Redirected responses cannot be replayed for manual-redirect navigations.
+const urls = new Set(assets.map((name) => new URL(name, home).href).map((url) => url === index ? home : url));
+const entryPath = new URL(home).pathname;
+const indexPath = new URL(index).pathname;
 
 const entryAliases = ["mobile", "mobile-glass", "demo", "sync-preview", "motion", "settings-preview", "theme-preview", "about-preview", "webdav-preview", "controls-preview", "controls-demo", "tasks-preview", "tasks-demo", "planner-preview", "planner-demo", "press-demo", "press-preview", "workspace-preview", "workspace-demo", "settings-layout", "settings-layout-demo", "sidebar-preview", "sidebar-demo", "font-preview", "font-demo", "appearance-preview", "appearance-demo", "color-mode-preview", "color-mode-demo", "planner-help-preview", "planner-help-demo", "type-preview", "type-demo"];
 const entries = new Set([entryPath, indexPath, ...entryAliases.map((path) => entryPath + path)]);
@@ -46,7 +49,10 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   // Serve a coherent shell, never a mixture of bundles from two revisions.
   if (request.mode === "navigate" && entries.has(url.pathname)) {
-    event.respondWith(caches.open(key).then(async (cache) => (await cache.match(home)) || fetch(request)));
+    event.respondWith(caches.open(key).then(async (cache) => {
+      const cached = await cache.match(home);
+      return cached && !cached.redirected ? cached : fetch(request);
+    }));
   } else if (optionalFonts.has(url.href)) {
     event.respondWith(caches.open(key).then(async (cache) => {
       const hit = await cache.match(request);

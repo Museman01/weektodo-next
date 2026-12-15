@@ -102,6 +102,9 @@
     "startCalendarYesterday": "日历打开时先显示昨天",
     "notificationIndicator": "标出已设提醒的任务",
     "autoReorderTasks": "自动按状态和时间排序",
+    "completionGroup": "完成反馈",
+    "dailyConfetti": "完成今日任务时播放礼花",
+    "dailyConfettiHint": "勾完今天最后一项任务时，播放短暂的全屏彩纸礼花。",
     "moveCompletedTaskToBottom": "已完成任务放到清单底部",
     "weekStartOnMonday": "一周从周一开始",
     "clear": "清除",
@@ -341,6 +344,8 @@
     "showAll": "显示全部"
   },
   "todoDetails": {
+    "noColor": "无颜色",
+    "back": "返回",
     "taskTitle": "任务标题",
     "notes": "备注",
     "markdown": "备注支持 Markdown 格式",

@@ -1,6 +1,19 @@
 import dbRepository from "./dbRepository";
+import { withDb } from "./withDb.js";
+import { appendTask } from "./appendTask.mjs";
+import { postponeTasks } from "./postponeTasks.mjs";
+import { moveTaskBetweenLists } from "./moveTask.mjs";
 
 export default {
+  append(toDoListId, task, reorder) {
+    return withDb((db) => appendTask(db, toDoListId, task, reorder));
+  },
+  postpone(from, to, reorder) {
+    return withDb((db) => postponeTasks(db, from, to, reorder));
+  },
+  move(from, to, expected, options) {
+    return withDb((db) => moveTaskBetweenLists(db, from, to, expected, options));
+  },
   update(toDoListId, toDoList) {
     let db_req = dbRepository.open();
     db_req.onsuccess = function (event) {

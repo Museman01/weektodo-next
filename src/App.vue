@@ -163,6 +163,7 @@ import { normalizeUiFont, normalizeTaskFont } from "./helpers/fontPreferences.mj
 import { backgroundTokens, getBackgroundFamily, getBackgroundName } from "./helpers/backgroundThemes.mjs";
 import toDoList from "./components/toDoList";
 import moment from "moment";
+import { recurrenceHasEnded } from "./helpers/recurrenceWindow.mjs";
 import sideBar from "./components/layout/sideBar";
 import { installPressFeedback } from "./helpers/pressFeedback.mjs";
 import mobilePlanner from "./components/mobilePlanner.vue";
@@ -367,7 +368,7 @@ export default {
     },
     deleteOldRepeatingEvents: function () {
       for (const event of Object.entries(this.$store.getters.repeatingEventList)) {
-        if (moment(event[1].end_date).isBefore(moment())) {
+        if (recurrenceHasEnded(event[1].end_date)) {
           repeatingEventRepository.remove(event[0]);
           this.$store.commit("removeRepeatingEvent", event[0]);
         }
@@ -740,6 +741,7 @@ export default {
 @import "/src/assets/style/motion.scss";
 @import "/src/assets/style/materialMotionTokens.scss";
 @import "/src/assets/style/plannerCalendar.scss";
+@import "/src/assets/style/menuMotion.scss";
 
 body {
   line-height: unset !important;

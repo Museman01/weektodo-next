@@ -109,6 +109,7 @@ export default {
   opacity: 0;
 }
 .choice-card {
+  --week-spark: var(--week-primary, #515867);
   --week-surface: #f8f9fa;
   --week-ink: #293145;
   display: block;

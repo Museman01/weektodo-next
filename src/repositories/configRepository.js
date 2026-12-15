@@ -47,6 +47,7 @@ export default {
         notificationIndicator: true,
         autoReorderTasks: false,
         moveCompletedTaskToBottom: true,
+        dailyConfetti: false,
         moveCompletedSubTaskToBottom: true,
         fullscreenToDoModal: false,
         weekStartOnMonday: true,

@@ -7,7 +7,7 @@
   100% { opacity: 1; translate: 0 0; }
 }
 @keyframes settings-theme-in {
-  from { opacity: .65; translate: 0 5px; }
+  from { opacity: .88; translate: 0 2px; }
   to { opacity: 1; translate: 0 0; }
 }
 @keyframes settings-group-in {
@@ -31,6 +31,10 @@
   --settings-card-radius: 18px;
   --settings-gutter: clamp(17px, 3vw, 28px);
   --settings-curve: cubic-bezier(.16,.83,.24,1);
+  --control-curve: cubic-bezier(.22, .66, .32, 1);
+  --control-settle: cubic-bezier(.27, .69, .32, 1.13);
+  --control-travel: 345ms;
+  --control-color-time: 225ms;
 
   .modal-dialog {
     max-width: min(942px, calc(100vw - 36px));
@@ -119,7 +123,7 @@
   .settings-row-label small { display: block; color: var(--settings-muted); font-size: 11px; margin-top: 4px; }
   .settings-switch {
     position: relative; display: grid; align-items: center; min-width: 48px; min-height: 44px;
-    padding: 0; margin: 0; flex: 0 0 auto;
+    padding: 0; margin: 0; flex: 0 0 auto; touch-action: manipulation;
   }
   .settings-switch .form-check-input {
     position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0;
@@ -128,27 +132,44 @@
   .settings-switch-track {
     position: relative; display: block; width: 48px; height: 28px; border-radius: 999px;
     border: 2px solid var(--settings-muted); background: var(--settings-sheet);
-    transition: background-color var(--m3-fast-effects-time) var(--m3-fast-effects),
-      border-color var(--m3-fast-effects-time) var(--m3-fast-effects);
+    transition: background-color var(--control-color-time) var(--control-curve),
+      border-color var(--control-color-time) var(--control-curve);
   }
   .settings-switch-thumb {
-    position: absolute; inset: 50% auto auto 3px; display: grid; place-items: center;
-    width: 20px; height: 20px; border-radius: 50%; color: var(--settings-accent);
-    background: var(--settings-muted); transform: translate(0, -50%) scale(.75);
-    transition: transform var(--m3-fast-spatial-time) var(--m3-fast-spatial),
-      background-color var(--m3-fast-effects-time) var(--m3-fast-effects);
+    --thumb-offset: 0px;
+    --thumb-size: .8;
+    position: absolute; inset-block-start: calc(50% - 10px); inset-inline-start: 3px;
+    display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+    color: var(--settings-accent); background: var(--settings-muted);
+    translate: var(--thumb-offset) 0; scale: var(--thumb-size);
+    transition: translate var(--control-travel) var(--control-settle),
+      scale 270ms var(--control-settle),
+      background-color var(--control-color-time) var(--control-curve);
   }
   .settings-switch-thumb i {
-    opacity: 0; font-size: 13px;
-    transition: opacity var(--m3-fast-effects-time) var(--m3-fast-effects);
+    opacity: 0; font-size: 13px; scale: .86;
+    transition: opacity var(--control-color-time) var(--control-curve),
+      scale 240ms var(--control-settle);
   }
   .settings-switch .form-check-input:checked + .settings-switch-track {
     background: var(--settings-accent); border-color: var(--settings-accent);
   }
   .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
-    transform: translate(18px, -50%) scale(1); background: var(--settings-on-accent);
+    --thumb-offset: 18px;
+    --thumb-size: 1;
+    background: var(--settings-on-accent);
   }
-  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb i { opacity: 1; color: var(--settings-accent); }
+  .settings-switch .form-check-input:active:not(:disabled) + .settings-switch-track .settings-switch-thumb {
+    --thumb-size: 1.045 .92;
+    transition-duration: var(--control-travel), 115ms, var(--control-color-time);
+    transition-timing-function: var(--control-settle), var(--control-curve), var(--control-curve);
+  }
+  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb i {
+    opacity: 1; scale: 1;
+  }
+  .settings-switch:dir(rtl) .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
+    --thumb-offset: -18px;
+  }
   .settings-switch .form-check-input:focus-visible + .settings-switch-track {
     outline: 2px solid var(--settings-accent); outline-offset: 3px;
   }
@@ -222,31 +243,32 @@
   }
   .theme-categories {
     position: relative; isolation: isolate; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr;
-    width: max-content; max-width: 100%; background: var(--settings-sheet);
+    width: max-content; max-width: 100%; background: var(--settings-sheet); touch-action: manipulation;
     border: 1px solid var(--settings-stroke); border-radius: 999px; padding: 3px; flex-shrink: 0;
   }
   .theme-categories::before {
-    content: ""; position: absolute; z-index: -1; inset: 3px auto 3px 3px; width: calc(50% - 3px);
-    border-radius: 999px; background: var(--settings-accent);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
-    transition: transform var(--m3-fast-spatial-time) var(--m3-fast-spatial),
-      background-color var(--m3-fast-effects-time) var(--m3-fast-effects);
+    content: ""; position: absolute; z-index: -1; inset-block: 3px; inset-inline-start: 3px;
+    width: calc(50% - 3px); border-radius: 999px;
+    background: var(--settings-tint);
+    background: color-mix(in srgb, var(--settings-accent) 17%, var(--settings-sheet));
+    transition: translate var(--control-travel) var(--control-settle),
+      background-color var(--control-color-time) var(--control-curve);
   }
   .settings-density-card .settings-group-note { margin: 10px 0 0; }
   .theme-categories[data-group="compact"]::before,
-  .theme-categories[data-group="traditional"]::before { transform: translateX(100%); }
+  .theme-categories[data-group="traditional"]::before { translate: 100% 0; }
+  .theme-categories:dir(rtl):is([data-group="compact"], [data-group="traditional"])::before { translate: -100% 0; }
   .theme-categories button {
-    border: 0; border-radius: 999px; background: transparent; color: var(--settings-muted);
+    border: 0; border-radius: 999px; background: transparent; color: var(--settings-ink);
     min-height: 36px; min-width: 78px; padding-inline: 9px; font-size: 12px; font-weight: 650;
     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-    transition: color var(--m3-fast-effects-time) var(--m3-fast-effects),
-      scale var(--m3-fast-spatial-time) var(--m3-fast-spatial);
+    transition: scale 235ms var(--control-settle);
   }
-  .theme-categories button[aria-pressed="true"] { color: var(--settings-on-accent); }
+  .theme-categories button:active { scale: .975; transition: scale 115ms var(--control-curve); }
   .theme-segment-check {
-    opacity: 0; scale: .75; flex: 0 0 14px; width: 14px; font-size: 14px;
-    transition: opacity var(--m3-fast-effects-time) var(--m3-fast-effects),
-      scale var(--m3-fast-spatial-time) var(--m3-fast-spatial);
+    opacity: 0; scale: .86; flex: 0 0 14px; width: 14px; font-size: 14px;
+    transition: opacity var(--control-color-time) var(--control-curve),
+      scale 260ms var(--control-settle);
   }
   .theme-categories button[aria-pressed="true"] .theme-segment-check { opacity: 1; scale: 1; }
   .theme-categories button:focus-visible { outline-offset: -2px; }
@@ -257,7 +279,7 @@
   }
   .theme-current { display: inline-flex; flex-wrap: wrap; gap: 3px 5px; font-size: 12px; color: var(--settings-muted); }
   .theme-current strong { color: var(--settings-ink); font-weight: 650; }
-  .background-group--animated { animation: settings-theme-in 200ms var(--settings-curve) both; }
+  .background-group--animated { animation: settings-theme-in 240ms var(--settings-curve) both; }
 }
 
 #app-container.dark-theme #configModal {
@@ -311,5 +333,18 @@
   #app-container #configModal .sync-settings > :not(summary) { animation: none !important; }
   #app-container #configModal .settings-nav-icon { scale: none !important; }
   #app-container #configModal .theme-categories::before { transition: none; }
+  #app-container #configModal :is(.theme-categories button, .theme-segment-check,
+    .settings-switch-thumb, .settings-switch-thumb i, .settings-switch-track) { transition: none; }
+  #app-container #configModal .theme-categories button:active { scale: 1; }
+  #app-container #configModal .settings-switch .form-check-input:active + .settings-switch-track .settings-switch-thumb {
+    scale: .8;
+  }
+  #app-container #configModal .settings-switch .form-check-input:checked:active + .settings-switch-track .settings-switch-thumb {
+    scale: 1;
+  }
+}
+@media (forced-colors: active) {
+  #app-container #configModal .theme-categories button[aria-pressed="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
+  #app-container #configModal .settings-switch .form-check-input:checked + .settings-switch-track { border-color: Highlight; }
 }
 

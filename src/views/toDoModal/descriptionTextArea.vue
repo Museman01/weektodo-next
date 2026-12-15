@@ -1,15 +1,28 @@
 <template>
-  <div class="task-notes-editor">
+  <div class="task-notes-editor" :class="{ 'task-notes-compact': compact }">
+    <button v-if="compact && !expanded" type="button" class="task-note-summary" @click="openEditor">
+      <i class="bi-journal-text" aria-hidden="true"></i>
+      <span>
+        <strong>{{ $t(modelValue.trim() ? 'todoDetails.notes' : 'todoDetails.addNotes') }}</strong>
+        <span v-if="excerpt" class="task-note-excerpt">{{ excerpt }}</span>
+      </span>
+      <i class="bi-chevron-right" aria-hidden="true"></i>
+    </button>
+    <template v-else>
     <div class="task-notes-heading">
       <label for="task-note-field">{{ $t("todoDetails.notes") }}</label>
+      <div class="task-note-actions">
       <button v-if="modelValue.trim()" type="button" :aria-pressed="preview" @click="preview = !preview">
         {{ $t(preview ? "todoDetails.editNotes" : "todoDetails.previewNotes") }}
       </button>
+      <button v-if="compact" type="button" @click="closeEditor">{{ $t('todoDetails.done') }}</button>
+      </div>
     </div>
-    <textarea v-if="!preview" id="task-note-field" rows="4" class="todo-description-textarea"
+    <textarea v-if="!preview" id="task-note-field" ref="noteField" rows="4" class="todo-description-textarea"
       :value="modelValue" :placeholder="$t('todoDetails.notePlaceholder')"
       @input="$emit('update:modelValue', $event.target.value)" @blur="$emit('commit')"></textarea>
     <div v-else class="todo-description" v-html="rendered"></div>
+    </template>
   </div>
 </template>
 
@@ -18,17 +31,48 @@ import MarkdownIt from "markdown-it";
 import markdownTargetBlankLinks from "../../helpers/markdownTargetBlankLinks";
 
 export default {
-  props: { modelValue: { type: String, default: "" } },
+  props: { modelValue: { type: String, default: "" }, compact: Boolean },
   emits: ["update:modelValue", "commit"],
-  data() { return { preview: false, md: new MarkdownIt({ html: false }) }; },
+  data() { return { preview: false, expanded: false, md: new MarkdownIt({ html: false }) }; },
   computed: {
     rendered() { return this.md.render(this.modelValue); },
+    excerpt() {
+      if (!this.compact || !this.modelValue.trim()) return "";
+      const template = document.createElement("template");
+      template.innerHTML = this.rendered;
+      return template.content.textContent.trim().replace(/\s+/g, " ");
+    },
+  },
+  methods: {
+    openEditor() {
+      this.expanded = true;
+      this.preview = false;
+      this.$nextTick(() => this.$refs.noteField?.focus());
+    },
+    closeEditor() {
+      this.$emit("commit");
+      this.expanded = false;
+    },
   },
   mounted() { markdownTargetBlankLinks.renderBlankLinks(this.md); },
 };
 </script>
 
 <style scoped>
+.task-note-actions { display: flex; gap: 6px; }
+.task-notes-compact { border-top: 1px solid var(--week-line, #a8b4c1); margin-top: 14px; padding-top: 4px; }
+.task-note-summary {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; align-items: start; gap: 10px;
+  width: 100%; min-height: 48px; border: 0; border-radius: 10px; padding: 12px 4px;
+  color: inherit; background: none; text-align: start;
+}
+.task-note-summary strong { font-weight: 550; }
+.task-note-excerpt {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; font-size: 14px; color: var(--week-muted, inherit);
+  margin-top: 3px;
+}
+.task-note-summary:focus-visible { outline: 2px solid var(--week-primary, #397899); }
 .task-notes-heading {
   display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: space-between;
   color: var(--week-muted, inherit); font-size: 13px; margin: 10px 0 5px;

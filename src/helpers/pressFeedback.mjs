@@ -56,8 +56,8 @@ export function installPressFeedback(root) {
     surface.append(layer);
     const state = { key, layer, surface, point, touch, reduced, since: performance.now() };
     if (!reduced) state.expansion = disc.animate(
-      [{ transform: "scale(.03)" }, { transform: "scale(1)" }],
-      { duration: 420, easing: "cubic-bezier(.15,.62,.26,1)", fill: "both" },
+      [{ transform: "scale(.2)" }, { transform: "scale(1)" }],
+      { duration: 330, easing: "cubic-bezier(.19,.65,.3,1)", fill: "both" },
     );
     active.set(key, state);
     latest.set(surface, state);
@@ -69,8 +69,8 @@ export function installPressFeedback(root) {
     active.delete(key);
     if (state.reduced) { dispose(state); return; }
     state.fade = state.layer.animate([{ opacity: 1 }, { opacity: 0 }], {
-      delay: cancelled ? 0 : Math.max(0, 150 - (performance.now() - state.since)),
-      duration: cancelled ? 110 : 210, easing: "ease-out", fill: "both",
+      delay: cancelled ? 0 : Math.max(0, 75 - (performance.now() - state.since)),
+      duration: cancelled ? 100 : 215, easing: "cubic-bezier(.25,.56,.45,1)", fill: "both",
     });
     state.fade.onfinish = () => dispose(state);
   }

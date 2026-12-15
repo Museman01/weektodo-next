@@ -6,7 +6,8 @@
       <i class="bi bi-calendar-event" aria-hidden="true"></i>
       <span v-if="!iconOnly">{{ displayDate || $t("calendarPicker.choose") }}</span>
     </button>
-    <div v-if="open" :id="id" class="planner-date-popover" role="dialog" :aria-label="$t('calendarPicker.choose')">
+    <Transition name="anchored-menu" @before-enter="prepareMenu" @before-leave="retireMenu">
+    <div v-if="hasOpened" v-show="open" :id="id" class="planner-date-popover" role="dialog" :aria-label="$t('calendarPicker.choose')">
       <header class="planner-date-header">
         <button type="button" :aria-label="$t('calendarPicker.previous')" @click="shift(-1)"><i class="bi-chevron-left" aria-hidden="true"></i></button>
         <button type="button" class="planner-date-heading" :aria-label="$t('calendarPicker.changeView', { period: heading })"
@@ -32,17 +33,13 @@
         <button type="button" @click="choose(now())">{{ $t("ui.today") }}</button>
       </footer>
     </div>
+    </Transition>
   </div>
 </template>
 
 <script>
-const dayAt = (year, month, day = 1) => {
-  const date = new Date(2000, 0, 1, 12);
-  date.setFullYear(year, month, day);
-  return date;
-};
-const plusDay = (date, n) => dayAt(date.getFullYear(), date.getMonth(), date.getDate() + n);
-const keyOf = (date) => date instanceof Date && !isNaN(date) ? [date.getFullYear(), date.getMonth() + 1, date.getDate()].join("-") : "";
+import { dayAt, plusDay, keyOf, calendarGrid, loadCalendarKernel } from "../helpers/calendarGrid.mjs";
+
 const localDate = (key) => dayAt(Number(key[0]), Number(key[1]) - 1, Number(key[2]));
 
 export default {
@@ -55,7 +52,7 @@ export default {
   emits: ["update:modelValue", "open-change"],
   data() {
     const now = new Date();
-    return { open: false, mode: "days", year: now.getFullYear(), month: now.getMonth(), todayKey: keyOf(now) };
+    return { open: false, hasOpened: false, pointerX: null, mode: "days", year: now.getFullYear(), month: now.getMonth(), todayKey: keyOf(now), calendarKernel: null };
   },
   computed: {
     locale() { return this.$i18n.locale === "zh_cn" ? "zh-CN" : "en"; },
@@ -72,12 +69,7 @@ export default {
       return Array.from({ length: 7 }, (_, index) => fmt.format(dayAt(2024, 0, 7 + (this.weekStartsOn + index) % 7)));
     },
     days() {
-      const first = dayAt(this.year, this.month);
-      const lead = (first.getDay() - this.weekStartsOn + 7) % 7;
-      return Array.from({ length: 42 }, (_, index) => {
-        const date = plusDay(first, index - lead);
-        return { key: keyOf(date), date, outside: date.getMonth() !== this.month };
-      });
+      return calendarGrid(this.year, this.month, this.weekStartsOn, this.calendarKernel);
     },
     yearStart() { return Math.floor(this.year / 12) * 12; },
     periods() {
@@ -89,16 +81,36 @@ export default {
   },
   beforeUnmount() { document.removeEventListener("pointerdown", this.outside); },
   methods: {
+    prepareMenu(menu) {
+      menu.inert = false;
+      menu.removeAttribute("aria-hidden");
+      requestAnimationFrame(() => {
+        if (!this.open || !menu.isConnected) return;
+        const box = menu.getBoundingClientRect();
+        const trigger = this.$refs.trigger?.getBoundingClientRect();
+        const x = this.pointerX ?? (trigger ? trigger.left + trigger.width / 2 : box.left + box.width / 2);
+        const anchor = Math.max(8, Math.min(92, (x - box.left) / Math.max(1, box.width) * 100));
+        menu.style.setProperty("--menu-x", anchor + "%");
+      });
+    },
+    retireMenu(menu) { menu.inert = true; menu.setAttribute("aria-hidden", "true"); },
     now() { return new Date(); },
     dateLabel(date) { return this.format.format(date); },
     setPage(date) { this.year = date.getFullYear(); this.month = date.getMonth(); },
-    toggle() {
+    toggle(event) {
       if (this.open) { this.close(true); return; }
       const today = this.now();
       this.todayKey = keyOf(today);
       this.setPage(this.selectedKey ? this.modelValue : today);
       this.mode = "days";
+      this.pointerX = event?.detail > 0 ? event.clientX : null;
+      this.hasOpened = true;
       this.open = true;
+      if (!this.calendarKernel) {
+        loadCalendarKernel(process.env.BASE_URL + "wasm/planner-calendar.wasm").then((kernel) => {
+          if (this.open) this.calendarKernel = kernel;
+        });
+      }
       this.$emit("open-change", true);
       document.addEventListener("pointerdown", this.outside);
       this.$nextTick(() => this.focusDay(this.selectedKey || this.todayKey));

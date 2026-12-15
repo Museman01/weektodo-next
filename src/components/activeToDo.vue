@@ -41,6 +41,7 @@
 import toDoListRepository from "../repositories/toDoListRepository";
 import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
 import { completionCue } from "../helpers/uiMotion.mjs";
+import { celebrateToday, finishedToday } from "../helpers/dailyConfetti.mjs";
 import { Modal } from "bootstrap";
 import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
 import moment from "moment";
@@ -94,10 +95,14 @@ export default {
       if (!before || before.task !== toDo) return;
       if (!toDo.checked) markTaskStrike(toDo);
       this.$store.commit("checkTodo", { toDoListId: id, index });
+      const finalTask = finishedToday({
+        enabled: this.$store.getters.config.dailyConfetti,
+        listId: id, tasks: this.$store.getters.todoLists[id], task: toDo, wasChecked: before.before.checked,
+      });
       const origin = e.currentTarget?.querySelector(".cicle-icon") || e.currentTarget;
-      this.clickhandler.handle(() => { this.checkToDo(id, index, origin, before) }, this.activeTodo.edit, `${id}${index}`);
+      this.clickhandler.handle(() => { this.checkToDo(id, index, origin, before, finalTask) }, this.activeTodo.edit, `${id}${index}`);
     },
-    checkToDo: function (toDoListId, index, origin, before) {
+    checkToDo: function (toDoListId, index, origin, before, finalTask) {
       const tasks = this.$store.getters.todoLists[toDoListId];
       if (tasks?.[index] !== before.task) return;
       if (tasks[index].checked) completionCue(origin, tasks.every((task) => task.checked));
@@ -113,6 +118,10 @@ export default {
       }
       notifications.refreshDayNotifications(this, toDoListId);
       if (before.before.checked !== before.task.checked) offerTaskUndo(this, "checked", before, toDoListId);
+      if (finalTask) celebrateToday({
+        enabled: this.$store.getters.config.dailyConfetti,
+        listId: toDoListId, tasks, task: before.task, wasChecked: before.before.checked,
+      });
     },
     startDrag: function (event, item, index) {
       event.dataTransfer.dropEffect = "move";

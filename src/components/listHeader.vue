@@ -46,7 +46,7 @@
         </button>
       </li>
       <li v-show="!customTodoList && !allTodoChecked()">
-        <button class="dropdown-item" type="button" @click="moveUndoneItems">
+        <button class="dropdown-item" type="button" @click="moveUndoneItems" :disabled="postponing">
           <i class="bi-reply-all"></i> <span>{{ $t('ui.postpone') }}</span>
         </button>
       </li>
@@ -71,6 +71,7 @@
         </button>
       </li>
     </ul>
+    <span v-if="postponeError" class="small" role="alert">{{ $t("phone.saveError") }}</span>
   </div>
 </template>
 
@@ -94,6 +95,8 @@ export default {
   data() {
     return {
       editing: false,
+      postponing: false,
+      postponeError: false,
       name: "",
     };
   },
@@ -114,20 +117,28 @@ export default {
       this.$store.commit("checkAllItems", this.id);
       this.updateTodoList(this.id, this.$store.getters.todoLists[this.id]);
     },
-    moveUndoneItems: function () {
-      let towmorrow_id = this.moments(this.id).add(1, "d").format("YYYYMMDD");
-      this.$store.commit("moveUndoneItems", {
-        origenId: this.id,
-        destinyId: towmorrow_id,
-      });
-      this.updateTodoList(this.id, this.$store.getters.todoLists[this.id]);
-
-      if (this.$store.getters.config.autoReorderTasks) {
-        this.updateTodoList(towmorrow_id, tasksHelper.reorderTasksList(this.$store.getters.todoLists[towmorrow_id]));
-      } else {
-        this.updateTodoList(towmorrow_id, this.$store.getters.todoLists[towmorrow_id]);
+    async moveUndoneItems() {
+      if (this.postponing) return;
+      const from = this.id;
+      const date = moment(from, "YYYYMMDD", true);
+      if (!date.isValid()) return;
+      const to = date.add(1, "day").format("YYYYMMDD");
+      this.postponing = true;
+      this.postponeError = false;
+      try {
+        const result = await toDoListRepository.postpone(
+          from, to, this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
+        );
+        if (!result.changed) return;
+        this.$store.commit("loadTodoLists", { todoListId: from, todoList: result.source });
+        this.$store.commit("loadTodoLists", { todoListId: to, todoList: result.destination });
+        notifications.refreshDayNotifications(this, from);
+        notifications.refreshDayNotifications(this, to);
+      } catch {
+        this.postponeError = true;
+      } finally {
+        this.postponing = false;
       }
-
     },
     moments: function (date) {
       return moment(date);

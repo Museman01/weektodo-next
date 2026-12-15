@@ -5,13 +5,15 @@
       :aria-controls="open ? id + '-options' : undefined" :disabled="disabled" @click="toggle">
       <span>{{ selectedLabel }}</span><i class="bi-chevron-down" aria-hidden="true"></i>
     </button>
-    <div v-if="open" ref="list" :id="id + '-options'" class="planner-select-list" :class="{ 'opens-up': above }"
+    <Transition name="anchored-menu" @before-enter="prepareMenu" @before-leave="retireMenu">
+    <div v-if="hasOpened" v-show="open" ref="list" :id="id + '-options'" class="planner-select-list" :class="{ 'opens-up': above }"
       :style="{ '--picker-cap': maxHeight + 'px' }" role="listbox" :aria-label="label">
       <button v-for="(option,index) in options" :key="option.value" type="button" role="option"
         :aria-selected="option.value === modelValue" tabindex="-1" @focus="active = index" @click="select(option)">
         <i class="bi-check2" aria-hidden="true"></i><span>{{ option.label }}</span>
       </button>
     </div>
+    </Transition>
   </div>
 </template>
 
@@ -25,7 +27,7 @@ export default {
     options: { type: Array, required: true },
     disabled: Boolean,
   },
-  data: () => ({ open: false, above: false, maxHeight: 285, active: 0, prefix: "", prefixTime: 0 }),
+  data: () => ({ open: false, hasOpened: false, pointerX: null, above: false, maxHeight: 285, active: 0, prefix: "", prefixTime: 0 }),
   computed: {
     selectedLabel() { return this.options.find(o => o.value === this.modelValue)?.label || this.options[0]?.label || ""; },
   },
@@ -42,6 +44,19 @@ export default {
     window.removeEventListener("resize", this.position);
   },
   methods: {
+    prepareMenu(menu) {
+      menu.inert = false;
+      menu.removeAttribute("aria-hidden");
+      requestAnimationFrame(() => {
+        if (!this.open || !menu.isConnected) return;
+        const box = menu.getBoundingClientRect();
+        const trigger = this.$refs.trigger?.getBoundingClientRect();
+        const x = this.pointerX ?? (trigger ? trigger.left + trigger.width / 2 : box.left + box.width / 2);
+        const anchor = Math.max(8, Math.min(92, (x - box.left) / Math.max(1, box.width) * 100));
+        menu.style.setProperty("--menu-x", anchor + "%");
+      });
+    },
+    retireMenu(menu) { menu.inert = true; menu.setAttribute("aria-hidden", "true"); },
     outside(event) { if (this.open && !this.$refs.root.contains(event.target)) this.close(false); },
     hideAncestor(event) { if (this.open && event.target.contains(this.$refs.root)) this.close(false); },
     hideDropdown(event) {
@@ -50,16 +65,18 @@ export default {
     position() {
       if (!this.open) return;
       const r = this.$refs.root.getBoundingClientRect();
-      const scroll = this.$refs.root.closest(".settings-content");
+      const scroll = this.$refs.root.closest(".settings-content, .modal-body");
       const viewport = scroll?.getBoundingClientRect();
       const above = r.top - Math.max(0, viewport?.top ?? 0) - 9;
       const below = Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight) - r.bottom - 9;
       this.above = below < Math.min(220, this.options.length * 42) && above > below;
       this.maxHeight = Math.max(75, Math.min(300, this.above ? above : below));
     },
-    toggle() { if (this.open) this.close(true); else this.show(); },
-    show() {
+    toggle(event) { if (this.open) this.close(true); else this.show(event); },
+    show(event) {
       if (this.disabled || !this.options.length) return;
+      this.pointerX = event?.detail > 0 ? event.clientX : null;
+      this.hasOpened = true;
       this.open = true;
       this.active = Math.max(0, this.options.findIndex(option => option.value === this.modelValue));
       this.position();
@@ -77,9 +94,11 @@ export default {
       const list = this.$refs.list;
       if (item && list) {
         item.focus({ preventScroll: true });
-        const a = item.getBoundingClientRect(), b = list.getBoundingClientRect();
-        if (a.bottom > b.bottom) list.scrollTop += a.bottom - b.bottom + 6;
-        if (a.top < b.top) list.scrollTop -= b.top - a.top + 6;
+        // Offset metrics stay stable while the popover itself is scaling in.
+        const top = item.offsetTop;
+        const bottom = top + item.offsetHeight;
+        if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight + 5;
+        else if (top < list.scrollTop) list.scrollTop = Math.max(0, top - 5);
       }
     },
     select(option) {
@@ -132,16 +151,17 @@ export default {
   --picker-on-active: var(--week-onPetal, #eff6ff);
   --picker-focus: var(--week-primary, #a6cdef);
 }
-.planner-select[data-picker-open] { z-index: 32; }
+.planner-select[data-picker-open], .planner-select:has(.anchored-menu-leave-active) { z-index: 32; }
 .planner-select button { font: inherit; cursor: pointer; color: inherit; text-align: start; }
 .planner-select-trigger {
   gap: 14px; min-height: 44px; padding: 5px 11px; width: 100%;
   display: flex; align-items: center; justify-content: space-between;
   border: 1px solid var(--picker-stroke); border-radius: var(--planner-select-radius, 14px); background: var(--picker-paper);
+  transition: border-color 135ms var(--motion-standard), background-color 135ms var(--motion-standard);
 }
 .planner-select-trigger:disabled { opacity: .58; cursor: default; }
 .planner-select-trigger[aria-expanded=true] { border-color: var(--picker-focus); }
-.planner-select-trigger i { font-size: 12px; flex-shrink: 0; }
+.planner-select-trigger i { font-size: 12px; flex-shrink: 0; transition: transform 180ms var(--motion-standard); }
 .planner-select-trigger[aria-expanded=true] i { transform: rotate(180deg); }
 .planner-select button:focus-visible { outline: 2px solid var(--picker-focus); outline-offset: -2px; }
 .planner-select-list {
@@ -149,13 +169,14 @@ export default {
   padding: 5px; max-height: var(--picker-cap); overflow: auto; overscroll-behavior: contain;
   border: 1px solid var(--picker-stroke); border-radius: var(--planner-select-radius, 16px);
   background: var(--picker-menu); box-shadow: 0 10px 25px rgb(12 20 39 / .18);
-  animation: week-view-arrive 175ms var(--m3-fast-spatial) both;
+  --menu-origin: var(--menu-x, 50%) top; --menu-lift: 0 -7px;
 }
-.planner-select-list.opens-up { inset: auto 0 calc(100% + 6px); }
+.planner-select-list.opens-up { inset: auto 0 calc(100% + 6px); --menu-origin: var(--menu-x, 50%) bottom; --menu-lift: 0 7px; }
 .planner-select-list button {
   width: 100%; min-height: 38px; padding: 4px 7px; border-radius: 11px;
   border: 0; background: transparent; display: flex; align-items: center; gap: 6px;
   overflow-wrap: anywhere;
+  transition: background-color 130ms var(--motion-standard), color 130ms var(--motion-standard);
 }
 .planner-select-list button i { visibility: hidden; flex: 0 0 14px; }
 .planner-select-list button[aria-selected=true] i { visibility: visible; }
@@ -163,5 +184,5 @@ export default {
   background: var(--picker-active); color: var(--picker-on-active);
 }
 @media (pointer: coarse) { .planner-select-list button { min-height: 44px; } }
-@media (prefers-reduced-motion: reduce) { .planner-select-list { animation: none; } }
+
 </style>

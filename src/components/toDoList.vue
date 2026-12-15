@@ -3,9 +3,7 @@
     'old-date': !customTodoList && moments(id).isBefore(Date(), 'day'),
   }" :style="`flex: 0 0 ${100 / visibleColumns}%;`">
     <div v-if="loading" class="loading-spinner">
-      <div class="spinner-border" role="status">
-        <span class="visually-hidden">Loading...</span>
-      </div>
+      <loading-indicator :label="$t('phone.loading')" />
     </div>
 
     <list-header :id="id" :customTodoList="customTodoList" :cTodoListIndex="cTodoListIndex" :toDoList="toDoListState">
@@ -28,6 +26,7 @@
           :aria-label="$t('todoDetails.addWithDetails')" :title="$t('todoDetails.addWithDetails')"
           @click="addToDo(true)"><i class="bi-sliders" aria-hidden="true"></i></button>
       </div>
+      <p v-if="entryError || moveError" class="small mb-1" role="alert">{{ $t("phone.saveError") }}</p>
       <div class="fake-lines" :class="{ 'custom-list': customTodoList }" @click="$refs.newToDoInput.focus()"></div>
     </div>
   </div>
@@ -35,6 +34,7 @@
 
 <script>
 import { Modal } from "bootstrap";
+import loadingIndicator from "./loadingIndicator.vue";
 import { microFeedback } from "../helpers/uiMotion.mjs";
 import toDoItem from "./toDoItem";
 import moment from "moment";
@@ -48,6 +48,7 @@ import tasksHelper from "../helpers/tasksHelper";
 export default {
   components: {
     listHeader,
+    loadingIndicator,
     toDoItem,
   },
   props: {
@@ -64,6 +65,9 @@ export default {
       fakeItemCounts: 6,
       fakeItemsDragHover: false,
       loading: false,
+      entryError: false,
+      movingTask: false,
+      moveError: false,
     };
   },
   mounted() {
@@ -100,32 +104,32 @@ export default {
     submitEntryOnExit(event) {
       if (!event.currentTarget.contains(event.relatedTarget)) this.addToDo();
     },
-    addToDo: function (openDetails = false) {
-      const text = this.newToDo.text.trim();
-      if (text) {
-        var newTodo = {
-          text,
-          checked: false,
-          listId: this.id,
-          desc: "",
-          subTaskList: [],
-          color: "none",
-          priority: 0,
-          tags: [],
-          time: null,
-          alarm: false,
-          repeatingEvent: null,
-        };
-        this.newToDo.text = "";
-        this.$store.commit("addTodo", newTodo);
-        const list = this.$store.getters.todoLists[this.id];
-        const task = list[list.length - 1];
-        this.updateTodoList(this.id, list);
-        microFeedback(this.$refs.newToDoInput?.parentElement);
-        if (openDetails && task) {
-          this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: task, index: list.length - 1 });
-          this.$nextTick(() => Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false }).show());
-        }
+    async addToDo(openDetails = false) {
+      const draft = this.newToDo.text;
+      const text = draft.trim();
+      if (!text) return;
+      const id = this.id;
+      const newTodo = {
+        text, checked: false, listId: id, desc: "", subTaskList: [], color: "none",
+        priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null,
+      };
+      this.newToDo.text = "";
+      this.entryError = false;
+      let saved;
+      try {
+        saved = await toDoListRepository.append(id, newTodo);
+      } catch {
+        if (!this.newToDo.text) this.newToDo.text = draft;
+        this.entryError = true;
+        return;
+      }
+      this.$store.commit("loadTodoLists", { todoListId: id, todoList: saved.list });
+      notifications.refreshDayNotifications(this, id);
+      microFeedback(this.$refs.newToDoInput?.parentElement);
+      const task = this.$store.getters.todoLists[id][saved.index];
+      if (openDetails && task) {
+        this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: task, index: saved.index });
+        this.$nextTick(() => Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false }).show());
       }
     },
     cancelAdd: function () {
@@ -141,7 +145,7 @@ export default {
       this.moveDroppedTask(event, destination);
       this.fakeItemsDragHover = false;
     },
-    moveDroppedTask(event, destination, newIndex) {
+    async moveDroppedTask(event, destination, newIndex) {
       const lists = this.$store.getters.todoLists;
       const drag = event.dataTransfer.getData("item");
       const dragIndex = event.dataTransfer.getData("index");
@@ -156,16 +160,29 @@ export default {
       if (source === destination && (newIndex === fromIndex ||
           (newIndex == null && fromIndex === lists[source].length - 1))) return;
       const task = before.task;
-      lists[source].splice(fromIndex, 1);
       if (source !== destination) {
-        task.listId = destination;
-        task.repeatingEvent = null;
+        if (this.movingTask) return;
+        this.movingTask = true;
+        this.moveError = false;
+        try {
+          const moved = await toDoListRepository.move(source, destination, before, {
+            sourceSignature: JSON.stringify(lists[source]),
+            anchor: newIndex == null ? undefined : lists[destination][newIndex],
+            reorder: this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
+          });
+          this.$store.commit("loadTodoLists", { todoListId: source, todoList: moved.source });
+          this.$store.commit("loadTodoLists", { todoListId: destination, todoList: moved.target });
+          notifications.refreshDayNotifications(this, source);
+          notifications.refreshDayNotifications(this, destination);
+          offerTaskUndo(this, "moved", moved.before, source, destination, lists[destination][moved.index]);
+        } catch { this.moveError = true; } finally { this.movingTask = false; }
+        return;
       }
+      lists[source].splice(fromIndex, 1);
       const dest = lists[destination];
       const index = newIndex == null ? dest.length : Math.min(newIndex, dest.length);
       dest.splice(index, 0, task);
       if (this.$store.getters.config.autoReorderTasks) tasksHelper.reorderTasksList(dest);
-      if (source !== destination) this.updateTodoList(source, lists[source]);
       this.updateTodoList(destination, dest);
       offerTaskUndo(this, "moved", before, source, destination, task);
     },

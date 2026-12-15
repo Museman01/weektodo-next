@@ -109,6 +109,9 @@
     "startCalendarYesterday": "Calendar start yesterday",
     "notificationIndicator": "Notification Indicator",
     "autoReorderTasks": "Automatically reorder tasks",
+    "completionGroup": "Completion",
+    "dailyConfetti": "Celebrate finishing today’s tasks",
+    "dailyConfettiHint": "Play a short full-screen confetti burst when you check off today’s last task.",
     "moveCompletedTaskToBottom": "Move completed tasks to bottom",
     "moveCompletedSubTaskToBottom": "Move completed sub-tasks to bottom",
     "fullscreenToDoModal": "To-do Details in full screen",
@@ -341,6 +344,8 @@
     "showAll": "Show All"
   },
   "todoDetails": {
+    "noColor": "No color",
+    "back": "Back",
     "taskTitle": "Task title",
     "notes": "Notes",
     "markdown": "Markdown Style Supported",

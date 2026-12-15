@@ -1,3 +1,13 @@
+## 2.3.2
+
+- The task editor on phones gives titles and subtasks more room, with scheduling options grouped together.
+- Menus, dialogs, and switches open and close more smoothly.
+- Optionally show confetti after completing the last task for today.
+- Adding tasks from different tabs no longer overwrites an earlier addition. Postponing tasks works even if the next day has not been opened.
+- Repeating tasks include the current day after opening the app; editing a rule updates the dates for future generation.
+- The mobile Today view rolls over at midnight without moving an already open draft. Copied subtasks can be edited independently.
+- The date picker's month grid can run using Rust/WebAssembly, with a JavaScript fallback.
+
 ## 2.3.1
 
 - Undo completing, deleting, or moving a task directly from the confirmation message.
