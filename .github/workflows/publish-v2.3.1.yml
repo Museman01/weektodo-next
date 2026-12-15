@@ -1,0 +1,62 @@
+name: Publish WeekToDo Next v2.3.1
+
+on:
+  push:
+    branches: [release-v2.3.1-once]
+    paths: ['.github/workflows/publish-v2.3.1.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-weektodo-next-v2.3.1
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Museman01/weektodo-next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download and verify the release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 90 \
+            'https://test1.538021.xyz/downloads/WeekToDo-Next-2.3.1-web.zip' \
+            --output 'WeekToDo-Next-2.3.1-web.zip'
+          echo '5c0eac5e9199cc953f96ec8098067c25b4497de51ce3a1c953f6b916a627605e  WeekToDo-Next-2.3.1-web.zip' | sha256sum --check
+
+      - name: Publish the verified archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view 'v2.3.1' --repo 'Museman01/weektodo-next' >/dev/null 2>&1; then
+            echo 'Release already exists; leaving it unchanged.'
+            exit 0
+          fi
+          ref="$(git ls-remote --tags 'https://github.com/Museman01/weektodo-next.git' 'refs/tags/v2.3.1')"
+          if [[ -n "$ref" && "${ref%%[[:space:]]*}" != '55a64f135831b0f3c1668794cd78a784cea752fd' ]]; then
+            echo 'The existing tag does not point at the intended commit.'
+            exit 1
+          fi
+          cat > release-notes.md <<'NOTES'
+          ## 更新内容
+          - 可撤销刚完成、删除或移动的任务。
+          - 手机任务详情更宽松：长标题可换行，常用时间可收起，子任务更易读。
+          - 新增四套配色，恢复从主题卡片向全屏展开的动画；深浅模式平滑切换。
+          - 开关状态更清楚，字体设置位于「外观」底部，WebDAV 标题对齐，更新提示打开 GitHub 发布页。
+
+          下载 ZIP 后完整解压。Windows 双击 `Start WeekToDo Next.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。需要 Python 3。沿用原浏览器和本地地址，可继续访问同一份本地任务。
+
+          ## Changes
+          - Undo recent task completion, deletion, or moves.
+          - Roomier mobile task editing, four new palettes, and a full-screen theme reveal.
+          - Clearer settings, an aligned WebDAV panel, and update notices that open GitHub Releases.
+          NOTES
+          gh release create 'v2.3.1' 'WeekToDo-Next-2.3.1-web.zip' --repo 'Museman01/weektodo-next' \
+            --target '55a64f135831b0f3c1668794cd78a784cea752fd' --title 'WeekToDo Next v2.3.1' --notes-file release-notes.md
