@@ -613,7 +613,7 @@ export default {
       }
     },
     seeChangeLog: function () {
-      window.open("https://weektodo.me/changelog", "_blank");
+      window.open("https://github.com/Museman01/weektodo-next/releases", "_blank", "noopener,noreferrer");
     },
     syncElectronConfig: function () {
       const { ipcRenderer } = require("electron");

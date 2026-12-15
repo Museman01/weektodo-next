@@ -4,6 +4,7 @@
 - A less crowded task editor on phones, with wrapping titles, collapsible time presets, and more room for subtasks.
 - Four new palettes, a full-screen theme reveal, and a smooth light/dark transition.
 - Clearer settings switches, font controls at the end of Appearance, and a centered WebDAV Sync row.
+- Update notifications open the WeekToDo Next release notes on GitHub.
 
 ## 2.3.0
 
