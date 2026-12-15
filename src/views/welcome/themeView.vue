@@ -8,16 +8,13 @@
     <div class="col-md-8">
       <div>
         <h4> {{ $t('welcome.theme') }}</h4>
-        <text> {{ $t('welcome.themeText') }}
-        </text>
-        <div style="padding-left: 50px;" class="pt-4">
-          <label class="form-check-label"><i class="bi-sun"></i></label>
-          <div class="form-check form-switch form-check-inline">
-            <input class="form-check-input" type="checkbox" v-model="darkTheme"
-              @change="changeDarkTheme">
-          </div>
-          <label class="form-check-label"><i class="bi-moon-stars"></i></label>
+        <p>{{ $t("welcome.themeText") }}</p>
+        <div class="form-check form-switch mt-3">
+          <input class="form-check-input" type="checkbox" id="welcome-dark-mode"
+            v-model="darkTheme" @change="changeDarkTheme">
+          <label class="form-check-label" for="welcome-dark-mode">{{ $t("settings.darkTheme") }}</label>
         </div>
+        <p class="small mt-2">{{ $t("welcome.themeHint") }}</p>
       </div>
     </div>
   </div>
@@ -36,7 +33,7 @@ import configRepository from "../../repositories/configRepository";
 import isElectron from "is-electron";
 
 export default {
-  name: "languageView",
+  name: "themeView",
   data() {
     return {
       darkTheme: this.$store.getters.config.darkTheme

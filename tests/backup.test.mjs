@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { IDBFactory } from "fake-indexeddb";
+import { backupStores, parseBackup, readBackup, restoreBackup } from "../src/helpers/backupData.mjs";
+
+const currentTask = { text: "原有任务", listId: "20261215", subTaskList: [] };
+const targetTask = {
+  text: "核对计划", listId: "研究", desc: "本地笔记", checked: false,
+  subTaskList: [{ text: "核对图表", checked: true }],
+};
+const rule = "DTSTART:20261216T090000Z\nRRULE:FREQ=WEEKLY";
+const modern = {
+  config: JSON.stringify({ version: "2.2.0", language: "zh-CN" }),
+  customTodoListIds: JSON.stringify([{ listId: "研究", listName: "研究" }]),
+  todoLists: { "研究": [targetTask], "20261216": [] },
+  repeating_events: { weekly: { id: "weekly", repeating_rule: rule, data: targetTask } },
+  repeating_events_by_date: { "20261216": { weekly: true } },
+};
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const request = new IDBFactory().open("weekToDo");
+    request.onupgradeneeded = () => {
+      for (const name of Object.values(backupStores)) request.result.createObjectStore(name);
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+}
+
+async function setup() {
+  const db = await openDb();
+  const values = new Map([["unrelated", "keep me"]]);
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  await restoreBackup(db, storage, parseBackup(JSON.stringify({
+    config: '{"language":"en"}',
+    todoLists: { "20261215": [currentTask] },
+  })));
+  return { db, storage };
+}
+
+test("v2.2 backup round-trips lists, settings, subtasks, notes and recurrence", async () => {
+  const { db, storage } = await setup();
+  let validated = 0;
+  const parsed = parseBackup(JSON.stringify(modern), (ruleText) => {
+    assert.equal(ruleText, rule);
+    validated++;
+  });
+  assert.equal(validated, 1);
+  await restoreBackup(db, storage, parsed);
+  const exported = JSON.parse(JSON.stringify(await readBackup(db, storage)));
+  const restoredConfig = JSON.parse(exported.config);
+  assert.deepEqual(restoredConfig, { version: "2.2.0", language: "zh-CN", importing: true });
+  exported.config = modern.config;
+  assert.deepEqual(exported, modern);
+  assert.equal(storage.getItem("unrelated"), "keep me");
+  db.close();
+});
+
+test("legacy backups without recurrence tables are accepted and clear old recurrence data", async () => {
+  const { db, storage } = await setup();
+  await restoreBackup(db, storage, parseBackup(JSON.stringify(modern)));
+  await restoreBackup(db, storage, parseBackup('{"config":"{}","todoLists":{}}'));
+  assert.deepEqual(JSON.parse(JSON.stringify(await readBackup(db, storage))), {
+    config: '{"importing":true}', customTodoListIds: "[]", todoLists: {},
+    repeating_events: {}, repeating_events_by_date: {},
+  });
+  db.close();
+});
+
+test("invalid JSON, missing tables, and malformed settings, tasks and recurring rules are rejected", () => {
+  for (const payload of [
+    "{", "null", '{"config":"{}"}',
+    JSON.stringify({ ...modern, config: "[]" }),
+    JSON.stringify({ ...modern, customTodoListIds: "{}" }),
+    JSON.stringify({ ...modern, todoLists: { list: [{ text: 123 }] } }),
+    JSON.stringify({ config: modern.config, todoLists: {} }),
+    JSON.stringify({ ...modern, repeating_events: undefined }),
+    JSON.stringify({ ...modern, repeating_events: null }),
+    JSON.stringify({ ...modern, repeating_events_by_date: { "20261216": [] } }),
+  ]) assert.throws(() => parseBackup(payload));
+  assert.throws(() => parseBackup(JSON.stringify(modern), () => { throw Error("invalid recurrence"); }));
+});
+
+test("a failed database write rolls back clears and preserves old settings", async () => {
+  const { db, storage } = await setup();
+  const before = await readBackup(db, storage);
+  const backup = parseBackup(JSON.stringify(modern));
+  // Inject a write failure after other transaction requests have already been queued.
+  backup.stores.repeating_events.weekly.data.inMemoryOnly = () => {};
+  await assert.rejects(restoreBackup(db, storage, backup), { name: "DataCloneError" });
+  assert.deepEqual(await readBackup(db, storage), before);
+  db.close();
+});
+
+test("a settings write failure aborts the database transaction and restores old settings", async () => {
+  const { db, storage } = await setup();
+  const before = await readBackup(db, storage);
+  const setItem = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === "customTodoListIds") throw new Error("storage quota");
+    setItem(key, value);
+  };
+  await assert.rejects(restoreBackup(db, storage, parseBackup(JSON.stringify(modern))), /storage quota/);
+  assert.deepEqual(await readBackup(db, storage), before);
+  assert.equal(storage.getItem("unrelated"), "keep me");
+  db.close();
+});

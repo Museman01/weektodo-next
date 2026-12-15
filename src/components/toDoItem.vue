@@ -1,7 +1,7 @@
 <template>
   <div class="item-drop-zone" @dragenter.self="onDragenter" @dragleave.self="onDragleave" @drop="onDragleave"
     :class="[{ 'drag-hover': todoDragHover }]">
-    <div class="todo-item-container" :class="{ 'compact-view': compactView }" ref="itemContainer">
+    <div class="todo-item-container task-pill" :class="{ 'compact-view': compactView, 'task-pill--completed': toDo.checked }" ref="itemContainer">
       <div v-if="!editing" class="inline-todo-item d-flex flex-column" @mouseenter="showToDoItem">
         <div class="d-flex">
           <span class="noselect item-text" :class="{ 'checked-todo': toDo.checked, 'compact-view': compactView }"
@@ -148,7 +148,6 @@ export default {
 }
 
 .item-text {
-  transition: width 2s, height 2s, transform 2s;
   width: 1rem;
   min-height: 1.2rem;
   line-height: 1.3rem;
@@ -165,7 +164,6 @@ export default {
 }
 
 .item-time {
-  transition: width 2s, height 2s, transform 2s;
   height: 1.2rem;
   line-height: 1.3rem;
   font-size: 0.865rem;

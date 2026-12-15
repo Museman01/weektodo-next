@@ -1,0 +1,272 @@
+/* Optional palettes: soft, offset shapes rather than an image under text. */
+#app-container[data-week-background]:not([data-background-family="flat"]),
+[data-week-background]:not([data-background-family="flat"]) > .theme-art {
+  background-color: var(--week-canvas);
+  background-image:
+    radial-gradient(ellipse 70% 78% at 10% 30%, color-mix(in srgb, var(--week-bloom) 21%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 65% 74% at 92% 74%, color-mix(in srgb, var(--week-petal) 35%, transparent) 0%, transparent 100%);
+}
+
+/* Scope the expressive system to opt-in themes; Original keeps the upstream styles. */
+#app-container[data-week-background]:not([data-background-family="flat"]) {
+  color: var(--week-ink);
+
+  .side-bar {
+    background-color: var(--week-floor);
+    border-inline-end: 1px solid var(--week-line);
+    color: var(--week-muted);
+  }
+
+  .side-bar > i, .side-bar .sidebar-icon {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 18px;
+    color: var(--week-muted);
+  }
+
+  .side-bar > i:hover, .side-bar .sidebar-icon:hover, .slider-btn:hover {
+    color: var(--week-onPetal);
+    background: var(--week-petal);
+    border-radius: 999px;
+  }
+
+  .side-bar > .bi-clipboard-plus {
+    border-radius: 15px;
+    color: var(--week-onBloom);
+    background: var(--week-bloom);
+  }
+
+  .side-bar > .bi-clipboard-plus:hover {
+    color: var(--week-onPrimary);
+    background: var(--week-primary);
+  }
+
+  .weekly-to-do-header {
+    background: var(--week-surface);
+    border-radius: 18px;
+    color: var(--week-ink);
+    min-height: 3.45rem;
+  }
+
+  .weekly-to-do-header:has(.today-date) {
+    background: var(--week-bloom);
+    color: var(--week-onBloom);
+    border-radius: 24px 24px 16px 16px;
+  }
+
+  .weekly-to-do-subheader, .weekly-to-do-header .header-menu-icons {
+    color: inherit;
+  }
+
+  .weekly-to-do-header .list-progress {
+    display: inline-block;
+    padding: 0.12em 0.45em;
+    border-radius: 999px;
+    background: var(--week-petal);
+    color: var(--week-onPetal);
+  }
+
+  .item-text:not(.checked-todo), .item-time:not(.checked-todo) {
+    color: var(--week-ink);
+  }
+
+  .old-date .item-text:not(.checked-todo), .old-date .item-time:not(.checked-todo),
+  .todo-item-container .checked-todo {
+    color: var(--week-muted);
+  }
+
+  .dropdown-menu, .toast {
+    background: var(--week-raised);
+    color: var(--week-ink);
+    border-radius: 16px;
+    border-color: var(--week-line);
+  }
+
+  .dropdown-item { color: var(--week-ink); }
+  .dropdown-item:hover, .dropdown-item:focus-visible, .dropdown-item:active {
+    background: var(--week-petal);
+    color: var(--week-onPetal);
+  }
+
+  .modal-content {
+    border-radius: 28px;
+    background: var(--week-raised);
+    color: var(--week-ink);
+    border: 1px solid var(--week-line);
+  }
+
+  .modal-header, .modal-footer, .horizontal-divider {
+    border-color: var(--week-line);
+  }
+
+  .modal-content .btn, .close-modal {
+    border-radius: 999px;
+    color: var(--week-onPetal);
+    background: var(--week-petal);
+    border-color: transparent !important;
+    min-height: 36px;
+  }
+
+  .modal-content .btn:hover, .close-modal:hover {
+    color: var(--week-onPrimary);
+    background: var(--week-primary);
+  }
+
+  .modal-footer .btn:last-child,
+  #export-data-btn, #import-data-btn {
+    color: var(--week-onPrimary);
+    background: var(--week-primary);
+  }
+
+  .modal-footer .btn:last-child:hover,
+  #export-data-btn:hover, #import-data-btn:hover {
+    color: var(--week-onBloom);
+    background: var(--week-bloom);
+  }
+
+  #clear-data-btn {
+    color: var(--week-onAccent);
+    background: var(--week-accent);
+  }
+
+  input[type="text"], textarea, .form-select {
+    border-radius: 10px;
+    color: var(--week-ink);
+    background-color: var(--week-floor);
+  }
+
+  .form-switch .form-check-input {
+    background-color: var(--week-highest);
+    border-color: var(--week-outline);
+  }
+
+  .form-switch .form-check-input:checked {
+    background-color: var(--week-primary);
+    border-color: var(--week-primary);
+  }
+
+  .form-range::-webkit-slider-thumb { background-color: var(--week-primary); }
+  .form-range::-moz-range-thumb { background-color: var(--week-primary); }
+
+  #config-links-menu .list-group-item {
+    color: var(--week-ink);
+    border-radius: 999px;
+    margin: 2px 0.35rem;
+  }
+  #config-links-menu .list-group-item:hover {
+    color: var(--week-onPetal);
+    background: var(--week-petal);
+  }
+
+  @each $tab in general, behavior, display, notifications, data, language {
+    #configModal:has(#config-#{$tab}-tab.active) [data-config-target="config-#{$tab}-tab"] {
+      color: var(--week-onBloom);
+      background: var(--week-bloom);
+    }
+  }
+
+  .modal-content .btn:focus-visible, .dropdown-item:focus-visible,
+  .side-bar a:focus-visible, input:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--week-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app-container[data-week-background]:not([data-background-family="flat"]) {
+    .side-bar i, .dropdown-item, .modal-content .btn { transition: none; }
+  }
+}
+
+[data-background-family="flat"] > .theme-art {
+  background-color: var(--week-canvas, inherit);
+}
+#app-container[data-background-family="flat"]:not([data-week-background="classic"]) {
+  background: var(--week-canvas);
+  color: var(--week-ink);
+  .side-bar, .modal-content { background: var(--week-floor); color: var(--week-ink); }
+  .weekly-to-do-header { background: var(--week-surface); color: var(--week-ink); }
+  .weekly-to-do-subheader, .old-date .item-text { color: var(--week-muted); }
+}
+
+#app-container[data-week-background][data-background-family="glass"] {
+  background-image:
+    radial-gradient(ellipse 68% 72% at 12% 34%, color-mix(in srgb, var(--week-bloom) 36%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 62% 70% at 90% 75%, color-mix(in srgb, var(--week-petal) 42%, transparent) 0%, transparent 100%);
+}
+// Glass belongs to the interface around tasks, not to stacked content layers.
+@mixin glass-controls {
+  .side-bar, .weekly-to-do-header, .modal-content, .dropdown-menu {
+    @content;
+  }
+}
+
+@supports ((backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px))) {
+  #app-container[data-week-background][data-background-family="glass"] {
+    @include glass-controls {
+      background-color: var(--glass-surface);
+      background-image: linear-gradient(145deg, var(--glass-reflection), transparent 54%);
+      border: 1px solid var(--glass-edge);
+      box-shadow: inset 0 1px 0 var(--glass-reflection), 0 4px 14px var(--glass-shadow);
+      -webkit-backdrop-filter: var(--glass-filter);
+      backdrop-filter: var(--glass-filter);
+    }
+
+    .weekly-to-do-header:has(.today-date) {
+      background-color: var(--glass-surface);
+      box-shadow: inset 0 1px 0 var(--glass-reflection), inset 0 -2px 0 var(--week-primary);
+    }
+
+    .task-pill {
+      background-color: var(--glass-content);
+      border: 1px solid var(--week-line);
+      box-shadow: none;
+    }
+
+    .task-pill--entry {
+      background-color: transparent;
+    }
+
+    // A menu opened over the modal uses one solid elevation, not a second glass sheet.
+    .modal-content .dropdown-menu {
+      background: var(--week-raised);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  #app-container[data-week-background="glassPrism"][data-background-family="glass"] {
+    @include glass-controls {
+      background-image:
+        radial-gradient(ellipse 42% 110% at 98% 100%, color-mix(in srgb, var(--week-accent) 22%, transparent), transparent 83%),
+        linear-gradient(132deg, var(--glass-reflection), transparent 22%, transparent 76%, var(--glass-reflection));
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  #app-container[data-week-background][data-background-family="glass"] {
+    @include glass-controls {
+      background: var(--week-surface);
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    &[data-week-background="glassPrism"] {
+      @include glass-controls { background: var(--week-surface); }
+    }
+    .task-pill { background: var(--week-surface); }
+  }
+}
+
+@media print {
+  #app-container[data-week-background]:not([data-week-background="classic"]) {
+    background: #fff;
+    .weekly-to-do-header, .weekly-to-do-header:has(.today-date) { background: none; color: #222; }
+    .weekly-to-do-header .list-progress { background: none; color: #222; }
+    .item-text:not(.checked-todo), .item-time:not(.checked-todo) { color: #222; }
+    .weekly-to-do-subheader { color: #444; }
+  }
+}

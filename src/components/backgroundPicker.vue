@@ -1,0 +1,152 @@
+<template>
+  <div class="background-picker mb-3">
+    <h6 class="picker-heading">{{ $t("settings.backgroundPick") }}</h6>
+    <fieldset v-for="group in groups" :key="group.id" class="background-group">
+      <legend>{{ $t("settings.backgroundGroups." + group.id) }}</legend>
+      <section v-for="section in group.sections" :key="section.id" class="background-section">
+        <h6 v-if="group.sections.length > 1" class="section-heading">
+          {{ $t("settings.backgroundGroups." + section.id) }}
+        </h6>
+        <div class="background-options">
+          <label v-for="name in section.names" :key="name" class="background-choice">
+            <input
+              type="radio"
+              name="week-background"
+              :value="name"
+              :checked="selectedName === name"
+              @change="$emit('select', name)"
+            />
+            <span class="choice-card" :style="preview(name, dark)" :data-week-background="name"
+              :data-background-family="section.id">
+              <span class="theme-art background-swatch" aria-hidden="true">
+                <span class="swatch-block"></span><span class="swatch-accent"></span>
+              </span>
+              <span class="choice-title">{{ $t("settings.backgroundNames." + name) }}</span>
+              <span v-if="section.id === 'glass'" class="choice-description">
+                {{ $t("settings.glassDescriptions." + name) }}
+              </span>
+            </span>
+          </label>
+        </div>
+      </section>
+    </fieldset>
+  </div>
+</template>
+
+<script>
+import { backgroundGroups, backgroundTokens, getBackgroundName } from "../helpers/backgroundThemes.mjs";
+
+export default {
+  name: "backgroundPicker",
+  emits: ["select"],
+  props: { value: String, dark: Boolean },
+  data: () => ({ groups: backgroundGroups }),
+  computed: {
+    selectedName() { return getBackgroundName(this.value); },
+  },
+  methods: { preview: backgroundTokens },
+};
+</script>
+
+<style scoped>
+.picker-heading { margin-bottom: 0.65rem; }
+.background-group + .background-group {
+  border-top: 1px solid var(--week-line, rgba(127, 127, 127, 0.32));
+  padding-top: 0.65rem;
+}
+.background-group legend {
+  font-size: 0.9rem;
+  font-weight: 600;
+  float: none;
+  margin: 0 0 0.4rem;
+}
+.background-section { margin: 0 0 0.75rem; }
+.section-heading { font-size: 0.77rem; margin-bottom: 0.35rem; }
+.background-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+  gap: 0.45rem;
+}
+.background-choice {
+  position: relative;
+  cursor: pointer;
+  min-width: 0;
+}
+.background-choice input {
+  position: absolute;
+  opacity: 0;
+}
+.choice-card {
+  --week-surface: #f8f9fa;
+  --week-ink: #293145;
+  display: block;
+  padding: 5px;
+  min-height: 70px;
+  background: var(--week-surface);
+  color: var(--week-ink);
+  border: 2px solid transparent;
+  border-radius: 16px 16px 11px 11px;
+  text-align: center;
+}
+.dark-theme .choice-card {
+  --week-surface: #262930;
+  --week-ink: #e1e5eb;
+}
+.background-choice input:checked + .choice-card {
+  border-color: currentColor;
+}
+.background-choice input:focus-visible + .choice-card {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.background-swatch {
+  position: relative;
+  display: block;
+  height: 36px;
+  border-radius: 11px 11px 7px 7px;
+  background-color: #fff;
+  border: 1px solid rgba(127, 127, 127, 0.24);
+}
+.dark-theme .background-swatch {
+  background-color: #13171d;
+}
+.swatch-block, .swatch-accent {
+  position: absolute;
+  display: block;
+}
+.swatch-block {
+  background: var(--week-petal, #e5e6ec);
+  border-radius: 8px 8px 4px 4px;
+  width: 54%;
+  height: 15px;
+  inset: auto auto 4px 4px;
+}
+.swatch-accent {
+  background: var(--week-primary, #515867);
+  width: 25%;
+  height: 10px;
+  border-radius: 999px;
+  inset: 4px 5px auto auto;
+}
+.choice-card[data-background-family="glass"] .swatch-block {
+  background: linear-gradient(135deg, var(--glass-reflection), transparent 70%), var(--glass-surface);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-reflection);
+}
+.choice-card[data-background-family="flat"] .swatch-block {
+  background: var(--week-surface, #e5e6ec);
+}
+.choice-description {
+  display: block;
+  font-size: 0.7rem;
+  margin-top: 3px;
+  line-height: 1.25;
+}
+.choice-card[data-background-family="glass"] { min-height: 90px; }
+.choice-title {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+</style>

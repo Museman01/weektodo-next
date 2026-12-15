@@ -6,13 +6,23 @@
       <div v-if="!customTodoList">
         <h4 :class="{ 'today-date': is_today }">
           {{ moments(id).locale(language).format("dddd") }}
+          <span class="list-progress">
+            <span aria-hidden="true">({{ progress.completed }}/{{ progress.total }})</span>
+            <span class="visually-hidden">{{ $t("ui.listProgress", progress) }}</span>
+          </span>
         </h4>
         <span class="weekly-to-do-subheader">
           {{ moments(id).locale(language).format("LL") }}
         </span>
       </div>
       <div v-else>
-        <h4 v-show="!editing" @dblclick="editToDoListName"> {{ todo_list_name }} </h4>
+        <h4 v-show="!editing" @dblclick="editToDoListName">
+          {{ todo_list_name }}
+          <span class="list-progress">
+            <span aria-hidden="true">({{ progress.completed }}/{{ progress.total }})</span>
+            <span class="visually-hidden">{{ $t("ui.listProgress", progress) }}</span>
+          </span>
+        </h4>
         <input class="custom-todo-input" v-show="editing" type="text" v-model="name" ref="cTodoInput" @blur="doneEdit()"
           @keyup.enter="doneEdit()" @keyup.esc="cancelEdit()" />
       </div>
@@ -65,6 +75,7 @@
 </template>
 
 <script>
+import { listProgress } from "../helpers/listProgress.mjs";
 import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
 import customToDoListIdsRepository from "../repositories/customToDoListIdsRepository";
@@ -189,6 +200,9 @@ export default {
     }
   },
   computed: {
+    progress() {
+      return listProgress(this.toDoList);
+    },
     is_today: function () {
       return moment().format("YYYYMMDD") == this.id;
     },
@@ -223,6 +237,19 @@ export default {
   font-size: 21px;
   text-transform: capitalize;
   min-height: 25px;
+}
+
+.list-progress {
+  margin-inline-start: 0.25em;
+  font-size: 0.72em;
+  font-weight: normal;
+  color: #666;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dark-theme .list-progress {
+  color: #aeb8c2;
 }
 
 .weekly-to-do-subheader {

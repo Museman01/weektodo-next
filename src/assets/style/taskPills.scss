@@ -1,0 +1,78 @@
+// The task's inline and hover renderings share the same contour.
+#app-container {
+  --task-radius: 15px;
+  --task-neutral: #f4f5f7;
+  --task-hover-neutral: #e9edf2;
+  --task-complete-neutral: #f7f8fa;
+  --task-outline-neutral: #dfe3e9;
+  --task-focus-neutral: #235a95;
+
+  &.dark-theme {
+    --task-neutral: #222832;
+    --task-hover-neutral: #2c3542;
+    --task-complete-neutral: #1c222c;
+    --task-outline-neutral: #354051;
+    --task-focus-neutral: #a7cdff;
+  }
+
+  .item-drop-zone {
+    padding-block: 2px;
+    border-radius: var(--task-radius);
+  }
+
+  .task-pill {
+    box-sizing: border-box;
+    border-bottom: 0;
+    border-radius: var(--task-radius);
+    background-color: var(--week-surface, var(--task-neutral));
+  }
+
+  .task-pill--completed {
+    background-color: var(--week-floor, var(--task-complete-neutral));
+    box-shadow: inset 0 0 0 1px var(--week-line, var(--task-outline-neutral));
+  }
+
+  .item-drop-zone:hover .task-pill,
+  .task-pill#todo-item-active {
+    background-color: var(--week-raised, var(--task-hover-neutral));
+  }
+
+  .task-pill .todo-input {
+    border-radius: inherit;
+    background-color: transparent;
+  }
+
+  .task-pill:focus-within {
+    outline: 2px solid var(--week-primary, var(--task-focus-neutral));
+    outline-offset: -2px;
+  }
+
+  .task-pill .item-time {
+    margin-inline-end: 5px;
+  }
+
+  .task-pill--entry {
+    margin-block: 2px;
+    min-height: 26px;
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--week-line, var(--task-outline-neutral));
+  }
+
+  .drag-hover, .fake-drag-hover .task-pill--entry {
+    border-radius: var(--task-radius);
+    background-color: var(--week-petal, var(--task-hover-neutral));
+  }
+
+  .fake-lines {
+    background-image: repeating-linear-gradient(
+      to bottom, transparent 0 25px, var(--week-line, var(--task-outline-neutral)) 25px 26px
+    );
+  }
+}
+
+@media print {
+  #app-container .task-pill {
+    background: transparent;
+    box-shadow: none;
+  }
+}

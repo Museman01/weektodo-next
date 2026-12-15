@@ -1,0 +1,126 @@
+export const backupStores = {
+  todoLists: "todo_lists",
+  repeating_events: "repeating_events",
+  repeating_events_by_date: "repeating_events_by_date",
+};
+
+const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const id = (value) => typeof value === "string" && value.length > 0;
+const invalid = () => { throw new Error("Invalid WeekToDo backup"); };
+
+export function parseBackup(text, validateRule) {
+  const raw = JSON.parse(text);
+  if (!record(raw) || typeof raw.config !== "string" || !record(raw.todoLists)) invalid();
+  const config = JSON.parse(raw.config);
+  const lists = raw.customTodoListIds == null ? [] : JSON.parse(raw.customTodoListIds);
+  if (!record(config) || !Array.isArray(lists) ||
+      !lists.every((list) => record(list) && id(list.listId) && typeof list.listName === "string")) invalid();
+
+  const stores = { todoLists: raw.todoLists };
+  for (const [listId, tasks] of Object.entries(stores.todoLists)) {
+    if (!id(listId) || !Array.isArray(tasks) || !tasks.every(validTask)) invalid();
+  }
+
+  const hasRules = Object.prototype.hasOwnProperty.call(raw, "repeating_events");
+  const hasDates = Object.prototype.hasOwnProperty.call(raw, "repeating_events_by_date");
+  if (hasRules !== hasDates || (config.version === "2.2.0" && !hasRules)) invalid();
+  for (const name of ["repeating_events", "repeating_events_by_date"]) {
+    const entries = hasRules ? raw[name] : {};
+    if (!record(entries)) invalid();
+    stores[name] = entries;
+  }
+
+  for (const [key, entry] of Object.entries(stores.repeating_events)) {
+    if (!id(key) || !record(entry) || String(entry.id) !== key ||
+        typeof entry.repeating_rule !== "string" || !validTask(entry.data)) invalid();
+    if (validateRule) validateRule(entry.repeating_rule);
+  }
+
+  for (const day of Object.values(stores.repeating_events_by_date)) {
+    if (!record(day) || !Object.values(day).every((value) => typeof value === "boolean")) invalid();
+  }
+
+  return { config, lists, stores };
+}
+
+function validTask(task) {
+  return record(task) && typeof task.text === "string" &&
+    (task.subTaskList == null || (Array.isArray(task.subTaskList) &&
+      task.subTaskList.every((subtask) => record(subtask) && typeof subtask.text === "string")));
+}
+
+export function readBackup(db, storage) {
+  const snapshot = {};
+  for (const key of ["config", "customTodoListIds"]) {
+    snapshot[key] = storage.getItem(key);
+  }
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(Object.values(backupStores), "readonly");
+    tx.onabort = () => reject(tx.error || new Error("Backup read aborted"));
+    tx.oncomplete = () => resolve(snapshot);
+    for (const [key, storeName] of Object.entries(backupStores)) {
+      snapshot[key] = Object.create(null);
+      const request = tx.objectStore(storeName).openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (cursor) {
+          snapshot[key][cursor.key] = cursor.value;
+          cursor.continue();
+        }
+      };
+    }
+  });
+}
+
+export function restoreBackup(db, storage, backup) {
+  const settings = [
+    ["config", JSON.stringify({ ...backup.config, importing: true })],
+    ["customTodoListIds", JSON.stringify(backup.lists)],
+  ];
+  const before = settings.map(([key]) => storage.getItem(key));
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(Object.values(backupStores), "readwrite");
+    let written = 0;
+    let failure;
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => {
+      try {
+        for (let i = written - 1; i >= 0; i--) {
+          const key = settings[i][0];
+          if (before[i] === null) storage.removeItem(key);
+          else storage.setItem(key, before[i]);
+        }
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      reject(failure || tx.error || new Error("Backup restore aborted"));
+    };
+
+    try {
+      for (const [name, storeName] of Object.entries(backupStores)) {
+        const store = tx.objectStore(storeName);
+        store.clear();
+        for (const [key, value] of Object.entries(backup.stores[name])) store.put(value, key);
+      }
+
+      // Runs after every write succeeds, while the transaction can still be aborted.
+      tx.objectStore(backupStores.todoLists).count().onsuccess = () => {
+        try {
+          for (const [key, value] of settings) {
+            storage.setItem(key, value);
+            written++;
+          }
+        } catch (error) {
+          failure = error;
+          tx.abort();
+        }
+      };
+    } catch (error) {
+      failure = error;
+      tx.abort();
+    }
+  });
+}

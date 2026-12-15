@@ -1,4 +1,4 @@
-import { createApp } from "vue";
+import { createApp, watch } from "vue";
 import App from "./App.vue";
 import { store } from "./store/store";
 import * as Sentry from "@sentry/vue";
@@ -45,6 +45,12 @@ Sentry.init({
   //   return event;
   // },
 });
+
+watch(
+  () => store.getters.config.language,
+  (locale) => { document.documentElement.lang = (locale || "en").replace("_", "-"); },
+  { immediate: true }
+);
 
 const app = createApp(App);
 

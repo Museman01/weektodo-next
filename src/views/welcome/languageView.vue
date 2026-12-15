@@ -6,34 +6,19 @@
     <div class="col-md-8">
       <div>
         <h4>{{ $t("welcome.welcome") }}</h4>
-        <text> {{ $t("welcome.welcomeText") }}</text>
+        <p>{{ $t("welcome.welcomeText") }}</p>
+        <p class="small">{{ $t("welcome.languageHint") }}</p>
         <div>
-          <label for="wizard-language" class="form-label"></label>
+          <label for="wizard-language" class="form-label">{{ $t("settings.language") }}</label>
           <select
             id="wizard-language"
             class="col-sm-9 form-select"
-            aria-label="Default select example"
             v-model="language"
             @change="changeLanguage"
           >
-            <option value="en">English</option>
-            <option value="es">Español</option>
-            <option value="fr">Français</option>
-            <option value="de">Deutsch</option>
-            <option value="it">Italiano</option>
-            <option value="pt">Português</option>
-            <option value="ru">русский</option>
-            <option value="hi">हिंदी</option>
-            <option value="ja">日本</option>
-            <option value="pl">Polski</option>
-            <option value="ar">عرب</option>
-            <option value="ko">한국어</option>
-            <option value="zh_cn">简体中文</option>
-            <option value="zh_tw">繁體中文</option>
-            <option value="uk">український</option>
-            <option value="tr">Türk</option>
-            <option value="vi">Tiếng Việt</option>
-            <option value="he">עִברִית</option>
+            <option v-for="option in interfaceLanguages" :key="option.id" :value="option.id">
+              {{ option.name }}
+            </option>
           </select>
         </div>
       </div>
@@ -51,12 +36,14 @@
 </template>
 
 <script>
+import { interfaceLanguages } from "../../helpers/interfaceLanguage.mjs";
 import configRepository from "../../repositories/configRepository";
 
 export default {
   name: "languageView",
   data() {
     return {
+      interfaceLanguages,
       language: this.$store.getters.config.language,
       isElectron: require("is-electron"),
     };

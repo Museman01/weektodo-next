@@ -1,10 +1,10 @@
 <template>
   <div class="modal fade" id="configModal" tabindex="-1"
-    aria-labelledby="exampleModalLabel" aria-hidden="true">
+    aria-labelledby="settings-modal-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title">{{ $t("settings.settings") }}</h5>
+          <h5 class="modal-title" id="settings-modal-title">{{ $t("settings.settings") }}</h5>
           <i class="bi-x close-modal" data-bs-dismiss="modal"></i>
         </div>
         <div class="modal-body px-0" style="display: flex">
@@ -100,7 +100,7 @@
                     v-model="configData.runInBackground" @change="setRunInBackground()" />
                 </div>
 
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
+                <div v-if="reportingAvailable" class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
                   <label class="form-check-label flex-fill" for="reportErrors">{{ $t("settings.reportErrors")
                   }}</label>
                   <input class="form-check-input" type="checkbox" id="reportErrors" v-model="configData.reportErrors"
@@ -165,6 +165,9 @@
                   <input class="form-check-input" type="checkbox" id="darkThemeSetting" v-model="configData.darkTheme"
                     @change="changeConfig('darkTheme', configData.darkTheme)" />
                 </div>
+
+                <background-picker :value="configData.backgroundTheme" :dark="configData.darkTheme"
+                  @select="changeConfig('backgroundTheme', $event)" />
 
                 <div v-if="isElectron()" class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
                   <label class="form-check-label" for="darkTrayIcon">{{
@@ -240,7 +243,7 @@
                 <label for="notificationSound" class="form-label">{{ $t("settings.notificationSound") }}:</label>
                 <div class="d-flex">
                   <select id="notificationSound" class="col-sm-9 form-select flex-fill"
-                    aria-label="Default select example" v-model="configData.notificationSound" @change="
+                    v-model="configData.notificationSound" @change="
                       changeConfig('notificationSound', configData.notificationSound)
                       ">
                     <option value="none">None</option>
@@ -263,6 +266,7 @@
             </div>
             <div class="tab-pane fade" id="config-data">
               <div class="d-flex flex-column mt-2 h-100">
+                <p class="small mb-3">{{ $t("settings.backupHelp") }}</p>
                 <div>
                   <div>
                     <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between align-items-center">
@@ -302,24 +306,9 @@
                 <label for="language" class="form-label">{{ $t("settings.language") }}:</label>
                 <select id="language" class="col-sm-9 form-select" aria-label="Default select example"
                   v-model="configData.language" @change="setLanguage">
-                  <option value="en">English</option>
-                  <option value="es">Español</option>
-                  <option value="fr">Français</option>
-                  <option value="de">Deutsch</option>
-                  <option value="it">Italiano</option>
-                  <option value="pt">Português</option>
-                  <option value="ru">русский</option>
-                  <option value="hi">हिंदी</option>
-                  <option value="ja">日本</option>
-                  <option value="pl">Polski</option>
-                  <option value="ar">عرب</option>
-                  <option value="ko">한국어</option>
-                  <option value="zh_cn">简体中文</option>
-                  <option value="zh_tw">繁體中文</option>
-                  <option value="uk">український</option>
-                  <option value="tr">Türk</option>
-                  <option value="vi">Tiếng Việt</option>
-                  <option value="he">עִברִית</option>
+                  <option v-for="option in interfaceLanguages" :key="option.id" :value="option.id">
+                    {{ option.name }}
+                  </option>
                 </select>
               </div>
             </div>
@@ -327,14 +316,22 @@
         </div>
       </div>
     </div>
-    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1056">
-      <toast-message ref="invalidFile" id="invalidFile" text="$t('settings.invalidFile')"></toast-message>
-    </div>
+  </div>
+  <comfirm-modal id="restoreBackupModal" :title="$t('settings.importData')"
+    :text="$t('settings.restoreBackupDetails')" ico="bi-cloud-arrow-up"
+    :okText="$t('settings.import')" @on-ok="restoreBackup" @on-cancel="pendingBackup = null">
+  </comfirm-modal>
+  <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1056">
+    <toast-message id="invalidFile" :text="$t('settings.invalidFile')"></toast-message>
+    <toast-message id="backupError" :text="$t('settings.backupError')"></toast-message>
   </div>
 </template>
 
 <script>
+import { interfaceLanguages } from "../helpers/interfaceLanguage.mjs";
+import backgroundPicker from "../components/backgroundPicker.vue";
 import configRepository from "../repositories/configRepository";
+import comfirmModal from "../components/comfirmModal.vue";
 import toastMessage from "../components/toastMessage";
 import exportTool from "../helpers/exportTool";
 import linkList from "../components/linkList";
@@ -344,13 +341,17 @@ import { Modal } from "bootstrap";
 
 export default {
   name: "configModal",
-  components: { toastMessage, linkList },
+  emits: ["change-columns"],
+  components: { toastMessage, linkList, comfirmModal, backgroundPicker },
   props: {
     configProp: { required: true },
   },
   data() {
     return {
+      interfaceLanguages,
       configData: this.$store.getters.config,
+      pendingBackup: null,
+      reportingAvailable: Boolean(process.env.VUE_APP_SENTRY_DNS),
     };
   },
   methods: {
@@ -369,19 +370,29 @@ export default {
         }
       });
     },
+    nextModal: function (currentId, nextId, whenShown) {
+      const current = document.getElementById(currentId);
+      const next = document.getElementById(nextId);
+      current.addEventListener("hidden.bs.modal", () => {
+        if (whenShown) next.addEventListener("shown.bs.modal", whenShown, { once: true });
+        Modal.getOrCreateInstance(next, { backdrop: "static", keyboard: false }).show();
+      }, { once: true });
+      Modal.getInstance(current).hide();
+    },
     exportData: function () {
-      let configModal = Modal.getInstance(document.getElementById("configModal"));
-      configModal.hide();
-      let exportingModal = new Modal(document.getElementById("exportingModal"), { backdrop: "static" });
-      exportingModal.show();
-      exportTool.export();
+      this.nextModal("configModal", "exportingModal", () => exportTool.export());
     },
     importData: function (event) {
-      let configModal = Modal.getInstance(document.getElementById("configModal"));
-      configModal.hide();
-      let importingModal = new Modal(document.getElementById("importingModal"), { backdrop: "static" });
-      importingModal.show();
-      exportTool.import(event);
+      const file = event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+      this.pendingBackup = file;
+      this.nextModal("configModal", "restoreBackupModal");
+    },
+    restoreBackup: function () {
+      const file = this.pendingBackup;
+      this.pendingBackup = null;
+      if (file) this.nextModal("restoreBackupModal", "importingModal", () => exportTool.import(file));
     },
     isElectron: function () {
       let isElectron = require("is-electron");

@@ -1,7 +1,7 @@
 <template>
-  <div id="todo-item-active" class="todo-item" ref="currentTodo" draggable="true"
+  <div id="todo-item-active" class="todo-item task-pill" ref="currentTodo" draggable="true"
     @dragstart="startDrag($event, activeTodo.toDo, activeTodo.index)" @dragend="endDrag()" @wheel="movingWheel"
-    :class="{ 'dragging': todoDragging }" @mouseleave="hideToDoItem">
+    :class="{ 'dragging': todoDragging, 'task-pill--completed': activeTodo.toDo.checked }" @mouseleave="hideToDoItem">
     <div class="d-flex">
       <span class="noselect item-text" :class="{ 'checked-todo': activeTodo.toDo.checked }" style="flex-grow: 1"
         @click="checkTodoClickhandler" @click.middle="showToDoDetails">
@@ -188,7 +188,6 @@ export default {
   }
 
   * {
-    transition: all 0.4s cubic-bezier(0.2, 1, 0.1, 1) 0s;
     pointer-events: all;
   }
 
@@ -214,7 +213,6 @@ export default {
 }
 
 .item-text {
-  transition: width 2s, height 2s, transform 2s;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -227,7 +225,6 @@ export default {
 }
 
 .item-time {
-  transition: width 2s, height 2s, transform 2s;
   height: 1.2rem;
   line-height: 1.3rem;
   font-size: 0.865rem;

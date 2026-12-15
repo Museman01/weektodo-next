@@ -8,15 +8,19 @@
     <div class="col-md-8">
       <div>
         <h4> {{$t('welcome.allReady')}}</h4>
-        <h6> {{$t('welcome.allReadyText')}} </h6>
-        <span class="sub-header"> {{$t('welcome.allReadySub')}} <i
-          class="bi-info-square"></i></span>
+        <p>{{ $t("welcome.allReadyText") }}</p>
+        <p class="small mb-0">{{ $t("welcome.allReadySub") }}</p>
       </div>
     </div>
   </div>
+  <div class="form-check mt-3">
+    <input id="welcome-samples" v-model="includeExamples" class="form-check-input" type="checkbox" />
+    <label for="welcome-samples" class="form-check-label">{{ $t("welcome.sampleTasks") }}</label>
+    <p class="small mb-0">{{ $t("welcome.sampleHint") }}</p>
+  </div>
   <div class="d-flex btn-footer mt-3">
     <button type="button" class="btn flex-fill" @click="back"><i class="bi-chevron-double-left"></i>
-      {{$t('welcome.next')}}
+      {{$t('welcome.back')}}
     </button>
     <button type="button" class="btn flex-fill" data-bs-dismiss="modal" @click="finish">{{$t('welcome.ready')}}</button>
   </div>
@@ -24,13 +28,14 @@
 </template>
 
 <script>
+    import configRepository from "../../repositories/configRepository";
     import initialDataCreator from "../../helpers/initialDataCreator";
 
     export default {
         name: "doneView",
         data() {
             return {
-                darkTheme: this.$store.getters.config.darkTheme
+                includeExamples: false
             }
         },
         methods: {
@@ -38,7 +43,9 @@
                 document.getElementById('welcome-3-tab').click();
             },
             finish: function () {
-                initialDataCreator.create(this);
+                this.$store.commit("updateConfig", { key: "firstTimeOpen", val: false });
+                configRepository.update(this.$store.getters.config);
+                if (this.includeExamples) initialDataCreator.create(this);
             }
         }
     }

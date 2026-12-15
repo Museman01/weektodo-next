@@ -1,0 +1,98 @@
+/* Let the decorative color wash blend instead of jumping between presets. */
+@property --week-bloom {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --week-petal {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+#app-container {
+  --motion-feedback: 120ms;
+  --motion-panel: 220ms;
+  --motion-theme: 280ms;
+  --motion-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  transition: background-color var(--motion-theme) var(--motion-standard),
+    color var(--motion-panel) var(--motion-standard),
+    --week-bloom var(--motion-theme) var(--motion-standard),
+    --week-petal var(--motion-theme) var(--motion-standard);
+
+  .side-bar, .weekly-to-do-header, .modal-content {
+    transition: background-color var(--motion-theme) var(--motion-standard),
+      border-color var(--motion-theme) var(--motion-standard);
+  }
+
+  .task-pill, .side-bar i, .sidebar-icon, .slider-btn, .dropdown-item,
+  .modal-content .btn, .list-group-item, .choice-card {
+    transition: background-color var(--motion-feedback) var(--motion-standard),
+      color var(--motion-feedback) var(--motion-standard),
+      border-color var(--motion-feedback) var(--motion-standard),
+      box-shadow var(--motion-feedback) var(--motion-standard);
+  }
+
+  .weekly-to-do-header .header-menu-icons, .divider-icons-container {
+    transition: opacity var(--motion-feedback) var(--motion-standard),
+      visibility var(--motion-feedback) var(--motion-standard),
+      color var(--motion-feedback) var(--motion-standard);
+  }
+
+  #todo-item-active .todo-item-remove, #todo-item-active .todo-item-menu {
+    transition: color var(--motion-feedback) var(--motion-standard);
+  }
+
+  .todo-lists-container {
+    transition: height var(--motion-panel) var(--motion-standard);
+  }
+
+  &.divider-dragging .todo-lists-container {
+    transition: none;
+  }
+
+  .modal.fade {
+    transition: opacity var(--motion-panel) var(--motion-standard);
+  }
+
+  .modal.fade .modal-dialog {
+    transform: translateY(8px) scale(0.99);
+    transition: transform var(--motion-panel) var(--motion-enter);
+  }
+
+  .modal.fade.show .modal-dialog {
+    transform: none;
+  }
+
+  .modal.fade:not(.show) .modal-dialog {
+    transition-duration: 160ms;
+    transition-timing-function: var(--motion-standard);
+  }
+
+  .tab-pane.fade, .toast.fade {
+    transition: opacity 160ms var(--motion-standard);
+  }
+
+  .dropdown-menu.show {
+    animation: week-menu-in 160ms var(--motion-enter) both;
+  }
+}
+
+@keyframes week-menu-in {
+  from { opacity: 0; translate: 0 -3px; }
+  to { opacity: 1; translate: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app-container, #app-container *,
+  .modal-backdrop.fade {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  #app-container .modal.fade .modal-dialog {
+    transform: none;
+  }
+}

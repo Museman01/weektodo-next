@@ -1,3 +1,4 @@
+import { normalizeInterfaceLanguage, preferredInterfaceLanguage } from "../helpers/interfaceLanguage.mjs";
 import storageRepository from "./storageRepository";
 import version_json from "../../public/version.json";
 import moment from "moment";
@@ -6,6 +7,11 @@ export default {
   load() {
     let config = storageRepository.get("config");
     if (config) {
+      const language = normalizeInterfaceLanguage(config.language);
+      if (config.language !== language) {
+        config.language = language;
+        storageRepository.set("config", config);
+      }
       return config;
     } else {
       let default_config = {
@@ -13,7 +19,7 @@ export default {
         customList: true,
         calendar: true,
         firstTimeOpen: true,
-        language: "en",
+        language: preferredInterfaceLanguage(typeof navigator === "undefined" ? [] : navigator.languages),
         version: version_json.version,
         checkUpdates: true,
         columns: 5,

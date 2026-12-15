@@ -59,7 +59,7 @@
         <li>
           <hr class="dropdown-divider" />
         </li>
-        <li>
+        <li v-if="isDesktop">
           <a href="https://weektodo.me/support-us" target="_blank" class="dropdown-item" type="button">
             <i class="bi-gift"></i> <span>{{ $t("donate.supportUs") }}</span>
           </a>
@@ -93,6 +93,7 @@ import languageHelper from "../../helpers/languageHelper.js";
 
 export default {
   name: "sideBar",
+  props: { isDesktop: { type: Boolean, default: false } },
   emits: ["changeDate"],
   components: {
     Datepicker,

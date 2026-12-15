@@ -1,9 +1,9 @@
 <template>
-  <div class="modal fade" id="aboutModal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
+  <div class="modal fade" id="aboutModal" tabindex="-1" aria-labelledby="about-modal-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title">{{ $t("about.about") }}</h5>
+          <h5 class="modal-title" id="about-modal-title">{{ $t("about.about") }}</h5>
           <i class="bi-x close-modal" data-bs-dismiss="modal"></i>
         </div>
         <div class="modal-body">
@@ -24,8 +24,8 @@
             />
             <!-- <h5 style="margin-top: 15px; margin-bottom: 2px;">WeekToDo</h5> -->
             <span class="mt-3" style="font-size: 0.75rem"
-              >{{ $t("about.version") }} {{ version }} •
-              <a
+              >{{ $t("about.version") }} {{ version }}
+              <a v-if="isDesktop"
                 href="https://weektodo.me/changelog"
                 target="_blank"
                 style="font-size: 0.75rem; cursor: pointer; opacity: 0.7; text-decoration: none"
@@ -34,11 +34,11 @@
               </a>
             </span>
             <span>
-              <div class="visit-site mt-2 mb-3" style="font-size: 0.75rem">
+              <div v-if="isDesktop" class="visit-site mt-2 mb-3" style="font-size: 0.75rem">
                 <a href="https://weektodo.me" target="_blank">{{ $t("about.site") }}</a>
               </div>
             </span>
-            <div class="d-flex align-self-center">
+            <div v-if="isDesktop" class="d-flex align-self-center">
               <a href="https://weektodo.me/blog/1" target="_blank" title="Blog"> <i class="bi-rss mx-2"></i></a>
               <!-- <a href="https://twitter.com/weektodo" target="_blank" title="Twitter"> <i class="bi-twitter mx-2"></i></a> -->
               <a href="https://github.com/manuelernestog/weektodo" target="_blank" title="Github">
@@ -50,29 +50,29 @@
           <div class="horizontal-divider mt-3 mb-3"></div>
           <div>
             <div style="margin-top: 10px">
-              <div class="row">
-                <a href="https://manuelernestog.github.io" target="_blank" class="row" style="text-decoration: none">
-                  <div class="col-md-3">
-                    <img
-                      class="align-self-center"
-                      src="Avatar.webp"
-                      alt="Manuel Ernesto Garcia"
-                      title="Manuel Ernesto Garcia"
-                      width="64"
-                    />
-                  </div>
-                  <div class="col-md-9 pt-3">
-                    <h6 class="mb-1">{{ $t("about.devName") }}</h6>
-                    <div style="font-size: 0.7rem; opacity: 0.7">{{ $t("about.dev") }}</div>
-                  </div>
-                </a>
-              </div>
+              <details class="original-developer" :open="isDesktop">
+                <summary v-if="!isDesktop">{{ $t("about.originalDeveloper") }}</summary>
+                <div class="row mt-2">
+                  <a href="https://manuelernestog.github.io" rel="noopener noreferrer" target="_blank" class="row"
+                    style="text-decoration: none">
+                    <div class="col-md-3">
+                      <img src="/Avatar.webp" alt="" width="64" />
+                    </div>
+                    <div class="col-md-9 pt-3">
+                      <h6 class="mb-1">Manuel Ernesto García</h6>
+                      <span class="small">{{ $t("about.dev") }}</span>
+                    </div>
+                  </a>
+                </div>
+                <a v-if="!isDesktop" class="small" href="https://github.com/manuelernestog/weektodo"
+                  rel="noopener noreferrer" target="_blank">{{ $t("about.originalRepository") }}</a>
+              </details>
               <div class="horizontal-divider mt-3 mb-2"></div>
               <div
                 class="text-center text-uppercase px-2 d-flex justify-content-center flex-wrap"
                 style="font-size: 0.8rem; opacity: 0.8; line-height: 20px"
               >
-                <a class="mx-2" href="https://weektodo.me#sponsors" target="_blank" style="text-decoration: none">
+                <a v-if="isDesktop" class="mx-2" href="https://weektodo.me#sponsors" target="_blank" style="text-decoration: none">
                   {{ $t("about.sponsors") }}
                 </a>
                 <a class="mx-2" style="text-decoration: none" href="https://weektodo.me/about" target="_blank">
@@ -87,7 +87,7 @@
                 <span style="margin-top: 10px; margin-right: 10px"
                   >{{ $t("about.madeWith") }} <i class="bi-heart-fill" style="color: red"></i> {{ $t("about.inCuba") }}</span
                 >
-                <a class="btn flex-fill" href="https://weektodo.me/support-us" target="_blank"
+                <a v-if="isDesktop" class="btn flex-fill" href="https://weektodo.me/support-us" target="_blank"
                   >{{ $t("donate.supportUs") }}
                 </a>
               </div>
@@ -98,8 +98,6 @@
     </div>
   </div>
 
-  <sponsor-modal ref="sponsorsModal"></sponsor-modal>
-  <collaborators-modal ref="collaboratorsModal"></collaborators-modal>
 </template>
 
 <script>
@@ -107,6 +105,7 @@ import version_json from "../../public/version.json";
 
 export default {
   name: "aboutModal",
+  props: { isDesktop: { type: Boolean, default: false } },
   data() {
     return {
       version: version_json.version,
@@ -123,6 +122,15 @@ export default {
 a,
 a:hover {
   color: unset;
+}
+
+.original-developer {
+  margin: 0.5rem 0;
+}
+
+.original-developer summary {
+  cursor: pointer;
+  font-size: 0.9rem;
 }
 
 .visit-site {

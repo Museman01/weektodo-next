@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { backgroundNames, backgroundGroups, backgroundTokens, getBackgroundName, getBackgroundFamily } from "../src/helpers/backgroundThemes.mjs";
+
+function luminance(hex) {
+  return hex.slice(1).match(/../g).map((pair) => {
+    const s = parseInt(pair, 16) / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, component, index) => sum + component * [0.2126, 0.7152, 0.0722][index], 0);
+}
+function contrast(a, b) {
+  const values = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+
+test("legacy backups and invalid theme values leave original styles intact", () => {
+  for (const value of [undefined, null, "not-a-theme", "classic", {}]) {
+    assert.equal(getBackgroundName(value), "classic");
+    assert.deepEqual(backgroundTokens(value, true), {});
+  }
+});
+
+test("twelve optional palettes define distinct light and dark backgrounds", () => {
+  const optional = backgroundNames.filter((name) => getBackgroundFamily(name) === "m3e");
+  assert.equal(optional.length, 12);
+  for (const darkMode of [false, true]) {
+    assert.equal(new Set(optional.map((name) => JSON.stringify(backgroundTokens(name, darkMode)))).size, 12);
+    for (const name of optional) {
+      const tokens = backgroundTokens(name, darkMode);
+      for (const [a, b] of [["surface", "ink"], ["surface", "muted"], ["primary", "onPrimary"],
+        ["bloom", "onBloom"], ["petal", "onPetal"], ["accent", "onAccent"]]) {
+        assert.ok(contrast(tokens["--week-" + a], tokens["--week-" + b]) >= 4.5,
+          name + " " + (darkMode ? "dark" : "light") + " " + a + "/" + b);
+      }
+    }
+  }
+  for (const name of optional) assert.notDeepEqual(backgroundTokens(name), backgroundTokens(name, true));
+});
+
+test("modern and traditional each keep one coherent set of selectable choices", () => {
+  assert.deepEqual(backgroundGroups.map((group) => group.id), ["modern", "traditional"]);
+  assert.equal(new Set(backgroundNames).size, 21);
+  assert.equal(getBackgroundFamily("glassFrost"), "glass");
+  assert.equal(getBackgroundFamily("paper"), "flat");
+  assert.equal(getBackgroundFamily("classic"), "flat");
+  assert.match(backgroundTokens("glassFrost", true)["--glass-surface"], /^rgba\(/);
+  assert.notDeepEqual(backgroundTokens("glassFrost"), backgroundTokens("glassFrost", true));
+  assert.equal(backgroundTokens("paper")["--glass-surface"], undefined);
+});
+
+test("white and beige paper are different flat palettes with readable text", () => {
+  assert.equal(getBackgroundFamily("white"), "flat");
+  assert.equal(getBackgroundFamily("paper"), "flat");
+  assert.equal(backgroundTokens("white")["--week-canvas"], "#ffffff");
+  assert.match(backgroundTokens("paper")["--week-canvas"], /^#[a-f0-9]{6}$/);
+  assert.notEqual(backgroundTokens("paper")["--week-canvas"], backgroundTokens("white")["--week-canvas"]);
+  for (const name of ["white", "paper"]) for (const dark of [false, true]) {
+    const tokens = backgroundTokens(name, dark);
+    assert.ok(contrast(tokens["--week-canvas"], tokens["--week-ink"]) >= 4.5);
+    assert.ok(contrast(tokens["--week-surface"], tokens["--week-muted"]) >= 4.5);
+  }
+});
+
+test("clear, satin and prism are distinct materials on the same palette", () => {
+  const ids = ["glassClear", "glassSilk", "glassPrism"];
+  for (const darkMode of [false, true]) {
+    const set = ids.map((name) => backgroundTokens(name, darkMode));
+    assert.equal(new Set(set.map((x) => x["--glass-filter"])).size, 3);
+    assert.equal(new Set(set.map((x) => x["--glass-surface"])).size, 3);
+    assert.equal(new Set(set.map((x) => x["--week-canvas"])).size, 1);
+    assert.equal(new Set(set.map((x) => x["--glass-content"])).size, 1);
+    assert.equal(new Set(set.map((x) => x["--glass-reflection"])).size, 3);
+  }
+});
+
+test("glass colors are quieter without sacrificing contrast", () => {
+  const spread = (hex) => {
+    const rgb = hex.slice(1).match(/../g).map((part) => parseInt(part, 16));
+    return Math.max(...rgb) - Math.min(...rgb);
+  };
+  for (const dark of [false, true]) {
+    const palette = backgroundTokens("lagoon", dark);
+    for (const name of ["glassClear", "glassSilk", "glassPrism", "glassFrost"]) {
+      const muted = backgroundTokens(name, dark);
+      for (const role of ["bloom", "petal", "accent"]) {
+        const key = "--week-" + role;
+        assert.ok(spread(muted[key]) < spread(palette[key]));
+      }
+      assert.ok(contrast(muted["--week-surface"], muted["--week-ink"]) >= 4.5);
+      assert.ok(contrast(muted["--week-primary"], muted["--week-onPrimary"]) >= 4.5);
+    }
+  }
+});

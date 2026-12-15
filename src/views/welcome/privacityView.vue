@@ -8,10 +8,11 @@
     <div class="col-md-8">
       <div>
         <h4> {{ $t('welcome.privacy') }}</h4>
-        <div class="mb-1">{{ $t('welcome.privacyText') }}</div>
-        <span class="sub-header">{{ $t('welcome.privacySub') }} </span>
+        <div class="mb-1">{{ $t(desktop ? 'welcome.privacyDesktop' : 'welcome.privacyText') }}</div>
+        <p class="mb-1">{{ $t("welcome.privacySub") }}</p>
+        <p class="small mb-0">{{ $t("welcome.restoreHint") }}</p>
       </div>
-      <div class="form-check form-switch d-flex px-1 mt-3 mb-0 align-items-center justify-content-center">
+      <div v-if="reportingAvailable" class="form-check form-switch d-flex px-1 mt-3 mb-0 align-items-center justify-content-center">
         <label class="form-check-label" for="sendReportErrors">{{ $t("settings.reportErrors")
         }}</label>
         <input class="form-check-input mx-3" type="checkbox" id="sendReportErrors" v-model="reportErrors" @change="changeSendErrors()" />
@@ -30,12 +31,15 @@
 
 <script>
 
+import isElectron from "is-electron";
 import configRepository from "../../repositories/configRepository";
 
 export default {
   name: "backupView",
   data() {
     return {
+      desktop: isElectron(),
+      reportingAvailable: Boolean(process.env.VUE_APP_SENTRY_DNS),
       reportErrors: this.$store.getters.config.reportErrors
     }
   },
@@ -50,7 +54,7 @@ export default {
       document.getElementById('welcome-4-tab').click();
     },
     back: function () {
-      document.getElementById('welcome-2-tab').click();
+      document.getElementById(this.desktop ? 'welcome-2-1-tab' : 'welcome-2-tab').click();
     }
   }
 }

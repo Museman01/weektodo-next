@@ -1,9 +1,10 @@
 <template>
   <input class="hidden-input-for-focus" type="text" />
-  <div v-show="compatible" id="app-container" class="app-container" :class="{ 'dark-theme': darkTheme }">
+  <div v-show="compatible" id="app-container" class="app-container" :class="{ 'dark-theme': darkTheme, 'divider-dragging': dividerDragging }"
+    :data-week-background="backgroundName" :data-background-family="backgroundFamily" :style="backgroundStyle">
     <div class="hidden-mobile app-body" :style="{ zoom: `${zoom}%` }">
-      <splash-screen ref="splash"></splash-screen>
-      <side-bar @change-date="setSelectedDate"></side-bar>
+      <splash-screen v-if="isDesktop" ref="splash"></splash-screen>
+      <side-bar :is-desktop="isDesktop" @change-date="setSelectedDate"></side-bar>
 
       <div class="h-100 d-flex flex-column">
         <div
@@ -110,8 +111,8 @@
       <config-modal @change-columns="weekResetScroll" :configProp="$store.getters.config"></config-modal>
       <clear-data-modal></clear-data-modal>
       <clear-list-modal></clear-list-modal>
-      <about-modal></about-modal>
-      <donate-modal></donate-modal>
+      <about-modal :is-desktop="isDesktop"></about-modal>
+      <donate-modal v-if="isDesktop"></donate-modal>
       <welcome-modal></welcome-modal>
       <tips-modal></tips-modal>
       <to-do-modal :selectedTodo="selectedTodo"></to-do-modal>
@@ -142,7 +143,7 @@
         @subTextClick="downloadNewVersion"
       ></toast-message>
 
-      <toast-message id="copiedAddress" :text="$t('donate.copiedAddres')"></toast-message>
+      <toast-message v-if="isDesktop" id="copiedAddress" :text="$t('donate.copiedAddres')"></toast-message>
     </div>
   </div>
   <div v-if="!compatible" class="compatible d-flex flex-column justify-content-center align-items-center p-5">
@@ -152,6 +153,7 @@
 </template>
 
 <script>
+import { backgroundTokens, getBackgroundFamily, getBackgroundName } from "./helpers/backgroundThemes.mjs";
 import toDoList from "./components/toDoList";
 import moment from "moment";
 import sideBar from "./components/layout/sideBar";
@@ -209,7 +211,10 @@ export default {
       cTodoList: this.$store.getters.cTodoListIds,
       calendarHeight: "calc(50% - 50px)",
       ipcRenderer: null,
+      isDesktop: isElectron(),
       initialLoadCompleted: false,
+      dividerDragging: false,
+      weekMotionFrame: null,
       initialListToLoad: 0,
       initialListLoaded: 0,
     };
@@ -245,17 +250,18 @@ export default {
     this.$refs.weekListContainer.scrollLeft = this.todoListWidth();
     this.calendarHeight = this.$store.getters.config.calendarHeight;
     window.addEventListener("resize", this.weekResetScroll);
-    document.onreadystatechange = () => {
-      if (document.readyState == "complete") {
-        setTimeout(this.hideSplash, 4500);
-      }
-    };
-
-    if (isElectron()) {
+    if (this.isDesktop) {
       const { ipcRenderer } = require("electron");
       this.ipcRenderer = ipcRenderer;
       if (this.$store.getters.config.firstTimeOpen) this.ipcRenderer.send("show-current-window");
       this.ipcRenderer.send("match-open-on-startup", this.$store.getters.config.openOnStartup);
+      if (document.readyState === "complete") {
+        setTimeout(this.hideSplash, 4500);
+      } else {
+        window.addEventListener("load", () => setTimeout(this.hideSplash, 4500), { once: true });
+      }
+    } else {
+      this.hideSplash();
     }
 
     if (this.$store.getters.config.importing) {
@@ -269,22 +275,30 @@ export default {
     this.resetAppOnDayChange();
   },
   methods: {
-    weekMoveLeft: function () {
-      this.selected_date = moment(this.selected_date).subtract(1, "d").format("YYYYMMDD");
-      this.$refs.weekListContainer.scrollLeft = this.todoListWidth() * 2;
-      this.$refs.weekListContainer.scroll({
-        left: this.$refs.weekListContainer.scrollLeft - this.todoListWidth(),
-        top: 0,
-        behavior: "smooth",
-      });
+    weekMoveLeft() {
+      this.moveWeekBy(-1);
     },
-    weekMoveRight: function () {
-      this.selected_date = moment(this.selected_date).add(1, "d").format("YYYYMMDD");
-      this.$refs.weekListContainer.scrollLeft = 0;
-      this.$refs.weekListContainer.scroll({
-        left: this.$refs.weekListContainer.scrollLeft + this.todoListWidth(),
-        top: 0,
-        behavior: "smooth",
+    weekMoveRight() {
+      this.moveWeekBy(1);
+    },
+    moveWeekBy(direction) {
+      this.selected_date = moment(this.selected_date).add(direction, "d").format("YYYYMMDD");
+      this.$nextTick(() => {
+        if (this.weekMotionFrame !== null) window.cancelAnimationFrame(this.weekMotionFrame);
+        const rail = this.$refs.weekListContainer;
+        const middle = this.todoListWidth();
+        const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduced) {
+          rail.scrollLeft = middle;
+          this.weekMotionFrame = null;
+          return;
+        }
+        // Reposition on the newly rendered columns before animating one day's distance.
+        rail.scrollLeft = direction < 0 ? middle * 2 : 0;
+        this.weekMotionFrame = window.requestAnimationFrame(() => {
+          this.weekMotionFrame = null;
+          if (rail === this.$refs.weekListContainer) rail.scroll({ left: middle, top: 0, behavior: "smooth" });
+        });
       });
     },
     deleteOldRepeatingEvents: function () {
@@ -330,11 +344,7 @@ export default {
       return isElectron();
     },
     hideSplash: function () {
-      if (this.isElectron()) {
-        if (this.ipcRenderer.sendSync("is-windows-visible")) {
-          this.$refs.splash.hideSplash();
-        }
-      } else {
+      if (this.isDesktop && this.ipcRenderer.sendSync("is-windows-visible")) {
         this.$refs.splash.hideSplash();
       }
       this.checksOnLoadApp();
@@ -347,8 +357,6 @@ export default {
         backdrop: "static",
       });
       modal.show();
-      this.$store.commit("updateConfig", { val: false, key: "firstTimeOpen" });
-      configRepository.update(this.$store.getters.config);
     },
     compatible: function () {
       return window.IndexedDB;
@@ -366,6 +374,7 @@ export default {
     resizerMouseDownHandler: function (e) {
       if (this.$store.getters.config.mainDividerPosition != 1) return;
 
+      this.dividerDragging = true;
       this.resizerY = e.clientY - 50;
       document.addEventListener("mousemove", this.resizerMouseMoveHandler);
       document.addEventListener("mouseup", this.resizerMouseUpHandler);
@@ -374,6 +383,7 @@ export default {
       this.calendarHeight = `${((e.clientY - 50) * 100) / this.zoom}px`;
     },
     resizerMouseUpHandler: function () {
+      this.dividerDragging = false;
       document.removeEventListener("mousemove", this.resizerMouseMoveHandler);
       document.removeEventListener("mouseup", this.resizerMouseUpHandler);
       this.$store.commit("updateConfig", {
@@ -552,6 +562,16 @@ export default {
     },
   },
   computed: {
+    backgroundName() {
+      return getBackgroundName(this.$store.getters.config.backgroundTheme);
+    },
+    backgroundFamily() {
+      return getBackgroundFamily(this.backgroundName);
+    },
+    backgroundStyle() {
+      return backgroundTokens(this.backgroundName, this.darkTheme);
+    },
+
     dates_array: function () {
       if (!this.selected_date) return [];
       var dates_array = [moment(this.selected_date).subtract(1, "d").format("YYYYMMDD"), this.selected_date];
@@ -631,6 +651,9 @@ export default {
 
 <style lang="scss">
 @import "/src/assets/style/globalVars.scss";
+@import "/src/assets/style/backgroundThemes.scss";
+@import "/src/assets/style/taskPills.scss";
+@import "/src/assets/style/motion.scss";
 
 body {
   line-height: unset !important;

@@ -20,7 +20,7 @@
     <div class="fake-drop-zone flex-grow-1 margin-bottom-2" @drop="onDropAtEnd($event, id)"
       @dragenter.self="onDragenter" @dragleave.self="onDragleave" @dragover.prevent
       :class="{ 'fake-drag-hover': fakeItemsDragHover }">
-      <div class="todo-item-container">
+      <div class="todo-item-container task-pill task-pill--entry">
         <input class="todo-input new-todo-input" type="text" ref="newToDoInput" v-model="newToDo.text" @blur="addToDo()"
           @keyup.enter="addToDo()" @keyup.esc="cancelAdd()" />
       </div>
@@ -190,11 +190,6 @@ export default {
   list-style: none;
   padding-inline-start: 0px;
   margin-bottom: 0px;
-}
-
-.to-do-list li {
-  -webkit-transition: all 0.4s ease-out;
-  transition: all 0.4s ease-out;
 }
 
 .todo-input {
