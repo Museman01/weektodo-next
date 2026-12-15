@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -33,7 +34,8 @@ jobs:
         env:
           NODE_OPTIONS: --openssl-legacy-provider
         run: |
-          test "$(git rev-parse HEAD^)" = '81802ecfa9743d0efacc9151782ca38cd4d7f68b'
+          git merge-base --is-ancestor '81802ecfa9743d0efacc9151782ca38cd4d7f68b' HEAD
+          git diff --exit-code '81802ecfa9743d0efacc9151782ca38cd4d7f68b' HEAD -- . ':(exclude).github/workflows/publish-v2.3.2.yml' ':(exclude).github/packaging/v2.3.2'
           npm run build:web
           rm -f dist/googled50c8321df2bd61b.html
           node -e 'require("./scripts/pwa-assets.cjs").buildServiceWorker("dist")'
