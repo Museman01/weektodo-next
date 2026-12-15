@@ -35,13 +35,20 @@ function configCalendarZoomColumnsCalendarHeight() {
 }
 
 function configNotifications() {
-  let config = configRepository.load();
-  if (!("startupNotification" in config)) {
-    config["notificationOnStartup"] = true;
-    config["notificationSound"] = "pop";
-    config["openOnStartup"] = true;
-    configRepository.update(config);
+  const config = configRepository.load();
+  const defaults = {
+    notificationOnStartup: true,
+    notificationSound: "pop",
+    openOnStartup: true,
+  };
+  let changed = false;
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!(key in config)) {
+      config[key] = value;
+      changed = true;
+    }
   }
+  if (changed) configRepository.update(config);
 }
 
 function runInBackground() {
@@ -73,17 +80,24 @@ function trayIcon() {
 }
 
 function telemetric() {
-  let config = configRepository.load();
-  if (!("reportErrors" in config)) {
-    config["reportErrors"] = false;
-    config["customColumns"] = config["columns"];
-    config["compactView"] = true;
-    config["startCalendarYesterday"] = true;
-    config["notificationIndicator"] = true;
-    config["autoReorderTasks"] = false;
-    config["moveCompletedTaskToBottom"] = true;
-    configRepository.update(config);
+  const config = configRepository.load();
+  const defaults = {
+    reportErrors: false,
+    customColumns: config.columns,
+    compactView: true,
+    startCalendarYesterday: true,
+    notificationIndicator: true,
+    autoReorderTasks: false,
+    moveCompletedTaskToBottom: true,
+  };
+  let changed = false;
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!(key in config)) {
+      config[key] = value;
+      changed = true;
+    }
   }
+  if (changed) configRepository.update(config);
 }
 
 function v2_1_0() {

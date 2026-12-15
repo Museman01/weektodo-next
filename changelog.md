@@ -1,3 +1,10 @@
+## v2.2.1
+
+- Choose from light and dark backgrounds, including glass and classic styles.
+- See completed and total tasks in each daily list and custom list.
+- Start planning with updated setup in Simplified Chinese or English.
+- Export and restore local backups. Restoring replaces the current planner, with a confirmation step before any changes.
+
 ## v2.2.0
 Feb 14, 2024
 

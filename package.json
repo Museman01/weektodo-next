@@ -1,6 +1,6 @@
 {
   "name": "WeekToDo",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "description": "Free and Open Source Minimalist Weekly Planner focused on privacy.",
   "author": "Manuel Ernesto Garcia <contact@weektodo.me> (https://weektodo.me/)",
@@ -25,7 +25,7 @@
     "test": "npm --prefix tests test"
   },
   "main": "background.js",
-  "repository": "https://github.com/manuelernestog/weektodo",
+  "repository": "https://github.com/Museman01/weektodo",
   "dependencies": {
     "@achrinza/node-ipc": "^10.1.10",
     "@manuelernestog/click-handler": "^1.4.0",
