@@ -8,7 +8,7 @@
     <div class="col-md-8">
       <div>
         <h4> {{$t('welcome.allReady')}}</h4>
-        <p>{{ $t("welcome.allReadyText") }}</p>
+        <p>{{ $t(narrow ? 'welcome.allReadyMobile' : 'welcome.allReadyText') }}</p>
         <p class="small mb-0">{{ $t("welcome.allReadySub") }}</p>
       </div>
     </div>
@@ -35,7 +35,8 @@
         name: "doneView",
         data() {
             return {
-                includeExamples: false
+                includeExamples: false,
+                narrow: window.matchMedia("(max-width: 700px)").matches
             }
         },
         methods: {

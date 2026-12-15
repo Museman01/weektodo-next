@@ -1,9 +1,10 @@
-## v2.2.1
+## 2.3.0
 
-- Choose from light and dark backgrounds, including glass and classic styles.
-- See completed and total tasks in each daily list and custom list.
-- Start planning with updated setup in Simplified Chinese or English.
-- Export and restore local backups. Restoring replaces the current planner, with a confirmation step before any changes.
+- A dedicated phone layout with Today, Week, and Lists; responsive task columns on desktop.
+- Installable web app with offline access and optional manual WebDAV sync.
+- Modern and classic themes, smoother light and dark transitions, comfortable and compact density, and separate interface and task fonts.
+- Direct editing of task titles, dates, times, notes, and subtasks, with consistent calendar and options menus.
+- Revised English and Simplified Chinese, categorized tips, and contributor credits in About.
 
 ## v2.2.0
 Feb 14, 2024

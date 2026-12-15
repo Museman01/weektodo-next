@@ -1,0 +1,14 @@
+Planner Sans SC and Planner Serif SC
+These web subsets are based on Adobe Source Han Sans CN 2.005R and
+Adobe Source Han Serif CN 2.003R. They are distributed under the SIL
+Open Font License 1.1. The typefaces retain the Adobe copyright notices.
+The web subsets have separate family names and Unicode ranges.
+
+Original releases:
+https://github.com/adobe-fonts/source-han-sans/releases/tag/2.005R
+https://github.com/adobe-fonts/source-han-serif/releases/tag/2.003R
+
+Licenses: Planner-Sans-OFL.txt and Planner-Serif-OFL.txt
+
+Google Sans is distributed under the SIL Open Font License 1.1.
+See Google-Sans-OFL.txt and https://github.com/google/fonts/tree/main/ofl/googlesans.

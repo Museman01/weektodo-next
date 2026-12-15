@@ -1,12 +1,15 @@
-# WeekToDo
+# WeekToDo Next
 
-WeekToDo is a weekly planner for dates, recurring tasks, and custom lists.
+WeekToDo Next is a weekly planner for dates, recurring tasks, and custom lists.
 
 - **Plan your week:** Add a task directly to a day, or keep undated tasks in a custom list.
-- **Choose an appearance:** Open Settings → Display to choose a background and light or dark mode.
+- **Choose an appearance:** Open Settings → Appearance to choose a background, typography, light or dark mode, and task spacing.
+- **Use it on a phone or offline:** The web app adapts to smaller screens and can be installed from a supported browser.
 - **Keep a backup:** Open Settings → Data → Export backup before clearing browser data or switching browsers. Restoring a backup replaces the tasks, lists, and settings currently in that browser.
-- **Storage:** Tasks are stored in the current browser. They do not automatically sync across browsers or devices.
+- **Storage:** Tasks stay in your browser by default. To sync manually with your own server, use [WebDAV setup](WEBDAV.md).
 
 WeekToDo was originally created by **Manuel Ernesto García**. See the [original project](https://github.com/manuelernestog/weektodo) and its contributors. Distributed under the [GNU General Public License v3.0](LICENSE).
 
-See [Development](DEVELOPMENT.md) to build from source.
+Download the web bundle from [Releases](https://github.com/Museman01/weektodo-next/releases). See [Development](DEVELOPMENT.md) to build from source.
+
+[Font credits and licenses](public/fonts/Planner-Font-Credits.txt) cover Google Sans and the optional web fonts based on Adobe Source Han Sans and Source Han Serif.

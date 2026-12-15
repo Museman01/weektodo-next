@@ -1,6 +1,6 @@
 {
-  "name": "WeekToDo",
-  "short_name": "WeekToDo",
+  "name": "WeekToDo Next",
+  "short_name": "WeekToDo Next",
   "icons": [
     {
       "src": "fav_icons/android-chrome-192x192.png",
@@ -13,9 +13,16 @@
       "type": "image/png"
     }
   ],
-  "start_url": ".",
+  "start_url": "./",
   "description": "Plan your week with dated tasks, custom lists, and local backups.",
   "theme_color": "#ffffff",
   "background_color": "#ffffff",
-  "display": "standalone"
+  "display": "standalone",
+  "id": "./",
+  "scope": "./",
+  "lang": "en",
+  "categories": [
+    "productivity",
+    "utilities"
+  ]
 }

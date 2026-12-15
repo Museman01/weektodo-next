@@ -8,7 +8,8 @@ export default {
     let config = storageRepository.get("config");
     if (config) {
       const language = normalizeInterfaceLanguage(config.language);
-      if (config.language !== language) {
+      if (config.language !== language || (config.calendar === false && config.customList === false)) {
+        if (config.calendar === false && config.customList === false) config.calendar = true;
         config.language = language;
         storageRepository.set("config", config);
       }
@@ -17,6 +18,8 @@ export default {
       let default_config = {
         darkTheme: false,
         customList: true,
+        desktopStartupView: "today",
+        mobileStartupView: "today",
         calendar: true,
         firstTimeOpen: true,
         language: preferredInterfaceLanguage(typeof navigator === "undefined" ? [] : navigator.languages),
@@ -37,6 +40,9 @@ export default {
         darkTrayIcon: false,
         importing: false,
         compactView: true,
+        taskDensity: "comfortable",
+        uiFont: "system",
+        taskFont: "interface",
         startCalendarYesterday: false,
         notificationIndicator: true,
         autoReorderTasks: false,

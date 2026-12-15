@@ -39,6 +39,7 @@
 
 <script>
 import toDoListRepository from "../repositories/toDoListRepository";
+import { completionCue } from "../helpers/uiMotion.mjs";
 import { Modal, Toast } from "bootstrap";
 import moment from "moment";
 import notifications from "../helpers/notifications";
@@ -86,10 +87,13 @@ export default {
       this.$store.commit("checkTodo", { toDoListId: this.activeTodo.toDoListId, index: this.activeTodo.index, });
       var id = this.activeTodo.toDoListId;
       var index = this.activeTodo.index;
-      this.clickhandler.handle(() => { this.checkToDo(id, index) }, this.activeTodo.edit, `${this.activeTodo.toDoListId}${this.activeTodo.index}`);
+      const origin = e.currentTarget?.querySelector(".cicle-icon") || e.currentTarget;
+      this.clickhandler.handle(() => { this.checkToDo(id, index, origin) }, this.activeTodo.edit, `${this.activeTodo.toDoListId}${this.activeTodo.index}`);
     },
-    checkToDo: function (toDoListId, index) {
-      if (this.$store.getters.todoLists[toDoListId][index].checked && this.$store.getters.config.moveCompletedTaskToBottom) {
+    checkToDo: function (toDoListId, index, origin) {
+      const tasks = this.$store.getters.todoLists[toDoListId];
+      if (tasks?.[index]?.checked) completionCue(origin, tasks.every((task) => task.checked));
+      if (tasks?.[index]?.checked && this.$store.getters.config.moveCompletedTaskToBottom) {
         this.$refs.currentTodo.style.display = `none`;
         this.$store.commit("moveTodoToEnd", { toDoListId: toDoListId, index: index, });
       }
@@ -127,6 +131,7 @@ export default {
       if (e.target.href) return;
 
       if (!e.target.value) subTask.checked = !subTask.checked;
+      if (subTask.checked) completionCue(e.currentTarget?.closest(".d-flex")?.querySelector("input") || e.currentTarget);
       var todoList = this.activeTodo.toDo.subTaskList;
       if (subTask.checked && this.moveSubtaskToBotttom) { todoList.push(todoList.splice(index, 1)[0]); }
       toDoListRepository.update(this.activeTodo.toDoListId, this.$store.getters.todoLists[this.activeTodo.toDoListId]);

@@ -240,6 +240,7 @@ export default {
 }
 
 .list-progress {
+  position: relative;
   margin-inline-start: 0.25em;
   font-size: 0.72em;
   font-weight: normal;

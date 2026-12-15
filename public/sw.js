@@ -1,50 +1,61 @@
-var cacheName = "v2.2.0";
+const revision = "__BUILD_REVISION__";
+const assets = ["__BUILD_ASSETS__"];
+const optionalFonts = new Set(["__OPTIONAL_FONTS__"].map((name) => new URL(name, self.registration.scope).href));
+const prefix = "weektodo-shell-" + self.registration.scope + ":";
+const key = prefix + revision;
+const urls = new Set(assets.map((name) => new URL(name, self.registration.scope).href));
+const home = new URL("index.html", self.registration.scope).href;
+const entryPath = new URL(self.registration.scope).pathname;
+const indexPath = new URL(home).pathname;
 
-var contentToCache = [
-  "/",
-  "js/app.js",
-  "js/chunk-vendors.js",
-  "/Avatar.webp",
-  "/fonts/bootstrap-icons.1ed478a6.woff2",
-  "/WeekToDo-Logo-Color.svg",
-  "/manifest.json",
-  "/fav_icons/android-chrome-192x192.png"
-];
+const entryAliases = ["mobile", "mobile-glass", "demo", "sync-preview", "motion", "settings-preview", "theme-preview", "about-preview", "webdav-preview", "controls-preview", "controls-demo", "tasks-preview", "tasks-demo", "planner-preview", "planner-demo", "press-demo", "press-preview", "workspace-preview", "workspace-demo", "settings-layout", "settings-layout-demo", "sidebar-preview", "sidebar-demo", "font-preview", "font-demo", "appearance-preview", "appearance-demo", "color-mode-preview", "color-mode-demo", "planner-help-preview", "planner-help-demo", "type-preview", "type-demo"];
+const entries = new Set([entryPath, indexPath, ...entryAliases.map((path) => entryPath + path)]);
 
-self.addEventListener("install", (e) => {
-  console.log("[Service Worker] Install");
-  e.waitUntil(
-    (async () => {
-      const cache = await caches.open(cacheName);
-      await cache.addAll(contentToCache);
-    })()
-  );
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "verify-offline" || !event.ports?.[0]) return;
+  const send = (ready) => event.ports[0].postMessage({ ready });
+  if (!entries.has(event.data.path)) { send(false); return; }
+  event.waitUntil(caches.open(key)
+    .then((cache) => cache.match(home))
+    .then((response) => send(Boolean(response)), () => send(false)));
 });
 
-self.addEventListener("fetch", (e) => {
-  e.respondWith(
-    (async () => {
-      const cachedResponse = await caches.match(e.request);
-      if (cachedResponse) return cachedResponse;
-
-      return fetch(e.request).catch((error) => {
-        console.log(error.message);
-      });
-    })()
-  );
+self.addEventListener("install", (event) => {
+  if (revision === "__BUILD_REVISION" + "__") {
+    event.waitUntil(Promise.reject(new Error("Offline shell has not been built.")));
+    return;
+  }
+  event.waitUntil(caches.open(key).then((cache) =>
+    cache.addAll([...urls].map((url) => new Request(url, { cache: "reload" })))
+  ));
 });
 
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys().then((keyList) => {
-      return Promise.all(
-        keyList.map((key) => {
-          if (key === cacheName) {
-            return;
-          }
-          return caches.delete(key);
-        })
-      );
-    })
-  );
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((name) => name.startsWith(prefix) && name !== key)
+      .map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || request.headers.has("range")) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  // Serve a coherent shell, never a mixture of bundles from two revisions.
+  if (request.mode === "navigate" && entries.has(url.pathname)) {
+    event.respondWith(caches.open(key).then(async (cache) => (await cache.match(home)) || fetch(request)));
+  } else if (optionalFonts.has(url.href)) {
+    event.respondWith(caches.open(key).then(async (cache) => {
+      const hit = await cache.match(request);
+      if (hit) return hit;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone()).catch(() => {});
+      return response;
+    }).catch(() => fetch(request)));
+  } else if (urls.has(url.href)) {
+    event.respondWith(caches.open(key).then(async (cache) => (await cache.match(request)) || fetch(request)));
+  }
 });

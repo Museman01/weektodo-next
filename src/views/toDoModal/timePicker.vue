@@ -1,139 +1,52 @@
 <template>
-  <div
-    class="header-menu-icons"
-    type="button"
-    data-bs-toggle="dropdown"
-    data-bs-auto-close="outside"
-    :title="$t('todoDetails.time')"
-  >
-    <i
-      id="btnTaskTimePicker"
-      :class="{ 'bi-alarm': !selectedTime, 'bi-alarm-fill': selectedTime }"
-    ></i>
-  </div>
-
-  <ul
-    class="dropdown-menu color-picker-dropdown"
-    aria-labelledby="btnTaskTimePicker"
-  >
-    <div class="d-flex align-items-center mx-3">
-      <input
-        type="time"
-        v-model="selectedTime"
-        @blur="selectTime(selectedTime)"
-      />
-      <i
-        class="header-menu-icons bi-trash"
-        type="button"
-        @click="clearTime"
-      ></i>
+  <div class="task-time-picker">
+    <div class="task-time-line">
+      <label :for="id">{{ $t("todoDetails.schedule") }}</label>
+      <input :id="id" type="time" :value="time || ''" @change="selectTime($event.target.value)" />
+      <button v-if="time" type="button" class="task-time-clear" :title="$t('todoDetails.clearTime')"
+        :aria-label="$t('todoDetails.clearTime')" @click="selectTime('')"><i class="bi-x-lg" aria-hidden="true"></i></button>
     </div>
-  </ul>
+    <div class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
+      <button v-for="preset in presets" :key="preset" type="button"
+        :aria-pressed="time === preset" @click="selectTime(preset)">{{ preset }}</button>
+    </div>
+  </div>
 </template>
 
 <script>
 export default {
-  name: "timePicker",
   emits: ["timeSelected"],
-  data() {
-    return {
-      selectedTime: "",
-    };
-  },
-  props: {
-    time: { required: true, type: [String, null] },
-  },
+  props: { id: { type: String, required: true }, time: { type: String, default: null } },
+  data() { return { presets: ["09:00", "12:00", "15:00", "18:00"] }; },
   methods: {
-    selectTime(time) {
-      this.$emit("timeSelected", time);
-    },
-    clearTime() {
-      this.selectedTime = null;
-      this.selectTime(this.selectedTime);
-    },
-  },
-  watch: {
-    time: function (newVal) {
-      this.selectedTime = newVal;
+    selectTime(value) {
+      const next = value || null;
+      if (next !== (this.time || null)) this.$emit("timeSelected", next);
     },
   },
 };
 </script>
 
-<style scoped lang="scss">
-@import "/src/assets/style/globalVars.scss";
-
-.header-menu-icons {
-  margin-left: 6px;
-  @include btn-icon;
+<style scoped>
+.task-time-picker { display: grid; gap: 4px; margin-block: 12px 8px; color: inherit; }
+.task-time-line, .task-time-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; }
+.task-time-line label { font-size: 13px; color: var(--week-muted, inherit); }
+.task-time-line input, .task-time-picker button {
+  width: auto; min-width: 0; margin: 0; height: auto; min-height: 36px; padding: 3px 9px;
+  border: 1px solid var(--week-line, #9aa7b5); border-radius: 12px;
+  background: var(--week-floor, transparent); color: inherit; font-size: 14px;
 }
-
-.bi-trash {
-  margin: 0px;
+.task-time-line input { font-size: 16px; }
+.dark-theme .task-time-line input { color-scheme: dark; }
+.task-time-picker button {
+  cursor: pointer; transition: background-color var(--m3-fast-effects-time) var(--m3-fast-effects),
+    color var(--m3-fast-effects-time) var(--m3-fast-effects);
 }
-
-input[type="time"] {
-  background-color: transparent;
-  border: none;
-  font-size: 16px;
-  width: 130px;
-  outline: unset;
-  height: 40px;
+.task-time-picker button:hover { background: var(--week-raised, rgba(128,128,128,.18)); }
+.task-time-picker .task-time-presets button[aria-pressed="true"] { background: var(--week-primary, #315e79); color: var(--week-onPrimary, white); }
+.task-time-picker :is(button,input):focus-visible { outline: 2px solid var(--week-primary, #397899); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .task-time-picker button, .task-time-line input { min-height: 44px; min-width: 44px; }
 }
-
-input[type="time"]::-webkit-datetime-edit-text {
-  padding: 19px 2px;
-}
-
-input[type="time"]::-webkit-datetime-edit-fields-wrapper {
-  /*display: block;*/
-  padding: 8px 2px 8px 2px;
-  border: none;
-}
-
-input[type="time"]::-webkit-datetime-edit-hour-field,
-input[type="time"]::-webkit-datetime-edit-minute-field,
-input[type="time"]::-webkit-datetime-edit-ampm-field {
-  background-color: transparent;
-  border: 2px solid transparent;
-  border-radius: 5px;
-  padding: 5px;
-  min-width: 80px;
-  width: 80px;
-  color: #494949;
-
-  .dark-theme & {
-    color: #bfbfbf;
-  }
-}
-
-input[type="time"]::-webkit-calendar-picker-indicator {
-  background: none;
-  display: none;
-}
-
-input[type="time"]::-webkit-datetime-edit-hour-field:hover,
-input[type="time"]::-webkit-datetime-edit-minute-field:hover,
-input[type="time"]::-webkit-datetime-edit-ampm-field:hover {
-  color: black;
-  background-color: #f4f4f4;
-
-  .dark-theme & {
-    color: white;
-    background-color: #303940;
-  }
-}
-
-input[type="time"]::-webkit-datetime-edit-hour-field:focus,
-input[type="time"]::-webkit-datetime-edit-minute-field:focus,
-input[type="time"]::-webkit-datetime-edit-ampm-field:focus {
-  border: 2px solid black;
-  color: black;
-  background-color: transparent;
-
-  .dark-theme & {
-    border: 2px solid white;
-    color: white;
-  }
-}
+@media (prefers-reduced-motion: reduce) { .task-time-picker button { transition: none; } }
 </style>

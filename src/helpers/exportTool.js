@@ -1,31 +1,11 @@
+import { withDb } from "../repositories/withDb.js";
+import { profileStorage } from "../platform/workspaceProfile.js";
 import storageRepository from "../repositories/storageRepository";
 import dbRepository from "../repositories/dbRepository";
 import { Toast, Modal } from "bootstrap";
 import isElectron from "is-electron";
 import { rrulestr } from "rrule";
 import { parseBackup, readBackup, restoreBackup } from "./backupData.mjs";
-
-function withDb(operation) {
-  return new Promise((resolve, reject) => {
-    let blocked = false;
-    const request = dbRepository.open();
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => {
-      blocked = true;
-      reject(new Error("Database is busy"));
-    };
-    request.onsuccess = async () => {
-      const db = request.result;
-      try {
-        if (!blocked) resolve(await operation(db));
-      } catch (error) {
-        reject(error);
-      } finally {
-        db.close();
-      }
-    };
-  });
-}
 
 function showError(id) {
   new Toast(document.getElementById(id)).show();
@@ -39,7 +19,7 @@ function closeModal(id) {
 export default {
   async export() {
     try {
-      const data = await withDb((db) => readBackup(db, localStorage));
+      const data = await withDb((db) => readBackup(db, profileStorage));
       const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
@@ -64,7 +44,7 @@ export default {
       return;
     }
     try {
-      await withDb((db) => restoreBackup(db, localStorage, backup));
+      await withDb((db) => restoreBackup(db, profileStorage, backup));
       location.reload();
     } catch (error) {
       closeModal("importingModal");

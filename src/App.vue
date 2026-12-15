@@ -1,15 +1,19 @@
 <template>
   <input class="hidden-input-for-focus" type="text" />
   <div v-show="compatible" id="app-container" class="app-container" :class="{ 'dark-theme': darkTheme, 'divider-dragging': dividerDragging }"
+    :data-task-density="$store.getters.config.taskDensity === 'compact' ? 'compact' : 'comfortable'"
+    :data-ui-font="uiFont" :data-task-font="taskFont"
     :data-week-background="backgroundName" :data-background-family="backgroundFamily" :style="backgroundStyle">
-    <div class="hidden-mobile app-body" :style="{ zoom: `${zoom}%` }">
+    <div class="app-body" :class="{ 'web-planner': !isDesktop }" :style="{ zoom: `${zoom}%` }">
       <splash-screen v-if="isDesktop" ref="splash"></splash-screen>
-      <side-bar :is-desktop="isDesktop" @change-date="setSelectedDate"></side-bar>
-
-      <div class="h-100 d-flex flex-column">
+      <mobile-planner v-if="!isDesktop && mobileViewport" :ready="initialLoadCompleted" />
+      <div class="desktop-planner h-100">
+        <aside v-if="demoMode" class="desktop-demo-label">{{ $t("sync.demoLabel") }} <a href="/">{{ $t("sync.exitDemo") }}</a></aside>
+        <side-bar @change-date="setSelectedDate"></side-bar>
+        <main class="h-100 d-flex flex-column">
         <div
           v-show="showCalendar"
-          class="todo-lists-container"
+          class="todo-lists-container dated-panel"
           :style="resizableStyle"
           ref="calendarContainer"
           :class="{
@@ -24,6 +28,7 @@
               v-for="date in dates_array"
               :key="date"
               :id="date"
+              :visible-columns="visibleColumns"
               :showCustomList="showCustomList"
               @todo-list-mounted="todoListMounted"
             >
@@ -67,7 +72,7 @@
 
         <div
           v-show="showCustomList"
-          class="todo-lists-container"
+          class="todo-lists-container custom-panel"
           :class="{
             'full-screen': !showCalendar,
             'flex-grow-1': showCalendar,
@@ -78,7 +83,7 @@
             class="bi-chevron-left slider-btn"
             @click="customMoveLeft"
             :style="{
-              visibility: cTodoList.length > customColumns ? 'visible' : 'hidden',
+              visibility: cTodoList.length > visibleCustomColumns ? 'visible' : 'hidden',
             }"
           ></i>
           <div class="todo-slider slides" ref="customListContainer">
@@ -87,6 +92,7 @@
               :key="cTodoList.listId"
               :id="cTodoList.listId"
               :customTodoList="true"
+              :visible-columns="visibleCustomColumns"
               :cTodoListIndex="index"
               :showCustomList="showCustomList"
               @todo-list-mounted="todoListMounted"
@@ -96,7 +102,7 @@
             class="bi-chevron-right slider-btn"
             @click="customMoveRight"
             :style="{
-              visibility: cTodoList.length > customColumns ? 'visible' : 'hidden',
+              visibility: cTodoList.length > visibleCustomColumns ? 'visible' : 'hidden',
             }"
           ></i>
         </div>
@@ -105,13 +111,14 @@
           <img v-if="darkTheme" src="img/WeekToDoDarkLogo.webp" />
           <img v-else src="img/WeekToDoLightLogo.webp" />
         </div>
+        </main>
       </div>
 
       <remove-custom-list></remove-custom-list>
       <config-modal @change-columns="weekResetScroll" :configProp="$store.getters.config"></config-modal>
       <clear-data-modal></clear-data-modal>
       <clear-list-modal></clear-list-modal>
-      <about-modal :is-desktop="isDesktop"></about-modal>
+      <about-modal></about-modal>
       <donate-modal v-if="isDesktop"></donate-modal>
       <welcome-modal></welcome-modal>
       <tips-modal></tips-modal>
@@ -123,11 +130,6 @@
 
       <reorder-custom-lists-modal @reset-custom-list="resetCustomList"></reorder-custom-lists-modal>
     </div>
-    <div class="mobile d-flex flex-column justify-content-center align-items-center">
-      <i class="bi-exclamation-diamond mb-4" style="font-size: 100px"></i>
-      <h3 style="text-align: center">{{ $t("ui.mobileWarning") }}</h3>
-    </div>
-
     <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1056">
       <toast-message
         id="versionChanges"
@@ -153,10 +155,16 @@
 </template>
 
 <script>
+import { fittedColumns, mobilePlannerQuery } from "./helpers/plannerLayout.mjs";
+import { desktopStartup, visibleViews } from "./helpers/startupView.mjs";
+import { demoMode, profileStorage } from "./platform/workspaceProfile.js";
+import { normalizeUiFont, normalizeTaskFont } from "./helpers/fontPreferences.mjs";
 import { backgroundTokens, getBackgroundFamily, getBackgroundName } from "./helpers/backgroundThemes.mjs";
 import toDoList from "./components/toDoList";
 import moment from "moment";
 import sideBar from "./components/layout/sideBar";
+import { installPressFeedback } from "./helpers/pressFeedback.mjs";
+import mobilePlanner from "./components/mobilePlanner.vue";
 import customToDoListIdsRepository from "./repositories/customToDoListIdsRepository";
 import removeCustomList from "./components/comfirmModals/removeCustomList";
 import configModal from "./views/configModal";
@@ -191,6 +199,7 @@ export default {
     configModal,
     toDoList,
     sideBar,
+    mobilePlanner,
     removeCustomList,
     splashScreen,
     aboutModal,
@@ -207,7 +216,9 @@ export default {
   },
   data() {
     return {
+      demoMode,
       selected_date: null,
+      mobileViewport: window.matchMedia(mobilePlannerQuery).matches,
       cTodoList: this.$store.getters.cTodoListIds,
       calendarHeight: "calc(50% - 50px)",
       ipcRenderer: null,
@@ -217,6 +228,8 @@ export default {
       weekMotionFrame: null,
       initialListToLoad: 0,
       initialListLoaded: 0,
+      weekRailWidth: 0,
+      customRailWidth: 0,
     };
   },
   beforeCreate() {
@@ -225,7 +238,7 @@ export default {
       migrations.migrate();
     }
 
-    if (Notification.permission !== "denied") {
+    if (typeof Notification !== "undefined" && isElectron() && Notification.permission === "default") {
       Notification.requestPermission();
     }
     this.$store.commit("loadCustomTodoListsIds", customToDoListIdsRepository.load());
@@ -238,7 +251,9 @@ export default {
         let totalCustomListCount = this.$store.getters.cTodoListIds.length;
         this.initialListToLoad = totalDaysCount + totalCustomListCount;
         this.deleteOldRepeatingEvents();
-        this.selected_date = moment().format("YYYYMMDD");
+        const date = moment().format("YYYYMMDD");
+        this.selected_date = desktopStartup(this.$store.getters.config, profileStorage.getItem("desktop-last-date"),
+          date, (value) => typeof value === "string" && moment(value, "YYYYMMDD", true).isValid());
         this.$nextTick(() => {
           this.weekResetScroll();
         });
@@ -246,10 +261,36 @@ export default {
       }.bind(this)
     );
   },
+  watch: {
+    usesOptionalFont: {
+      immediate: true,
+      handler(active) {
+        if (!active || document.getElementById("planner-cjk-fonts")) return;
+        const link = document.createElement("link");
+        link.id = "planner-cjk-fonts";
+        link.rel = "stylesheet";
+        link.href = process.env.BASE_URL + "fonts/planner-cjk.css";
+        link.addEventListener("error", () => link.remove(), { once: true });
+        document.head.append(link);
+      },
+    },
+    visibleColumns() { this.$nextTick(this.weekResetScroll); },
+    visibleCustomColumns() { this.$nextTick(this.keepCustomPosition); },
+    selected_date(date) {
+      if ((this.isDesktop || !this.mobileViewport) && date) profileStorage.setItem("desktop-last-date", date);
+    },
+  },
   mounted() {
+    this.pressFeedbackCleanup = installPressFeedback(document.getElementById("app-container"));
     this.$refs.weekListContainer.scrollLeft = this.todoListWidth();
     this.calendarHeight = this.$store.getters.config.calendarHeight;
-    window.addEventListener("resize", this.weekResetScroll);
+    window.addEventListener("resize", this.handlePlannerResize);
+    this.measureRails();
+    if ("ResizeObserver" in window) {
+      this.railObserver = new ResizeObserver(this.measureRails);
+      this.railObserver.observe(this.$refs.weekListContainer);
+      this.railObserver.observe(this.$refs.customListContainer);
+    }
     if (this.isDesktop) {
       const { ipcRenderer } = require("electron");
       this.ipcRenderer = ipcRenderer;
@@ -274,7 +315,26 @@ export default {
 
     this.resetAppOnDayChange();
   },
+  beforeUnmount() {
+    this.pressFeedbackCleanup?.();
+    this.railObserver?.disconnect();
+    window.removeEventListener("resize", this.handlePlannerResize);
+  },
   methods: {
+    handlePlannerResize() {
+      this.mobileViewport = window.matchMedia(mobilePlannerQuery).matches;
+      this.$nextTick(() => { this.measureRails(); this.weekResetScroll(); });
+    },
+    measureRails() {
+      const week = this.$refs.weekListContainer?.clientWidth;
+      const custom = this.$refs.customListContainer?.clientWidth;
+      if (week) this.weekRailWidth = week;
+      if (custom) this.customRailWidth = custom;
+    },
+    keepCustomPosition() {
+      const rail = this.$refs.customListContainer;
+      if (rail) rail.scrollLeft = Math.min(rail.scrollLeft, Math.max(0, rail.scrollWidth - rail.clientWidth));
+    },
     weekMoveLeft() {
       this.moveWeekBy(-1);
     },
@@ -283,6 +343,7 @@ export default {
     },
     moveWeekBy(direction) {
       this.selected_date = moment(this.selected_date).add(direction, "d").format("YYYYMMDD");
+      if (!this.isDesktop && this.mobileViewport) return;
       this.$nextTick(() => {
         if (this.weekMotionFrame !== null) window.cancelAnimationFrame(this.weekMotionFrame);
         const rail = this.$refs.weekListContainer;
@@ -310,7 +371,8 @@ export default {
       }
     },
     weekResetScroll: function () {
-      this.$refs.weekListContainer.scrollLeft = this.todoListWidth();
+      const rail = this.$refs.weekListContainer;
+      if (rail) rail.scrollLeft = !this.isDesktop && this.mobileViewport ? 0 : this.todoListWidth();
     },
     customMoveRight: function () {
       this.$refs.customListContainer.scrollLeft =
@@ -325,19 +387,16 @@ export default {
       });
     },
     todoListWidth: function () {
-      return this.$refs.weekListContainer.clientWidth / this.columns;
+      return this.$refs.weekListContainer.clientWidth / this.visibleColumns;
     },
     customTodoListWidth: function () {
-      return this.$refs.customListContainer.clientWidth / this.customColumns;
+      return this.$refs.customListContainer.clientWidth / this.visibleCustomColumns;
     },
-    setSelectedDate: function (date) {
+    setSelectedDate: function (date, focus = true) {
       this.selected_date = date;
-      this.$nextTick(function () {
-        document
-          .getElementById("list" + date)
-          .getElementsByClassName("new-todo-input")[0]
-          .focus();
-      });
+      if (focus && (this.isDesktop || !this.mobileViewport)) {
+        this.$nextTick(() => document.getElementById("list" + date)?.querySelector(".new-todo-input")?.focus());
+      }
     },
     isElectron: function () {
       let isElectron = require("is-electron");
@@ -568,6 +627,9 @@ export default {
     backgroundFamily() {
       return getBackgroundFamily(this.backgroundName);
     },
+    uiFont() { return normalizeUiFont(this.$store.getters.config.uiFont); },
+    taskFont() { return normalizeTaskFont(this.$store.getters.config.taskFont); },
+    usesOptionalFont() { return this.uiFont === "plannerSans" || this.taskFont === "plannerSerif"; },
     backgroundStyle() {
       return backgroundTokens(this.backgroundName, this.darkTheme);
     },
@@ -590,16 +652,22 @@ export default {
       return dates_array;
     },
     showCustomList: function () {
-      return this.$store.getters.config.customList;
+      return visibleViews(this.$store.getters.config).customList;
     },
     showCalendar: function () {
-      return this.$store.getters.config.calendar;
+      return visibleViews(this.$store.getters.config).calendar;
     },
     columns: function () {
       return this.$store.getters.config.columns;
     },
     customColumns: function () {
       return this.$store.getters.config.customColumns;
+    },
+    visibleColumns() {
+      return fittedColumns(this.weekRailWidth, this.columns);
+    },
+    visibleCustomColumns() {
+      return fittedColumns(this.customRailWidth, this.customColumns);
     },
     zoom: function () {
       return this.$store.getters.config.zoom;
@@ -651,9 +719,24 @@ export default {
 
 <style lang="scss">
 @import "/src/assets/style/globalVars.scss";
+
+#app-container { --planner-serif: "Planner Serif SC", "Songti SC", STSong, SimSun, serif; }
+#app-container[data-ui-font="googleSans"] { font-family: "Google Sans", var(--bs-body-font-family, system-ui); }
+#app-container[data-ui-font="plannerSans"] { font-family: "Planner Sans SC", var(--bs-body-font-family, system-ui); }
+#app-container[data-task-font="plannerSerif"] :is(
+  .item-text, .new-todo-input, .phone-task-detail > span:first-child, .phone-task-draft,
+  #phone-draft-notes, .task-title-editor, .todo-description, .todo-description-textarea,
+  .sub-task label, .edit-sub-task, #new-sub-task, .task-font-sample
+) { font-family: var(--planner-serif); }
+
 @import "/src/assets/style/backgroundThemes.scss";
 @import "/src/assets/style/taskPills.scss";
+@import "/src/assets/style/pressFeedback.scss";
+@import "/src/assets/style/mobilePlanner.scss";
+@import "/src/assets/style/desktopRail.scss";
 @import "/src/assets/style/motion.scss";
+@import "/src/assets/style/materialMotionTokens.scss";
+@import "/src/assets/style/plannerCalendar.scss";
 
 body {
   line-height: unset !important;

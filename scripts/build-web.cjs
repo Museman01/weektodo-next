@@ -10,7 +10,10 @@ const service = new VueCliService(path.resolve(__dirname, ".."), {
   pkg: { ...pkg, devDependencies },
 });
 
-service.run("build", { _: ["build"] }).catch((error) => {
+service.run("build", { _: ["build"] }).then(() => {
+  const { buildServiceWorker } = require("./pwa-assets.cjs");
+  buildServiceWorker(path.resolve(__dirname, "../dist"));
+}).catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

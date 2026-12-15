@@ -1,10 +1,23 @@
-/* Optional palettes: soft, offset shapes rather than an image under text. */
+// De-correlate the visible 8-bit steps in low-contrast gradients without animating the canvas.
+$canvas-dither: url("~@/assets/style/gradient-dither.png");
+
 #app-container[data-week-background]:not([data-background-family="flat"]),
 [data-week-background]:not([data-background-family="flat"]) > .theme-art {
+  --week-bloom-strength: 21%;
+  --week-petal-strength: 35%;
   background-color: var(--week-canvas);
   background-image:
-    radial-gradient(ellipse 70% 78% at 10% 30%, color-mix(in srgb, var(--week-bloom) 21%, transparent) 0%, transparent 100%),
-    radial-gradient(ellipse 65% 74% at 92% 74%, color-mix(in srgb, var(--week-petal) 35%, transparent) 0%, transparent 100%);
+    $canvas-dither,
+    radial-gradient(ellipse 88% 96% at 10% 30%, color-mix(in srgb, var(--week-bloom) var(--week-bloom-strength), transparent) 0%, color-mix(in srgb, var(--week-bloom) calc(var(--week-bloom-strength) / 3), transparent) 54%, transparent 100%),
+    radial-gradient(ellipse 83% 92% at 92% 74%, color-mix(in srgb, var(--week-petal) var(--week-petal-strength), transparent) 0%, color-mix(in srgb, var(--week-petal) calc(var(--week-petal-strength) / 3), transparent) 54%, transparent 100%);
+  background-size: 128px 128px, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat;
+}
+
+#app-container[data-background-family="glass"],
+[data-background-family="glass"] > .theme-art {
+  --week-bloom-strength: 36%;
+  --week-petal-strength: 42%;
 }
 
 /* Scope the expressive system to opt-in themes; Original keeps the upstream styles. */
@@ -168,7 +181,7 @@
   }
 
   .modal-content .btn:focus-visible, .dropdown-item:focus-visible,
-  .side-bar a:focus-visible, input:focus-visible, summary:focus-visible {
+  .side-bar a:focus-visible, input:not(.new-todo-input):focus-visible, summary:focus-visible {
     outline: 2px solid var(--week-primary);
     outline-offset: 2px;
   }
@@ -191,11 +204,6 @@
   .weekly-to-do-subheader, .old-date .item-text { color: var(--week-muted); }
 }
 
-#app-container[data-week-background][data-background-family="glass"] {
-  background-image:
-    radial-gradient(ellipse 68% 72% at 12% 34%, color-mix(in srgb, var(--week-bloom) 36%, transparent) 0%, transparent 100%),
-    radial-gradient(ellipse 62% 70% at 90% 75%, color-mix(in srgb, var(--week-petal) 42%, transparent) 0%, transparent 100%);
-}
 // Glass belongs to the interface around tasks, not to stacked content layers.
 @mixin glass-controls {
   .side-bar, .weekly-to-do-header, .modal-content, .dropdown-menu {
@@ -243,6 +251,12 @@
         radial-gradient(ellipse 42% 110% at 98% 100%, color-mix(in srgb, var(--week-accent) 22%, transparent), transparent 83%),
         linear-gradient(132deg, var(--glass-reflection), transparent 22%, transparent 76%, var(--glass-reflection));
     }
+  }
+
+  // Compact date headers use only the rim highlight, not a reflection across the text.
+  #app-container[data-week-background][data-background-family="glass"] .weekly-to-do-header,
+  #app-container[data-week-background="glassPrism"][data-background-family="glass"] .weekly-to-do-header {
+    background-image: none;
   }
 }
 

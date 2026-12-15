@@ -1,7 +1,7 @@
 <template>
   <div :id="'list' + id" class="to-do-list-container d-flex flex-column" ref="listContainer" :class="{
     'old-date': !customTodoList && moments(id).isBefore(Date(), 'day'),
-  }" :style="`flex: 0 0 ${100 / columns}%;`">
+  }" :style="`flex: 0 0 ${100 / visibleColumns}%;`">
     <div v-if="loading" class="loading-spinner">
       <div class="spinner-border" role="status">
         <span class="visually-hidden">Loading...</span>
@@ -10,19 +10,23 @@
 
     <list-header :id="id" :customTodoList="customTodoList" :cTodoListIndex="cTodoListIndex" :toDoList="toDoListState">
     </list-header>
-    <ul class="to-do-list">
-      <li v-for="(toDo, index) in toDoListState" :key="index">
+    <TransitionGroup tag="ul" name="week-row" class="to-do-list">
+      <li v-for="(toDo, index) in toDoListState" :key="itemKey(toDo)">
         <div class="drop-zone" @drop="onDrop($event, id, index)" @dragover.prevent @dragenter.prevent>
           <to-do-item :to-do="toDo" :index="index" :to-do-list-id="id"></to-do-item>
         </div>
       </li>
-    </ul>
+    </TransitionGroup>
     <div class="fake-drop-zone flex-grow-1 margin-bottom-2" @drop="onDropAtEnd($event, id)"
       @dragenter.self="onDragenter" @dragleave.self="onDragleave" @dragover.prevent
       :class="{ 'fake-drag-hover': fakeItemsDragHover }">
-      <div class="todo-item-container task-pill task-pill--entry">
-        <input class="todo-input new-todo-input" type="text" ref="newToDoInput" v-model="newToDo.text" @blur="addToDo()"
-          @keyup.enter="addToDo()" @keyup.esc="cancelAdd()" />
+      <div class="todo-item-container task-pill task-pill--entry" @focusout="submitEntryOnExit" @click.self="$refs.newToDoInput.focus()">
+        <i class="bi-plus-lg task-entry-icon" aria-hidden="true"></i>
+        <input class="todo-input new-todo-input" type="text" :aria-label="$t('pwa.addTask')" :placeholder="$t('pwa.addTask')" ref="newToDoInput" v-model="newToDo.text"
+          @keydown.enter="submitEntry" @keyup.esc="cancelAdd()" />
+        <button v-if="newToDo.text.trim()" class="task-entry-details" type="button"
+          :aria-label="$t('todoDetails.addWithDetails')" :title="$t('todoDetails.addWithDetails')"
+          @click="addToDo(true)"><i class="bi-sliders" aria-hidden="true"></i></button>
       </div>
       <div class="fake-lines" :class="{ 'custom-list': customTodoList }" @click="$refs.newToDoInput.focus()"></div>
     </div>
@@ -30,6 +34,8 @@
 </template>
 
 <script>
+import { Modal } from "bootstrap";
+import { microFeedback } from "../helpers/uiMotion.mjs";
 import toDoItem from "./toDoItem";
 import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
@@ -45,6 +51,7 @@ export default {
   },
   props: {
     id: { required: false, type: String },
+    visibleColumns: { type: Number, default: 1 },
     customTodoList: { required: false, default: false, type: Boolean },
     cTodoListIndex: { required: false, type: Number },
     showCustomList: { required: false, type: Boolean },
@@ -52,6 +59,7 @@ export default {
   data() {
     return {
       newToDo: { text: "", checked: false },
+      itemKeys: new WeakMap(),
       fakeItemCounts: 6,
       fakeItemsDragHover: false,
       loading: false,
@@ -63,12 +71,12 @@ export default {
     let listId = this.id;
     this.loading = true;
     this.$store.dispatch("loadTodoLists", listId).then(() => {
+      this.clearRemovedRepeatingEvents();
       this.$store.dispatch("loadRepeatingEventGeneratedByDate", listId).then(() => {
         this.loading = false;
         repeatingEventHelper.generateRepeatingEventsIntances(listId, this);
+        this.$emit("todoListMounted", listId);
       });
-      this.clearRemovedRepeatingEvents();
-      this.$emit("todoListMounted", listId);
     });
   },
   unmounted() {
@@ -79,10 +87,23 @@ export default {
     this.$store.commit("loadTodoLists", { todoListId: listId, todoList: [] });
   },
   methods: {
-    addToDo: function () {
-      if (this.newToDo.text != "") {
+    itemKey(task) {
+      if (!this.itemKeys.has(task)) this.itemKeys.set(task, Symbol());
+      return this.itemKeys.get(task);
+    },
+    submitEntry(event) {
+      if (event.isComposing) return;
+      event.preventDefault();
+      this.addToDo(event.shiftKey);
+    },
+    submitEntryOnExit(event) {
+      if (!event.currentTarget.contains(event.relatedTarget)) this.addToDo();
+    },
+    addToDo: function (openDetails = false) {
+      const text = this.newToDo.text.trim();
+      if (text) {
         var newTodo = {
-          text: this.newToDo.text,
+          text,
           checked: false,
           listId: this.id,
           desc: "",
@@ -94,9 +115,16 @@ export default {
           alarm: false,
           repeatingEvent: null,
         };
-        this.$store.commit("addTodo", newTodo);
-        this.updateTodoList(this.id, this.$store.getters.todoLists[this.id]);
         this.newToDo.text = "";
+        this.$store.commit("addTodo", newTodo);
+        const list = this.$store.getters.todoLists[this.id];
+        const task = list[list.length - 1];
+        this.updateTodoList(this.id, list);
+        microFeedback(this.$refs.newToDoInput?.parentElement);
+        if (openDetails && task) {
+          this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: task, index: list.length - 1 });
+          this.$nextTick(() => Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false }).show());
+        }
       }
     },
     cancelAdd: function () {
@@ -174,12 +202,6 @@ export default {
   computed: {
     toDoListState: function () {
       return this.$store.getters.todoLists[this.id];
-    },
-    columns: function () {
-      if (this.customTodoList)
-        return this.$store.getters.config.customColumns;
-        
-      return this.$store.getters.config.columns;
     },
   },
 };
@@ -313,6 +335,17 @@ export default {
   height: 0px;
 }
 
+.task-pill--entry { display: flex; align-items: center; position: relative; }
+.fake-drop-zone .task-pill--entry, .fake-drop-zone .task-pill--entry > * { pointer-events: auto; }
+.dragging-item .fake-drop-zone .task-pill--entry, .dragging-item .fake-drop-zone .task-pill--entry > * { pointer-events: none; }
+.task-pill--entry > input { flex: 1; min-width: 0; padding-inline: 5px 4px; margin-block: 0; }
+.fake-drop-zone .task-pill--entry .task-entry-icon { pointer-events: none; margin-inline-start: 10px; font-size: 13px; color: var(--entry-ink); }
+.task-entry-details {
+  min-width: 30px; align-self: stretch; border: 0; border-radius: 999px; color: inherit;
+  background: transparent;
+}
+.task-entry-details:hover { background: var(--week-raised, rgba(128,128,128,.22)); }
+.task-entry-details:focus-visible { outline: 2px solid var(--week-primary, #397899); }
 .todo-item-container {
   border-bottom: 1px solid #eaecef;
   height: 26px;

@@ -1,31 +1,21 @@
 <template>
-  <div class="modal fade" id="RecurrentEventsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal fade" id="RecurrentEventsModal" tabindex="-1" aria-labelledby="recurring-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
-          <div class="d-flex">
-            <h5 class="modal-title">{{ $t("ui.recurringTasks") }}</h5>
+          <div class="recurring-toolbar">
+            <h5 class="modal-title" id="recurring-title">{{ $t("ui.recurringTasks") }}</h5>
 
-            <select
-              class="form-select re-input w-auto mx-3"
-              aria-label="Default select example"
-              v-model="repeatingType"
-              :disabled="repeatingEvent"
-            >
-              <option value="all">{{ $t("ui.showAll") }}</option>
-              <option value="3">{{ $t("todoDetails.daily") }}</option>
-              <option value="2">{{ $t("todoDetails.weekly") }}</option>
-              <option value="4">{{ $t("todoDetails.weekdays") }}</option>
-              <option value="5">{{ $t("todoDetails.customWeekdays") }}</option>
-              <option value="1">{{ $t("todoDetails.monthly") }}</option>
-              <option value="6">{{ $t("todoDetails.daysOfMonth") }}</option>
-              <option value="0">{{ $t("todoDetails.yearly") }}</option>
-            </select>
+            <planner-select class="recurring-filter" id="recurring-filter" :label="$t('todoDetails.repeatFrequency')"
+              v-model="repeatingType" :options="frequencies" />
           </div>
-          <i class="bi-x close-modal" data-bs-dismiss="modal"></i>
+          <button type="button" class="recurring-close close-modal" data-bs-dismiss="modal" :aria-label="$t('phone.close')">
+            <i class="bi-x-lg" aria-hidden="true"></i>
+          </button>
         </div>
         <div class="modal-body">
-          <table class="table table-hover">
+          <p v-if="!recurringTasks.length" class="recurring-empty" role="status">{{ $t('todoDetails.emptyRecurring') }}</p>
+          <table v-else class="table table-hover">
             <thead>
               <tr>
                 <th  class="recurrent-heading" scope="col">{{ $t("ui.task") }}</th>
@@ -70,11 +60,13 @@ import repeatingEventHelper from "../helpers/repeatingEvents.js";
 import repeatingEventRepository from "../repositories/repeatingEventRepository";
 import comfirmModal from "../components/comfirmModal.vue";
 import moment from "moment";
+import plannerSelect from "../components/plannerSelect.vue";
+import { recurringOptions } from "../helpers/recurringOptions.mjs";
 
 export default {
   name: "RecurrentEventsModal",
   components: {
-    comfirmModal,
+    comfirmModal, plannerSelect,
   },
   data() {
     return {
@@ -126,6 +118,7 @@ export default {
     },
   },
   computed: {
+    frequencies() { return recurringOptions(this.$t, { value: "all", label: this.$t("ui.showAll") }); },
     recurringTasks: function () {
       let tasks = [];
       for (const key in this.$store.getters.repeatingEventList) {
@@ -150,26 +143,33 @@ export default {
 .modal-body {
   height: 400px;
   overflow: auto;
-  margin-bottom: 20px;
+  margin-bottom: 0;
 }
 
+ .recurring-toolbar { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-width: 0; }
+.recurring-filter { width: clamp(130px,27vw,208px); max-width: 100%; }
+.recurring-close { border: 0; border-radius: 14px; min-width: 44px; min-height: 44px; color: inherit; background: var(--week-petal, #e6ecf4); flex-shrink: 0; }
+.recurring-close:focus-visible { outline: 2px solid var(--week-primary, currentColor); }
+.recurring-empty { padding: 22px 12px; text-align: center; border-radius: 16px; border: 1px solid var(--week-line, #c7d2de); color: var(--week-muted, inherit); }
 .table {
-  --bs-table-hover-bg: #f4f4f4;
-  color: #212529;
+  color: var(--week-ink, #253447);
+  border-color: var(--week-line, #c7d2de);
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--week-ink, #253447);
+  --bs-table-hover-bg: var(--week-petal, #e5edf5);
+  --bs-table-hover-color: var(--week-onPetal, #253447);
 }
-
+.table thead { background: var(--week-surface, #eef2f6); }
+.table th:first-child { border-start-start-radius: 12px; }
+.table th:last-child { border-start-end-radius: 12px; }
 .dark-theme .table {
-  --bs-table-bg: #21262d;
-  --bs-table-striped-bg: #2c3034;
-  --bs-table-striped-color: #fff;
-  --bs-table-active-bg: #373b3e;
-  --bs-table-active-color: #fff;
-  --bs-table-hover-bg: #323539;
-  --bs-table-hover-color: #fff;
-  color: #fff;
-  border-color: #373b3e;
+  color: var(--week-ink, #edf2fc);
+  --bs-table-color: var(--week-ink, #edf2fc);
+  --bs-table-hover-bg: var(--week-petal, #34475a);
+  --bs-table-hover-color: var(--week-onPetal, #edf2fc);
+  border-color: var(--week-line, #445467);
 }
-
+.dark-theme .table thead { background: var(--week-surface, #283340); }
 .bi-trash {
   cursor: pointer;
 

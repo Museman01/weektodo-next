@@ -156,6 +156,7 @@ export default {
   padding: 0 3px 0 7px;
 }
 
+.item-text:not(.compact-view) { overflow-wrap: anywhere; }
 .item-text.compact-view {
   overflow: hidden;
   white-space: nowrap;

@@ -1,8 +1,20 @@
 <template>
   <div class="background-picker mb-3">
-    <h6 class="picker-heading">{{ $t("settings.backgroundPick") }}</h6>
-    <fieldset v-for="group in groups" :key="group.id" class="background-group">
-      <legend>{{ $t("settings.backgroundGroups." + group.id) }}</legend>
+    <h6 v-if="!categoryPicker" class="picker-heading">{{ $t("settings.backgroundPick") }}</h6>
+    <div v-if="categoryPicker" class="theme-picker-toolbar">
+      <div class="theme-categories" :data-group="visibleGroup" role="group" :aria-label="$t('settings.backgroundPick')">
+        <button v-for="group in groups" :key="group.id" type="button"
+          :aria-pressed="visibleGroup === group.id" @click="visibleGroup = group.id">
+          <i class="bi-check2 theme-segment-check" aria-hidden="true"></i>
+          <span>{{ $t("settings.backgroundGroups." + group.id) }}</span>
+        </button>
+      </div>
+      <span class="theme-current"><span>{{ $t("settings.currentTheme") }}</span>
+        <strong>{{ $t("settings.backgroundNames." + selectedName) }}</strong>
+      </span>
+    </div>
+    <fieldset v-for="group in activeGroups" :key="group.id" class="background-group" :class="{ 'background-group--animated': categoryPicker }">
+      <legend :class="{ 'visually-hidden': categoryPicker }">{{ $t("settings.backgroundGroups." + group.id) }}</legend>
       <section v-for="section in group.sections" :key="section.id" class="background-section">
         <h6 v-if="group.sections.length > 1" class="section-heading">
           {{ $t("settings.backgroundGroups." + section.id) }}
@@ -14,7 +26,7 @@
               name="week-background"
               :value="name"
               :checked="selectedName === name"
-              @change="$emit('select', name)"
+              @change="selectTheme(name, $event)"
             />
             <span class="choice-card" :style="preview(name, dark)" :data-week-background="name"
               :data-background-family="section.id">
@@ -34,17 +46,36 @@
 </template>
 
 <script>
+import { nextTick } from "vue";
+import { revealTheme } from "../helpers/themeReveal.mjs";
 import { backgroundGroups, backgroundTokens, getBackgroundName } from "../helpers/backgroundThemes.mjs";
 
 export default {
   name: "backgroundPicker",
   emits: ["select"],
-  props: { value: String, dark: Boolean },
-  data: () => ({ groups: backgroundGroups }),
+  props: { value: String, dark: Boolean, categoryPicker: Boolean },
+  data: () => ({ groups: backgroundGroups, visibleGroup: "modern" }),
   computed: {
     selectedName() { return getBackgroundName(this.value); },
+    activeGroups() { return this.categoryPicker ? this.groups.filter((group) => group.id === this.visibleGroup) : this.groups; },
   },
-  methods: { preview: backgroundTokens },
+  watch: {
+    selectedName: { immediate: true, handler(name) {
+      this.visibleGroup = this.groups.find((group) => group.sections.some((section) => section.names.includes(name)))?.id || "modern";
+    } },
+  },
+  methods: {
+    preview: backgroundTokens,
+    selectTheme(name, event) {
+      if (name === this.selectedName) return;
+      revealTheme(event.currentTarget.nextElementSibling, async () => {
+        this.$emit("select", name);
+        // The settings handler commits on the next tick; wait until Vue paints that commit.
+        await nextTick();
+        await nextTick();
+      });
+    },
+  },
 };
 </script>
 
@@ -64,7 +95,8 @@ export default {
 .section-heading { font-size: 0.77rem; margin-bottom: 0.35rem; }
 .background-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+  /* Keep the empty tracks, so a shorter group never expands its cards. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr));
   gap: 0.45rem;
 }
 .background-choice {
@@ -81,7 +113,8 @@ export default {
   --week-ink: #293145;
   display: block;
   padding: 5px;
-  min-height: 70px;
+  min-block-size: 6.5rem;
+  block-size: 100%;
   background: var(--week-surface);
   color: var(--week-ink);
   border: 2px solid transparent;
@@ -142,7 +175,6 @@ export default {
   margin-top: 3px;
   line-height: 1.25;
 }
-.choice-card[data-background-family="glass"] { min-height: 90px; }
 .choice-title {
   display: block;
   margin-top: 4px;

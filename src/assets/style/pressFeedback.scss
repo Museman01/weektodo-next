@@ -1,0 +1,31 @@
+#app-container {
+  #configModal :is(.settings-nav-row,.settings-action-row,.settings-row,.theme-categories button,.choice-card),
+  :is(.phone-list-card,.phone-task-detail) { position: relative; }
+
+  .week-press-layer {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .week-press-fill {
+    position: absolute;
+    display: block;
+    background: currentColor;
+    opacity: .13;
+  }
+
+  #configModal .settings-options > .settings-row:first-child {
+    border-start-start-radius: 17px;
+    border-start-end-radius: 17px;
+  }
+  #configModal .settings-options > .settings-row:last-child {
+    border-end-start-radius: 17px;
+    border-end-end-radius: 17px;
+  }
+  .phone-task-detail .week-press-layer { border-radius: 12px; }
+  @media (forced-colors: active) { .week-press-fill { background: Highlight; forced-color-adjust: none; opacity: .3; } }
+}

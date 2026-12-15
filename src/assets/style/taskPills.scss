@@ -1,6 +1,30 @@
 // The task's inline and hover renderings share the same contour.
 #app-container {
   --task-radius: 15px;
+  --task-row-height: 34px;
+  --task-row-gap: 3px;
+  --task-row-pad: 3px;
+  --task-rule-step: calc(var(--task-row-height) + 2 * var(--task-row-gap));
+
+  &[data-task-density="compact"] {
+    --task-row-height: 26px;
+    --task-row-gap: 2px;
+    --task-row-pad: 0px;
+  }
+
+  .desktop-planner .task-pill,
+  #todo-item-active { min-height: var(--task-row-height); }
+
+  .desktop-planner .task-pill > .inline-todo-item,
+  #todo-item-active > .d-flex { padding-block: var(--task-row-pad); align-items: stretch; }
+
+  .desktop-planner .task-pill > input { min-height: calc(var(--task-row-height) - 4px); }
+
+  &[data-task-density="compact"] .phone-task-list { gap: 3px; }
+  &[data-task-density="compact"] .phone-task { min-height: 46px; border-radius: 15px; }
+  &[data-task-density="compact"] .phone-task-detail { min-height: 46px; padding-block: 3px; }
+  &[data-task-density="compact"] .phone-task-detail small { margin-top: 2px; }
+
   --task-neutral: #f4f5f7;
   --task-hover-neutral: #e9edf2;
   --task-complete-neutral: #f7f8fa;
@@ -16,7 +40,7 @@
   }
 
   .item-drop-zone {
-    padding-block: 2px;
+    padding-block: var(--task-row-gap);
     border-radius: var(--task-radius);
   }
 
@@ -42,7 +66,7 @@
     background-color: transparent;
   }
 
-  .task-pill:focus-within {
+  .task-pill:not(.task-pill--entry):focus-within {
     outline: 2px solid var(--week-primary, var(--task-focus-neutral));
     outline-offset: -2px;
   }
@@ -51,11 +75,41 @@
     margin-inline-end: 5px;
   }
 
-  .task-pill--entry {
+  .desktop-planner .task-pill--entry {
+    --entry-ink: var(--week-muted, #526075);
+    --entry-line: var(--week-line, var(--task-outline-neutral));
+    --entry-accent: var(--week-primary, var(--task-focus-neutral));
     margin-block: 2px;
-    min-height: 26px;
+    min-height: var(--task-row-height);
+    height: auto;
+    border: 1px solid var(--entry-line);
     background-color: transparent;
-    box-shadow: inset 0 0 0 1px var(--week-line, var(--task-outline-neutral));
+    box-shadow: none;
+  }
+
+  &.dark-theme .desktop-planner .task-pill--entry { --entry-ink: var(--week-muted, #a7b6c8); }
+
+  .desktop-planner .task-pill--entry:hover { background-color: var(--week-surface, var(--task-neutral)); }
+
+  .desktop-planner .task-pill--entry:focus-within {
+    border-color: var(--entry-accent);
+    background-color: var(--week-floor, var(--task-neutral));
+  }
+
+  .desktop-planner .task-pill--entry .new-todo-input {
+    background: transparent;
+    outline: none;
+    box-shadow: none;
+  }
+
+  .new-todo-input::placeholder { color: var(--entry-ink); opacity: 1; }
+
+  @media (forced-colors: active) {
+    .desktop-planner .task-pill--entry:focus-within {
+      border-color: Highlight;
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
+    }
   }
 
   .drag-hover, .fake-drag-hover .task-pill--entry {
@@ -65,7 +119,8 @@
 
   .fake-lines {
     background-image: repeating-linear-gradient(
-      to bottom, transparent 0 25px, var(--week-line, var(--task-outline-neutral)) 25px 26px
+      to bottom, transparent 0 calc(var(--task-rule-step) - 1px),
+      var(--week-line, var(--task-outline-neutral)) calc(var(--task-rule-step) - 1px) var(--task-rule-step)
     );
   }
 }

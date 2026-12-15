@@ -1,126 +1,51 @@
 <template>
-    <div class="position-relative" v-show="editingDescription">
-        <textarea class="todo-description-textarea mt-2" @input="resizeTextArea" :placeholder="$t('todoDetails.notes')"
-            ref="descriptionInput" @blur="doneEditDescription" v-model="desc">
-                </textarea>
-        <i class="bi-markdown-fill" @mousedown="goToMarkDown" :title="$t('todoDetails.markdown')"></i>
+  <div class="task-notes-editor">
+    <div class="task-notes-heading">
+      <label for="task-note-field">{{ $t("todoDetails.notes") }}</label>
+      <button v-if="modelValue.trim()" type="button" :aria-pressed="preview" @click="preview = !preview">
+        {{ $t(preview ? "todoDetails.editNotes" : "todoDetails.previewNotes") }}
+      </button>
     </div>
-    <div v-show="!editingDescription && desc != ''" class="mt-2 todo-description" @dblclick="editDescription"
-        v-html="todoDescription()"> </div>
-    <div v-show="!editingDescription && desc.replace(/^\s*$(?:\r\n?|\n)/gm, '') == ''" @dblclick="editDescription"
-        class="description-empty mt-2">
-        {{ $t("todoDetails.notes") }}
-    </div>
+    <textarea v-if="!preview" id="task-note-field" rows="4" class="todo-description-textarea"
+      :value="modelValue" :placeholder="$t('todoDetails.notePlaceholder')"
+      @input="$emit('update:modelValue', $event.target.value)" @blur="$emit('commit')"></textarea>
+    <div v-else class="todo-description" v-html="rendered"></div>
+  </div>
 </template>
 
 <script>
-import MarkdownIt from 'markdown-it';
-import markdownTargetBlankLinks from '../../helpers/markdownTargetBlankLinks';
-
+import MarkdownIt from "markdown-it";
+import markdownTargetBlankLinks from "../../helpers/markdownTargetBlankLinks";
 
 export default {
-    name: "descriptionTextArea",
-    emits: ["updatedDescription"],
-    data() {
-        return {
-            desc: "",
-            editingDescription: false,
-            md: new MarkdownIt()
-        }
-    },
-    mounted() {
-        markdownTargetBlankLinks.renderBlankLinks(this.md);
-    },
-    props: {
-        todoDesc: { required: true }
-    },
-    methods: {
-        resizeTextArea: function () {
-            let textArea = this.$refs["descriptionInput"];
-            textArea.style.height = "18px";
-            textArea.style.height = textArea.scrollHeight + "px";
-        },
-        editDescription: function () {
-            this.editingDescription = true;
-            this.$nextTick(function () {
-                this.resizeTextArea();
-                this.$refs["descriptionInput"].focus();
-                this.$refs["descriptionInput"].setSelectionRange(0, 0);
-                this.$refs["descriptionInput"].scrollTop = 0;
-            });
-        },
-        doneEditDescription: function () {
-            this.editingDescription = false;
-            this.$emit('updatedDescription', this.desc);
-        },
-        todoDescription: function () {
-            return this.md.render(this.desc);
-        },
-        goToMarkDown: function () {
-            window.open("https://commonmark.org/help/", "_blank");
-        },
-    },
-    watch: {
-        todoDesc(newValue) {
-            this.desc = newValue
-        }
-    }
-}
-
+  props: { modelValue: { type: String, default: "" } },
+  emits: ["update:modelValue", "commit"],
+  data() { return { preview: false, md: new MarkdownIt({ html: false }) }; },
+  computed: {
+    rendered() { return this.md.render(this.modelValue); },
+  },
+  mounted() { markdownTargetBlankLinks.renderBlankLinks(this.md); },
+};
 </script>
 
-<style>
-.todo-description-textarea {
-    font-size: 14px;
-    line-height: 19px;
-    min-height: 150px;
-    overflow: hidden;
-    width: 100%;
-    resize: none;
-    background: unset;
-    cursor: auto;
-    outline: unset;
-    border: 2px solid black;
-    border-radius: 3px;
-
-    .dark-theme & {
-        border: 1px solid rgba(255, 255, 255, 0.658);
-        color: #c9d1d9;
-    }
+<style scoped>
+.task-notes-heading {
+  display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: space-between;
+  color: var(--week-muted, inherit); font-size: 13px; margin: 10px 0 5px;
 }
-
-.bi-markdown-fill {
-    font-size: 20px;
-    margin-top: -50px;
-    position: absolute;
-    right: 10px;
-    bottom: 5px;
-    opacity: 0.3;
-    cursor: pointer;
-
-    &:hover {
-        opacity: 1;
-    }
+.task-notes-heading button {
+  min-height: 30px; border-radius: 999px; padding: 0 8px; cursor: pointer;
+  border: 1px solid var(--week-line, #9aa7b5); color: inherit; background: transparent;
 }
-
-
-.todo-description {
-    word-wrap: break-word;
-    zoom: 89%;
-    user-select: auto;
-    -moz-user-select: auto;
-    -webkit-user-drag: auto;
-    -webkit-user-select: auto;
-    -ms-user-select: auto;
-    padding: 4px;
-    border: 2px solid transparent;
+.todo-description-textarea, .todo-description {
+  width: 100%; min-height: 108px; max-height: 45vh; margin: 0; padding: 9px 10px;
+  color: inherit; background: var(--week-floor, transparent);
+  border: 1px solid var(--week-line, #a8b4c1); border-radius: 12px;
+  font: inherit; line-height: 1.45; overflow: auto; overflow-wrap: anywhere;
+  user-select: text; -webkit-user-select: text;
 }
-
-.description-empty {
-    color: grey;
-    font-size: 14px;
-    line-height: 21px;
-    padding: 2px;
-    border: 2px solid transparent;
+.todo-description-textarea { resize: vertical; font-size: 16px; }
+.todo-description-textarea:focus-visible, .task-notes-heading button:focus-visible {
+  outline: 2px solid var(--week-primary, #397899); outline-offset: 2px;
 }
 </style>

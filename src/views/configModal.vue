@@ -1,322 +1,201 @@
 <template>
-  <div class="modal fade" id="configModal" tabindex="-1"
-    aria-labelledby="settings-modal-title" aria-hidden="true">
+  <div class="modal fade week-settings" id="configModal" ref="settingsModal" tabindex="-1"
+    :data-settings-page="activePage" :data-settings-mode="narrow && !mobileDetail ? 'index' : 'detail'"
+    aria-labelledby="settings-modal-title" aria-hidden="true" @keydown.esc.capture="handleEscape">
     <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title" id="settings-modal-title">{{ $t("settings.settings") }}</h5>
-          <i class="bi-x close-modal" data-bs-dismiss="modal"></i>
-        </div>
-        <div class="modal-body px-0" style="display: flex">
-          <ul class="nav nav-tabs" id="confTab" role="tablist" style="display: none">
-            <li class="nav-item" role="presentation">
-              <button class="nav-link active" id="config-home-tab" data-bs-toggle="tab" data-bs-target="#config-home"
-                role="tab">
-                Home
-              </button>
-            </li>
-            <li class="nav-item" role="presentation">
-              <button class="nav-link" id="config-general-tab" data-bs-toggle="tab" data-bs-target="#config-general"
-                role="tab">
-                General
-              </button>
-            </li>
-            <li class="nav-item" role="presentation">
-              <button class="nav-link" id="config-display-tab" data-bs-toggle="tab" data-bs-target="#config-display"
-                role="tab">
-                Display
-              </button>
-            </li>
-            <li class="nav-item" role="presentation">
-              <button class="nav-link" id="config-notifications-tab" data-bs-toggle="tab"
-                data-bs-target="#config-notifications" role="tab">
-                Notifications
-              </button>
-            </li>
-            <li class="nav-item" role="presentation">
-              <button class="nav-link" id="config-data-tab" data-bs-toggle="tab" data-bs-target="#config-data" role="tab">
-                Data
-              </button>
-            </li>
-            <li class="nav-item" role="presentation">
-              <button class="nav-link" id="config-language-tab" data-bs-toggle="tab" data-bs-target="#config-language"
-                role="tab">
-                Language
-              </button>
-            </li>
-            <li class="nav-item" role="presentation">
-              <button class="nav-link" id="config-behavior-tab" data-bs-toggle="tab" data-bs-target="#config-behavior"
-                role="tab">
-                Behavior
-              </button>
-            </li>
-          </ul>
-
-          <div id="config-links-menu" class="tab-pane fade show" style="width: 340px;">
-            <link-list :linkList="configLinks"></link-list>
+      <div class="modal-content week-settings-surface">
+        <header class="modal-header week-settings-header">
+          <button v-if="narrow && mobileDetail" type="button" class="settings-icon-button settings-back"
+            :aria-label="$t('settings.backToSettings')" @click="showIndex">
+            <i class="bi-arrow-left" aria-hidden="true"></i>
+          </button>
+          <div class="settings-header-title">
+            <span v-if="!narrow" class="settings-app-name">WeekToDo Next</span>
+            <h1 id="settings-modal-title" tabindex="-1">{{ narrow && mobileDetail ? $t('settings.' + activePage) : $t('settings.settings') }}</h1>
           </div>
+          <button type="button" class="settings-icon-button settings-close" :aria-label="$t('phone.close')"
+            data-bs-dismiss="modal"><i class="bi-x-lg" aria-hidden="true"></i></button>
+        </header>
 
-          <div class="tab-content px-4" id="confTab-content" style="width: 100%; height: 400px; overflow-y: auto;">
-            <div class="tab-pane fade active show" id="config-general">
-              <div class="d-flex flex-column mt-2 h-100">
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label flex-fill" for="calendarSetting">{{ $t("settings.calendar") }}</label>
-                  <input class="form-check-input" type="checkbox" id="calendarSetting" v-model="configData.calendar"
-                    @change="changeConfig('calendar', configData.calendar)" />
-                </div>
-
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label flex-fill" for="customListsSetting">{{ $t("settings.customLists")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="customListsSetting" v-model="configData.customList"
-                    @change="changeConfig('customList', configData.customList)" />
-                </div>
-
-                <div v-if="isElectron()" class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label" for="updatesCheckSetting">{{
-                    $t("settings.checkUpdates")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="updatesCheckSetting"
-                    v-model="configData.checkUpdates" @change="changeConfig('checkUpdates', configData.checkUpdates)" />
-                </div>
-
-                <div v-if="isElectron()" class=" form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label" for="openOnStartup">{{
-                    $t("settings.openOnStartup")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="openOnStartup" v-model="configData.openOnStartup"
-                    @change="setOpenOnStart()" />
-                </div>
-                <div v-if="isElectron()" class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label" for="runInBackground">
-                    <span>
-                      {{ $t("settings.runInBackground") }}
-                      <sup>
-                        <i class="bi-info-circle" style="cursor: help" :title="$t('settings.runInBackgroundInfo')"> </i>
-                      </sup>
-                    </span>
-                  </label>
-                  <input class="form-check-input" type="checkbox" id="runInBackground"
-                    v-model="configData.runInBackground" @change="setRunInBackground()" />
-                </div>
-
-                <div v-if="reportingAvailable" class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label flex-fill" for="reportErrors">{{ $t("settings.reportErrors")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="reportErrors" v-model="configData.reportErrors"
-                    @change="setSendErrors()" />
-                </div>
-              </div>
+        <div class="modal-body week-settings-layout">
+          <nav id="config-links-menu" class="settings-navigation"
+            v-show="!narrow || !mobileDetail" :aria-label="$t('settings.categoryNavigation')">
+            <div v-for="group in groups" :key="group.key" class="settings-nav-group">
+              <h2>{{ $t('settings.' + group.key) }}</h2>
+              <button v-for="entry in group.entries" :key="entry.id" type="button"
+                :id="'config-' + entry.id + '-tab'" class="settings-nav-row"
+                :aria-current="!narrow && activePage === entry.id ? 'page' : undefined"
+                :aria-controls="'config-' + entry.id" @click="openCategory(entry.id)">
+                <span class="settings-nav-icon"><i :class="entry.icon" aria-hidden="true"></i></span>
+                <span class="settings-nav-copy">
+                  <strong>{{ $t('settings.' + entry.id) }}</strong>
+                  <small>{{ categoryDescription(entry.id) }}</small>
+                </span>
+                <i class="bi-chevron-right settings-nav-chevron" aria-hidden="true"></i>
+              </button>
             </div>
-            <div class="tab-pane fade" id="config-behavior">
-              <div class="d-flex flex-column mt-2 h-100">
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label flex-fill" for="moveOldTasks">{{ $t("settings.moveOldTasks")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="moveOldTasks" v-model="configData.moveOldTasks"
-                    @change="changeConfig('moveOldTasks', configData.moveOldTasks)" />
-                </div>
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label flex-fill" for="weekStartOnMonday">{{ $t("settings.weekStartOnMonday")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="weekStartOnMonday" v-model="configData.weekStartOnMonday"
-                    @change="changeConfig('weekStartOnMonday', configData.weekStartOnMonday)" />
-                </div>
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label flex-fill" for="moveOldTasks">{{ $t("settings.startCalendarYesterday")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="moveOldTasks"
-                    v-model="configData.startCalendarYesterday"
-                    @change="changeConfig('startCalendarYesterday', configData.startCalendarYesterday)" />
-                </div>
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label flex-fill" for="autoReorderTasks">{{ $t("settings.autoReorderTasks")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="autoReorderTasks"
-                    v-model="configData.autoReorderTasks"
-                    @change="changeConfig('autoReorderTasks', configData.autoReorderTasks)" />
-                </div>
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label flex-fill" for="moveCompletedTaskToBottom">{{
-                    $t("settings.moveCompletedTaskToBottom")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="moveCompletedTaskToBottom"
-                    v-model="configData.moveCompletedTaskToBottom"
-                    @change="changeConfig('moveCompletedTaskToBottom', configData.moveCompletedTaskToBottom)" />
-                </div>
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label flex-fill" for="moveCompletedSubTaskToBottom">{{
-                    $t("settings.moveCompletedSubTaskToBottom")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="moveCompletedSubTaskToBottom"
-                    v-model="configData.moveCompletedSubTaskToBottom"
-                    @change="changeConfig('moveCompletedSubTaskToBottom', configData.moveCompletedSubTaskToBottom)" />
-                </div>
-              </div>
-            </div>
-            <div class="tab-pane fade" id="config-display">
-              <div class="d-flex flex-column mt-2 h-100">
+          </nav>
 
-
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label" for="darkThemeSetting">{{
-                    $t("settings.darkTheme")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="darkThemeSetting" v-model="configData.darkTheme"
-                    @change="changeConfig('darkTheme', configData.darkTheme)" />
-                </div>
-
-                <background-picker :value="configData.backgroundTheme" :dark="configData.darkTheme"
-                  @select="changeConfig('backgroundTheme', $event)" />
-
-                <div v-if="isElectron()" class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label" for="darkTrayIcon">{{
-                    $t("settings.darkIcon")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="darkTrayIcon" v-model="configData.darkTrayIcon"
-                    @change="setDarkTrayIcon" />
-                </div>
-                <div class="horizontal-divider mb-3"></div>
-                <div class="px-1 mb-3">
-                  <label for="columnsConfig" class="form-check-label">{{ $t("settings.columns") }}: {{
-                    configData.columns
-                  }}</label>
-                  <input type="range" class="form-range mt-2 px-2" min="1" max="12" id="columnsConfig"
-                    v-model="configData.columns" @change="changeConfig('columns', configData.columns)" />
-                </div>
-
-                <div class="px-1 mb-3">
-                  <label for="columnsConfig" class="form-check-label">{{ $t("settings.lists_columns") }}: {{
-                    configData.customColumns
-                  }}</label>
-                  <input type="range" class="form-range mt-2 px-2" min="1" max="12" id="columnsConfig"
-                    v-model="configData.customColumns"
-                    @change="changeConfig('customColumns', configData.customColumns)" />
-                </div>
-
-                <div class="px-1 mb-3 zoom-config">
-                  <label for="zoomConfig" class="form-check-label">{{ $t("settings.zoom") }}: {{ configData.zoom
-                  }}%</label>
-                  <input type="range" class="form-range mt-2 px-2" min="50" max="200" id="zoomConfig" step="5"
-                    v-model="configData.zoom" @change="changeConfig('zoom', configData.zoom)" />
-                </div>
-
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label" for="compactViewSetting">{{
-                    $t("settings.compactView")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="compactViewSetting" v-model="configData.compactView"
-                    @change="changeConfig('compactView', configData.compactView)" />
-                </div>
-                <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between">
-                  <label class="form-check-label" for="fullscreenToDoModal">{{
-                    $t("settings.fullscreenToDoModal")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="fullscreenToDoModal"
-                    v-model="configData.fullscreenToDoModal"
-                    @change="changeConfig('fullscreenToDoModal', configData.fullscreenToDoModal)" />
-                </div>
-              </div>
-            </div>
-            <div class="tab-pane fade" id="config-notifications">
-              <div class="d-flex flex-column mt-3 h-100">
-                <div v-if="isElectron()" class="orm-check form-switch d-flex px-0 mb-3  justify-content-between">
-                  <label class="form-check-label" style="margin-left: 0px" for="notificationOnStartup">{{
-                    $t("settings.notificationOnStartup")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="notificationOnStartup"
-                    v-model="configData.notificationOnStartup"
-                    @change="changeConfig('notificationOnStartup', configData.notificationOnStartup)" />
-                </div>
-
-                <div class="form-check form-switch d-flex px-0 mb-3  justify-content-between">
-                  <label class="form-check-label" style="margin-left: 0px" for="notificationIndicator">{{
-                    $t("settings.notificationIndicator")
-                  }}</label>
-                  <input class="form-check-input" type="checkbox" id="notificationIndicator"
-                    v-model="configData.notificationIndicator"
-                    @change="changeConfig('notificationIndicator', configData.notificationIndicator)" />
-                </div>
-
-                <div class="horizontal-divider mb-3"></div>
-
-                <label for="notificationSound" class="form-label">{{ $t("settings.notificationSound") }}:</label>
-                <div class="d-flex">
-                  <select id="notificationSound" class="col-sm-9 form-select flex-fill"
-                    v-model="configData.notificationSound" @change="
-                      changeConfig('notificationSound', configData.notificationSound)
-                      ">
-                    <option value="none">None</option>
-                    <option value="pop">Pop</option>
-                    <option value="bell">Bell</option>
-                    <option value="soft-bell">Soft Bell</option>
-                    <option value="soft">Soft</option>
-                    <option value="tiny">Tiny</option>
-                    <option value="piano">Piano</option>
-                    <option value="positive">Positive</option>
-                    <option value="metal">Metal</option>
-                  </select>
-                  <button class="btn" style="margin-left: 8px" type="button" @click="playSound">
-                    <i class="bi-play-circle a"></i>
-                  </button>
-                </div>
+          <div id="confTab-content" ref="settingsContent" class="settings-content" v-show="!narrow || mobileDetail">
+            <section v-for="entry in categories" v-show="activePage === entry.id" :key="entry.id"
+              :id="'config-' + entry.id" :aria-labelledby="'settings-heading-' + entry.id" class="settings-panel">
+              <div class="settings-category-heading">
+                <h2 :id="'settings-heading-' + entry.id" tabindex="-1">{{ $t('settings.' + entry.id) }}</h2>
+                <p>{{ categoryDescription(entry.id) }}</p>
               </div>
 
+              <section v-if="entry.id === 'general'" class="settings-group">
+                <h3><label for="startup-view">{{ $t('settings.openView') }}</label></h3>
+                <planner-select class="settings-startup-picker" id="startup-view" :label="$t('settings.openView')"
+                  :model-value="startupSelection"
+                  :options="startupOptions.map(value => ({value,label:$t('settings.openViews.' + value)}))"
+                  @update:model-value="changeConfig(startupKey, $event)" />
+              </section>
+              <section v-if="entry.id === 'display'" class="settings-group">
+                <h3>{{ $t('settings.font') }}</h3>
+                <div class="settings-card settings-font-card">
+                  <label for="ui-font">{{ $t('settings.interfaceFont') }}</label>
+                  <planner-select id="ui-font" class="settings-startup-picker" :label="$t('settings.interfaceFont')"
+                    :model-value="interfaceFontChoice"
+                    :options="[{ value: 'system', label: $t('settings.defaultFont') }, { value: 'googleSans', label: 'Google Sans' },
+                      { value: 'plannerSans', label: $t('settings.plannerSans') }]"
+                    @update:model-value="changeConfig('uiFont', $event)" />
+                  <p class="font-sample interface-font-sample"><span lang="zh-CN">安排本周任务</span><span aria-hidden="true"> · </span><span lang="en">Plan your week</span></p>
+                  <label for="task-font">{{ $t('settings.taskFont') }}</label>
+                  <planner-select id="task-font" class="settings-startup-picker" :label="$t('settings.taskFont')"
+                    :model-value="taskFontChoice"
+                    :options="[{ value: 'interface', label: $t('settings.followInterfaceFont') },
+                      { value: 'plannerSerif', label: $t('settings.plannerSerif') }]"
+                    @update:model-value="changeConfig('taskFont', $event)" />
+                  <p class="font-sample task-font-sample"><span lang="zh-CN">整理会议记录</span><span aria-hidden="true"> · </span><span lang="en">Review meeting notes</span></p>
+                </div>
+              </section>
 
-            </div>
-            <div class="tab-pane fade" id="config-data">
-              <div class="d-flex flex-column mt-2 h-100">
-                <p class="small mb-3">{{ $t("settings.backupHelp") }}</p>
-                <div>
-                  <div>
-                    <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between align-items-center">
-                      <label class="form-check-label" for="export-data-btn">{{ $t("settings.exportData") }}</label>
-                      <button id="export-data-btn" type="button" class="btn py-1 px-2 border" style="width: 140px;"
-                        @click="exportData">
-                        <i class="icons bi-cloud-arrow-down mx-2"></i>
-                        {{ $t("settings.export") }}
-                      </button>
-                    </div>
-
-                    <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between align-items-center">
-                      <label class="form-check-label" for="import-data-btn">{{ $t("settings.importData") }}</label>
-                      <button id="import-data-btn" type="button" class="btn py-1 px-2 border" style="width: 140px;"
-                        @click="$refs.loadData.click">
-                        <i class="icons bi-cloud-arrow-up mx-2"></i>
-                        {{ $t("settings.import") }}
-                      </button>
-                    </div>
-
-                    <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between align-items-center">
-                      <label class="form-check-label" for="clear-data-btn">{{ $t("settings.clearData") }}</label>
-                      <button id="clear-data-btn" type="button" class="btn py-1 px-2 border" style="width: 140px;"
-                        data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#clearDataModal">
-                        <i class="icons bi-x-circle mx-2"></i>
-                        {{ $t("settings.clear") }}
-                      </button>
+              <div v-for="cluster in optionGroups(entry.id)" :key="cluster.title" class="settings-group">
+                <h3>{{ $t('settings.' + cluster.title) }}</h3>
+                <div class="settings-options">
+                  <div v-for="option in cluster.options" :key="option.key" class="settings-row"
+                    :class="{ 'settings-row--range': option.type === 'range' }">
+                    <label :for="'setting-' + option.key" class="settings-row-label">
+                      <span>{{ $t('settings.' + (option.label || option.key)) }}</span>
+                      <small v-if="option.hint">{{ $t('settings.' + option.hint) }}</small>
+                    </label>
+                    <output v-if="option.type === 'range'" :for="'setting-' + option.key" class="settings-value">
+                      {{ configData[option.key] }}{{ option.unit || '' }}
+                    </output>
+                    <input v-if="option.type === 'range'" :id="'setting-' + option.key"
+                      type="range" class="form-range" :min="option.min" :max="option.max" :step="option.step || 1"
+                      v-model.number="configData[option.key]" @change="applyOption(option)">
+                    <div v-else class="form-check form-switch settings-switch">
+                      <input :id="'setting-' + option.key" type="checkbox" role="switch" class="form-check-input"
+                        :checked="Boolean(configData[option.key])" :disabled="isLastVisibleView(option.key)"
+                        :aria-describedby="isLastVisibleView(option.key) ? 'keep-workspace-view' : undefined" @change="applyToggle(option, $event.target.checked)">
+                      <span class="settings-switch-track" aria-hidden="true"><span class="settings-switch-thumb">
+                        <i class="bi-check2" aria-hidden="true"></i>
+                      </span></span>
                     </div>
                   </div>
-                  <input type="file" id="file-selector" class="d-none" accept=".wtdb" ref="loadData"
-                    @change="importData($event)" />
                 </div>
+                <p v-if="cluster.title === 'visibleViews' && (!configData.calendar || !configData.customList)"
+                  id="keep-workspace-view" class="settings-group-note settings-view-hint">{{ $t('settings.keepOneView') }}</p>
+                <section v-if="cluster.title === 'appearanceGroup'" class="settings-card settings-theme-card">
+                  <h3>{{ $t('settings.backgroundPick') }}</h3>
+                  <background-picker :value="configData.backgroundTheme" :dark="configData.darkTheme" category-picker
+                    @select="changeConfig('backgroundTheme', $event)" />
+                </section>
               </div>
-            </div>
-            <div class="tab-pane fade" id="config-language">
-              <div class="d-flex flex-column mt-2 h-100">
-                <label for="language" class="form-label">{{ $t("settings.language") }}:</label>
-                <select id="language" class="col-sm-9 form-select" aria-label="Default select example"
-                  v-model="configData.language" @change="setLanguage">
-                  <option v-for="option in interfaceLanguages" :key="option.id" :value="option.id">
-                    {{ option.name }}
-                  </option>
-                </select>
-              </div>
-            </div>
+
+              <section v-if="entry.id === 'display'" class="settings-group">
+                <h3 id="task-density-label">{{ $t('settings.taskDensity') }}</h3>
+                <div class="settings-card settings-density-card">
+                  <div class="theme-categories" role="group" aria-labelledby="task-density-label"
+                    :data-group="configData.taskDensity === 'compact' ? 'compact' : 'comfortable'">
+                    <button v-for="density in ['comfortable', 'compact']" :key="density" type="button"
+                      :aria-pressed="(configData.taskDensity === 'compact' ? 'compact' : 'comfortable') === density"
+                      @click="changeConfig('taskDensity', density)">
+                      <i class="bi-check2 theme-segment-check" aria-hidden="true"></i>{{ $t('settings.density.' + density) }}
+                    </button>
+                  </div>
+                  <p class="settings-group-note">{{ $t('settings.densityHint') }}</p>
+                </div>
+              </section>
+
+              <section v-if="entry.id === 'general' && !desktop" class="settings-group">
+                <pwa-settings />
+              </section>
+
+              <section v-if="entry.id === 'general'" class="settings-group">
+                <h3>{{ $t("settings.helpAndAbout") }}</h3>
+                <div class="settings-options">
+                  <button v-if="narrow && !desktop" type="button" class="settings-action-row"
+                    @click="nextModal('configModal', 'tipsModal')">
+                    <i class="bi-lightbulb" aria-hidden="true"></i><span>{{ $t('tips.tips') }}</span><i class="bi-chevron-right" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="settings-action-row" @click="nextModal('configModal', 'aboutModal')">
+                    <i class="bi-info-circle" aria-hidden="true"></i><span>{{ $t('about.about') }}</span><i class="bi-chevron-right" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </section>
+
+              <section v-if="entry.id === 'notifications'" class="settings-group">
+                <h3>{{ $t('settings.notificationSound') }}</h3>
+                <div class="settings-card settings-sound">
+                  <label for="notificationSound">{{ $t('settings.chooseSound') }}</label>
+                  <planner-select id="notificationSound" :label="$t('settings.chooseSound')" :model-value="configData.notificationSound"
+                    :options="sounds.map(value => ({value,label:$t('settings.soundNames.' + value)}))"
+                    @update:model-value="changeConfig('notificationSound', $event)" />
+                  <button class="settings-icon-button" type="button" :aria-label="$t('settings.previewSound')"
+                    @click="playSound"><i class="bi-play-circle" aria-hidden="true"></i></button>
+                </div>
+              </section>
+
+              <template v-if="entry.id === 'data'">
+                <section class="settings-group">
+                  <h3>{{ $t('settings.backupGroup') }}</h3>
+                  <p class="settings-group-note">{{ $t('settings.backupHelp') }}</p>
+                  <div class="settings-options">
+                    <button type="button" id="export-data-btn" class="settings-action-row" @click="exportData">
+                      <i class="bi-download" aria-hidden="true"></i><span>{{ $t('settings.exportData') }}</span>
+                      <i class="bi-chevron-right" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" id="import-data-btn" class="settings-action-row" @click="pickBackupFile">
+                      <i class="bi-upload" aria-hidden="true"></i><span>{{ $t('settings.importData') }}</span>
+                      <i class="bi-chevron-right" aria-hidden="true"></i>
+                    </button>
+                    <input type="file" id="file-selector" class="d-none" accept=".wtdb" ref="loadData" @change="importData">
+                  </div>
+                </section>
+                <section v-if="!demoMode && !desktop" class="settings-group settings-card settings-sync-card">
+                  <sync-settings />
+                </section>
+                <section class="settings-group settings-danger">
+                  <h3>{{ $t('settings.dangerGroup') }}</h3>
+                  <button id="clear-data-btn" type="button" class="settings-action-row"
+                    @click="nextModal('configModal', 'clearDataModal')">
+                    <i class="bi-trash3" aria-hidden="true"></i><span>{{ $t('settings.clearData') }}</span>
+                    <i class="bi-chevron-right" aria-hidden="true"></i>
+                  </button>
+                </section>
+              </template>
+
+              <section v-if="entry.id === 'language'" class="settings-group">
+                <h3>{{ $t('settings.interfaceLanguage') }}</h3>
+                <fieldset class="settings-options settings-language-options">
+                  <legend class="visually-hidden">{{ $t('settings.interfaceLanguage') }}</legend>
+                  <label v-for="option in interfaceLanguages" :key="option.id" class="settings-row">
+                    <span>{{ option.name }}</span>
+                    <input type="radio" name="settings-language" :value="option.id"
+                      v-model="configData.language" @change="setLanguage">
+                  </label>
+                </fieldset>
+              </section>
+            </section>
           </div>
         </div>
       </div>
     </div>
   </div>
+
   <comfirm-modal id="restoreBackupModal" :title="$t('settings.importData')"
     :text="$t('settings.restoreBackupDetails')" ico="bi-cloud-arrow-up"
     :okText="$t('settings.import')" @on-ok="restoreBackup" @on-cancel="pendingBackup = null">
@@ -328,35 +207,174 @@
 </template>
 
 <script>
+import { normalizeUiFont, normalizeTaskFont } from "../helpers/fontPreferences.mjs";
+import { fadeColorMode } from "../helpers/themeReveal.mjs";
+import { mobilePlannerQuery } from "../helpers/plannerLayout.mjs";
 import { interfaceLanguages } from "../helpers/interfaceLanguage.mjs";
 import backgroundPicker from "../components/backgroundPicker.vue";
+import plannerSelect from "../components/plannerSelect.vue";
+import pwaSettings from "../components/pwaSettings.vue";
+import syncSettings from "../components/syncSettings.vue";
+import { demoMode } from "../platform/workspaceProfile.js";
 import configRepository from "../repositories/configRepository";
 import comfirmModal from "../components/comfirmModal.vue";
 import toastMessage from "../components/toastMessage";
 import exportTool from "../helpers/exportTool";
-import linkList from "../components/linkList";
-import configList from "./configList";
 import notifications from "../helpers/notifications";
 import { Modal } from "bootstrap";
+import isElectron from "is-electron";
 
 export default {
   name: "configModal",
   emits: ["change-columns"],
-  components: { toastMessage, linkList, comfirmModal, backgroundPicker },
+  components: { toastMessage, comfirmModal, backgroundPicker, pwaSettings, syncSettings, plannerSelect },
   props: {
     configProp: { required: true },
   },
   data() {
     return {
-      interfaceLanguages,
+      interfaceLanguages, demoMode, desktop: isElectron(),
+      activePage: "general", mobileDetail: false, narrow: window.matchMedia(mobilePlannerQuery).matches,
+      sounds: ["none", "pop", "bell", "soft-bell", "soft", "tiny", "piano", "loud-bell", "metal"],
+      groups: [
+        { key: "workspaceGroup", entries: [
+          { id: "general", icon: "bi-sliders" }, { id: "display", icon: "bi-palette" },
+          { id: "behavior", icon: "bi-list-check" },
+        ] },
+        { key: "appGroup", entries: [
+          { id: "notifications", icon: "bi-bell" }, { id: "data", icon: "bi-shield-check" },
+          { id: "language", icon: "bi-globe2" },
+        ] },
+      ],
       configData: this.$store.getters.config,
       pendingBackup: null,
       reportingAvailable: Boolean(process.env.VUE_APP_SENTRY_DNS),
     };
   },
+  computed: {
+    interfaceFontChoice() { return normalizeUiFont(this.configData.uiFont); },
+    taskFontChoice() { return normalizeTaskFont(this.configData.taskFont); },
+    startupKey() { return this.narrow && !this.desktop ? "mobileStartupView" : "desktopStartupView"; },
+    startupOptions() {
+      if (this.startupKey === "desktopStartupView") return ["today", "last"];
+      return [
+        ...(this.configData.calendar === false ? [] : ["today", "week"]),
+        ...(this.configData.customList === false ? [] : ["lists"]),
+        "last",
+      ];
+    },
+    startupSelection() {
+      const saved = this.configData[this.startupKey];
+      return this.startupOptions.includes(saved) ? saved : this.startupOptions[0];
+    },
+    categories() { return this.groups.flatMap((group) => group.entries); },
+  },
+  watch: {
+    configProp(value) { this.configData = value; },
+  },
+  mounted() {
+    this.viewport = window.matchMedia(mobilePlannerQuery);
+    this.viewport.addEventListener?.("change", this.updateViewport);
+    this.$refs.settingsModal.addEventListener("show.bs.modal", this.onShow);
+    this.$refs.settingsModal.addEventListener("shown.bs.modal", this.focusOnShow);
+  },
+  beforeUnmount() {
+    this.viewport?.removeEventListener?.("change", this.updateViewport);
+    this.$refs.settingsModal.removeEventListener("show.bs.modal", this.onShow);
+    this.$refs.settingsModal.removeEventListener("shown.bs.modal", this.focusOnShow);
+  },
   methods: {
+    updateViewport() {
+      this.narrow = this.viewport.matches;
+      this.mobileDetail = false;
+    },
+    onShow() { this.mobileDetail = false; if (this.$refs.settingsContent) this.$refs.settingsContent.scrollTop = 0; },
+    focusOnShow() {
+      const el = document.getElementById("config-" + this.activePage + "-tab");
+      el?.focus({ preventScroll: true });
+    },
+    openCategory(id) {
+      if (!this.categories.some((entry) => entry.id === id)) return;
+      const changed = id !== this.activePage || this.narrow && !this.mobileDetail;
+      this.activePage = id;
+      this.mobileDetail = true;
+      if (!changed) return;
+      this.$nextTick(() => {
+        this.$refs.settingsContent.scrollTop = 0;
+        const target = document.getElementById("config-" + id);
+        target?.getAnimations?.().forEach((anim) => { if (anim.animationName === "settings-content-in") { anim.cancel(); anim.play(); } });
+        if (this.narrow) document.getElementById("settings-modal-title")?.focus({ preventScroll: true });
+      });
+    },
+    showIndex() {
+      this.mobileDetail = false;
+      this.$nextTick(this.focusOnShow);
+    },
+    handleEscape(event) {
+      if (event.target.closest?.("[data-picker-open]") || !this.narrow || !this.mobileDetail) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.showIndex();
+    },
+    categoryDescription(id) {
+      if (this.narrow && !this.desktop && id === "general") return this.$t("settings.mobileGeneralDetail");
+      return this.$t("settings.categoryDetails." + id);
+    },
+    isLastVisibleView(key) {
+      if (key === "calendar") return this.configData.customList === false;
+      if (key === "customList") return this.configData.calendar === false;
+      return false;
+    },
+    optionGroups(id) {
+      const groups = {
+        general: [
+          { title: "visibleViews", options: [{ key: "calendar", label: "showCalendar" }, { key: "customList", label: "showCustomLists" }] },
+          { title: "startupGroup", options: [
+            { key: "checkUpdates", desktop: true }, { key: "openOnStartup", desktop: true, handler: "setOpenOnStart" },
+            { key: "runInBackground", desktop: true, handler: "setRunInBackground", hint: "runInBackgroundInfo" },
+          ] },
+          { title: "diagnosticsGroup", options: [{ key: "reportErrors", diagnostic: true, handler: "setSendErrors" }] },
+        ],
+        behavior: [
+          { title: "calendarGroup", options: [
+            { key: "weekStartOnMonday", hint: "weekStartHint" }, { key: "startCalendarYesterday", wide: true, hint: "startYesterdayHint" }, { key: "moveOldTasks", hint: "moveOldTasksHint" },
+          ] },
+          { title: "orderingGroup", options: [
+            { key: "autoReorderTasks", hint: "autoSortHint" }, { key: "moveCompletedTaskToBottom", wide: true }, { key: "moveCompletedSubTaskToBottom" },
+          ] },
+        ],
+        display: [
+          { title: "appearanceGroup", options: [{ key: "darkTheme" }, { key: "darkTrayIcon", desktop: true, handler: "setDarkTrayIcon" }] },
+          { title: "layoutGroup", options: [
+            { key: "columns", label: "calendarColumns", type: "range", min: 1, max: 12, wide: true },
+            { key: "customColumns", label: "listColumns", type: "range", min: 1, max: 12, wide: true },
+            { key: "zoom", type: "range", min: 50, max: 200, step: 5, unit: "%", wide: true },
+            { key: "compactView", wide: true, hint: "compactViewHint" }, { key: "fullscreenToDoModal", hint: "largerTaskHint" },
+          ] },
+        ],
+        notifications: [{ title: "reminderGroup", options: [
+          { key: "notificationOnStartup", desktop: true }, { key: "notificationIndicator", wide: true },
+        ] }],
+      };
+      return (groups[id] || []).map((group) => ({
+        ...group,
+        options: group.options.filter((item) => (!item.desktop || this.desktop) &&
+          (!item.wide || !this.narrow || this.desktop) && (!item.diagnostic || this.reportingAvailable)),
+      })).filter((group) => group.options.length);
+    },
+    applyToggle(option, value) {
+      if (option.key === "darkTheme") {
+        return fadeColorMode(() => this.changeConfig(option.key, value));
+      }
+      this.configData[option.key] = value;
+      this.applyOption(option);
+    },
+    applyOption(option) {
+      if (option.handler) this[option.handler]();
+      else this.changeConfig(option.key, this.configData[option.key]);
+    },
     changeConfig: function (key, val) {
-      this.$nextTick(function () {
+      return this.$nextTick(function () {
         this.$store.commit("updateConfig", { val: val, key: key });
         configRepository.update(this.$store.getters.config);
         if (key === "language") this.$i18n.locale = this.configData.language;
@@ -382,6 +400,10 @@ export default {
     exportData: function () {
       this.nextModal("configModal", "exportingModal", () => exportTool.export());
     },
+    pickBackupFile() {
+      const file = Array.isArray(this.$refs.loadData) ? this.$refs.loadData[0] : this.$refs.loadData;
+      file?.click();
+    },
     importData: function (event) {
       const file = event.target.files[0];
       event.target.value = "";
@@ -397,9 +419,6 @@ export default {
     isElectron: function () {
       let isElectron = require("is-electron");
       return isElectron();
-    },
-    goHome: function () {
-      document.getElementById("config-home-tab").click();
     },
     setOpenOnStart: function () {
       this.changeConfig("openOnStartup", this.configData.openOnStartup);
@@ -444,89 +463,7 @@ export default {
       );
     },
   },
-  computed: {
-    configLinks: function () {
-      return configList.configList(this);
-    },
-    watch: {
-      configProp: function (newVal) {
-        this.configData = newVal;
-      }
-    }
-  },
 };
 </script>
 
-<style scoped lang="scss">
-@import "../assets/style/globalVars";
-
-.form-check-input {
-  width: 2.8em !important;
-  height: 1.4em !important;
-}
-
-#config-links-menu {
-  border-right: 1px solid rgba(0, 0, 0, 0.06);
-
-.dark-theme & {
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-}
-}
-
-
-.icons {
-  font-size: 18px;
-  margin-right: 5px;
-}
-
-.form-check-label {
-  margin-left: 10px;
-  padding-top: 5px;
-}
-
-.dark-theme .form-select {
-  background-color: #15161e;
-  border: 1px solid #30363d;
-  color: #c9d1d9;
-}
-
-.form-select:focus {
-  box-shadow: none;
-}
-
-.modal-dialog {
-  max-width: 800px;
-  max-height: 500px;
-}
-
-.form-range::-webkit-slider-thumb {
-  background: $check-color;
-
-  .dark-theme & {
-    background: $dt-check-color;
-  }
-}
-
-.form-range::-webkit-slider-thumb {
-  background: $check-color;
-
-  .dark-theme & {
-    background: $dt-check-color;
-  }
-}
-
-.form-range::-ms-thumb {
-  background: $check-color;
-
-  .dark-theme & {
-    background: $dt-check-color;
-  }
-}
-
-
-@-moz-document url-prefix() {
-  .zoom-config {
-    display: none;
-  }
-}
-</style>
+<style lang="scss" src="../assets/style/settingsMenu.scss"></style>

@@ -14,7 +14,7 @@ export default {
 
         create_todo(vue, today_id, vue.$t("generatedData.data2"), false,"",[],"#77e785");
         create_todo(vue, today_id, vue.$t("generatedData.data3"), false,"",[],"#f9d54a");
-        create_todo(vue, today_id, vue.$t("generatedData.data4"), false);
+        create_todo(vue, today_id, vue.$t("generatedData.data4"), false, vue.$t("generatedData.longTaskNote"));
         create_todo(vue, tomorrow_id, vue.$t("generatedData.data5"), false,"",[],"#5e6ef2");
 
         let subtasks = [

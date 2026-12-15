@@ -1,16 +1,13 @@
 <template>
   <div class="modal fade" :class="{ 'fullscreen': fullscreenToDoModal }" @keydown.esc="pressEsc" id="toDoModal"
-    tabindex="-1" aria-hidden="true">
+    ref="taskDialog" tabindex="-1" aria-labelledby="task-title-label" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header d-flex">
           <div class="todo-list-selector">
             <div class="d-flex align-items-center">
-              <div v-show="showingCalendar" class="align-items-center date-picker-btn" @click="showCalendar()">
-                <i class="bi-calendar-event mx-2"></i>
-                <datepicker id="todo-date-picker-input" class="py-2" v-model="pickedDate" :locale="language"
-                  :input-format='"dd/MM/yyyy"' :weekStartsOn="weekStartOnMonday" />
-              </div>
+              <planner-calendar v-if="showingCalendar" id="task-date-popup" v-model="pickedDate"
+                :week-starts-on="weekStartOnMonday" />
               <div v-show="!showingCalendar" class="align-items-center date-picker-btn">
                 <div class="align-items-center date-picker-btn py-2" id="customListDropDown" data-bs-toggle="dropdown">
                   <i class="bi-view-list mx-2"></i>
@@ -48,9 +45,6 @@
             </div>
           </div>
           <div class="d-flex ms-auto align-items-center">
-            <time-picker :time="todo.time" @time-selected="changeTime"></time-picker>
-            <i :class="{ 'bi-bell': !todo.alarm, 'bi-bell-fill': todo.alarm }" class="header-menu-icons"
-              @click="changeAlarm" :title="$t('todoDetails.alarm')"></i>
             <repeating-event v-if="showingCalendar" :repeatingEvent="todo.repeatingEvent" :todo="todo"
               @repeatingEventSelected="changeRepeatingEvent"></repeating-event>
             <color-picker :color="todo.color" @color-selected="changeColor"></color-picker>
@@ -90,48 +84,59 @@
           </div>
         </div>
         <div class="modal-body">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" value="" id="todo-header" v-model="todo.checked"
-              @change="checkTodoClickhandler(false)" />
+          <div class="task-edit-row">
+            <div class="task-completion">
+              <label for="todo-header" class="visually-hidden">{{ $t("pwa.completeTask", { task: titleDraft }) }}</label>
+              <input class="form-check-input" type="checkbox" id="todo-header" v-model="todo.checked"
+                @change="onTaskCheckbox($event)" />
+            </div>
             <div class="title-container">
-              <label v-show="!editingTitle" class="form-check-label todo-title" for="todo-header"
-                :class="{ 'completed-task': todo.checked }" @dblclick="editTitle">
-                <span v-html="todoText"></span>
-              </label>
-              <label v-show="!editingTitle && todo.text == ''" class="form-check-label todo-title todo-title-empty-title"
-                for="todo-header" @dblclick="editTitle">
-                {{ $t("todoDetails.taskTitle") }}
-              </label>
-              <input v-show="editingTitle" class="todo-title-input" type="text" v-model="todo.text" ref="titleInput"
-                :placeholder="$t('todoDetails.taskTitle')" @blur="doneEditTitle()" @keyup.enter="doneEditTitle()" />
-              <description-text-area :todoDesc="todo.desc"
-                @updated-description="changeDescription"></description-text-area>
+              <label for="task-title-field" id="task-title-label" class="task-title-label">{{ $t("todoDetails.taskTitle") }}</label>
+              <input id="task-title-field" class="todo-title-input task-title-editor" type="text" v-model="titleDraft"
+                :placeholder="$t('todoDetails.taskTitle')" autocomplete="off" enterkeyhint="done"
+                @blur="saveTextEdits" @keydown.enter="commitTitle">
+              <time-picker id="task-time-field" :time="todo.time" @time-selected="changeTime" />
+              <button v-if="todo.time && showingCalendar" type="button" class="task-editor-action task-alarm-button"
+                :aria-pressed="!!todo.alarm" @click="changeAlarm">
+                <i :class="todo.alarm ? 'bi-bell-fill' : 'bi-bell'" aria-hidden="true"></i>
+                {{ $t('todoDetails.alarm') }}
+              </button>
+              <description-text-area :key="editorRevision" v-model="notesDraft" @commit="saveTextEdits" />
             </div>
           </div>
           <div class="mt-3"></div>
           <div class="horizontal-divider mb-0 mt-3"></div>
+          <h3 class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
           <ul class="sub-tasks">
             <li v-for="(subTask, index) in todo.subTaskList" :key="index" class="sub-task">
               <div v-show="!subTask.editing" draggable="true" @dragstart="startDrag($event, index)" @dragover.prevent>
                 <div class="d-flex flex-row align-items-center" :class="{ checked: subTask.checked }">
                   <input class="form-check-input flex-grow-1 mx-3 mt-0" type="checkbox" v-model="subTask.checked"
-                    :id="'sub-task-' + index" @change="changeSubTaskClickhandler(index)" />
+                    :id="'sub-task-' + index" @change="onSubtaskCheckbox(index, $event)" />
                   <label class="form-check-label" :for="'sub-task-' + index" @dragenter.self="onDragenter($event)"
                     @dragleave.self="onDragleave($event)" @drop="onDrop($event, index)" @dragover.prevent>
                     <span v-html="linkifyText(subTask.text)"></span>
                   </label>
-                  <i class="bi-trash mx-2" :title="$t('ui.remove')" @click="removeSubTask(index)"></i>
+                  <button class="task-editor-action" type="button" :aria-label="$t('todoDetails.editSubTask')" @click="editSubTask(index)">
+                    <i class="bi-pencil" aria-hidden="true"></i>
+                  </button>
+                  <button class="task-editor-action" type="button" :aria-label="$t('ui.remove')" @click="removeSubTask(index)">
+                    <i class="bi-trash" aria-hidden="true"></i>
+                  </button>
                 </div>
               </div>
-              <input v-show="subTask.editing" v-model="subTask.text" @blur="doneEditSubTask(index)"
-                @keyup.enter="doneEditSubTask(index)" :ref="'subTaskEdit' + index" class="edit-sub-task" />
+              <input v-show="subTask.editing" :aria-label="$t('todoDetails.editSubTask')" v-model="subTask.text" @blur="doneEditSubTask(index)"
+                @keydown.enter="finishSubTask($event, index)" @keydown.esc.stop="cancelEditSubTask(index)" :ref="'subTaskEdit' + index" class="edit-sub-task" />
             </li>
-            <div class="new-sub-task d-flex align-items-center">
-              <label for="new-sub-task"><i class="bi-plus-square mx-3"></i></label>
-              <input type="text" id="new-sub-task" :placeholder="$t('todoDetails.addSubTask')" autocomplete="off"
-                @blur="addSubTask()" @keyup.enter="addSubTask()" v-model="newSubTask.text" ref="newSubTask" />
-            </div>
           </ul>
+          <form class="new-sub-task d-flex align-items-center" @submit.prevent="addSubTask">
+            <label for="new-sub-task" class="visually-hidden">{{ $t('todoDetails.addSubTask') }}</label>
+            <input type="text" id="new-sub-task" :placeholder="$t('todoDetails.addSubTask')" autocomplete="off"
+              enterkeyhint="done" v-model="newSubTask.text" ref="newSubTask" />
+            <button class="task-editor-action" type="submit" :disabled="!newSubTask.text.trim()" :aria-label="$t('todoDetails.addSubTask')">
+              <i class="bi-plus-lg" aria-hidden="true"></i>
+            </button>
+          </form>
         </div>
       </div>
     </div>
@@ -151,7 +156,8 @@
 </template>
 
 <script>
-import Datepicker from "vue3-datepicker";
+import { completionCue } from "../../helpers/uiMotion.mjs";
+import plannerCalendar from "../../components/plannerCalendar.vue";
 import toDoListRepository from "../../repositories/toDoListRepository";
 import moment from "moment";
 import dbRepository from "../../repositories/dbRepository";
@@ -162,7 +168,6 @@ import timePicker from "./timePicker";
 import repeatingEvent from "./repeatingEvent";
 import notifications from "../../helpers/notifications";
 import repeatingEventHelper from "../../helpers/repeatingEvents.js";
-import languageHelper from "../../helpers/languageHelper.js"
 import repeatingEventRepository from "../../repositories/repeatingEventRepository";
 import comfirmModal from "../../components/comfirmModal.vue";
 import linkifyStr from 'linkify-string';
@@ -188,9 +193,10 @@ export default {
       todoList: null,
       index: 0,
       newSubTask: { text: "", checked: false, editing: false },
-      tempTitle: "",
+      titleDraft: "",
+      notesDraft: "",
+      editorRevision: 0,
       tempSubTask: "",
-      editingTitle: false,
       showingCalendar: true,
       loadingView: false,
       options: { target: '_blank', defaultProtocol: 'https' },
@@ -202,29 +208,30 @@ export default {
   },
   components: {
     colorPicker,
-    Datepicker,
+    plannerCalendar,
     toastMessage,
     timePicker,
     repeatingEvent,
     comfirmModal,
     descriptionTextArea
   },
+  mounted() { this.$refs.taskDialog.addEventListener("hide.bs.modal", this.saveTaskEdits); },
+  beforeUnmount() { this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.saveTaskEdits); },
   methods: {
     removeSubTask: function (index) {
       this.todo.subTaskList.splice(index, 1);
       this.updateTodo();
     },
-    addSubTask: function () {
-      if (this.newSubTask.text != "") {
-        var newTodo = {
-          text: this.newSubTask.text,
-          checked: false,
-          editing: false,
-        };
-        this.todo.subTaskList.push(newTodo);
-        this.newSubTask.text = "";
-      }
-      this.updateTodo();
+    saveTaskEdits() {
+      this.saveTextEdits();
+      this.addSubTask();
+    },
+    addSubTask() {
+      const text = this.newSubTask.text.trim();
+      if (!text || !this.todoList?.includes(this.todo)) return;
+      this.todo.subTaskList.push({ text, checked: false, editing: false });
+      this.newSubTask.text = "";
+      this.updateTodo(false);
     },
     cancelAddSubTask: function () {
       this.newSubTask.text = "";
@@ -239,28 +246,36 @@ export default {
       });
     },
     doneEditSubTask: function (index) {
+      if (!this.todo.subTaskList[index]?.editing) return;
+      this.todo.subTaskList[index].text = this.todo.subTaskList[index].text.trim() || this.tempSubTask;
       this.todo.subTaskList[index].editing = false;
-      this.updateTodo();
+      this.updateTodo(false);
+    },
+    finishSubTask(event) {
+      if (event.isComposing) return;
+      event.preventDefault();
+      event.currentTarget.blur();
     },
     cancelEditSubTask: function (index) {
       this.todo.subTaskList[index].text = this.tempSubTask;
-      this.$refs["subTaskEdit" + index].blur();
+      this.$refs["subTaskEdit" + index][0].blur();
     },
-    editTitle: function () {
-      this.editingTitle = true;
-      this.$nextTick(function () {
-        this.tempTitle = this.todo.text;
-        this.$refs["titleInput"].focus();
-        this.$refs["titleInput"].select();
-      });
+    commitTitle(event) {
+      if (event.isComposing) return;
+      event.preventDefault();
+      this.saveTextEdits();
+      event.currentTarget.blur();
     },
-    cancelEditTitle: function () {
-      this.todo.text = this.tempTitle;
-      this.$refs["titleInput"].blur();
-    },
-    doneEditTitle: function () {
-      this.editingTitle = false;
-      this.updateTodo();
+    saveTextEdits() {
+      if (!this.todoList?.includes(this.todo) || !this.todo?.listId) return;
+      const name = this.titleDraft.trim() || this.todo.text || "";
+      const notes = this.notesDraft;
+      if (this.todo.text !== name || this.todo.desc !== notes) {
+        this.todo.text = name;
+        this.todo.desc = notes;
+        this.updateTodo(false);
+      }
+      this.titleDraft = name;
     },
     startDrag: function (event, index) {
       event.dataTransfer.setData("index", index);
@@ -278,8 +293,14 @@ export default {
       event.target.parentElement.classList.remove("drag-hover");
       this.updateTodo();
     },
-    showCalendar: function () {
-      document.getElementById("todo-date-picker-input").focus();
+    onSubtaskCheckbox(index, event) {
+      if (event.target.checked) completionCue(event.target);
+      this.changeSubTaskClickhandler(index);
+    },
+    onTaskCheckbox(event) {
+      this.saveTextEdits();
+      if (this.todo.checked) completionCue(event.target);
+      this.checkTodoClickhandler(false);
     },
     checkTodoClickhandler: function (resetRepeatinEvent = true) {
       this.clickhandler.handle(function () { this.checkTodo(resetRepeatinEvent) }.bind(this), function () { })
@@ -289,9 +310,9 @@ export default {
         if (this.$store.getters.config.moveCompletedTaskToBottom) {
           this.$store.commit("moveTodoToEnd", { toDoListId: this.todo.listId, index: this.index });
         }
-        this.index = this.todoList.length - 1;
       }
       this.updateTodoWithReorder(resetRepeatinEvent);
+      this.index = this.todoList.indexOf(this.todo);
     },
     updateTodo: function (resetRepeatinEvent = true) {
       if (resetRepeatinEvent) {
@@ -318,6 +339,7 @@ export default {
       this.cListOptions = this.$store.getters.cTodoListIds;
     },
     moveToTodoList: function (newListID) {
+      this.saveTextEdits();
       if (newListID == "Invalid date" || newListID == "") return;
 
       if (moment(newListID, "YYYYMMDD", true).isValid()) {
@@ -368,6 +390,7 @@ export default {
       }.bind(this);
     },
     removeTodo: function () {
+      this.saveTextEdits();
       this.$store.commit("setUndoElement", { type: 'task', todo: this.todo, index: this.index });
       this.$store.commit("removeTodo", { toDoListId: this.todo.listId, index: this.index });
       this.updateTodoList(this.todo.listId, this.$store.getters.todoLists[this.todo.listId]);
@@ -452,21 +475,19 @@ export default {
       this.updateTodo();
     },
     changeTime(time) {
+      if (!this.todoList?.includes(this.todo)) return;
       this.todo.time = time;
       if (!time) {
         this.todo.alarm = false;
       }
-      this.updateTodoWithReorder();
+      this.updateTodoWithReorder(false);
+      this.index = this.todoList.indexOf(this.todo);
     },
     changeAlarm() {
       if (this.todo.time) {
         this.todo.alarm = this.todo.alarm ? false : true;
-        this.updateTodo();
+        this.updateTodo(false);
       }
-    },
-    changeDescription(desc) {
-      this.todo.desc = desc;
-      this.updateTodo();
     },
     changeRepeatingEvent(repeatingEvent) {
       this.todo.repeatingEvent = repeatingEvent;
@@ -492,6 +513,9 @@ export default {
   },
   watch: {
     selectedTodo: function (newVal) {
+      if (!newVal?.toDo) return;
+      this.saveTaskEdits();
+      this.newSubTask.text = "";
       this.todoList = this.$store.getters.todoLists[newVal.toDo.listId];
       this.index = newVal.index;
       this.todo = this.todoList[this.index];
@@ -505,6 +529,9 @@ export default {
         this.todo["alarm"] = false;
         this.todo["repeatingEvent"] = null;
       }
+      this.titleDraft = this.todo.text || "";
+      this.notesDraft = this.todo.desc || "";
+      this.editorRevision++;
       this.showingCalendar = moment(this.todo.listId, "YYYYMMDD", true).isValid();
       this.getCListOptions();
       this.loadingView = true;
@@ -540,18 +567,11 @@ export default {
     }
   },
   computed: {
-    language: function () {
-      let lang = this.$store.getters.config.language;
-      return languageHelper.getLanguagePack(lang);
-    },
     showCL: function () {
       return this.$store.getters.config.customList;
     },
     showCal: function () {
       return this.$store.getters.config.calendar;
-    },
-    todoText: function () {
-      return linkifyStr(this.todo.text, this.options);
     },
     fullscreenToDoModal: function () {
       return this.$store.getters.config.fullscreenToDoModal;
@@ -588,15 +608,17 @@ export default {
 
 #toDoModal.fullscreen {
   .modal-dialog {
-    margin: 0px;
+    position: absolute;
+    inset: 0;
+    margin: auto;
     height: 85%;
     width: 90%;
-    max-width: unset;
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    min-height: 0;
+    max-height: none;
+    max-width: none;
 
+    .modal-content { min-height: 0; }
+    .modal-body { max-height: none; min-height: 0; }
     .sub-tasks {
       max-height: unset;
     }
@@ -843,4 +865,35 @@ export default {
 .completed-task {
   text-decoration: line-through;
 }
+#toDoModal .task-edit-row { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; width: 100%; }
+#toDoModal .task-completion { padding-block-start: 28px; }
+#toDoModal #todo-header { position: static; float: none; margin: 0; width: 18px; height: 18px; }
+#toDoModal .task-edit-row .title-container { min-width: 0; width: 100%; margin: 0; }
+#toDoModal .task-title-label { margin-bottom: 3px; font-size: 13px; color: var(--week-muted, inherit); }
+#toDoModal input.task-title-editor {
+  display: block; padding: 6px 9px; width: 100%; min-height: 43px; box-sizing: border-box;
+  border: 1px solid var(--week-line, #a8b4c1); border-radius: 12px; background: var(--week-floor, transparent);
+  color: inherit; font-size: 17px; user-select: text; -webkit-user-select: text;
+}
+#toDoModal input.task-title-editor:focus-visible { outline: 2px solid var(--week-primary, #397899); outline-offset: 2px; }
+@media (max-width: 460px) {
+  #toDoModal .modal-header { flex-wrap: wrap; gap: 3px; }
+}
+</style>
+
+<style scoped>
+#toDoModal .task-editor-action {
+  flex: 0 0 auto; min-height: 34px; min-width: 34px; padding: 3px 7px; border-radius: 12px;
+  border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer;
+}
+#toDoModal .task-editor-action:hover:not(:disabled) { background: var(--week-raised, rgba(128,128,128,.18)); }
+#toDoModal .task-editor-action:disabled { opacity: .45; cursor: default; }
+#toDoModal .task-editor-action:focus-visible { outline: 2px solid var(--week-primary, #397899); }
+#toDoModal .task-alarm-button { border-color: var(--week-line, #9aa7b5); font-size: 13px; margin-bottom: 3px; }
+#toDoModal .task-alarm-button[aria-pressed="true"] { background: var(--week-primary, #315e79); color: var(--week-onPrimary, white); }
+#toDoModal .task-subtasks-heading { font-size: 13px; margin: 10px 0 4px; }
+#toDoModal .sub-task .form-check-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#toDoModal .new-sub-task { gap: 5px; }
+#toDoModal .new-sub-task input { min-width: 0; flex: 1; }
+@media (pointer: coarse) { #toDoModal .task-editor-action { min-height: 44px; min-width: 44px; } }
 </style>

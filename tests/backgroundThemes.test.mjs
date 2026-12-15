@@ -22,9 +22,9 @@ test("legacy backups and invalid theme values leave original styles intact", () 
 
 test("twelve optional palettes define distinct light and dark backgrounds", () => {
   const optional = backgroundNames.filter((name) => getBackgroundFamily(name) === "m3e");
-  assert.equal(optional.length, 12);
+  assert.equal(optional.length, 16);
   for (const darkMode of [false, true]) {
-    assert.equal(new Set(optional.map((name) => JSON.stringify(backgroundTokens(name, darkMode)))).size, 12);
+    assert.equal(new Set(optional.map((name) => JSON.stringify(backgroundTokens(name, darkMode)))).size, 16);
     for (const name of optional) {
       const tokens = backgroundTokens(name, darkMode);
       for (const [a, b] of [["surface", "ink"], ["surface", "muted"], ["primary", "onPrimary"],
@@ -39,7 +39,7 @@ test("twelve optional palettes define distinct light and dark backgrounds", () =
 
 test("modern and traditional each keep one coherent set of selectable choices", () => {
   assert.deepEqual(backgroundGroups.map((group) => group.id), ["modern", "traditional"]);
-  assert.equal(new Set(backgroundNames).size, 21);
+  assert.equal(new Set(backgroundNames).size, 25);
   assert.equal(getBackgroundFamily("glassFrost"), "glass");
   assert.equal(getBackgroundFamily("paper"), "flat");
   assert.equal(getBackgroundFamily("classic"), "flat");

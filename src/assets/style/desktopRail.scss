@@ -1,0 +1,128 @@
+// Keeping the rail in its own track prevents wide task boards from widening the page.
+#app-container .desktop-planner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+}
+#app-container .desktop-planner > main { grid-column: 2; min-width: 0; min-height: 0; }
+#app-container .desktop-planner > .side-bar {
+  --rail-target: 44px;
+  --rail-logo-size: 36px;
+  --rail-icon-size: 18px;
+  --rail-radius: 8px;
+  --rail-hover: var(--week-raised, #e9edf1);
+  --rail-active: var(--week-ink, #263247);
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 58px;
+  height: 100%;
+  min-height: 0;
+  padding: 7px 4px;
+  gap: 3px;
+  background: var(--week-floor, #fcfcfc);
+  color: var(--week-muted, #526173);
+  z-index: 3;
+
+  .rail-spacer { flex: 1 1 0; min-height: 0; }
+  > .rail-brand { display: grid; place-items: center; flex: 0 0 var(--rail-target); width: var(--rail-target); margin-bottom: 4px; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  > .rail-brand img { max-inline-size: 100%; max-block-size: 100%; }
+  > .rail-control, > .planner-date--side .planner-date-trigger {
+    display: grid;
+    place-items: center;
+    width: var(--rail-target);
+    height: var(--rail-target);
+    min-height: var(--rail-target);
+    padding: 0;
+    border: 0;
+    border-radius: var(--rail-radius);
+    background: transparent;
+    color: inherit;
+    font-size: var(--rail-icon-size);
+    line-height: 1;
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+  .rail-control .bi, .planner-date-trigger .bi { display: grid; place-items: center; width: 1em; height: 1em; line-height: 1; }
+  .rail-control .bi::before, .planner-date-trigger .bi::before { display: block; vertical-align: 0; line-height: 1; }
+  > .planner-date--side { width: var(--rail-target); display: grid; justify-items: center; }
+  > .rail-control:hover, > .planner-date--side .planner-date-trigger:hover {
+    background: var(--rail-hover); color: var(--rail-active);
+  }
+  > .rail-control:focus-visible, > .planner-date--side .planner-date-trigger:focus-visible {
+    outline: 2px solid var(--week-primary, #326d88); outline-offset: -2px;
+  }
+  > .planner-date--side .planner-date-trigger[aria-expanded="true"] {
+    background: var(--week-petal, var(--rail-hover)); color: var(--week-onPetal, var(--rail-active));
+  }
+}
+#app-container.dark-theme .desktop-planner > .side-bar {
+  --rail-hover: var(--week-raised, #28333e);
+  --rail-active: var(--week-ink, #eef1f6);
+  background: var(--week-floor, #161b22);
+  color: var(--week-muted, #b3bdcc);
+}
+
+#app-container[data-background-family="flat"] .desktop-planner > .side-bar {
+  border-radius: 0;
+  border-inline-start: 1px solid transparent;
+  border-inline-end: 1px solid var(--week-line, #dbe3e9);
+}
+#app-container[data-background-family="flat"].dark-theme .desktop-planner > .side-bar {
+  border-inline-end-color: var(--week-line, #303943);
+}
+
+#app-container[data-background-family="m3e"] .desktop-planner > .side-bar,
+#app-container[data-background-family="glass"] .desktop-planner > .side-bar {
+  --rail-radius: 999px;
+  margin: 10px 8px 10px 10px;
+  align-self: start;
+  width: 62px;
+  height: calc(100% - 20px);
+  padding: 7px 6px;
+  border: 1px solid var(--week-line);
+  border-radius: 29px;
+  background-color: var(--week-floor);
+  box-shadow: 0 5px 14px rgba(15, 31, 47, .09), inset 0 1px 0 rgba(255, 255, 255, .12);
+  > .rail-today { background: var(--week-petal); color: var(--week-onPetal); }
+  > .rail-today:hover { background: var(--week-bloom); color: var(--week-onBloom); }
+  > .rail-new-list { border-radius: 16px; background: var(--week-bloom); color: var(--week-onBloom); }
+  > .rail-new-list:hover { background: var(--week-primary); color: var(--week-onPrimary); }
+}
+
+#app-container[data-background-family="glass"] .desktop-planner > .side-bar {
+  background-color: var(--glass-surface);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-reflection), 0 6px 20px var(--glass-shadow);
+  -webkit-backdrop-filter: blur(17px) saturate(1.08);
+  backdrop-filter: blur(17px) saturate(1.08);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #app-container[data-background-family="glass"] .desktop-planner > .side-bar {
+    background-color: var(--week-floor); border-color: var(--week-line);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+
+@media (max-height: 490px) {
+  #app-container .desktop-planner > .side-bar {
+    --rail-target: 35px;
+    --rail-logo-size: 29px;
+    gap: 1px;
+    > .rail-brand { margin-bottom: 1px; }
+  }
+}
+
+#app-container .desktop-demo-label {
+  position: fixed; z-index: 25; right: 14px; bottom: 12px;
+  padding: 7px 10px; border-radius: 999px; font-size: 12px;
+  background: var(--week-raised, #f7fafc); color: var(--week-ink, #142838);
+  border: 1px solid var(--week-line, #cbd7e3);
+}
+#app-container .desktop-demo-label a { margin-inline-start: 4px; color: inherit; text-decoration: underline; }
+
+/* The sidebar is a stacking context; raising only the popover cannot cover the task hover layer. */
+#app-container .desktop-planner > .side-bar.side-bar--calendar-open { z-index: 30; }
+#app-container:has(.side-bar--calendar-open) #todo-item-active { visibility: hidden; pointer-events: none; }

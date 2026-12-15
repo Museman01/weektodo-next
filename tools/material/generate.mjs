@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import {
   argbFromHex, hexFromArgb, Hct,
-  SchemeTonalSpot, SchemeExpressive, SchemeVibrant, SchemeMonochrome,
+  SchemeTonalSpot, SchemeExpressive, SchemeVibrant, SchemeMonochrome, SchemeNeutral,
 } from "@material/material-color-utilities";
 
 // Curated seeds; colors are computed by Google's published Material algorithms.
@@ -18,6 +18,10 @@ const presets = {
   electricBlue: [SchemeVibrant, "#4285F4"],
   berry: [SchemeVibrant, "#E773A9"],
   graphite: [SchemeMonochrome, "#5F6368"],
+  brass: [SchemeTonalSpot, "#9B7B2D"],
+  rosewood: [SchemeTonalSpot, "#8E4058"],
+  pineFog: [SchemeTonalSpot, "#2E5D51"],
+  walnut: [SchemeNeutral, "#6E5446"],
 };
 const roles = {
   canvas: "surface", floor: "surfaceContainerLowest",

@@ -1,6 +1,8 @@
+import { controlsDemo, demoMode } from "../platform/workspaceProfile.js";
+
 export default {
     open() {
-        var req = indexedDB.open('weekToDo', 4);
+        var req = indexedDB.open(controlsDemo ? 'weekToDo-demo-controls' : demoMode ? 'weekToDo-demo' : 'weekToDo', 4);
         req.onupgradeneeded = function (event) {
             var db = event.target.result;
             if (!db.objectStoreNames.contains("todo_lists")) {

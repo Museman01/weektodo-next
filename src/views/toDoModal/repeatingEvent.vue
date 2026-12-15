@@ -12,21 +12,8 @@
 
   <ul class="dropdown-menu repeating-event-dropdown" aria-labelledby="btnRepeatingEvent">
     <div class="mx-3 d-flex flex-column drop-container">
-      <select
-        class="form-select re-input"
-        aria-label="Default select example"
-        v-model="repeatingType"
-        :disabled="repeatingEvent"
-      >
-        <option value="">{{ $t("todoDetails.noRepeat") }}</option>
-        <option value="3">{{ $t("todoDetails.daily") }}</option>
-        <option value="2">{{ $t("todoDetails.weekly") }}</option>
-        <option value="4">{{ $t("todoDetails.weekdays") }}</option>
-        <option value="5">{{ $t("todoDetails.customWeekdays") }}</option>
-        <option value="1">{{ $t("todoDetails.monthly") }}</option>
-        <option value="6">{{ $t("todoDetails.daysOfMonth") }}</option>
-        <option value="0">{{ $t("todoDetails.yearly") }}</option>
-      </select>
+      <planner-select class="re-input" id="task-repeat-frequency" :label="$t('todoDetails.repeatFrequency')"
+        v-model="repeatingType" :options="frequencies" :disabled="!!repeatingEvent" />
 
       <div v-if="repeatingType" class="d-flex flex-column">
         <div v-show="repeatingType == '5' || (repeatingEvent && repeatingType == '2')" class="weekDays-selector mt-3 mb-1">
@@ -61,18 +48,8 @@
           <input type="number" class="form-control lex-shrink-1 counter" v-model="interval" :disabled="repeatingEvent" />
         </div>
 
-        <select
-          class="form-select re-input"
-          aria-label="Default select example"
-          v-model="ocurrencesType"
-          :disabled="repeatingEvent"
-        >
-          <option value="">{{ $t("todoDetails.indefinitely") }}</option>
-          <option value="ocurrences">
-            {{ $t("todoDetails.occurrences") }}
-          </option>
-          <option value="untilDate">{{ $t("todoDetails.untilDate") }}</option>
-        </select>
+        <planner-select class="re-input" id="task-repeat-end" :label="$t('todoDetails.repeatEnd')"
+          v-model="ocurrencesType" :options="endOptions" :disabled="!!repeatingEvent" />
 
         <input
           v-if="ocurrencesType == 'ocurrences'"
@@ -103,6 +80,8 @@
 </template>
 
 <script>
+import plannerSelect from "../../components/plannerSelect.vue";
+import { recurringOptions } from "../../helpers/recurringOptions.mjs";
 import { RRule, rrulestr } from "rrule";
 import repeatingEventRepository from "../../repositories/repeatingEventRepository";
 import moment from "moment";
@@ -112,6 +91,7 @@ import repeatingEventByDateRepository from "../../repositories/repeatingEventByD
 
 export default {
   name: "RepatingEvent",
+  components: { plannerSelect },
   emits: ["repeatingEventSelected"],
   data() {
     return {
@@ -270,6 +250,11 @@ export default {
     },
   },
   computed: {
+    frequencies() { return recurringOptions(this.$t, { value: "", label: this.$t("todoDetails.noRepeat") }); },
+    endOptions() {
+      return [["", "indefinitely"], ["ocurrences", "occurrences"], ["untilDate", "untilDate"]].map(([value, name]) =>
+        ({ value, label: this.$t("todoDetails." + name) }));
+    },
     language: function () {
       return this.$store.getters.config.language;
     },

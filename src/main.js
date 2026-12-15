@@ -1,3 +1,7 @@
+import { demoMode } from "./platform/workspaceProfile.js";
+import { seedDemo } from "./platform/demoData.js";
+import { beginPwa, registerOfflineShell } from "./platform/webInstall.js";
+import isElectron from "is-electron";
 import { createApp, watch } from "vue";
 import App from "./App.vue";
 import { store } from "./store/store";
@@ -52,8 +56,15 @@ watch(
   { immediate: true }
 );
 
+if (!isElectron()) beginPwa();
+
 const app = createApp(App);
 
 app.use(store);
 app.use(i18n);
-app.mount("#app");
+const mount = () => {
+  app.mount("#app");
+  if (!isElectron()) registerOfflineShell();
+};
+if (demoMode && !isElectron()) seedDemo().then(mount, mount);
+else mount();

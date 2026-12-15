@@ -96,3 +96,161 @@
     transform: none;
   }
 }
+
+@keyframes week-view-arrive {
+  from { opacity: .72; translate: 0 5px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes week-check-tap {
+  0% { scale: .92; }
+  65% { scale: 1.12; }
+  100% { scale: 1; }
+}
+@keyframes week-done-badge {
+  0% { opacity: 0; transform: scale(.54); }
+  28% { opacity: 1; transform: scale(1.12); }
+  52% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(.87) translateY(-3px); }
+}
+@keyframes week-done-ring {
+  0% { opacity: .7; transform: scale(.65); }
+  100% { opacity: 0; transform: scale(2.04); }
+}
+@keyframes week-done-point {
+  0% { opacity: 0; transform: translate(0, 0) scale(.45); }
+  35% { opacity: .86; }
+  100% { opacity: 0; transform: translate(var(--cue-x), var(--cue-y)) scale(.4); }
+}
+
+#app-container {
+  --motion-theme: 240ms;
+
+  .week-view-reveal,
+  .phone-completed[open] > .phone-task-list,
+  .sync-settings[open] > form,
+  .tab-pane.active.show, .toast.show {
+    animation: week-view-arrive var(--motion-panel) var(--motion-enter) both;
+  }
+
+  .phone-composer[open] { animation: week-view-arrive var(--motion-panel) var(--motion-enter) both; }
+  .phone-summary--all .phone-progress { animation: week-check-tap 270ms var(--motion-enter) both; }
+  .phone-progress-fill { transition: stroke-dasharray 260ms var(--motion-standard), stroke var(--motion-theme) var(--motion-standard); }
+
+  .phone-task-list, .to-do-list { position: relative; }
+  .week-row-move, .week-row-enter-active, .week-row-leave-active {
+    transition: transform 190ms var(--motion-standard), opacity 150ms var(--motion-standard);
+  }
+  .week-row-enter-from { opacity: 0; transform: translateY(5px); }
+  .week-row-leave-to { opacity: 0; transform: translateY(-3px); }
+  .week-row-leave-active { position: absolute; width: 100%; pointer-events: none; }
+
+  .phone-planner, .phone-summary, .phone-week, .phone-empty, .phone-task,
+  .phone-list-card, .phone-navigation, .phone-composer, .weekly-to-do-header,
+  .modal-content, .task-pill, .theme-art {
+    transition-property: background-color, border-color, color, box-shadow;
+    transition-duration: var(--motion-theme);
+    transition-timing-function: var(--motion-standard);
+  }
+
+  // Keep the dock's size and the liquid rim on the same motion curve.
+  .phone-navigation {
+    transition-property: width, min-height, background-color, border-color, box-shadow;
+  }
+
+  button, .btn, .sidebar-icon, .side-bar > i, .slider-btn, .choice-card, .list-group-item,
+  .form-check-input, .phone-check input, .phone-completed summary,
+  .todo-input, .form-select, .form-control, input[type="range"] {
+    transition: scale var(--motion-feedback) var(--motion-standard),
+      background-color var(--motion-feedback) var(--motion-standard),
+      color var(--motion-feedback) var(--motion-standard),
+      border-color var(--motion-feedback) var(--motion-standard),
+      box-shadow var(--motion-feedback) var(--motion-standard);
+  }
+
+  button:active:not(:disabled), .sidebar-icon:active, .side-bar > i:active,
+  .slider-btn:active, .background-choice:active .choice-card,
+  .phone-completed summary:active { scale: .978; }
+
+  .form-check-input:checked, .phone-check input:checked {
+    animation: week-check-tap 220ms var(--motion-enter) both;
+  }
+
+  .background-choice input:checked + .choice-card {
+    animation: week-check-tap 200ms var(--motion-enter) both;
+  }
+
+  .phone-week-grid button {
+    transition: background-color var(--m3-fast-effects-time) var(--m3-fast-effects),
+      color var(--m3-fast-effects-time) var(--m3-fast-effects),
+      scale var(--m3-fast-spatial-time) var(--m3-fast-spatial);
+  }
+
+  .drag-hover .task-pill, .fake-drag-hover .task-pill {
+    transition: background-color 95ms ease, box-shadow 95ms ease;
+  }
+}
+
+.week-completion-fx {
+  position: fixed; z-index: 1085;
+  inline-size: 26px; block-size: 26px;
+  margin-inline-start: -13px; margin-top: -13px;
+  pointer-events: none;
+  isolation: isolate;
+}
+.week-completion-fx b, .week-cue-ring, .week-cue-point {
+  position: absolute; inset: 0; border-radius: 50%;
+}
+.week-completion-fx b {
+  display: grid; place-items: center;
+  font: 700 16px/1 system-ui; color: var(--cue-ink);
+  background: var(--cue-color);
+  animation: week-done-badge 340ms cubic-bezier(.16,.65,.24,1) both;
+}
+.week-cue-ring { border: 1px solid var(--cue-color); animation: week-done-ring 330ms ease-out both; }
+.week-cue-point {
+  inset: 11px auto auto 11px; width: 4px; height: 4px; background: var(--cue-color);
+  animation: week-done-point 330ms ease-out both;
+}
+.week-completion-fx--all b { animation-duration: 450ms; }
+.week-completion-fx--all .week-cue-ring, .week-completion-fx--all .week-cue-point { animation-duration: 430ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  #app-container .week-view-reveal, #app-container .week-row-move,
+  #app-container .week-row-enter-active, #app-container .week-row-leave-active,
+  #app-container .phone-navigation, #app-container .phone-composer {
+    transition: none !important;
+    animation: none !important;
+  }
+  #app-container button:active:not(:disabled), #app-container .sidebar-icon:active,
+  #app-container .side-bar > i:active, #app-container .slider-btn:active,
+  #app-container .background-choice:active .choice-card { scale: none !important; }
+  .week-completion-fx { display: none !important; }
+}
+
+html.week-colors-switching #app-container,
+html.week-colors-switching #app-container *:not(.settings-switch-thumb, .settings-switch-thumb i),
+html.week-colors-switching #app-container *::before,
+html.week-colors-switching #app-container *::after {
+  transition: none !important;
+}
+.week-theme-expansion {
+  position: fixed;
+  z-index: 1084;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .week-theme-expansion { display: none; }
+}
+
+// Only the old and new frames blend; colors and filters below swap once.
+html.week-color-mode-fading::view-transition { pointer-events: none; }
+html.week-color-mode-fading::view-transition-group(root),
+html.week-color-mode-fading::view-transition-old(root),
+html.week-color-mode-fading::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(.25, .1, .25, 1);
+}
