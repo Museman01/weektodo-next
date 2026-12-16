@@ -11,14 +11,14 @@
       </div>
     </header>
 
-    <div class="phone-content week-view-reveal" :key="view">
+    <div class="phone-content" :key="view">
       <p v-if="demoMode" class="phone-demo-note">{{ $t('sync.demoLabel') }} <a href="/mobile">{{ $t('sync.exitDemo') }}</a></p>
       <div class="phone-title">
         <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today, { weekday: 'long', month: 'long', day: 'numeric' }) }}</div>
         <h1>{{ $t('phone.' + view) }}</h1>
       </div>
 
-      <div v-if="view === 'today'" class="phone-summary" :class="{ 'phone-summary--all': progress.total > 0 && percentage === 100 }">
+      <div v-if="view === 'today'" class="phone-summary phone-scene" :class="{ 'phone-summary--all': progress.total > 0 && percentage === 100 }">
         <div>
           <p>{{ $t('phone.completion') }}</p>
           <strong>{{ $t('phone.progress', progress) }}</strong>
@@ -37,10 +37,10 @@
       <section v-if="view === 'week'" class="phone-week" :aria-label="$t('phone.chooseDate')">
         <div class="phone-week-heading">
           <button class="phone-icon" type="button" :aria-label="$t('phone.previousWeek')" @click="shiftWeek(-1)"><i class="bi-chevron-left" aria-hidden="true"></i></button>
-          <strong>{{ weekCaption }}</strong>
+          <strong :key="weekKey" class="phone-week-caption phone-scene" :style="weekSceneStyle">{{ weekCaption }}</strong>
           <button class="phone-icon" type="button" :aria-label="$t('phone.nextWeek')" @click="shiftWeek(1)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
         </div>
-        <div class="phone-week-grid">
+        <div :key="weekKey" class="phone-week-grid phone-scene" :style="weekSceneStyle">
           <button v-for="day in days" :key="day" type="button" :aria-label="displayDate(day)"
             :aria-current="day === today ? 'date' : undefined" :aria-pressed="day === pickedDay" @click="pickDay(day, $event)">
             <span>{{ displayDate(day, { weekday: 'short' }) }}</span>
@@ -49,8 +49,8 @@
         </div>
       </section>
 
-      <div v-if="view === 'lists' && !pickedList" class="phone-list-index">
-        <button v-for="list in lists" :key="list.listId" type="button" class="phone-list-card" @click="pickedList = list.listId">
+      <div v-if="view === 'lists' && !pickedList" class="phone-list-index phone-scene" :style="listIndexSceneStyle">
+        <button v-for="list in lists" :key="list.listId" type="button" class="phone-list-card" @click="selectList(list.listId)">
           <span class="phone-list-icon"><i class="bi-list-check" aria-hidden="true"></i></span>
           <span><strong>{{ list.listName || $t('phone.untitled') }}</strong>
             <small>{{ $t('phone.progress', listProgress(tasksFor(list.listId))) }}</small></span>
@@ -59,9 +59,9 @@
         <button class="phone-new-list" type="button" @click="openComposer('list')"><i class="bi-plus-lg" aria-hidden="true"></i> {{ $t('phone.newList') }}</button>
       </div>
 
-      <section v-else :key="activeId || 'tasks'" class="phone-tasks week-view-reveal" :aria-label="$t('phone.tasks')">
+      <section v-else :key="activeId || 'tasks'" class="phone-tasks" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')">
         <div class="phone-section-title">
-          <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="pickedList = ''"><i class="bi-arrow-left" aria-hidden="true"></i></button>
+          <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
           <h2>{{ sectionTitle }}</h2>
           <button v-if="view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
             @click="openComposer('rename')"><i class="bi-pencil" aria-hidden="true"></i></button>
@@ -73,12 +73,18 @@
           <i class="bi-check2-square" aria-hidden="true"></i>
           <strong>{{ $t('phone.empty') }}</strong><span>{{ $t('phone.emptyHint') }}</span>
         </div>
-        <template v-else>
+        <task-batch-selection v-else :id="activeId" :tasks="tasksFor(activeId)" :enabled="view === 'week'"
+          v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
           <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list">
             <li v-for="row in openRows" :key="row.key" class="phone-task" :class="{ 'phone-task-done': row.task.checked }">
-              <label class="phone-check"><input type="checkbox" :checked="row.task.checked"
+              <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
+                :checked="selected.includes(row.task)" :disabled="pending"
+                :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
+              <label v-else-if="!active" class="phone-check"><input type="checkbox" :checked="row.task.checked"
                 :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-              <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" @click="showTask(row)">
+              <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+                @contextmenu="eligible(row.task) && view === 'week' && $event.preventDefault()"
+                @click="detailClick($event, row.task, () => showTask(row))" :disabled="active && (pending || !eligible(row.task))">
                 <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
                 <small v-if="row.task.time || row.task.subTaskList?.length">
                   <span v-if="row.task.time"><i class="bi-clock" aria-hidden="true"></i> {{ row.task.time }}</span>
@@ -92,22 +98,27 @@
             <summary>{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
             <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list">
               <li v-for="row in doneRows" :key="row.key" class="phone-task phone-task-done">
-                <label class="phone-check"><input type="checkbox" checked
+                <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
+                  :checked="selected.includes(row.task)" :disabled="pending"
+                  :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
+                <label v-else-if="!active" class="phone-check"><input type="checkbox" checked
                   :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-                <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" @click="showTask(row)">
+                <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+                @contextmenu="eligible(row.task) && view === 'week' && $event.preventDefault()"
+                @click="detailClick($event, row.task, () => showTask(row))" :disabled="active && (pending || !eligible(row.task))">
                   <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
                 </button>
                 <i class="bi-chevron-right phone-task-chevron" aria-hidden="true"></i>
               </li>
             </TransitionGroup>
           </details>
-        </template>
+        </task-batch-selection>
       </section>
     </div>
 
     <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ taskAnnouncement }}</p>
     <div class="phone-bottom">
-      <button v-if="activeId" class="phone-add" type="button" :disabled="!isLoaded" @click="openComposer('task')">
+      <button v-if="ready" class="phone-add" type="button" @click="$emit('quick-add')">
         <i class="bi-plus-lg" aria-hidden="true"></i><span>{{ $t('pwa.addTask') }}</span>
       </button>
       <nav ref="dock" class="phone-navigation" :class="{ 'phone-navigation--compact': dockCollapsed }"
@@ -134,20 +145,13 @@
     <dialog ref="composer" class="phone-composer" @close="draft = ''" aria-labelledby="phone-composer-title">
       <form @submit.prevent="saveDraft">
         <div class="phone-composer-heading">
-          <h2 id="phone-composer-title">{{ $t(mode === 'task' ? 'pwa.addTask' : mode === 'rename' ? 'phone.renameList' : 'phone.newList') }}</h2>
+          <h2 id="phone-composer-title">{{ $t(mode === 'rename' ? 'phone.renameList' : 'phone.newList') }}</h2>
           <button type="button" class="phone-icon" :aria-label="$t('phone.close')" @click="$refs.composer.close()"><i class="bi-x-lg" aria-hidden="true"></i></button>
         </div>
-        <p v-if="mode === 'task'" class="phone-composer-context">{{ draftContext }}</p>
-        <label class="visually-hidden" for="phone-draft">{{ $t(mode === 'task' ? 'phone.taskName' : 'phone.listName') }}</label>
-        <input id="phone-draft" :class="{ 'phone-task-draft': mode === 'task' }" ref="draftInput" v-model="draft" type="text" :maxlength="mode === 'task' ? 1000 : 120"
-          :placeholder="$t(mode === 'task' ? 'phone.taskName' : 'phone.listName')" enterkeyhint="done" autocomplete="off"
+        <label class="visually-hidden" for="phone-draft">{{ $t('phone.listName') }}</label>
+        <input id="phone-draft" ref="draftInput" v-model="draft" type="text" maxlength="120"
+          :placeholder="$t('phone.listName')" enterkeyhint="done" autocomplete="off"
           :disabled="saving">
-        <details v-if="mode === 'task'" :key="composerRevision" class="phone-composer-extras">
-          <summary>{{ $t('todoDetails.moreDetails') }}</summary>
-          <time-picker id="phone-draft-time" :time="draftTime" @time-selected="draftTime = $event" />
-          <label for="phone-draft-notes">{{ $t('todoDetails.notes') }}</label>
-          <textarea id="phone-draft-notes" rows="3" v-model="draftNotes" :placeholder="$t('todoDetails.notePlaceholder')"></textarea>
-        </details>
         <button class="phone-save" type="submit" :disabled="!draft.trim() || saving">{{ $t('phone.save') }}</button>
         <p v-if="saveError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
       </form>
@@ -156,9 +160,9 @@
 </template>
 
 <script>
+import taskBatchSelection from "./taskBatchSelection.vue";
 import moment from "moment";
 import loadingIndicator from "./loadingIndicator.vue";
-import timePicker from "../views/toDoModal/timePicker.vue";
 import { mobileStartup, visibleViews } from "../helpers/startupView.mjs";
 import { demoMode, profileStorage } from "../platform/workspaceProfile.js";
 import { Modal } from "bootstrap";
@@ -176,7 +180,8 @@ import notifications from "../helpers/notifications.js";
 import tasksHelper from "../helpers/tasksHelper.js";
 
 export default {
-  components: { loadingIndicator, timePicker },
+  components: { loadingIndicator, taskBatchSelection },
+  emits: ["quick-add"],
   props: { ready: Boolean },
   data() {
     const today = moment().format("YYYYMMDD");
@@ -187,10 +192,11 @@ export default {
       (value) => typeof value === "string" && moment(value, "YYYYMMDD", true).isValid());
     return {
       demoMode, today, ...initial, pendingDays: new Map(), loadedDays: new Set(),
-      draft: "", draftTime: null, draftNotes: "", draftListId: null, draftContext: "", dayTimer: 0, composerRevision: 0, mode: "task", saving: false, saveError: false, taskKeys: new WeakMap(),
+      draft: "", dayTimer: 0, mode: "list", saving: false, saveError: false, taskKeys: new WeakMap(),
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(),
+      weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false,
     };
   },
   computed: {
@@ -216,6 +222,12 @@ export default {
       const date = moment(this.pickedDay, "YYYYMMDD");
       return this.config.weekStartOnMonday ? date.startOf("isoWeek") : date.day(0);
     },
+    weekKey() { return this.weekStart.format("YYYYMMDD"); },
+    weekSceneStyle() { return { "--phone-scene-x": `${10 * this.weekSceneDirection}px`, "--phone-scene-y": "0px" }; },
+    taskSceneStyle() {
+      return { "--phone-scene-x": `${8 * this.taskSceneDirection}px`, "--phone-scene-y": this.taskSceneDirection ? "0px" : "4px" };
+    },
+    listIndexSceneStyle() { return this.returningToLists ? { "--phone-scene-x": "-8px", "--phone-scene-y": "0px" } : null; },
     days() { return Array.from({ length: 7 }, (_, offset) => this.weekStart.clone().add(offset, "day").format("YYYYMMDD")); },
     weekCaption() {
       const format = new Intl.DateTimeFormat(this.languageTag, { month: "long", year: "numeric" });
@@ -273,6 +285,7 @@ export default {
     updateMotionPreference() { this.taskListMotion = allowsMotion(); },
     pickDay(day, event) {
       if (this.pickedDay === day) return;
+      this.taskSceneDirection = day > this.pickedDay ? 1 : -1;
       this.pickedDay = day;
       microFeedback(event.currentTarget, "select");
     },
@@ -333,11 +346,25 @@ export default {
     },
     subCount(task) { return task.subTaskList.filter((sub) => sub.checked).length + "/" + task.subTaskList.length; },
     changeView(id) {
-      if (id === "lists" && this.view === "lists") this.pickedList = "";
+      if (id === "lists" && this.view === "lists" && this.pickedList) this.selectList("");
+      if (id !== this.view) {
+        this.weekSceneDirection = 0;
+        this.taskSceneDirection = 0;
+        this.returningToLists = false;
+      }
       this.view = id;
       this.setDock(false);
     },
-    shiftWeek(offset) { this.pickedDay = moment(this.pickedDay, "YYYYMMDD").add(offset, "week").format("YYYYMMDD"); },
+    selectList(id) {
+      this.returningToLists = !id;
+      this.taskSceneDirection = id ? 1 : 0;
+      this.pickedList = id;
+    },
+    shiftWeek(offset) {
+      this.weekSceneDirection = offset;
+      this.taskSceneDirection = offset;
+      this.pickedDay = moment(this.pickedDay, "YYYYMMDD").add(offset, "week").format("YYYYMMDD");
+    },
     refreshToday() {
       const now = moment();
       const current = now.format("YYYYMMDD");
@@ -370,20 +397,8 @@ export default {
     openSettings() {
       Modal.getOrCreateInstance(document.getElementById("configModal")).show();
     },
-    async openComposer(mode) {
-      this.refreshToday();
-      const destination = this.activeId;
-      if (mode === "task") {
-        if (!this.isLoaded) await this.loadCurrent();
-        if (!destination || destination !== this.activeId || !this.isLoaded) return;
-      }
+    openComposer(mode) {
       this.mode = mode;
-      this.draftListId = mode === "task" ? destination : null;
-      this.draftContext = mode !== "task" ? "" : this.view === "lists"
-        ? this.sectionTitle : this.displayDate(destination);
-      this.draftTime = null;
-      this.draftNotes = "";
-      this.composerRevision++;
       this.draft = mode === "rename" ? this.selectedList?.listName || "" : "";
       this.saveError = false;
       this.$refs.composer.showModal();
@@ -406,16 +421,7 @@ export default {
           await this.persistTasks(listId, []);
           this.$store.commit("newCustomTodoList", { listId, listName: text });
           customListRepository.update(this.lists);
-          this.pickedList = listId;
-        } else {
-          const listId = this.draftListId;
-          if (!listId) return;
-          const task = { text, checked: false, listId, desc: this.draftNotes, subTaskList: [], color: "none", priority: 0, tags: [], time: this.draftTime, alarm: false, repeatingEvent: null };
-          const { list: tasks } = await toDoListRepository.append(
-            listId, task, this.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
-          );
-          this.$store.commit("loadTodoLists", { todoListId: listId, todoList: tasks });
-          notifications.refreshDayNotifications(this, listId);
+          this.selectList(listId);
         }
         this.$refs.composer.close();
       } catch { this.saveError = true; } finally { this.saving = false; }

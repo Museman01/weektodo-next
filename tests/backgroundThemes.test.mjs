@@ -52,6 +52,9 @@ test("white and beige paper are different flat palettes with readable text", () 
   assert.equal(getBackgroundFamily("white"), "flat");
   assert.equal(getBackgroundFamily("paper"), "flat");
   assert.equal(backgroundTokens("white")["--week-canvas"], "#ffffff");
+  const darkWhite = backgroundTokens("white", true);
+  assert.equal(darkWhite["--week-canvas"], "#000000");
+  assert.notEqual(darkWhite["--week-surface"], darkWhite["--week-canvas"]);
   assert.match(backgroundTokens("paper")["--week-canvas"], /^#[a-f0-9]{6}$/);
   assert.notEqual(backgroundTokens("paper")["--week-canvas"], backgroundTokens("white")["--week-canvas"]);
   for (const name of ["white", "paper"]) for (const dark of [false, true]) {

@@ -3,6 +3,7 @@
 WeekToDo Next is a weekly planner for dates, recurring tasks, and custom lists.
 
 - **Plan your week:** Add a task directly to a day, or keep undated tasks in a custom list.
+- **Add, find, and move tasks:** Quick Add recognizes dates and times. Search titles, notes, and subtasks, or reschedule several tasks together in the week view.
 - **Choose an appearance:** Open Settings → Appearance to choose a background, typography, light or dark mode, and task spacing.
 - **Use it on a phone or offline:** The web app adapts to smaller screens and can be installed from a supported browser.
 - **Keep a backup:** Open Settings → Data → Export backup before clearing browser data or switching browsers. Restoring a backup replaces the tasks, lists, and settings currently in that browser.

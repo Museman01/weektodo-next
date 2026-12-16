@@ -1,14 +1,17 @@
 <template>
   <div class="task-notes-editor" :class="{ 'task-notes-compact': compact }">
-    <button v-if="compact && !expanded" type="button" class="task-note-summary" @click="openEditor">
+    <button v-if="compact" ref="summary" type="button" class="task-note-summary"
+      aria-controls="task-notes-content" :aria-expanded="expanded" @click="expanded ? closeEditor() : openEditor()">
       <i class="bi-journal-text" aria-hidden="true"></i>
       <span>
         <strong>{{ $t(modelValue.trim() ? 'todoDetails.notes' : 'todoDetails.addNotes') }}</strong>
         <span v-if="excerpt" class="task-note-excerpt">{{ excerpt }}</span>
       </span>
-      <i class="bi-chevron-right" aria-hidden="true"></i>
+      <i class="bi-chevron-down task-disclosure-chevron" aria-hidden="true"></i>
     </button>
-    <template v-else>
+    <Transition name="task-disclosure" :css="compact" @before-leave="retire">
+    <div v-if="!compact || expanded" id="task-notes-content" class="task-disclosure">
+    <div class="task-notes-content">
     <div class="task-notes-heading">
       <label for="task-note-field">{{ $t("todoDetails.notes") }}</label>
       <div class="task-note-actions">
@@ -18,11 +21,15 @@
       <button v-if="compact" type="button" @click="closeEditor">{{ $t('todoDetails.done') }}</button>
       </div>
     </div>
+    <Transition name="task-local" mode="out-in" @before-leave="retire">
     <textarea v-if="!preview" id="task-note-field" ref="noteField" rows="4" class="todo-description-textarea"
       :value="modelValue" :placeholder="$t('todoDetails.notePlaceholder')"
       @input="$emit('update:modelValue', $event.target.value)" @blur="$emit('commit')"></textarea>
     <div v-else class="todo-description" v-html="rendered"></div>
-    </template>
+    </Transition>
+    </div>
+    </div>
+    </Transition>
   </div>
 </template>
 
@@ -49,8 +56,10 @@ export default {
       this.preview = false;
       this.$nextTick(() => this.$refs.noteField?.focus());
     },
+    retire(el) { el.inert = true; el.setAttribute("aria-hidden", "true"); },
     closeEditor() {
       this.$emit("commit");
+      this.$refs.summary?.focus({ preventScroll: true });
       this.expanded = false;
     },
   },

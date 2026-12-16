@@ -1,0 +1,143 @@
+<template>
+  <slot name="entry" :can-start="enabled && !active && tasks.some(eligible)" :begin="begin" />
+  <div v-if="enabled && (active || (!menuEntry && tasks.some(eligible)))" class="batch-controls" @keydown.esc.stop="cancel">
+    <button v-if="!active" ref="start" type="button" class="batch-button" @click="begin">{{ $t("batch.select") }}</button>
+    <form v-else class="batch-form app-state-in" @submit.prevent="move">
+      <span role="status">{{ $t("batch.count", { count: indexes.length }) }}</span>
+      <label>
+        <span class="visually-hidden">{{ $t("batch.destination") }}</span>
+        <input ref="dateInput" v-model="date" type="date" required :disabled="pending" />
+      </label>
+      <button type="button" class="batch-button" :disabled="pending" @click="pickNextMonday">{{ $t("batch.nextMonday") }}</button>
+      <button type="submit" class="batch-button" :disabled="pending || !indexes.length || !validDate">{{ $t("batch.move") }}</button>
+      <button type="button" class="batch-button" :disabled="pending" @click="cancel">{{ $t("batch.cancel") }}</button>
+      <p v-if="error" role="alert">{{ $t("batch.failed") }}</p>
+    </form>
+  </div>
+  <slot :active="enabled && active" :selected="selected" :toggle="toggle" :eligible="eligible" :pending="pending" :cancel="cancel"
+    :press-start="pressStart" :press-move="pressMove" :press-end="pressEnd" :detail-click="detailClick" />
+</template>
+
+<script>
+import moment from "moment";
+import repository from "../repositories/toDoListRepository";
+import notifications from "../helpers/notifications";
+import { taskUndo } from "../helpers/taskUndo.js";
+
+export default {
+  props: { id: String, tasks: { type: Array, required: true }, enabled: Boolean, menuEntry: Boolean },
+  emits: ["return-focus"],
+  data: () => ({ active: false, selected: [], date: "", pending: false, error: false, press: null, suppressClick: false }),
+  computed: {
+    indexes() { return this.tasks.flatMap((task, i) => this.eligible(task) && this.selected.includes(task) ? [i] : []); },
+    validDate() {
+      return moment(this.date, "YYYY-MM-DD", true).isValid() && this.date.replaceAll("-", "") !== this.id;
+    },
+  },
+  watch: {
+    id() { this.reset(); },
+    enabled(on) { if (!on) this.reset(); },
+  },
+  mounted() { document.addEventListener("scroll", this.pressEnd, true); },
+  beforeUnmount() {
+    this.pressEnd();
+    document.removeEventListener("scroll", this.pressEnd, true);
+  },
+  methods: {
+    pressStart(event, task) {
+      this.pressEnd();
+      this.suppressClick = false;
+      if (!this.enabled || this.active || this.pending || !this.eligible(task) ||
+          event.pointerType !== "touch" || !event.isPrimary) return;
+      const timer = setTimeout(() => {
+        this.press = null;
+        this.suppressClick = true;
+        this.begin();
+        this.toggle(task);
+      }, 500);
+      this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, timer };
+    },
+    pressMove(event) {
+      const press = this.press;
+      if (press && (press.id !== event.pointerId || Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10)) {
+        this.pressEnd();
+      }
+    },
+    pressEnd() {
+      clearTimeout(this.press?.timer);
+      this.press = null;
+    },
+    detailClick(event, task, open) {
+      if (this.suppressClick && event.detail > 0) {
+        this.suppressClick = false;
+      } else if (this.enabled && this.active) {
+        this.toggle(task);
+      } else {
+        open();
+      }
+    },
+    eligible(task) { return task.repeatingEvent == null; },
+    pickNextMonday() { this.date = moment(this.id, "YYYYMMDD").startOf("isoWeek").add(1, "week").format("YYYY-MM-DD"); },
+    begin() {
+      this.active = true;
+      this.date = moment(this.id, "YYYYMMDD").add(1, "day").format("YYYY-MM-DD");
+      if (this.menuEntry) this.$nextTick(() => this.$refs.dateInput?.focus());
+    },
+    returnFocus() {
+      this.$nextTick(() => {
+        if (this.menuEntry) this.$emit("return-focus");
+        else this.$refs.start?.focus();
+      });
+    },
+    reset() { this.pressEnd(); this.suppressClick = false; this.active = false; this.selected = []; this.error = false; },
+    cancel() {
+      if (this.pending) return;
+      this.reset();
+      this.returnFocus();
+    },
+    toggle(task) {
+      if (this.pending || !this.eligible(task)) return;
+      this.selected = this.selected.includes(task) ? this.selected.filter(item => item !== task) : [...this.selected, task];
+    },
+    apply(changes) {
+      for (const [id, tasks] of Object.entries(changes)) {
+        this.$store.commit("loadTodoLists", { todoListId: id, todoList: tasks });
+      }
+      for (const id of Object.keys(changes)) notifications.refreshDayNotifications(this, id);
+    },
+    async move() {
+      if (this.pending || !this.indexes.length || !this.validDate) return;
+      this.pending = true;
+      this.error = false;
+      try {
+        const result = await repository.moveBatch(this.id, this.date.replaceAll("-", ""), this.indexes, JSON.stringify(this.tasks));
+        this.apply(result.changes);
+        taskUndo.value = { label: "batch.moved", restore: async () => {
+          const restored = await repository.undoBatch(result.undo);
+          this.apply(restored.changes);
+          return true;
+        } };
+        this.reset();
+        this.returnFocus();
+      } catch {
+        this.error = true;
+      } finally {
+        this.pending = false;
+      }
+    },
+  },
+};
+</script>
+
+<style scoped>
+.batch-controls { margin-block: 4px 8px; color: inherit; }
+.batch-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.batch-form p { margin: 0; width: 100%; }
+.batch-button, input {
+  border: 1px solid var(--week-line, #8796a3); border-radius: 8px;
+  background: transparent; color: inherit; padding: 3px 8px; min-height: 32px;
+}
+.batch-button:focus-visible, input:focus-visible { outline: 2px solid var(--week-primary, #377295); }
+.dark-theme input { color-scheme: dark; }
+@media (pointer: coarse) { .batch-button, input { min-height: 44px; } }
+</style>

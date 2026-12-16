@@ -10,6 +10,9 @@
       :model-value="pickedDate" :week-starts-on="weekStartOnMonday" @update:model-value="pickDate" @open-change="calendarOpen = $event" />
     <button v-if="showCalendar" class="rail-control" type="button" data-bs-toggle="modal" data-bs-target="#RecurrentEventsModal"
       :title="$t('ui.recurringTasks')" :aria-label="$t('ui.recurringTasks')"><i class="bi bi-arrow-repeat" aria-hidden="true"></i></button>
+    <button class="rail-control rail-search" type="button" :disabled="!quickAddReady"
+      :title="$t('workspaceSearch.title') + ' (' + shortcutModifier + '+K)'" :aria-label="$t('workspaceSearch.title')"
+      aria-keyshortcuts="Control+K Meta+K" @click="$emit('search')"><i class="bi bi-search" aria-hidden="true"></i></button>
     <button v-if="showCustomList" class="rail-control rail-new-list" type="button"
       :title="$t('ui.newCustomList')" :aria-label="$t('ui.newCustomList')" @click="newCustomTodoList">
       <i class="bi bi-clipboard-plus" aria-hidden="true"></i>
@@ -21,7 +24,7 @@
       <i class="bi bi-printer" aria-hidden="true"></i>
     </button>
     <button class="rail-control" type="button" data-bs-toggle="modal" data-bs-target="#tipsModal"
-      :title="$t('tips.tips')" :aria-label="$t('tips.tips')"><i class="bi bi-lightbulb" aria-hidden="true"></i></button>
+      :title="$t('tips.tips')" :aria-label="$t('tips.tips')"><i class="bi bi-question-circle" aria-hidden="true"></i></button>
     <button class="rail-control" type="button" data-bs-toggle="modal" data-bs-target="#configModal"
       :title="$t('settings.settings')" :aria-label="$t('settings.settings')"><i class="bi bi-gear" aria-hidden="true"></i></button>
   </nav>
@@ -36,7 +39,8 @@ import plannerCalendar from "../plannerCalendar.vue";
 
 export default {
   name: "sideBar",
-  emits: ["changeDate"],
+  emits: ["changeDate", "search"],
+  props: { quickAddReady: Boolean, shortcutModifier: { type: String, default: "Ctrl" } },
   components: {
     plannerCalendar,
   },

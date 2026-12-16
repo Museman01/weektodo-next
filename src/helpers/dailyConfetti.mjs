@@ -1,7 +1,7 @@
 import { allowsMotion } from "./uiMotion.mjs";
 
 const COLORS = ["#5b9fff", "#ff787c", "#ffd15c", "#ad83f7", "#52cfac", "#ff9f63"];
-const PARTICLE_COUNT = 108;
+const PARTICLE_COUNT = 216;
 const TIMELINE_SCALE = 1.16;
 const BURST_MS = 2000 * TIMELINE_SCALE;
 const REPLAY_GUARD_MS = 8000;

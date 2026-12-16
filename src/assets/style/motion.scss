@@ -307,6 +307,9 @@ html.week-colors-switching #app-container *::before,
 html.week-colors-switching #app-container *::after {
   transition: none !important;
 }
+html.week-theme-revealing { --week-palette-transition-duration: 600ms; }
+html.week-color-mode-fading { --week-palette-transition-duration: 350ms; }
+
 // Hold the old palette in place while the new frame expands from the selected card.
 html.week-theme-revealing::view-transition { pointer-events: none; }
 html.week-theme-revealing::view-transition-group(root),
@@ -315,11 +318,20 @@ html.week-theme-revealing::view-transition-image-pair(root) { isolation: auto; }
 html.week-theme-revealing::view-transition-old(root),
 html.week-theme-revealing::view-transition-new(root) { mix-blend-mode: normal; }
 html.week-theme-revealing::view-transition-new(root) {
-  animation: week-theme-reveal var(--week-reveal-duration) cubic-bezier(.25, .1, .25, 1) both;
+  animation:
+    week-theme-reveal var(--week-palette-transition-duration) cubic-bezier(.25, .1, .25, 1) both,
+    week-theme-reveal-depth var(--week-palette-transition-duration) linear both;
 }
 @keyframes week-theme-reveal {
   from { clip-path: circle(0 at var(--week-reveal-x) var(--week-reveal-y)); }
   to { clip-path: circle(var(--week-reveal-radius) at var(--week-reveal-x) var(--week-reveal-y)); }
+}
+
+// Add a little color weight as the new frame grows, then settle into the actual palette before handoff.
+@keyframes week-theme-reveal-depth {
+  0%, 38% { filter: brightness(.93) saturate(1.16); }
+  38% { animation-timing-function: cubic-bezier(.2, .65, .35, 1); }
+  94%, 100% { filter: none; }
 }
 
 // Only the old and new frames blend; colors and filters below swap once.
@@ -327,7 +339,7 @@ html.week-color-mode-fading::view-transition { pointer-events: none; }
 html.week-color-mode-fading::view-transition-group(root),
 html.week-color-mode-fading::view-transition-old(root),
 html.week-color-mode-fading::view-transition-new(root) {
-  animation-duration: 220ms;
+  animation-duration: var(--week-palette-transition-duration);
   animation-timing-function: cubic-bezier(.25, .1, .25, 1);
 }
 
@@ -358,4 +370,20 @@ html.week-color-mode-fading::view-transition-new(root) {
 
 @media (prefers-reduced-motion: reduce) {
   .daily-confetti { display: none; }
+}
+
+// Native top-layer dialogs share a quiet entry/exit and preserve browser focus management.
+@keyframes app-state-enter { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  #app-container .app-state-in { animation: app-state-enter var(--motion-panel) var(--motion-enter) both; }
+  #app-container .app-native-dialog[open] { animation: app-state-enter var(--motion-panel) var(--motion-enter) both; }
+  @supports (transition-behavior: allow-discrete) {
+    #app-container .app-native-dialog {
+      opacity: 0; translate: 0 5px;
+      transition: opacity 175ms var(--motion-standard), translate var(--motion-panel) var(--motion-enter),
+        overlay 220ms allow-discrete, display 220ms allow-discrete;
+    }
+    #app-container .app-native-dialog[open] { animation: none; opacity: 1; translate: 0 0; }
+    @starting-style { #app-container .app-native-dialog[open] { opacity: 0; translate: 0 5px; } }
+  }
 }

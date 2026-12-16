@@ -88,10 +88,10 @@
               <section v-if="entry.id === 'display'" class="settings-group">
                 <h3 id="task-density-label">{{ $t('settings.taskDensity') }}</h3>
                 <div class="settings-card settings-density-card">
-                  <div class="theme-categories" role="group" aria-labelledby="task-density-label"
-                    :data-group="configData.taskDensity === 'compact' ? 'compact' : 'comfortable'">
-                    <button v-for="density in ['comfortable', 'compact']" :key="density" type="button"
-                      :aria-pressed="(configData.taskDensity === 'compact' ? 'compact' : 'comfortable') === density"
+                  <div class="theme-categories task-density-options" role="group" aria-labelledby="task-density-label"
+                    :data-group="configData.taskDensity">
+                    <button v-for="density in ['comfortable', 'default', 'compact']" :key="density" type="button"
+                      :aria-pressed="(configData.taskDensity) === density"
                       @click="changeConfig('taskDensity', density)">
                       <i class="bi-check2 theme-segment-check" aria-hidden="true"></i>{{ $t('settings.density.' + density) }}
                     </button>
@@ -120,6 +120,8 @@
                 </div>
               </section>
 
+              <release-update-check v-if="entry.id === 'general'" />
+
               <section v-if="entry.id === 'general' && !desktop" class="settings-group">
                 <pwa-settings />
               </section>
@@ -129,7 +131,7 @@
                 <div class="settings-options">
                   <button v-if="narrow && !desktop" type="button" class="settings-action-row"
                     @click="nextModal('configModal', 'tipsModal')">
-                    <i class="bi-lightbulb" aria-hidden="true"></i><span>{{ $t('tips.tips') }}</span><i class="bi-chevron-right" aria-hidden="true"></i>
+                    <i class="bi-question-circle" aria-hidden="true"></i><span>{{ $t('tips.tips') }}</span><i class="bi-chevron-right" aria-hidden="true"></i>
                   </button>
                   <button type="button" class="settings-action-row" @click="nextModal('configModal', 'aboutModal')">
                     <i class="bi-info-circle" aria-hidden="true"></i><span>{{ $t('about.about') }}</span><i class="bi-chevron-right" aria-hidden="true"></i>
@@ -212,6 +214,7 @@ import { fadeColorMode } from "../helpers/themeReveal.mjs";
 import { mobilePlannerQuery } from "../helpers/plannerLayout.mjs";
 import { interfaceLanguages } from "../helpers/interfaceLanguage.mjs";
 import backgroundPicker from "../components/backgroundPicker.vue";
+import releaseUpdateCheck from "../components/releaseUpdateCheck.vue";
 import plannerSelect from "../components/plannerSelect.vue";
 import pwaSettings from "../components/pwaSettings.vue";
 import syncSettings from "../components/syncSettings.vue";
@@ -227,7 +230,7 @@ import isElectron from "is-electron";
 export default {
   name: "configModal",
   emits: ["change-columns"],
-  components: { toastMessage, comfirmModal, backgroundPicker, pwaSettings, syncSettings, plannerSelect },
+  components: { toastMessage, comfirmModal, backgroundPicker, pwaSettings, syncSettings, plannerSelect, releaseUpdateCheck },
   props: {
     configProp: { required: true },
   },
@@ -347,7 +350,8 @@ export default {
         display: [
           { title: "appearanceGroup", options: [{ key: "darkTheme" }, { key: "darkTrayIcon", desktop: true, handler: "setDarkTrayIcon" }] },
           { title: "layoutGroup", options: [
-            { key: "columns", label: "calendarColumns", type: "range", min: 1, max: 12, wide: true },
+            { key: "autoCalendarColumns", hint: "autoCalendarColumnsHint", wide: true },
+            { key: "columns", label: "calendarColumns", type: "range", min: 1, max: 12, wide: true, manualColumns: true },
             { key: "customColumns", label: "listColumns", type: "range", min: 1, max: 12, wide: true },
             { key: "zoom", type: "range", min: 50, max: 200, step: 5, unit: "%", wide: true },
             { key: "compactView", wide: true, hint: "compactViewHint" }, { key: "fullscreenToDoModal", hint: "largerTaskHint" },
@@ -360,7 +364,8 @@ export default {
       return (groups[id] || []).map((group) => ({
         ...group,
         options: group.options.filter((item) => (!item.desktop || this.desktop) &&
-          (!item.wide || !this.narrow || this.desktop) && (!item.diagnostic || this.reportingAvailable)),
+          (!item.wide || !this.narrow || this.desktop) && (!item.diagnostic || this.reportingAvailable) &&
+          (!item.manualColumns || !this.configData.autoCalendarColumns)),
       })).filter((group) => group.options.length);
     },
     applyToggle(option, value) {
@@ -394,7 +399,7 @@ export default {
       const next = document.getElementById(nextId);
       current.addEventListener("hidden.bs.modal", () => {
         if (whenShown) next.addEventListener("shown.bs.modal", whenShown, { once: true });
-        Modal.getOrCreateInstance(next, { backdrop: "static", keyboard: false }).show();
+        Modal.getOrCreateInstance(next, { backdrop: "static", keyboard: nextId === "tipsModal" }).show();
       }, { once: true });
       Modal.getInstance(current).hide();
     },

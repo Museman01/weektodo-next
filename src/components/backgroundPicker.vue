@@ -10,7 +10,7 @@
         </button>
       </div>
       <span class="theme-current"><span>{{ $t("settings.currentTheme") }}</span>
-        <strong>{{ $t("settings.backgroundNames." + selectedName) }}</strong>
+        <strong>{{ themeLabel(selectedName) }}</strong>
       </span>
     </div>
     <fieldset v-for="group in activeGroups" :key="group.id" class="background-group" :class="{ 'background-group--animated': categoryPicker }">
@@ -20,7 +20,7 @@
           {{ $t("settings.backgroundGroups." + section.id) }}
         </h6>
         <div class="background-options">
-          <label v-for="name in section.names" :key="name" class="background-choice">
+          <label v-for="name in section.names" :key="name" class="background-choice" @click.capture="rememberOrigin(name, $event)">
             <input
               type="radio"
               name="week-background"
@@ -33,7 +33,7 @@
               <span class="theme-art background-swatch" aria-hidden="true">
                 <span class="swatch-block"></span><span class="swatch-accent"></span>
               </span>
-              <span class="choice-title">{{ $t("settings.backgroundNames." + name) }}</span>
+              <span class="choice-title">{{ themeLabel(name) }}</span>
               <span v-if="section.id === 'glass'" class="choice-description">
                 {{ $t("settings.glassDescriptions." + name) }}
               </span>
@@ -66,14 +66,27 @@ export default {
   },
   methods: {
     preview: backgroundTokens,
+    themeLabel(name) {
+      return this.$t("settings.backgroundNames." + (name === "white" && this.dark ? "black" : name));
+    },
+    rememberOrigin(name, { detail, clientX, clientY }) {
+      // Clicking a label forwards another click to the radio without the original coordinates.
+      // Use the real click only for the change from this activation, never for a later keyboard change.
+      if (!detail || this.selectedName === name) return;
+      const press = { name, x: clientX, y: clientY };
+      this.revealOrigin = press;
+      setTimeout(() => { if (this.revealOrigin === press) this.revealOrigin = null; }, 0);
+    },
     selectTheme(name, event) {
       if (name === this.selectedName) return;
+      const point = this.revealOrigin?.name === name ? this.revealOrigin : null;
+      this.revealOrigin = null;
       revealTheme(event.currentTarget.nextElementSibling, async () => {
         this.$emit("select", name);
         // The settings handler commits on the next tick; wait until Vue paints that commit.
         await nextTick();
         await nextTick();
-      });
+      }, point);
     },
   },
 };
@@ -166,6 +179,12 @@ export default {
   background: linear-gradient(135deg, var(--glass-reflection), transparent 70%), var(--glass-surface);
   border: 1px solid var(--glass-edge);
   box-shadow: inset 0 1px 0 var(--glass-reflection);
+}
+.choice-card[data-background-family="flat"] .background-swatch {
+  background-color: var(--week-canvas, #fff);
+}
+.dark-theme .choice-card[data-background-family="flat"] .background-swatch {
+  background-color: var(--week-canvas, #13171d);
 }
 .choice-card[data-background-family="flat"] .swatch-block {
   background: var(--week-surface, #e5e6ec);

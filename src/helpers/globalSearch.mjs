@@ -1,0 +1,101 @@
+const fold = value => String(value ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const dateKey = /^\d{8}$/;
+const LIMIT = 60;
+
+export function isSearchDay(value) {
+  if (!dateKey.test(value)) return false;
+  const iso = value.slice(0, 4) + "-" + value.slice(4, 6) + "-" + value.slice(6);
+  const day = new Date(iso + "T12:00:00Z");
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === iso;
+}
+
+// The caller opens the database with the active workspace's profile-aware repository.
+export function readStoredTaskLists(db) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("todo_lists", "readonly");
+    const rows = [];
+    const request = tx.objectStore("todo_lists").openCursor();
+    tx.onabort = () => reject(tx.error || new Error("Could not search tasks"));
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.oncomplete = () => resolve(rows);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      if (typeof cursor.key === "string" && Array.isArray(cursor.value)) rows.push([cursor.key, cursor.value]);
+      cursor.continue();
+    };
+  });
+}
+
+function taskSignature(task) {
+  return JSON.stringify([task?.text, task?.desc, task?.time, !!task?.checked, task?.repeatingEvent,
+    task?.color, task?.alarm, task?.priority, task?.tags, task?.subTaskList?.map(s => [s?.text, s?.checked])]);
+}
+
+export function findSearchTaskIndex(tasks, result) {
+  if (!Array.isArray(tasks) || result.kind !== "task") return -1;
+  if (tasks[result.index] && taskSignature(tasks[result.index]) === result.signature) return result.index;
+  const same = [];
+  tasks.forEach((task, i) => { if (taskSignature(task) === result.signature) same.push(i); });
+  return same.length === 1 ? same[0] : -1;
+}
+
+export function makeSearchIndex(stored, customLists) {
+  const names = new Map(customLists
+    .filter(item => typeof item?.listId === "string" && typeof item?.listName === "string")
+    .map(item => [item.listId, item.listName]));
+  const records = [];
+  for (const [id, name] of names) {
+    if (name.trim()) records.push({ kind: "list", id, title: name, foldedTitle: fold(name), foldedContext: "", foldedNote: "" });
+  }
+  for (const [id, tasks] of stored) {
+    const dated = isSearchDay(id);
+    if (!dated && !names.has(id)) continue; // Not a live list in this workspace.
+    const context = dated ? id.slice(0, 4) + "-" + id.slice(4, 6) + "-" + id.slice(6) : names.get(id);
+    tasks.forEach((task, index) => {
+      if (typeof task?.text !== "string" || !task.text.trim()) return;
+      const note = typeof task.desc === "string" ? task.desc : "";
+      records.push({
+        kind: "task", id, index, signature: taskSignature(task),
+        title: task.text, note, context, dated, checked: !!task.checked, time: task.time || "",
+        foldedTitle: fold(task.text), foldedNote: fold(note), foldedContext: fold(context + (dated ? " " + id : "")),
+      });
+    });
+  }
+  return records;
+}
+
+function snippet(note, terms) {
+  const compact = note.trim().replace(/\s+/gu, " ");
+  const folded = fold(compact);
+  const positions = terms.map(term => folded.indexOf(term)).filter(position => position >= 0);
+  const start = Math.max(0, positions.length ? Math.min(...positions) - 52 : 0);
+  const end = start + 180;
+  return (start ? "…" : "") + compact.slice(start, end) + (end < compact.length ? "…" : "");
+}
+export function searchWorkspace(index, text, limit = LIMIT) {
+  const query = fold(text).trim().replace(/\s+/gu, " ");
+  if (!query) return { results: [], total: 0 };
+  const terms = query.split(" ");
+  let total = 0;
+  const ranked = Array.from({ length: 20 }, () => []);
+  for (const row of index) {
+    const { foldedTitle: title, foldedContext: context, foldedNote: note } = row;
+    if (!terms.every(term => title.includes(term) || context.includes(term) || note.includes(term))) continue;
+    const rank = title === query ? 0 : title.startsWith(query) ? 1
+      : terms.every(term => title.includes(term)) ? 2 : note.includes(query) ? 3 : 4;
+    total++;
+    const bucket = ranked[rank * 4 + Number(!!row.checked) * 2 + Number(row.kind !== "list")];
+    if (bucket.length < limit) bucket.push(row);
+  }
+  return { total, results: ranked.flat().slice(0, limit).map(row =>
+    ({ ...row, teaser: row.note && terms.some(term => row.foldedNote.includes(term)) ? snippet(row.note, terms) : "" })) };
+}
+
+export function plannerShortcut(event) {
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.ctrlKey === event.metaKey) return null;
+  if (event.target?.closest?.("input, textarea, select, [role='textbox'], [contenteditable]:not([contenteditable='false'])")) return null;
+  if (event.key.toLowerCase() === "k" && !event.shiftKey) return "search";
+  if (event.key === "Enter" && event.shiftKey) return "quickAdd";
+  return null;
+}

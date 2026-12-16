@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { indexedDB } from "fake-indexeddb";
+import { findSearchTaskIndex, isSearchDay, makeSearchIndex, plannerShortcut, readStoredTaskLists, searchWorkspace } from "../src/helpers/globalSearch.mjs";
+
+const fixture = [
+  ["20261216", [{ text: "Ship résumé", desc: "Check with Casey", checked: true }, { text: "Send plan", desc: "Invoice" }]],
+  ["20370109", [{ text: "Update address", desc: "Use this new contact" }]],
+  ["project", [{ text: "Review draft", desc: "Legal feedback on contract" }]],
+  ["removed", [{ text: "Must not be searchable" }]],
+];
+const lists = [{ listId: "project", listName: "Project" }, { listId: "empty", listName: "Empty list" }];
+
+test("workspace search reads case-insensitive titles, notes, dates and empty lists", () => {
+  const index = makeSearchIndex(fixture, lists);
+  const pick = text => searchWorkspace(index, text).results;
+  assert.equal(pick("ＲÉＳＵＭÉ")[0].checked, true);
+  assert.equal(pick("casey")[0].teaser, "Check with Casey");
+  assert.equal(pick("2037-01-09")[0].title, "Update address");
+  assert.equal(pick("project contract")[0].title, "Review draft");
+  assert.equal(pick("empty list")[0].kind, "list");
+  assert.equal(pick("must not")[0], undefined);
+  assert.equal(isSearchDay("20260229"), false);
+});
+
+test("jump resolves the exact row after a known order changes and rejects ambiguous copies", () => {
+  const result = searchWorkspace(makeSearchIndex(fixture, lists), "resume").results[0];
+  const tasks = fixture[0][1];
+  assert.equal(findSearchTaskIndex(tasks, result), 0);
+  assert.equal(findSearchTaskIndex([...tasks].reverse(), result), 1);
+  assert.equal(findSearchTaskIndex([tasks[1], tasks[0], tasks[0]], result), -1);
+  assert.equal(findSearchTaskIndex([{ ...tasks[0], text: "Changed" }], result), -1);
+});
+
+test("the read-only cursor sees off-screen records but never opens another workspace", async () => {
+  const open = id => new Promise((resolve, reject) => {
+    const req = indexedDB.open(id, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("todo_lists");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const fill = (db, records) => new Promise((resolve, reject) => {
+    const tx = db.transaction("todo_lists", "readwrite");
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+    for (const [id, list] of records) tx.objectStore("todo_lists").put(list, id);
+  });
+  const real = await open("workspace-search-real");
+  const demo = await open("workspace-search-demo");
+  try {
+    await fill(real, fixture);
+    await fill(demo, [["20261216", [{ text: "Sample fixture only" }]]]);
+    const results = makeSearchIndex(await readStoredTaskLists(real), lists);
+    assert.equal(searchWorkspace(results, "update address").total, 1);
+    assert.equal(searchWorkspace(results, "sample fixture").total, 0);
+  } finally { real.close(); demo.close(); }
+});
+
+test("shortcuts are deliberate and do not interfere while editing", () => {
+  const search = { key: "k", ctrlKey: true, metaKey: false, target: { closest: () => null } };
+  assert.equal(plannerShortcut(search), "search");
+  assert.equal(plannerShortcut({ ...search, key: "Enter", ctrlKey: false, metaKey: true, shiftKey: true }), "quickAdd");
+  for (const props of [
+    { repeat: true }, { altKey: true }, { isComposing: true }, { ctrlKey: true, metaKey: true },
+    { shiftKey: true }, { target: { closest: () => ({}) } },
+  ]) assert.equal(plannerShortcut({ ...search, ...props }), null);
+});

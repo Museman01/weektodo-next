@@ -6,15 +6,26 @@
       <loading-indicator :label="$t('phone.loading')" />
     </div>
 
-    <list-header :id="id" :customTodoList="customTodoList" :cTodoListIndex="cTodoListIndex" :toDoList="toDoListState">
-    </list-header>
-    <TransitionGroup tag="ul" name="week-row" class="to-do-list">
-      <li v-for="(toDo, index) in toDoListState" :key="itemKey(toDo)">
-        <div class="drop-zone" @drop="onDrop($event, id, index)" @dragover.prevent @dragenter.prevent>
-          <to-do-item :to-do="toDo" :index="index" :to-do-list-id="id"></to-do-item>
-        </div>
-      </li>
-    </TransitionGroup>
+    <task-batch-selection :id="id" :tasks="toDoListState || []" :enabled="!customTodoList && !loading"
+      menu-entry @return-focus="$refs.listHeader?.focusMenu()">
+      <template #entry="{ canStart, begin }">
+        <list-header ref="listHeader" :id="id" :customTodoList="customTodoList" :cTodoListIndex="cTodoListIndex"
+          :toDoList="toDoListState" :batch-available="canStart" @begin-batch="begin" />
+      </template>
+      <template #default="{ active, selected, toggle, eligible, pending, cancel }">
+        <TransitionGroup tag="ul" name="week-row" class="to-do-list" @keydown.esc="active && cancel()">
+          <li v-for="(toDo, index) in toDoListState" :key="itemKey(toDo)" :class="{ 'batch-row': active && eligible(toDo) }">
+            <label v-if="active && eligible(toDo)" class="batch-pick">
+              <input type="checkbox" :checked="selected.includes(toDo)" :disabled="pending"
+                :aria-label="$t('batch.pick', { task: toDo.text })" @change="toggle(toDo)" />
+            </label>
+            <div class="drop-zone" @drop="onDrop($event, id, index)" @dragover.prevent @dragenter.prevent>
+              <to-do-item :to-do="toDo" :index="index" :to-do-list-id="id"></to-do-item>
+            </div>
+          </li>
+        </TransitionGroup>
+      </template>
+    </task-batch-selection>
     <div class="fake-drop-zone flex-grow-1 margin-bottom-2" @drop="onDropAtEnd($event, id)"
       @dragenter.self="onDragenter" @dragleave.self="onDragleave" @dragover.prevent
       :class="{ 'fake-drag-hover': fakeItemsDragHover }">
@@ -37,6 +48,7 @@ import { Modal } from "bootstrap";
 import loadingIndicator from "./loadingIndicator.vue";
 import { microFeedback } from "../helpers/uiMotion.mjs";
 import toDoItem from "./toDoItem";
+import taskBatchSelection from "./taskBatchSelection.vue";
 import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
 import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
@@ -50,6 +62,7 @@ export default {
     listHeader,
     loadingIndicator,
     toDoItem,
+    taskBatchSelection,
   },
   props: {
     id: { required: false, type: String },
@@ -368,4 +381,10 @@ export default {
   z-index: 1;
   margin-bottom: -1px;
 }
+</style>
+
+<style scoped>
+.batch-row { display: flex; align-items: center; gap: 6px; }
+.batch-row .drop-zone { flex: 1; min-width: 0; }
+.batch-pick { margin-inline-start: 5px; }
 </style>

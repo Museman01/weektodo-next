@@ -1,4 +1,6 @@
+import { normalizeTaskDensity } from "../helpers/taskDensity.mjs";
 import { normalizeInterfaceLanguage, preferredInterfaceLanguage } from "../helpers/interfaceLanguage.mjs";
+import { autoCalendarColumns } from "../helpers/plannerLayout.mjs";
 import storageRepository from "./storageRepository";
 import version_json from "../../public/version.json";
 import moment from "moment";
@@ -8,9 +10,12 @@ export default {
     let config = storageRepository.get("config");
     if (config) {
       const language = normalizeInterfaceLanguage(config.language);
-      if (config.language !== language || (config.calendar === false && config.customList === false)) {
+      const taskDensity = normalizeTaskDensity(config.taskDensity);
+      if (config.taskDensity !== taskDensity || config.language !== language || config.autoCalendarColumns == null || (config.calendar === false && config.customList === false)) {
         if (config.calendar === false && config.customList === false) config.calendar = true;
         config.language = language;
+        config.taskDensity = taskDensity;
+        config.autoCalendarColumns = autoCalendarColumns(config);
         storageRepository.set("config", config);
       }
       return config;
@@ -26,6 +31,7 @@ export default {
         version: version_json.version,
         checkUpdates: true,
         columns: 5,
+        autoCalendarColumns: true,
         customColumns: 5,
         zoom: 100,
         calendarHeight: "calc(50% - 50px)",
@@ -40,7 +46,7 @@ export default {
         darkTrayIcon: false,
         importing: false,
         compactView: true,
-        taskDensity: "comfortable",
+        taskDensity: "default",
         uiFont: "system",
         taskFont: "interface",
         startCalendarYesterday: false,

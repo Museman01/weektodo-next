@@ -1,7 +1,6 @@
 <template>
   <div class="weekly-to-do-header d-flex">
-    <i v-show="!editing" class="bi-info header-menu-icons align-self-center dropdown-toggle-split "
-      style="visibility: hidden"></i>
+    <span v-show="!editing" class="header-menu-spacer" aria-hidden="true"></span>
     <div style="flex-grow: 1" class="noselect">
       <div v-if="!customTodoList">
         <h4 :class="{ 'today-date': is_today }">
@@ -27,9 +26,12 @@
           @keyup.enter="doneEdit()" @keyup.esc="cancelEdit()" />
       </div>
     </div>
-    <i v-show="!editing" class="bi-three-dots-vertical header-menu-icons dropdown-toggle-split align-self-center"
-      type="button" data-bs-toggle="dropdown"></i>
-    <ul class="dropdown-menu" aria-labelledby="btnTaskOptionMenu">
+    <button v-show="!editing" :id="'list-menu-' + id" ref="listMenu" type="button" class="header-menu-icons list-menu-button"
+      :aria-label="$t('ui.listActions', { list: customTodoList ? todo_list_name : moments(id).locale(language).format('LL') })"
+      data-bs-toggle="dropdown" aria-expanded="false">
+      <i class="bi-three-dots-vertical" aria-hidden="true"></i>
+    </button>
+    <ul class="dropdown-menu" :aria-labelledby="'list-menu-' + id">
       <li>
         <button class="dropdown-item" type="button" @click="newTask">
           <i class="bi-plus-lg"></i> <span>{{ $t('ui.newTask') }}</span>
@@ -43,6 +45,11 @@
       <li>
         <button class="dropdown-item" type="button" @click="sortItems">
           <i class="bi-sort-down"></i> <span>{{ $t('ui.reorder') }}</span>
+        </button>
+      </li>
+      <li v-if="batchAvailable">
+        <button class="dropdown-item" type="button" @click="$emit('begin-batch')">
+          <i class="bi-calendar-event" aria-hidden="true"></i> <span>{{ $t('batch.select') }}</span>
         </button>
       </li>
       <li v-show="!customTodoList && !allTodoChecked()">
@@ -82,15 +89,17 @@ import toDoListRepository from "../repositories/toDoListRepository";
 import customToDoListIdsRepository from "../repositories/customToDoListIdsRepository";
 import notifications from "../helpers/notifications";
 import tasksHelper from "../helpers/tasksHelper";
-import { Toast } from 'bootstrap';
+import { Dropdown, Toast } from 'bootstrap';
 
 export default {
   components: {},
+  emits: ["begin-batch"],
   props: {
     id: { required: false, type: String },
     customTodoList: { required: false, default: false, type: Boolean },
     cTodoListIndex: { required: false, type: Number },
     toDoList: { required: false, type: Array },
+    batchAvailable: Boolean,
   },
   data() {
     return {
@@ -101,6 +110,9 @@ export default {
     };
   },
   mounted() {
+    this.menuDropdown = Dropdown.getOrCreateInstance(this.$refs.listMenu, {
+      popperConfig: (defaults) => ({ ...defaults, strategy: "fixed" }),
+    });
     if (this.customTodoList) {
       if (this.$store.getters.actions.cListCreated) {
         this.$store.commit("actionsCListCreatedUpdate", false);
@@ -112,7 +124,9 @@ export default {
       }
     }
   },
+  beforeUnmount() { this.menuDropdown?.dispose(); },
   methods: {
+    focusMenu() { this.$refs.listMenu?.focus(); },
     check_all_items: function () {
       this.$store.commit("checkAllItems", this.id);
       this.updateTodoList(this.id, this.$store.getters.todoLists[this.id]);
@@ -270,6 +284,16 @@ export default {
   color: grey;
 }
 
+.weekly-to-do-header .list-menu-button {
+  display: grid; place-items: center;
+  width: 30px; height: 34px; flex: 0 0 30px;
+  border: 0; border-radius: 9px; background: transparent;
+  visibility: visible; opacity: 1;
+  color: var(--week-muted, #59656d);
+}
+.weekly-to-do-header .list-menu-button:focus-visible { outline: 2px solid var(--week-primary, #397691); outline-offset: 1px; }
+.weekly-to-do-header .header-menu-spacer { flex: 0 0 30px; }
+
 .weekly-to-do-header .header-menu-icons {
   color: grey;
 }
@@ -291,8 +315,8 @@ export default {
   flex-grow: 0;
   align-self: start;
   cursor: pointer;
-  visibility: hidden;
-  opacity: 0;
+  visibility: visible;
+  opacity: 1;
   transition: 0.4s cubic-bezier(0.2, 1, 0.1, 1);
 }
 

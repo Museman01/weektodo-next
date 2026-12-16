@@ -57,7 +57,7 @@ export function installPressFeedback(root) {
     const state = { key, layer, surface, point, touch, reduced, since: performance.now() };
     if (!reduced) state.expansion = disc.animate(
       [{ transform: "scale(.2)" }, { transform: "scale(1)" }],
-      { duration: 330, easing: "cubic-bezier(.19,.65,.3,1)", fill: "both" },
+      { duration: 660, easing: "cubic-bezier(.19,.65,.3,1)", fill: "both" },
     );
     active.set(key, state);
     latest.set(surface, state);

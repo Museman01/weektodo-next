@@ -1,4 +1,38 @@
 {
+  "batch": {
+    "nextMonday": "Next Monday",
+    "select": "Select tasks",
+    "count": "{count} selected",
+    "destination": "New date",
+    "move": "Reschedule",
+    "cancel": "Cancel",
+    "pick": "Select {task}",
+    "moved": "Tasks rescheduled",
+    "failed": "Could not reschedule. Check the selection and try again."
+  },
+  "quickAdd": {
+    "manualTime": "Type time (HH:mm)",
+    "useClock": "Use clock dial",
+    "applyTime": "Apply",
+    "invalidTime": "Enter a time from 00:00 to 23:59.",
+    "chooseHour": "Choose hour",
+    "chooseMinute": "Choose minutes",
+    "heading": "Quick add",
+    "close": "Close",
+    "title": "Task title",
+    "placeholder": "What do you need to do?",
+    "schedule": "Schedule",
+    "inbox": "Inbox",
+    "date": "Date",
+    "time": "Time",
+    "clearDate": "Remove date",
+    "clearTime": "Remove time",
+    "error": "Could not add the task. Try again.",
+    "ambiguous": "More than one date or time was found. Choose the schedule to use.",
+    "hint": "Try “Send the draft tomorrow at 3 pm”.",
+    "saving": "Adding…",
+    "add": "Add task"
+  },
   "undo": {
     "completed": "Task completed",
     "reopened": "Task reopened",
@@ -46,6 +80,7 @@
       "paper": "Beige Paper",
       "slate": "Slate",
       "white": "Pure White",
+      "black": "Pure Black",
       "glassClear": "Clear",
       "glassSilk": "Satin",
       "glassPrism": "Prism",
@@ -81,6 +116,16 @@
     "restoreBackupDetails": "Restoring this backup replaces your current tasks, lists and settings. Export a backup first if you want to keep them.",
     "backupError": "Backup operation failed. Please try again.",
     "invalidFile": "This backup couldn’t be opened. Choose a valid WeekToDo Next backup (.wtdb).",
+    "releaseUpdates": {
+      "title": "App updates",
+      "installed": "Installed version: {version}. Checks the latest stable release on GitHub.",
+      "check": "Check for updates",
+      "checking": "Checking for updates…",
+      "current": "You’re up to date.",
+      "available": "Version {version} is available.",
+      "open": "View release on GitHub",
+      "failed": "Could not check for updates. Try again."
+    },
     "checkUpdates": "Check for Updates on startup",
     "calendar": "Calendar",
     "zoom": "Zoom",
@@ -129,6 +174,8 @@
     "orderingGroup": "Task order",
     "appearanceGroup": "Appearance",
     "layoutGroup": "Layout and task details",
+    "autoCalendarColumns": "Fit calendar columns automatically",
+    "autoCalendarColumnsHint": "Show up to seven days, depending on the available space.",
     "calendarColumns": "Calendar columns",
     "listColumns": "Custom list columns",
     "reminderGroup": "Reminders",
@@ -158,6 +205,7 @@
     },
     "taskDensity": "Task spacing",
     "density": {
+      "default": "Default",
       "comfortable": "Comfortable",
       "compact": "Compact"
     },
@@ -241,7 +289,7 @@
     "desc1": "Here you can set your notes about this task. Double click to edit the notes."
   },
   "tips": {
-    "tips": "Tips",
+    "tips": "Help",
     "next": "Next Tip",
     "back": "Previous Tip",
     "tip1": "Type a task at the bottom of a day’s list and press Enter.",
@@ -272,33 +320,73 @@
     "detailsOnPhone": "Tap the details button next to a task to edit its title, notes, and subtasks.",
     "weekOnPhone": "Tap Today in the bottom bar to return to the current day, or Week to browse your week.",
     "listsOnPhone": "Open Lists and tap New list to organize tasks that do not have a date.",
-    "appearanceDensity": "In Settings → Appearance, choose Comfortable or Compact to change the spacing between tasks.",
+    "appearanceDensity": "In Settings → Appearance, choose Comfortable, Default, or Compact to change the spacing between tasks.",
     "offlineInstall": "You can use the web app offline. Install it if you want to open it from your desktop or home screen."
   },
+  "helpGuide": {
+    "guide": "Quick tour",
+    "reference": "Browse tips",
+    "example": "Example",
+    "done": "Done",
+    "captureSample": "Tomorrow at 9:00, review meeting notes",
+    "planSample": "Today · Week plan",
+    "listSample": "Lists · Inbox",
+    "detailsSample": "Review meeting notes",
+    "searchSample": "Search: meeting notes",
+    "capture": {
+      "title": "Add a task in seconds",
+      "body": "Click Add task in the lower-right corner. You can type a date and time with the title. Leave the date out to save it to the Inbox."
+    },
+    "capturePhone": {
+      "title": "Add a task in seconds",
+      "body": "Tap Add task at the bottom. You can type a date and time with the title. Leave the date out to save it to the Inbox."
+    },
+    "plan": {
+      "title": "Find a day in your plan",
+      "body": "Use the calendar in the sidebar to jump to a date. Click the house icon to return to today."
+    },
+    "planPhone": {
+      "title": "Find a day in your plan",
+      "body": "Tap Week in the bottom bar, then choose a day. Tap Today to return to your current tasks."
+    },
+    "lists": {
+      "title": "Organize tasks with lists",
+      "body": "Create a list for a project, or open the Inbox to find tasks you’ve added without a date."
+    },
+    "details": {
+      "title": "Open the task details",
+      "body": "Open a task’s three-dot menu to see its details. From there you can change the title, date or time, add notes, or break the task into subtasks."
+    },
+    "detailsPhone": {
+      "title": "Open the task details",
+      "body": "Tap a task title to open its details. From there you can change the title, date or time, add notes, or break the task into subtasks."
+    },
+    "search": {
+      "title": "Find a task again",
+      "body": "Open Search in the sidebar and type a task title, a word from its notes, or a list name. Press Enter on a result to jump to it."
+    }
+  },
   "welcome": {
+    "appearanceStyle": "Appearance style",
+    "appearanceMaterial": "Material 3",
+    "appearanceGlass": "Translucent",
     "next": "Next",
     "back": "Previous",
     "ready": "Start planning",
-    "allReady": "Plan your week",
-    "allReadyMobile": "Tap Add task to add something to Today, the selected date, or the list you’re viewing.",
-    "allReadyText": "Type a task under any day and press Enter to save it.",
-    "allReadySub": "Use a custom list for tasks without a date. Click a task to mark it complete.",
+    "allReady": "Setup complete",
     "welcome": "Welcome to WeekToDo Next",
-    "welcomeText": "Plan your week one day at a time. Choose the language you want to use.",
-    "privacy": "Keep a copy of your tasks",
-    "privacyText": "Tasks are saved in this browser on this device. They do not sync automatically.",
-    "privacySub": "Before changing browsers or clearing site data, go to Settings → Data → Export backup.",
+    "privacy": "Backup and sync",
+    "privacyText": "Tasks are saved in this browser.",
+    "privacySub": "Settings → Data → Export backup",
+    "webdavPath": "Settings → Data → WebDAV sync",
     "theme": "Choose an appearance",
-    "themeText": "Use light mode or switch to dark mode.",
     "sampleTasks": "Start with example tasks",
     "step": "Step {current} of {total}",
-    "languageHint": "You can change this later in Settings → Language.",
-    "themeHint": "Browse background themes later in Settings → Display. Your chosen theme works in either mode.",
-    "privacyDesktop": "Tasks are saved on this device. They do not sync automatically.",
-    "restoreHint": "Restoring a backup replaces your current tasks, lists, and settings.",
-    "sampleHint": "Leave unchecked to start with an empty planner."
+    "themeHint": "Change this later in Settings → Display.",
+    "privacyDesktop": "Tasks are saved on this device."
   },
   "ui": {
+    "listActions": "Actions for {list}",
     "listProgress": "{completed} of {total} tasks completed",
     "rmList": "Delete List",
     "rmListConfirm": "Are you sure you want to delete the list",
@@ -399,6 +487,8 @@
   "pwa": {
     "plannerViews": "Planner views",
     "dayNavigation": "Choose a day",
+    "previousList": "Previous list",
+    "nextList": "Next list",
     "previousDay": "Previous day",
     "nextDay": "Next day",
     "addTask": "Add task",
@@ -417,6 +507,11 @@
     "readyLabel": "Works offline even without installing.",
     "installedLabel": "WeekToDo Next is installed",
     "helpInstall": "How to install"
+  },
+  "quickCapture": {
+    "title": "Quick add",
+    "inbox": "Inbox",
+    "saved": "Added to {destination}"
   },
   "phone": {
     "planner": "Weekly planner",
@@ -492,5 +587,21 @@
     "previous": "Previous period",
     "next": "Next period",
     "changeView": "Change calendar view, currently {period}"
+  },
+  "workspaceSearch": {
+    "title": "Search workspace",
+    "close": "Close search",
+    "prompt": "Search tasks, notes, or lists",
+    "loading": "Reading tasks…",
+    "error": "Search could not read your tasks. Try opening it again.",
+    "empty": "No matches",
+    "hint": "Type a task, note, list name, or date.",
+    "results": "Search results",
+    "list": "List",
+    "completed": "Completed",
+    "pending": "To do",
+    "more": "Showing the first matches of {count}. Narrow your search for more.",
+    "openHint": "Arrow keys to move · Enter to open",
+    "moved": "This result changed. Search again to find its current location."
   }
 }

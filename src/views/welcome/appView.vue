@@ -1,34 +1,25 @@
 <template>
-  <div class="row">
-    <div class="col-md-4">
-      <div class="icon-container">
-        <i class="bi-app-indicator"></i>
+  <div class="welcome-step-content">
+    <h4>{{ $t('settings.settings') }}</h4>
+    <div class="settings-options welcome-control">
+      <div class="settings-row">
+        <label class="settings-row-label" for="welcomeOpenOnStartup">{{ $t("settings.openOnStartup") }}</label>
+        <div class="form-check form-switch settings-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="welcomeOpenOnStartup" v-model="openOnStartup" @change="setOpenOnStart()" />
+          <span class="settings-switch-track" aria-hidden="true"><span class="settings-switch-thumb">
+            <i class="bi-check2" aria-hidden="true"></i>
+          </span></span>
+        </div>
       </div>
     </div>
-    <div class="col-md-8">
-      <div>
-        <h4> {{ $t('settings.settings') }}</h4>
-
-        <div class="p-2">
-          <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between align-items-center">
-            <label class="form-check-label" for="welcomeOpenOnStartup">{{
-                $t("settings.openOnStartup")
-            }}</label>
-            <input class="form-check-input mx-3" type="checkbox" id="welcomeOpenOnStartup" v-model="openOnStartup"
-              @change="setOpenOnStart()" />
-          </div>
-          <div class="form-check form-switch d-flex px-1 mb-3 justify-content-between align-items-center">
-            <label class="form-check-label" for="wlcomeRunInBackground">
-              <span>
-                {{ $t("settings.runInBackground") }}
-                <sup>
-                  <i class="bi-info-circle" style="cursor: help" :title="$t('settings.runInBackgroundInfo')"> </i>
-                </sup>
-              </span>
-            </label>
-            <input class="form-check-input mx-3" type="checkbox" id="wlcomeRunInBackground" v-model="runInBackground"
-              @change="setRunInBackground()" />
-          </div>
+    <div class="settings-options welcome-control">
+      <div class="settings-row">
+        <label class="settings-row-label" for="wlcomeRunInBackground">{{ $t("settings.runInBackground") }}</label>
+        <div class="form-check form-switch settings-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="wlcomeRunInBackground" v-model="runInBackground" @change="setRunInBackground()" />
+          <span class="settings-switch-track" aria-hidden="true"><span class="settings-switch-thumb">
+            <i class="bi-check2" aria-hidden="true"></i>
+          </span></span>
         </div>
       </div>
     </div>
@@ -81,49 +72,3 @@ export default {
 }
 </script>
 
-<style scoped>
-.form-check-input {
-  width: 2.8em !important;
-  height: 1.4em !important;
-}
-
-.bi-sun {
-  margin-right: 40px;
-  color: #383a3b;
-}
-
-
-.bi-moon-stars {
-  margin-left: 20px;
-  color: #d3d5d8;
-}
-
-
-.icon-container i {
-  font-size: 6rem;
-  background: -webkit-linear-gradient(180deg, rgba(89, 66, 141, 1) 0%, rgba(114, 78, 156, 1) 90%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.dark-theme .icon-container i {
-  color: #f3f3f3;
-  background: -webkit-linear-gradient(180deg, rgb(115, 75, 176) 0%, rgb(147, 110, 203) 90%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.icon-container {
-  margin-top: 20px;
-  margin-left: 20px;
-}
-
-.btn-footer {
-  border-top: 1px solid #dee2e6;
-  padding-top: 6px
-}
-
-.dark-theme .btn-footer {
-  border-top: 1px solid #999da1;
-}
-</style>

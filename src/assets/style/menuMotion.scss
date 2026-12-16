@@ -28,6 +28,11 @@
   .dropdown-menu {
     --menu-origin: var(--menu-x, 0%) top; --menu-lift: 0 -7px;
   }
+  // Keep the floating menu above task rows, including while it animates out.
+  .weekly-to-do-header:has(> .dropdown-menu:is(.show, [data-week-placement])) {
+    position: relative;
+    z-index: 10;
+  }
   .dropdown-menu-end { --menu-origin: var(--menu-x, 100%) top; }
   .dropdown-menu:is([data-popper-placement^="top"],[data-week-placement^="top"]) {
     --menu-origin: var(--menu-x, 0%) bottom; --menu-lift: 0 7px;
@@ -73,4 +78,34 @@
       opacity: 0; scale: .965 .91; translate: var(--menu-lift);
     }
   }
+}
+
+/* Reveal a whole task section without changing scroll or clipping settled popovers. */
+#app-container {
+  .task-disclosure { display: grid; grid-template-rows: 1fr; }
+  .task-disclosure > * { min-block-size: 0; }
+  .task-disclosure-enter-active,
+  .task-disclosure-leave-active {
+    transition: grid-template-rows 250ms var(--motion-standard),
+      opacity 175ms var(--menu-opacity), translate 220ms var(--motion-standard);
+  }
+  .task-disclosure-enter-active, .task-disclosure-leave-active { overflow: clip; }
+  .task-disclosure-leave-active { pointer-events: none; }
+  .task-disclosure-enter-from, .task-disclosure-leave-to {
+    grid-template-rows: 0fr; opacity: 0; translate: 0 -4px;
+  }
+  .task-local-enter-active, .task-local-leave-active {
+    transition: opacity 145ms var(--menu-opacity), translate 180ms var(--motion-standard);
+  }
+  .task-local-leave-active { pointer-events: none; }
+  .task-local-enter-from, .task-local-leave-to { opacity: 0; translate: 0 3px; }
+  .task-disclosure-chevron { transition: rotate 220ms var(--motion-standard); }
+  [aria-expanded="true"] > .task-disclosure-chevron { rotate: 180deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app-container :is(.task-disclosure-enter-active,.task-disclosure-leave-active,
+    .task-local-enter-active,.task-local-leave-active,.task-disclosure-chevron,
+    .planner-select-trigger i,.planner-select-list button,.planner-select-list button i,
+    .dropdown-menu[data-week-menu-motion]) { transition: none !important; }
 }

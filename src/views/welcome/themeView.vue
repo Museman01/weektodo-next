@@ -1,22 +1,31 @@
 <template>
-  <div class="row" >
-    <div class="col-md-4">
-      <div class="icon-container">
-        <i class="bi-circle-half"></i>
-      </div>
-    </div>
-    <div class="col-md-8">
-      <div>
+  <div class="welcome-step-content">
         <h4> {{ $t('welcome.theme') }}</h4>
-        <p>{{ $t("welcome.themeText") }}</p>
-        <div class="form-check form-switch mt-3">
-          <input class="form-check-input" type="checkbox" id="welcome-dark-mode"
-            v-model="darkTheme" @change="changeDarkTheme">
-          <label class="form-check-label" for="welcome-dark-mode">{{ $t("settings.darkTheme") }}</label>
+        <fieldset class="welcome-styles settings-card">
+          <legend>{{ $t('welcome.appearanceStyle') }}</legend>
+          <div class="welcome-style-options">
+            <label v-for="style in styles" :key="style.value" class="welcome-style-option">
+              <input type="radio" name="welcome-appearance" :value="style.value"
+                :checked="selectedStyle === style.value" @change="changeAppearance(style.value)">
+              <span class="welcome-style-card" :style="stylePreview(style.value, darkTheme)" :data-style="style.value">
+                <span class="welcome-style-art" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>{{ $t(style.label) }}</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+    <div class="settings-options welcome-control">
+      <div class="settings-row">
+        <label class="settings-row-label" for="welcome-dark-mode">{{ $t("settings.darkTheme") }}</label>
+        <div class="form-check form-switch settings-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="welcome-dark-mode" v-model="darkTheme" />
+          <span class="settings-switch-track" aria-hidden="true"><span class="settings-switch-thumb">
+            <i class="bi-check2" aria-hidden="true"></i>
+          </span></span>
         </div>
-        <p class="small mt-2">{{ $t("welcome.themeHint") }}</p>
       </div>
     </div>
+        <p class="welcome-note">{{ $t("welcome.themeHint") }}</p>
   </div>
   <div class="d-flex btn-footer mt-3">
     <button type="button" class="btn flex-fill" @click="back"><i class="bi-chevron-double-left"></i>
@@ -31,20 +40,35 @@
 <script>
 import configRepository from "../../repositories/configRepository";
 import isElectron from "is-electron";
+import { backgroundTokens, getBackgroundFamily } from "../../helpers/backgroundThemes.mjs";
+
+const styles = [
+  { value: "classic", label: "settings.backgroundGroups.traditional" },
+  { value: "lagoon", label: "welcome.appearanceMaterial" },
+  { value: "glassClear", label: "welcome.appearanceGlass" },
+];
 
 export default {
   name: "themeView",
-  data() {
-    return {
-      darkTheme: this.$store.getters.config.darkTheme
-    }
+  data: () => ({ styles }),
+  computed: {
+    darkTheme: {
+      get() { return this.$store.getters.config.darkTheme; },
+      set(val) { this.changePreference("darkTheme", val); },
+    },
+    selectedStyle() {
+      const family = getBackgroundFamily(this.$store.getters.config.backgroundTheme);
+      return family === "glass" ? "glassClear" : family === "m3e" ? "lagoon" : "classic";
+    },
   },
   methods: {
-    changeDarkTheme: function () {
-      this.$nextTick(function () {
-        this.$store.commit('updateConfig', { val: this.darkTheme, key: "darkTheme" });
-        configRepository.update(this.$store.getters.config);
-      });
+    stylePreview: backgroundTokens,
+    changePreference(key, val) {
+      this.$store.commit("updateConfig", { key, val });
+      configRepository.update(this.$store.getters.config);
+    },
+    changeAppearance(val) {
+      this.changePreference("backgroundTheme", val);
     },
     next: function () {
       if (isElectron()) {
@@ -61,52 +85,32 @@ export default {
 </script>
 
 <style scoped>
-.form-check-input {
-  width: 2.8em !important;
-  height: 1.4em !important;
+.welcome-styles legend { font-size: 14px; font-weight: 680; float: none; width: auto; margin: 0 0 7px; }
+.welcome-style-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+.welcome-style-option { cursor: pointer; position: relative; min-width: 0; }
+.welcome-style-option input { position: absolute; opacity: 0; }
+.welcome-style-card {
+  display: flex; flex-direction: column; justify-content: center; gap: .45rem;
+  min-height: 5rem; height: 100%; padding: .4rem;
+  border-radius: 12px; text-align: center; font-size: .8rem;
+  background: var(--settings-sheet);
+  border: 1px solid var(--settings-stroke);
+  color: var(--week-ink, inherit);
 }
-
-.bi-sun {
-  margin-right: 40px;
-  color: #383a3b;
+.welcome-style-art {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .15rem;
+  padding: .3rem; height: 2rem; border-radius: .35rem;
+  background: var(--week-canvas, rgba(125, 125, 125, .2));
 }
-
-
-.bi-moon-stars {
-  margin-left: 20px;
-  color: #d3d5d8;
+.welcome-style-art i { border-radius: .25rem; background: var(--week-raised, rgba(125, 125, 125, .35)); }
+.welcome-style-card[data-style="glassClear"] .welcome-style-art {
+  background-image: linear-gradient(135deg, transparent 42%, color-mix(in srgb, var(--week-primary) 65%, transparent) 42% 60%, transparent 60%);
 }
-
-.form-check-label i {
-  font-size: 2rem;
-  /*margin: 5px;*/
+.welcome-style-card[data-style="glassClear"] .welcome-style-art i {
+  background: color-mix(in srgb, var(--week-surface) 50%, transparent); border: 1px solid var(--glass-edge);
 }
+.welcome-style-option input:checked + .welcome-style-card { background: var(--settings-tint); border-color: var(--settings-accent); font-weight: 700; }
+.welcome-style-option input:focus-visible + .welcome-style-card { outline: 2px solid var(--settings-accent); outline-offset: 2px; }
 
-.icon-container i {
-  font-size: 6rem;
-  background: -webkit-linear-gradient(180deg, rgba(89, 66, 141, 1) 0%, rgba(114, 78, 156, 1) 90%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
 
-.dark-theme .icon-container i {
-  color: #f3f3f3;
-  background: -webkit-linear-gradient(180deg, rgb(115, 75, 176) 0%, rgb(147, 110, 203) 90%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.icon-container {
-  margin-top: 20px;
-  margin-left: 20px;
-}
-
-.btn-footer {
-  border-top: 1px solid #dee2e6;
-  padding-top: 6px
-}
-
-.dark-theme .btn-footer {
-  border-top: 1px solid #999da1;
-}
 </style>

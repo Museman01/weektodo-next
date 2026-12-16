@@ -2,7 +2,8 @@
   <div class="task-time-picker">
     <div class="task-time-line">
       <label :for="id">{{ $t("todoDetails.schedule") }}</label>
-      <input :id="id" type="time" :value="time || ''" @change="selectTime($event.target.value)" />
+      <button :id="id" type="button" :aria-expanded="showPicker" :aria-controls="id + '-chooser'"
+        @click="showPicker = !showPicker"><i class="bi-clock" aria-hidden="true"></i> {{ time || '--:--' }}</button>
       <button v-if="time" type="button" class="task-time-clear" :title="$t('todoDetails.clearTime')"
         :aria-label="$t('todoDetails.clearTime')" @click="selectTime('')"><i class="bi-x-lg" aria-hidden="true"></i></button>
       <button v-if="compact" class="task-time-more" type="button" :aria-expanded="showPresets"
@@ -10,19 +11,31 @@
         <i :class="showPresets ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
       </button>
     </div>
+    <Transition name="time-picker-reveal">
+      <quick-time-picker v-if="showPicker" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
+    </Transition>
+    <Transition name="time-picker-reveal">
     <div v-show="!compact || showPresets" :id="id + '-presets'" class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
       <button v-for="preset in presets" :key="preset" type="button"
         :aria-pressed="time === preset" @click="selectPreset(preset)">{{ preset }}</button>
     </div>
+    </Transition>
   </div>
 </template>
 
 <script>
+import quickTimePicker from "../../components/quickTimePicker.vue";
 export default {
+  components: { quickTimePicker },
   emits: ["timeSelected"],
   props: { id: { type: String, required: true }, time: { type: String, default: null }, compact: { type: Boolean, default: false } },
-  data() { return { showPresets: false, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
+  data() { return { showPresets: false, showPicker: false, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
   methods: {
+    confirmPicker(value) {
+      this.selectTime(value);
+      this.showPicker = false;
+      this.$nextTick(() => this.$el.querySelector("#" + this.id)?.focus({ preventScroll: true }));
+    },
     selectPreset(preset) {
       this.selectTime(preset);
       if (this.compact) this.showPresets = false;
@@ -58,5 +71,9 @@ export default {
 @media (pointer: coarse) {
   .task-time-picker button, .task-time-line input { min-height: 44px; min-width: 44px; }
 }
+.time-picker-reveal-enter-active, .time-picker-reveal-leave-active {
+  transition: opacity var(--m3-fast-effects-time) var(--m3-fast-effects), translate var(--m3-fast-spatial-time) var(--m3-fast-spatial);
+}
+.time-picker-reveal-enter-from, .time-picker-reveal-leave-to { opacity: 0; translate: 0 -5px; }
 @media (prefers-reduced-motion: reduce) { .task-time-picker button { transition: none; } }
 </style>

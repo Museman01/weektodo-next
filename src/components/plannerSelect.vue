@@ -47,14 +47,13 @@ export default {
     prepareMenu(menu) {
       menu.inert = false;
       menu.removeAttribute("aria-hidden");
-      requestAnimationFrame(() => {
-        if (!this.open || !menu.isConnected) return;
-        const box = menu.getBoundingClientRect();
-        const trigger = this.$refs.trigger?.getBoundingClientRect();
-        const x = this.pointerX ?? (trigger ? trigger.left + trigger.width / 2 : box.left + box.width / 2);
-        const anchor = Math.max(8, Math.min(92, (x - box.left) / Math.max(1, box.width) * 100));
-        menu.style.setProperty("--menu-x", anchor + "%");
-      });
+      // The list uses the same inline bounds as its trigger. This stays stable
+      // across interrupted transitions and avoids measuring a scaled list.
+      const box = this.$refs.trigger?.getBoundingClientRect();
+      if (!box) return;
+      const x = this.pointerX ?? box.left + box.width / 2;
+      const anchor = Math.max(8, Math.min(92, (x - box.left) / Math.max(1, box.width) * 100));
+      menu.style.setProperty("--menu-x", anchor + "%");
     },
     retireMenu(menu) { menu.inert = true; menu.setAttribute("aria-hidden", "true"); },
     outside(event) { if (this.open && !this.$refs.root.contains(event.target)) this.close(false); },
@@ -178,8 +177,8 @@ export default {
   overflow-wrap: anywhere;
   transition: background-color 130ms var(--motion-standard), color 130ms var(--motion-standard);
 }
-.planner-select-list button i { visibility: hidden; flex: 0 0 14px; }
-.planner-select-list button[aria-selected=true] i { visibility: visible; }
+.planner-select-list button i { opacity: 0; scale: .72; flex: 0 0 14px; transition: opacity 135ms var(--motion-standard), scale 180ms var(--motion-standard); }
+.planner-select-list button[aria-selected=true] i { opacity: 1; scale: 1; }
 .planner-select-list button:hover, .planner-select-list button[aria-selected=true] {
   background: var(--picker-active); color: var(--picker-on-active);
 }

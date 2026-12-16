@@ -1,6 +1,7 @@
 // Keeping the rail in its own track prevents wide task boards from widening the page.
 #app-container .desktop-planner {
   display: grid;
+  position: relative;
   grid-template-columns: auto minmax(0, 1fr);
   min-width: 0;
 }
@@ -115,8 +116,28 @@
   }
 }
 
+#app-container .desktop-corner-actions {
+  position: absolute; z-index: 25; inset: auto 18px 14px auto;
+  display: grid; justify-items: end; gap: 8px; max-width: calc(100% - 80px); pointer-events: none;
+  > * { pointer-events: auto; }
+}
+#app-container .desktop-quick-add {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  min-height: 48px; padding: 0 17px; border: 0; border-radius: 16px;
+  color: var(--week-onPrimary, #fff); background: var(--week-primary, #245b75);
+  box-shadow: 0 5px 15px #0b162533; font: inherit; font-weight: 650;
+  transition: background-color var(--m3-fast-effects-time) var(--m3-fast-effects);
+}
+#app-container .desktop-quick-add:hover {
+  background: color-mix(in srgb, var(--week-primary, #245b75) 88%, var(--week-onPrimary, #fff));
+}
+#app-container .desktop-quick-add:focus-visible {
+  outline: 2px solid var(--week-primary, #245b75); outline-offset: 3px;
+}
+#app-container .desktop-release-notice { bottom: 100px !important; }
+#app-container.ready-to-print .desktop-corner-actions { display: none !important; }
+
 #app-container .desktop-demo-label {
-  position: fixed; z-index: 25; right: 14px; bottom: 12px;
   padding: 7px 10px; border-radius: 999px; font-size: 12px;
   background: var(--week-raised, #f7fafc); color: var(--week-ink, #142838);
   border: 1px solid var(--week-line, #cbd7e3);

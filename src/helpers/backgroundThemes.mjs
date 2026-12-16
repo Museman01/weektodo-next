@@ -11,7 +11,7 @@ const paper = {
   white: {
     light: { canvas: "#ffffff", floor: "#ffffff", surface: "#f4f5f6", raised: "#e9ebee", ink: "#24292f",
       muted: "#4d5663", line: "#d0d5dd", primary: "#475b73", onPrimary: "#ffffff" },
-    dark: { canvas: "#191b1f", floor: "#16181c", surface: "#24282e", raised: "#30363d", ink: "#eef0f3",
+    dark: { canvas: "#000000", floor: "#16181c", surface: "#24282e", raised: "#30363d", ink: "#eef0f3",
       muted: "#bcc5d0", line: "#49515d", primary: "#bacde4", onPrimary: "#26384c" },
   },
   paper: {

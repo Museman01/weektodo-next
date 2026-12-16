@@ -5,11 +5,11 @@ let active = null;
 const atomicClass = "week-colors-switching";
 const fadeClass = "week-color-mode-fading";
 const revealClass = "week-theme-revealing";
-export const revealDuration = 1000;
 
-export function revealGeometry(rect, width, height) {
-  const x = Math.max(0, Math.min(width, rect.left + rect.width / 2));
-  const y = Math.max(0, Math.min(height, rect.top + rect.height / 2));
+export function revealGeometry(rect, width, height, point) {
+  const hasPoint = Number.isFinite(point?.x) && Number.isFinite(point?.y);
+  const x = Math.max(0, Math.min(width, hasPoint ? point.x : rect.left + rect.width / 2));
+  const y = Math.max(0, Math.min(height, hasPoint ? point.y : rect.top + rect.height / 2));
   const radius = Math.ceil(Math.hypot(Math.max(x, width - x), Math.max(y, height - y))) + 2;
   return { x, y, radius };
 }
@@ -43,7 +43,6 @@ function switchColors(update, effectClass, geometry) {
     root.style.setProperty("--week-reveal-x", geometry.x + "px");
     root.style.setProperty("--week-reveal-y", geometry.y + "px");
     root.style.setProperty("--week-reveal-radius", geometry.radius + "px");
-    root.style.setProperty("--week-reveal-duration", revealDuration + "ms");
   }
   root.classList.add(effectClass);
   let transition;
@@ -69,9 +68,9 @@ export function fadeColorMode(update) {
   return switchColors(update, fadeClass);
 }
 
-export function revealTheme(anchor, update) {
+export function revealTheme(anchor, update, point) {
   const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
   if (!rect?.width || !rect.height) return switchColors(update);
-  const geometry = revealGeometry(rect, window.innerWidth, window.innerHeight);
+  const geometry = revealGeometry(rect, window.innerWidth, window.innerHeight, point);
   return switchColors(update, revealClass, geometry);
 }

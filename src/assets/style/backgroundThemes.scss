@@ -227,6 +227,12 @@ $canvas-dither: url("~@/assets/style/gradient-dither.png");
       backdrop-filter: var(--glass-filter);
     }
 
+    // Keep glass on the header without trapping its fixed-position menu inside the scrolling rail.
+    .weekly-to-do-header:has(> .dropdown-menu:is(.show, [data-week-placement])) {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
     .weekly-to-do-header:has(.today-date) {
       background-color: var(--glass-surface);
       box-shadow: inset 0 1px 0 var(--glass-reflection), inset 0 -2px 0 var(--week-primary);

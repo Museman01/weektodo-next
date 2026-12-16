@@ -1,0 +1,246 @@
+<template>
+  <dialog ref="dialog" class="quick-add app-native-dialog" aria-labelledby="quick-add-heading" @cancel.prevent="cancel" @click.self="cancel">
+    <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save" @keydown.esc="escapeEditor">
+      <header class="quick-add-header">
+        <h2 id="quick-add-heading">{{ $t("quickAdd.heading") }}</h2>
+        <button type="button" class="quick-add-close" :aria-label="$t('quickAdd.close')" :disabled="busy" @click="cancel">
+          <i class="bi-x-lg" aria-hidden="true"></i>
+        </button>
+      </header>
+      <label for="quick-add-title" class="visually-hidden">{{ $t("quickAdd.title") }}</label>
+      <input ref="title" id="quick-add-title" class="quick-add-title" v-model="raw" :placeholder="$t('quickAdd.placeholder')"
+        :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus
+        @compositionstart="composing = true" @compositionend="composing = false"
+        @keydown.enter="ignoreComposingEnter" />
+      <div class="quick-add-chips" role="group" :aria-label="$t('quickAdd.schedule')">
+        <div class="quick-add-chip" :class="{ 'has-value': date, 'is-active': activeEditor === 'date' }">
+          <button ref="dateButton" type="button" :disabled="busy" :aria-expanded="activeEditor === 'date'"
+            :aria-controls="activeEditor === 'date' ? 'quick-add-date-editor' : undefined" @click="toggleEditor('date')">
+            <i :class="date ? 'bi-calendar-event' : 'bi-inbox'" aria-hidden="true"></i>
+            {{ date ? dateLabel : $t("quickAdd.inbox") }}
+          </button>
+          <button v-if="date" type="button" class="quick-add-chip-clear" :disabled="busy" :aria-label="$t('quickAdd.clearDate')" @click="clear('date')">
+            <i class="bi-x" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="quick-add-chip" :class="{ 'has-value': time, 'is-active': activeEditor === 'time' }">
+          <button ref="timeButton" type="button" :disabled="busy" :aria-expanded="activeEditor === 'time'"
+            :aria-controls="activeEditor === 'time' ? 'quick-add-time-editor' : undefined" @click="toggleEditor('time')">
+            <i class="bi-clock" aria-hidden="true"></i>{{ time || $t("quickAdd.time") }}
+          </button>
+          <button v-if="time" type="button" class="quick-add-chip-clear" :disabled="busy" :aria-label="$t('quickAdd.clearTime')" @click="clear('time')">
+            <i class="bi-x" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+      <div ref="editorSlot" class="quick-add-editor-slot" :class="{ 'quick-add-editor-slot--empty': !activeEditor }">
+        <Transition name="quick-editor" @before-enter="restoreEditor" @before-leave="retireEditor">
+          <div v-if="activeEditor" :key="activeEditor" class="quick-add-editor-content">
+            <planner-calendar v-if="activeEditor === 'date'" id="quick-add-date-editor" inline
+              :model-value="calendarDate" :week-starts-on="$store.getters.config.weekStartOnMonday ? 1 : 0"
+              @update:model-value="chooseCalendarDate" @dismiss="dismissDateEditor" />
+            <quick-time-picker v-else :time="time || ''" :disabled="busy"
+              @choose="choose('time', $event)" />
+          </div>
+        </Transition>
+      </div>
+      <p v-if="error" class="quick-add-error" role="alert">{{ $t("quickAdd.error") }}</p>
+      <p v-else-if="parsed.ambiguousDate || parsed.ambiguousTime" class="quick-add-hint" role="status">{{ $t("quickAdd.ambiguous") }}</p>
+      <p v-else class="quick-add-hint">{{ $t("quickAdd.hint") }}</p>
+      <button type="submit" class="quick-add-submit" :disabled="busy || !parsed.title">
+        {{ $t(busy ? "quickAdd.saving" : "quickAdd.add") }}
+      </button>
+    </form>
+  </dialog>
+</template>
+
+<script>
+import quickTimePicker from "./quickTimePicker.vue";
+import plannerCalendar from "./plannerCalendar.vue";
+import { dayAt, keyOf } from "../helpers/calendarGrid.mjs";
+import { nextTick } from "vue";
+import { allowsMotion } from "../helpers/uiMotion.mjs";
+import { parseQuickAdd, stripQuickAddTokens } from "../helpers/quickAdd.mjs";
+
+export default {
+  name: "quickAdd",
+  components: { quickTimePicker, plannerCalendar },
+  props: {
+    visible: Boolean,
+    busy: Boolean,
+    error: Boolean,
+  },
+  emits: ["submit", "cancel"],
+  data: () => ({
+    raw: "", dateOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, now: new Date(),
+  }),
+  computed: {
+    parsed() { return parseQuickAdd(this.raw, this.now); },
+    date() { return this.dateOverride || this.parsed.date; },
+    time() { return this.timeOverride || this.parsed.time; },
+    calendarDate() {
+      if (!this.date) return null;
+      const [year, month, day] = this.date.split("-").map(Number);
+      return dayAt(year, month - 1, day);
+    },
+    dateLabel() {
+      if (!this.date) return "";
+      const [year, month, day] = this.date.split("-").map(Number);
+      return new Intl.DateTimeFormat(this.$i18n.locale === "zh_cn" ? "zh-CN" : "en", {
+        year: this.now.getFullYear() === year ? undefined : "numeric", month: "short", day: "numeric", weekday: "short",
+      }).format(new Date(year, month - 1, day, 12));
+    },
+  },
+  mounted() { this.syncDialog(); },
+  beforeUnmount() { this.editorMotion?.cancel(); },
+  watch: { visible() { this.syncDialog(); } },
+  methods: {
+    async syncDialog() {
+      const dialog = this.$refs.dialog;
+      if (!dialog) return;
+      if (!this.visible) {
+        this.editorRequest = (this.editorRequest || 0) + 1;
+        this.editorMotion?.cancel();
+        this.editorMotion = null;
+        if (dialog.open) dialog.close();
+        return;
+      }
+      if (dialog.open) return;
+      this.raw = "";
+      this.dateOverride = this.timeOverride = null;
+      this.activeEditor = "";
+      this.composing = this.submitted = false;
+      this.now = new Date();
+      await nextTick();
+      if (this.visible && dialog.isConnected && !dialog.open) {
+        dialog.showModal();
+        this.$refs.title?.focus();
+      }
+    },
+    toggleEditor(kind) {
+      this.resizeEditor(() => { this.activeEditor = this.activeEditor === kind ? "" : kind; });
+    },
+    async resizeEditor(update) {
+      const slot = this.$refs.editorSlot;
+      const start = slot?.getBoundingClientRect().height;
+      const request = this.editorRequest = (this.editorRequest || 0) + 1;
+      update();
+      await nextTick();
+      if (request !== this.editorRequest || !slot?.isConnected) return;
+      this.editorMotion?.cancel();
+      this.editorMotion = null;
+      const end = slot.getBoundingClientRect().height;
+      if (!allowsMotion() || !slot.animate || !this.$refs.dialog?.open || Math.abs(end - start) < 1) return;
+      const animation = slot.animate([{ height: start + "px" }, { height: end + "px" }],
+        { duration: 255, easing: "cubic-bezier(.22,.68,.32,1)" });
+      this.editorMotion = animation;
+      const finish = () => { if (this.editorMotion === animation) this.editorMotion = null; };
+      animation.finished.then(finish, finish);
+    },
+    restoreEditor(element) {
+      element.inert = false;
+      element.removeAttribute("aria-hidden");
+    },
+    retireEditor(element) {
+      element.inert = true;
+      element.setAttribute("aria-hidden", "true");
+    },
+    escapeEditor(event) {
+      const kind = this.activeEditor;
+      if (!kind || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.resizeEditor(() => { this.activeEditor = ""; });
+      nextTick(() => this.$refs[kind + "Button"]?.focus({ preventScroll: true }));
+    },
+    dismissDateEditor() {
+      this.resizeEditor(() => { this.activeEditor = ""; });
+      nextTick(() => this.$refs.dateButton?.focus({ preventScroll: true }));
+    },
+    chooseCalendarDate(value) {
+      const key = keyOf(value);
+      if (!key) return this.choose("date", "");
+      const [year, month, day] = key.split("-");
+      if (Number(year) < 1000 || Number(year) > 9999) return;
+      this.choose("date", [year, month.padStart(2, "0"), day.padStart(2, "0")].join("-"));
+    },
+    clear(kind) { this.choose(kind, ""); },
+    choose(kind, value) {
+      const token = this.parsed[kind + "Token"];
+      if (token) this.raw = stripQuickAddTokens(this.raw, [token]);
+      this[kind + "Override"] = value || null;
+      this.resizeEditor(() => { this.activeEditor = ""; });
+      nextTick(() => this.$refs[kind + "Button"]?.focus({ preventScroll: true }));
+    },
+    cancel() {
+      if (!this.busy && !this.submitted) this.$emit("cancel");
+    },
+    ignoreComposingEnter(event) {
+      if (event.isComposing || this.composing) event.preventDefault();
+    },
+    async save() {
+      if (this.busy || this.submitted || this.composing || !this.parsed.title) return;
+      this.submitted = true;
+      this.$emit("submit", { title: this.parsed.title, date: this.date, time: this.time });
+      await nextTick();
+      this.submitted = false;
+    },
+  },
+};
+</script>
+
+<style scoped>
+.quick-add {
+  --quick-ink: var(--week-ink, #20323e);
+  --quick-bg: var(--week-raised, #f9fbfe);
+  --quick-line: var(--week-line, #d9e1e7);
+  --quick-accent: var(--week-primary, #315e79);
+  --quick-accent-text: var(--week-onPrimary, #fff);
+  --quick-tint: var(--week-petal, #e1edf3);
+  inset: 0; margin: auto; width: min(100% - 24px, 510px); max-height: calc(100dvh - 24px);
+  padding: 0; box-sizing: border-box; border: 1px solid var(--quick-line); border-radius: 24px;
+  background: var(--quick-bg); color: var(--quick-ink); box-shadow: 0 20px 64px #16273535;
+}
+.quick-add::backdrop { background: #18222b59; }
+.quick-add-panel { display: grid; gap: 11px; padding: 14px; }
+.quick-add-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.quick-add-header h2 { font-weight: 690; font-size: 17px; line-height: 1.2; margin: 0; }
+.quick-add button { border: 0; font: inherit; cursor: pointer; touch-action: manipulation; }
+.quick-add button:disabled { cursor: default; opacity: .58; }
+.quick-add button:focus-visible, .quick-add input:focus-visible { outline: 2px solid var(--quick-accent); outline-offset: 2px; }
+.quick-add-close { min-width: 44px; min-height: 44px; border-radius: 14px; background: transparent; color: inherit; }
+.quick-add-title {
+  width: 100%; min-height: 50px; border: 1px solid var(--quick-line); border-radius: 14px;
+  background: var(--week-canvas, #fff); color: inherit; padding: 10px 12px; font-size: 16px;
+}
+.quick-add-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.quick-add-chip { display: flex; color: inherit; background: var(--week-canvas, #fff); border: 1px solid var(--quick-line); border-radius: 999px; }
+.quick-add-chip { transition: background-color 215ms ease, color 215ms ease, border-color 215ms ease; }
+.quick-add-chip.has-value { background: var(--quick-tint); color: var(--week-onPetal, #193747); }
+.quick-add-chip.is-active {
+  background: var(--quick-accent); border-color: var(--quick-accent); color: var(--quick-accent-text);
+}
+.quick-add-editor-slot { position: relative; margin-block-start: -11px; overflow: clip; }
+.quick-add-editor-slot--empty { height: 0; }
+.quick-add-editor-content { padding-block-start: 11px; }
+.quick-editor-enter-active, .quick-editor-leave-active {
+  transition: opacity 190ms ease, translate 235ms cubic-bezier(.22,.68,.32,1);
+}
+.quick-editor-leave-active { position: absolute; inset: 0 0 auto; pointer-events: none; }
+.quick-editor-enter-from, .quick-editor-leave-to { opacity: 0; translate: 0 -6px; }
+.quick-add-chip button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 11px; background: none; color: inherit; font-size: 13px; border-radius: 999px; }
+.quick-add-chip button.quick-add-chip-clear { justify-content: center; min-width: 44px; padding: 0; }
+#app-container .quick-add :deep(.planner-date-popover--inline) {
+  position: static; width: 100%; max-width: 100%; box-shadow: none;
+}
+.quick-add-hint, .quick-add-error { margin: 0; font-size: 13px; }
+.quick-add-hint { color: var(--week-muted, #526674); }
+.quick-add-error { color: var(--week-danger, #a51a30); }
+.quick-add-submit { justify-self: end; min-height: 44px; border-radius: 999px; padding: 0 18px; color: var(--quick-accent-text); background: var(--quick-accent); }
+@media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  .quick-add { inset: 0 0 auto; margin: max(8px, env(safe-area-inset-top)) auto 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-add-chip, .quick-editor-enter-active, .quick-editor-leave-active { transition: none; }
+}
+</style>

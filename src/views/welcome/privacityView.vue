@@ -1,21 +1,20 @@
 <template>
-  <div class="row">
-    <div class="col-md-4">
-      <div class="icon-container">
-        <i class="bi-exclamation-triangle"></i>
-      </div>
+  <div class="welcome-step-content">
+    <h4>{{ $t('welcome.privacy') }}</h4>
+    <p class="welcome-note">{{ $t(desktop ? 'welcome.privacyDesktop' : 'welcome.privacyText') }}</p>
+    <div class="settings-options">
+      <div class="settings-row">{{ $t("welcome.privacySub") }}</div>
+      <div class="settings-row">{{ $t("welcome.webdavPath") }}</div>
     </div>
-    <div class="col-md-8">
-      <div>
-        <h4> {{ $t('welcome.privacy') }}</h4>
-        <div class="mb-1">{{ $t(desktop ? 'welcome.privacyDesktop' : 'welcome.privacyText') }}</div>
-        <p class="mb-1">{{ $t("welcome.privacySub") }}</p>
-        <p class="small mb-0">{{ $t("welcome.restoreHint") }}</p>
-      </div>
-      <div v-if="reportingAvailable" class="form-check form-switch d-flex px-1 mt-3 mb-0 align-items-center justify-content-center">
-        <label class="form-check-label" for="sendReportErrors">{{ $t("settings.reportErrors")
-        }}</label>
-        <input class="form-check-input mx-3" type="checkbox" id="sendReportErrors" v-model="reportErrors" @change="changeSendErrors()" />
+    <div class="settings-options welcome-control" v-if="reportingAvailable">
+      <div class="settings-row">
+        <label class="settings-row-label" for="sendReportErrors">{{ $t("settings.reportErrors") }}</label>
+        <div class="form-check form-switch settings-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="sendReportErrors" v-model="reportErrors" @change="changeSendErrors()" />
+          <span class="settings-switch-track" aria-hidden="true"><span class="settings-switch-thumb">
+            <i class="bi-check2" aria-hidden="true"></i>
+          </span></span>
+        </div>
       </div>
     </div>
   </div>
@@ -60,55 +59,3 @@ export default {
 }
 </script>
 
-<style scoped>
-.form-check-input {
-  width: 2.8em !important;
-  height: 1.4em !important;
-}
-
-.bi-sun {
-  margin-right: 15px;
-}
-
-.form-check-label i {
-  font-size: 2rem;
-  /*margin: 5px;*/
-}
-
-.icon-container i {
-  font-size: 6rem;
-  background: -webkit-linear-gradient(180deg, rgba(89, 66, 141, 1) 0%, rgba(114, 78, 156, 1) 90%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.dark-theme .icon-container i {
-  color: #f3f3f3;
-  background: -webkit-linear-gradient(180deg, rgb(115, 75, 176) 0%, rgb(147, 110, 203) 90%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.icon-container {
-  margin-top: 20px;
-  margin-left: 20px;
-}
-
-.btn-footer {
-  border-top: 1px solid #dee2e6;
-  padding-top: 6px
-}
-
-.dark-theme .btn-footer {
-  border-top: 1px solid #999da1;
-}
-
-.sub-header {
-  font-size: 0.9rem;
-  font-style: italic;
-}
-
-.sub-header i {
-  margin-left: 5px;
-}
-</style>

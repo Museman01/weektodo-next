@@ -15,7 +15,7 @@
   to { opacity: 1; translate: 0 0; }
 }
 
-#app-container #configModal {
+#app-container :is(#configModal, #welcomeModal) {
   --settings-bg: var(--week-raised, #f4f7fa);
   --settings-sheet: var(--week-canvas, #fbfdfe);
   --settings-row: var(--week-surface, #f1f5f8);
@@ -36,6 +36,78 @@
   --control-travel: 345ms;
   --control-color-time: 225ms;
 
+  :is(.settings-icon-button, .settings-action-row, .pwa-install-button, .welcome-style-card, .btn-footer > .btn) {
+    transition: background-color var(--control-color-time) var(--control-curve),
+      color var(--control-color-time) var(--control-curve),
+      border-color var(--control-color-time) var(--control-curve);
+  }
+  .settings-options, .settings-card {
+    background: var(--settings-row); border: 1px solid var(--settings-stroke); border-radius: var(--settings-card-radius); min-width: 0;
+  }
+  .settings-card { padding: 12px; }
+  .settings-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    min-height: 54px; padding: 9px 12px; font-size: 14px;
+  }
+  .settings-row + .settings-row { border-top: 1px solid var(--settings-stroke); }
+  .settings-row-label { min-width: 0; cursor: pointer; line-height: 1.35; }
+  .settings-row-label small { display: block; color: var(--settings-muted); font-size: 11px; margin-top: 4px; }
+  .settings-switch {
+    position: relative; display: grid; align-items: center; min-width: 48px; min-height: 44px;
+    padding: 0; margin: 0; flex: 0 0 auto; touch-action: manipulation;
+  }
+  .settings-switch .form-check-input {
+    position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0;
+    opacity: 0; cursor: pointer; animation: none;
+  }
+  .settings-switch-track {
+    position: relative; display: block; width: 48px; height: 28px; border-radius: 999px;
+    border: 2px solid var(--settings-muted); background: var(--settings-sheet);
+    transition: background-color var(--control-color-time) var(--control-curve),
+      border-color var(--control-color-time) var(--control-curve);
+  }
+  .settings-switch-thumb {
+    --thumb-offset: 0px;
+    --thumb-size: .8;
+    position: absolute; inset-block-start: calc(50% - 10px); inset-inline-start: 3px;
+    display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+    color: var(--settings-accent); background: var(--settings-muted);
+    translate: var(--thumb-offset) 0; scale: var(--thumb-size);
+    transition: translate var(--control-travel) var(--control-settle),
+      scale 270ms var(--control-settle),
+      background-color var(--control-color-time) var(--control-curve);
+  }
+  .settings-switch-thumb i {
+    opacity: 0; font-size: 13px; scale: .86;
+    transition: opacity var(--control-color-time) var(--control-curve),
+      scale 240ms var(--control-settle);
+  }
+  .settings-switch .form-check-input:checked + .settings-switch-track {
+    background: var(--settings-accent); border-color: var(--settings-accent);
+  }
+  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
+    --thumb-offset: 18px;
+    --thumb-size: 1;
+    background: var(--settings-on-accent);
+  }
+  .settings-switch .form-check-input:active:not(:disabled) + .settings-switch-track .settings-switch-thumb {
+    --thumb-size: 1.045 .92;
+    transition-duration: var(--control-travel), 115ms, var(--control-color-time);
+    transition-timing-function: var(--control-settle), var(--control-curve), var(--control-curve);
+  }
+  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb i {
+    opacity: 1; scale: 1;
+  }
+  .settings-switch:dir(rtl) .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
+    --thumb-offset: -18px;
+  }
+  .settings-switch .form-check-input:focus-visible + .settings-switch-track {
+    outline: 2px solid var(--settings-accent); outline-offset: 3px;
+  }
+  .settings-switch .form-check-input:disabled + .settings-switch-track { opacity: .55; }
+}
+
+#app-container #configModal {
   .modal-dialog {
     max-width: min(942px, calc(100vw - 36px));
     transition: transform 260ms var(--settings-curve), opacity 190ms ease;
@@ -107,72 +179,10 @@
   .settings-category-heading p, .settings-group-note { margin: 0 0 9px; color: var(--settings-muted); font-size: 13px; }
   .settings-group { min-width: 0; margin-bottom: 17px; }
   .settings-group h3 { margin: 0 0 7px; font-size: 14px; font-weight: 680; }
-  .settings-options, .settings-card {
-    background: var(--settings-row); border: 1px solid var(--settings-stroke); border-radius: var(--settings-card-radius); min-width: 0;
-  }
-  .settings-card { padding: 12px; }
   .settings-sync-card { padding: 0; }
   .settings-theme-card { margin-top: 13px; }
   .settings-theme-card .background-picker { margin-bottom: 0 !important; }
-  .settings-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    min-height: 54px; padding: 9px 12px; font-size: 14px;
-  }
-  .settings-row + .settings-row, .settings-action-row + .settings-action-row { border-top: 1px solid var(--settings-stroke); }
-  .settings-row-label { min-width: 0; cursor: pointer; line-height: 1.35; }
-  .settings-row-label small { display: block; color: var(--settings-muted); font-size: 11px; margin-top: 4px; }
-  .settings-switch {
-    position: relative; display: grid; align-items: center; min-width: 48px; min-height: 44px;
-    padding: 0; margin: 0; flex: 0 0 auto; touch-action: manipulation;
-  }
-  .settings-switch .form-check-input {
-    position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0;
-    opacity: 0; cursor: pointer; animation: none;
-  }
-  .settings-switch-track {
-    position: relative; display: block; width: 48px; height: 28px; border-radius: 999px;
-    border: 2px solid var(--settings-muted); background: var(--settings-sheet);
-    transition: background-color var(--control-color-time) var(--control-curve),
-      border-color var(--control-color-time) var(--control-curve);
-  }
-  .settings-switch-thumb {
-    --thumb-offset: 0px;
-    --thumb-size: .8;
-    position: absolute; inset-block-start: calc(50% - 10px); inset-inline-start: 3px;
-    display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
-    color: var(--settings-accent); background: var(--settings-muted);
-    translate: var(--thumb-offset) 0; scale: var(--thumb-size);
-    transition: translate var(--control-travel) var(--control-settle),
-      scale 270ms var(--control-settle),
-      background-color var(--control-color-time) var(--control-curve);
-  }
-  .settings-switch-thumb i {
-    opacity: 0; font-size: 13px; scale: .86;
-    transition: opacity var(--control-color-time) var(--control-curve),
-      scale 240ms var(--control-settle);
-  }
-  .settings-switch .form-check-input:checked + .settings-switch-track {
-    background: var(--settings-accent); border-color: var(--settings-accent);
-  }
-  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
-    --thumb-offset: 18px;
-    --thumb-size: 1;
-    background: var(--settings-on-accent);
-  }
-  .settings-switch .form-check-input:active:not(:disabled) + .settings-switch-track .settings-switch-thumb {
-    --thumb-size: 1.045 .92;
-    transition-duration: var(--control-travel), 115ms, var(--control-color-time);
-    transition-timing-function: var(--control-settle), var(--control-curve), var(--control-curve);
-  }
-  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb i {
-    opacity: 1; scale: 1;
-  }
-  .settings-switch:dir(rtl) .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
-    --thumb-offset: -18px;
-  }
-  .settings-switch .form-check-input:focus-visible + .settings-switch-track {
-    outline: 2px solid var(--settings-accent); outline-offset: 3px;
-  }
+  .settings-action-row + .settings-action-row { border-top: 1px solid var(--settings-stroke); }
   #config-language input[type="radio"] { accent-color: var(--settings-accent); }
   .settings-view-hint { margin: 7px 2px 0; }
   .pwa-install-button {
@@ -187,7 +197,7 @@
   .pwa-install-button:focus-visible, .pwa-install-help summary:focus-visible {
     outline: 2px solid var(--settings-accent); outline-offset: 2px;
   }
-  .settings-switch .form-check-input:disabled + .settings-switch-track { opacity: .55; }
+
   .pwa-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
   .pwa-settings-copy { flex: 1 1 12rem; }
   .pwa-settings h3 { margin: 0 0 3px; }
@@ -264,6 +274,17 @@
     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
     transition: scale 235ms var(--control-settle);
   }
+  .task-density-options { width: min(100%, 330px); }
+  .task-density-options button { min-width: 0; min-height: 44px; padding-inline: 4px; gap: 2px; }
+  .task-density-options button .theme-segment-check { flex-basis: 12px; width: 12px; font-size: 12px; }
+  @media (max-width: 420px) {
+    .task-density-options button .theme-segment-check { display: none; }
+  }
+  .task-density-options::before { width: calc((100% - 6px) / 3); }
+  .task-density-options[data-group="default"]::before { translate: 100% 0; }
+  .task-density-options[data-group="compact"]::before { translate: 200% 0; }
+  .task-density-options:dir(rtl)[data-group="default"]::before { translate: -100% 0; }
+  .task-density-options:dir(rtl)[data-group="compact"]::before { translate: -200% 0; }
   .theme-categories button:active { scale: .975; transition: scale 115ms var(--control-curve); }
   .theme-segment-check {
     opacity: 0; scale: .86; flex: 0 0 14px; width: 14px; font-size: 14px;
@@ -282,7 +303,7 @@
   .background-group--animated { animation: settings-theme-in 240ms var(--settings-curve) both; }
 }
 
-#app-container.dark-theme #configModal {
+#app-container.dark-theme :is(#configModal, #welcomeModal) {
   --settings-bg: var(--week-raised, #202933);
   --settings-sheet: var(--week-canvas, #18212a);
   --settings-row: var(--week-surface, #252f39);
@@ -333,18 +354,20 @@
   #app-container #configModal .sync-settings > :not(summary) { animation: none !important; }
   #app-container #configModal .settings-nav-icon { scale: none !important; }
   #app-container #configModal .theme-categories::before { transition: none; }
-  #app-container #configModal :is(.theme-categories button, .theme-segment-check,
-    .settings-switch-thumb, .settings-switch-thumb i, .settings-switch-track) { transition: none; }
+  #app-container #configModal :is(.theme-categories button, .theme-segment-check),
+  #app-container :is(#configModal, #welcomeModal) :is(.settings-switch-thumb, .settings-switch-thumb i, .settings-switch-track) { transition: none; }
+  #app-container :is(#configModal, #welcomeModal)
+  :is(.settings-icon-button, .settings-action-row, .pwa-install-button, .welcome-style-card, .btn-footer > .btn) { transition: none; }
   #app-container #configModal .theme-categories button:active { scale: 1; }
-  #app-container #configModal .settings-switch .form-check-input:active + .settings-switch-track .settings-switch-thumb {
+  #app-container :is(#configModal, #welcomeModal) .settings-switch .form-check-input:active + .settings-switch-track .settings-switch-thumb {
     scale: .8;
   }
-  #app-container #configModal .settings-switch .form-check-input:checked:active + .settings-switch-track .settings-switch-thumb {
+  #app-container :is(#configModal, #welcomeModal) .settings-switch .form-check-input:checked:active + .settings-switch-track .settings-switch-thumb {
     scale: 1;
   }
 }
 @media (forced-colors: active) {
   #app-container #configModal .theme-categories button[aria-pressed="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
-  #app-container #configModal .settings-switch .form-check-input:checked + .settings-switch-track { border-color: Highlight; }
+  #app-container :is(#configModal, #welcomeModal) .settings-switch .form-check-input:checked + .settings-switch-track { border-color: Highlight; }
 }
 

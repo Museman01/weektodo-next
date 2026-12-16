@@ -3,7 +3,7 @@
     <div class="pwa-settings-copy">
       <h3>{{ $t((pwa.installed || pwa.standalone) ? "pwa.installedLabel" : "pwa.cardTitle") }}</h3>
       <p>{{ $t(pwa.secure ? "pwa.installBenefit" : "pwa.secureOnly") }}</p>
-      <p v-if="pwa.offlineReady" class="pwa-offline-note" role="status">
+      <p v-if="pwa.offlineReady" class="pwa-offline-note app-state-in" role="status">
         <i class="bi-check-circle" aria-hidden="true"></i>{{ $t("pwa.readyLabel") }}
       </p>
     </div>

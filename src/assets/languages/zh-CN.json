@@ -1,4 +1,38 @@
 {
+  "batch": {
+    "nextMonday": "下周一",
+    "select": "选择任务",
+    "count": "已选 {count} 项",
+    "destination": "新日期",
+    "move": "改期",
+    "cancel": "取消",
+    "pick": "选择 {task}",
+    "moved": "任务已改期",
+    "failed": "改期失败。请检查所选任务后重试。"
+  },
+  "quickAdd": {
+    "manualTime": "手动输入（HH:mm）",
+    "useClock": "使用时钟",
+    "applyTime": "确定",
+    "invalidTime": "请输入 00:00 至 23:59 的时间。",
+    "chooseHour": "选择小时",
+    "chooseMinute": "选择分钟",
+    "heading": "快速添加",
+    "close": "关闭",
+    "title": "任务标题",
+    "placeholder": "要做什么？",
+    "schedule": "安排时间",
+    "inbox": "收件箱",
+    "date": "日期",
+    "time": "时间",
+    "clearDate": "移除日期",
+    "clearTime": "移除时间",
+    "error": "未能添加任务，请重试。",
+    "ambiguous": "识别到多个日期或时间，请选择要使用的日期和时间。",
+    "hint": "试试输入「明天下午三点发初稿」。",
+    "saving": "正在添加…",
+    "add": "添加任务"
+  },
   "undo": {
     "completed": "已完成任务",
     "reopened": "已恢复为未完成",
@@ -40,6 +74,7 @@
       "paper": "米色纸",
       "slate": "墨灰",
       "white": "纯白",
+      "black": "纯黑",
       "glassClear": "清透",
       "glassSilk": "柔雾",
       "glassPrism": "微光",
@@ -74,6 +109,16 @@
     "restoreBackupDetails": "恢复此备份会替换现有的任务、清单和设置。如需保留，请先导出备份。",
     "backupError": "备份操作失败，请重试。",
     "invalidFile": "无法读取此备份。请选择有效的 WeekToDo Next 备份文件（.wtdb）。",
+    "releaseUpdates": {
+      "title": "应用更新",
+      "installed": "当前版本：{version}。检查 GitHub 上最新的正式版。",
+      "check": "检查更新",
+      "checking": "正在检查更新…",
+      "current": "已是最新版本。",
+      "available": "新版本 {version} 已发布。",
+      "open": "在 GitHub 查看发布页",
+      "failed": "未能检查更新，请重试。"
+    },
     "checkUpdates": "启动时检查更新",
     "calendar": "日历",
     "zoom": "界面缩放",
@@ -123,6 +168,8 @@
     "orderingGroup": "任务排列",
     "appearanceGroup": "外观",
     "layoutGroup": "布局与任务详情",
+    "autoCalendarColumns": "自动调整日历列数",
+    "autoCalendarColumnsHint": "根据窗口宽度显示一至七天。",
     "calendarColumns": "日历列数",
     "listColumns": "清单列数",
     "reminderGroup": "提醒方式",
@@ -158,6 +205,7 @@
     "largerTaskHint": "任务详情以较大的居中窗口打开。",
     "taskDensity": "任务间距",
     "density": {
+      "default": "默认",
       "comfortable": "舒适",
       "compact": "紧凑"
     },
@@ -241,7 +289,7 @@
     "desc1": "讨论结束后，在这里记下决定和下一步。"
   },
   "tips": {
-    "tips": "提示",
+    "tips": "帮助",
     "next": "下一个提示",
     "back": "上一个提示",
     "tip1": "在当天清单下方输入任务，按回车添加。",
@@ -272,33 +320,73 @@
     "detailsOnPhone": "点任务旁的详情按钮，即可编辑标题、备注和子任务。",
     "weekOnPhone": "用底栏的「今天」返回当天，点「周计划」查看本周安排。",
     "listsOnPhone": "在底栏打开「清单」，再点「新建清单」，可以收纳还没有日期的任务。",
-    "appearanceDensity": "在「设置 → 外观」选择舒适或紧凑间距，调整任务列表的显示密度。",
+    "appearanceDensity": "在「设置 → 外观」选择舒适、默认或紧凑间距，调整任务列表的显示密度。",
     "offlineInstall": "网页可以离线使用。安装应用则可以从桌面或主屏幕直接打开。"
   },
+  "helpGuide": {
+    "guide": "快速入门",
+    "reference": "分类提示",
+    "example": "示例",
+    "done": "完成",
+    "captureSample": "明天上午9点 整理会议记录",
+    "planSample": "今天 · 周计划",
+    "listSample": "清单 · 收件箱",
+    "detailsSample": "整理会议记录",
+    "searchSample": "搜索：会议记录",
+    "capture": {
+      "title": "快速添加任务",
+      "body": "点右下角的「添加任务」。日期和时间可以跟任务标题一起输入；不填日期会存到收件箱。"
+    },
+    "capturePhone": {
+      "title": "快速添加任务",
+      "body": "点底部的「添加任务」。日期和时间可以跟任务标题一起输入；不填日期会存到收件箱。"
+    },
+    "plan": {
+      "title": "跳到指定日期",
+      "body": "点侧栏的日历图标，选一天就能跳过去；点主页图标回到今天。"
+    },
+    "planPhone": {
+      "title": "查看一周的安排",
+      "body": "点底栏的「周计划」，再选一天查看安排。点「今天」回到当天。"
+    },
+    "lists": {
+      "title": "用清单整理任务",
+      "body": "可以为一个项目单独建清单。还没定日期的任务，可以先去收件箱里找。"
+    },
+    "details": {
+      "title": "打开任务详情",
+      "body": "点任务旁的「⋯」打开详情。可以改标题、日期和时间，也可以补充备注或拆分子任务。"
+    },
+    "detailsPhone": {
+      "title": "打开任务详情",
+      "body": "点任务标题打开详情。可以改标题、日期和时间，也可以补充备注或拆分子任务。"
+    },
+    "search": {
+      "title": "找回之前的任务",
+      "body": "打开侧栏的搜索。输入标题、备注里的关键词或清单名，选中结果后按回车即可跳转。"
+    }
+  },
   "welcome": {
+    "appearanceStyle": "外观样式",
+    "appearanceMaterial": "Material 3",
+    "appearanceGlass": "半透明",
     "next": "下一步",
     "back": "上一步",
     "ready": "开始使用",
-    "allReady": "开始安排这一周",
-    "allReadyText": "把任务记在当天的清单里。桌面上可输入后按回车保存。",
-    "allReadySub": "还没确定日期的事，可以先放进自定义清单。",
+    "allReady": "设置完成",
     "welcome": "欢迎使用 WeekToDo Next",
-    "welcomeText": "把一周的任务安排到每天。先选一个你用得顺手的语言。",
-    "privacy": "给任务留一份备份",
-    "privacyText": "任务保存在这台设备的当前浏览器中，不会自动同步到其他设备。",
-    "privacySub": "换浏览器或清除网站数据前，请到「设置 → 数据 → 导出备份」保存一份副本。",
+    "privacy": "备份与同步",
+    "privacyText": "任务保存在此浏览器。",
+    "privacySub": "设置 → 数据 → 导出备份",
+    "webdavPath": "设置 → 数据 → WebDAV 同步",
     "theme": "选择外观",
-    "themeText": "可以用浅色模式，也可以打开深色模式。",
     "sampleTasks": "添加示例任务",
     "step": "第 {current} 步，共 {total} 步",
-    "languageHint": "以后可以在「设置 → 语言」更改。",
     "themeHint": "可以随时在「设置 → 外观」更换主题。",
-    "privacyDesktop": "任务保存在当前设备上，不会自动同步到其他设备。",
-    "restoreHint": "恢复备份会替换当前的任务、清单和设置。",
-    "sampleHint": "不勾选，就从空清单开始。",
-    "allReadyMobile": "点右下角的「添加任务」，把事情加到今天、选中的日期或清单里。"
+    "privacyDesktop": "任务保存在此设备。"
   },
   "ui": {
+    "listActions": "{list}的操作",
     "listProgress": "已完成 {completed} 项，共 {total} 项",
     "rmList": "删除清单",
     "rmListConfirm": "要删除这个清单及其中的任务吗？",
@@ -399,6 +487,8 @@
   "pwa": {
     "plannerViews": "计划视图",
     "dayNavigation": "选择日期",
+    "previousList": "上一个清单",
+    "nextList": "下一个清单",
     "previousDay": "前一天",
     "nextDay": "后一天",
     "addTask": "添加任务",
@@ -417,6 +507,11 @@
     "readyLabel": "即使不安装，也可以离线使用。",
     "installedLabel": "已安装 WeekToDo Next",
     "helpInstall": "安装方法"
+  },
+  "quickCapture": {
+    "title": "快速添加",
+    "inbox": "收件箱",
+    "saved": "已添加到{destination}"
   },
   "phone": {
     "planner": "周计划",
@@ -492,5 +587,21 @@
     "previous": "上一页",
     "next": "下一页",
     "changeView": "切换日期视图，当前为 {period}"
+  },
+  "workspaceSearch": {
+    "title": "搜索工作区",
+    "close": "关闭搜索",
+    "prompt": "搜索任务、备注或清单",
+    "loading": "正在读取任务…",
+    "error": "无法读取任务，请关闭后重试。",
+    "empty": "没有找到匹配结果",
+    "hint": "输入任务、备注、清单名称或日期。",
+    "results": "搜索结果",
+    "list": "清单",
+    "completed": "已完成",
+    "pending": "待办",
+    "more": "共 {count} 项，当前显示部分结果。缩小搜索范围以查看更多。",
+    "openHint": "方向键选择 · 回车跳转",
+    "moved": "这条结果已变更，请重新搜索。"
   }
 }

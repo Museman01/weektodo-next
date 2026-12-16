@@ -21,8 +21,8 @@
           <button v-if="address || token" class="btn btn-outline-secondary" type="button" :disabled="busy" @click="forget">{{ $t("sync.forget") }}</button>
         </div>
       </form>
-      <p v-if="status" role="status" class="small mt-2 mb-0">{{ $t("sync." + status) }}</p>
-      <div v-if="review" class="sync-actions mt-2">
+      <div role="status" class="sync-status"><p v-if="status" :key="status" class="small mt-2 mb-0 app-state-in">{{ $t("sync." + status) }}</p></div>
+      <div v-if="review" class="sync-actions mt-2 app-state-in">
         <button class="btn btn-outline-secondary" type="button" :disabled="busy" @click="backup">{{ $t("sync.backupLocal") }}</button>
         <button class="btn btn-outline-secondary" type="button" :disabled="busy" @click="backupRemote">{{ $t("sync.backupRemote") }}</button>
         <button class="btn btn-outline-secondary" type="button" :disabled="busy || !backedUp" @click="useRemote">{{ $t("sync.useRemote") }}</button>

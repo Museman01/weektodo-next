@@ -1,18 +1,11 @@
 <template>
-  <div class="row">
-    <div class="col-md-4">
-      <img class="logo info-image" src="WeekToDo-Logo-Color.svg" alt="WeekToDo" title="WeekToDo Logo" width="110" />
-    </div>
-    <div class="col-md-8">
-      <div>
-        <h4>{{ $t("welcome.welcome") }}</h4>
-        <p>{{ $t("welcome.welcomeText") }}</p>
-        <p class="small">{{ $t("welcome.languageHint") }}</p>
-        <div>
+  <div class="welcome-step-content">
+    <h4>{{ $t("welcome.welcome") }}</h4>
+    <div class="settings-card">
           <label for="wizard-language" class="form-label">{{ $t("settings.language") }}</label>
           <select
             id="wizard-language"
-            class="col-sm-9 form-select"
+            class="form-select"
             v-model="language"
             @change="changeLanguage"
           >
@@ -20,8 +13,6 @@
               {{ option.name }}
             </option>
           </select>
-        </div>
-      </div>
     </div>
   </div>
   <div class="d-flex btn-footer mt-3">
@@ -68,22 +59,3 @@ export default {
 };
 </script>
 
-<style scoped>
-.info-image {
-  margin-top: 20px;
-  margin-left: 10px;
-}
-
-.btn-footer {
-  border-top: 1px solid #dee2e6;
-  padding-top: 6px;
-}
-
-.dark-theme .btn-footer {
-  border-top: 1px solid #999da1;
-}
-
-.form-select:focus {
-  box-shadow: none;
-}
-</style>

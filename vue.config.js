@@ -1,4 +1,5 @@
 module.exports = {
+  publicPath: process.env.WEEKTODO_PUBLIC_PATH || "/", 
   pluginOptions: {
     electronBuilder: {
       nodeIntegration: true,
