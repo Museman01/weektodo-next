@@ -1,0 +1,79 @@
+name: Publish WeekToDo Next v2.4.0
+
+on:
+  push:
+    branches: [release-v2.4.0-once]
+    paths: ['.github/workflows/publish-v2.4.0.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-weektodo-next-v2.4.0
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'Museman01/weektodo-next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and run tests
+        run: |
+          npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+          npm ci --prefix tests --ignore-scripts
+          npm test
+      - name: Build the standalone web package
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: |
+          git merge-base --is-ancestor 'e79f37b4eca625bdba3563c666a8981536991b06' HEAD
+          git diff --exit-code 'e79f37b4eca625bdba3563c666a8981536991b06' HEAD -- . ':(exclude).github/workflows/publish-v2.4.0.yml' ':(exclude).github/packaging/v2.4.0'
+          npm run build:web
+          rm -f dist/googled50c8321df2bd61b.html
+          node -e 'require("./scripts/pwa-assets.cjs").buildServiceWorker("dist")'
+          bash .github/packaging/v2.4.0/pack.sh
+          cp .github/packaging/v2.4.0/notes.md out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weektodo-next-v2.4.0
+          path: |
+            out/WeekToDo-Next-2.4.0-web.zip
+            out/WeekToDo-Next-2.4.0-web.zip.sha256
+            out/notes.md
+          if-no-files-found: error
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: weektodo-next-v2.4.0
+      - name: Publish the verified archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --check WeekToDo-Next-2.4.0-web.zip.sha256
+          if gh release view v2.4.0 --repo Museman01/weektodo-next >/dev/null 2>&1; then
+            echo 'Release already exists; leaving it unchanged.'
+            exit 1
+          fi
+          ref="$(git ls-remote --tags 'https://github.com/Museman01/weektodo-next.git' 'refs/tags/v2.4.0')"
+          if [[ -n "$ref" && "${ref%%[[:space:]]*}" != 'e79f37b4eca625bdba3563c666a8981536991b06' ]]; then
+            echo 'The existing tag does not point at the intended commit.'
+            exit 1
+          fi
+          gh release create v2.4.0 WeekToDo-Next-2.4.0-web.zip WeekToDo-Next-2.4.0-web.zip.sha256 \
+            --repo Museman01/weektodo-next --target 'e79f37b4eca625bdba3563c666a8981536991b06' --title 'WeekToDo Next v2.4.0' --notes-file notes.md
