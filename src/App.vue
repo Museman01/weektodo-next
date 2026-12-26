@@ -8,9 +8,18 @@
       <splash-screen v-if="isDesktop" ref="splash"></splash-screen>
       <mobile-planner v-if="!isDesktop && mobileViewport" :ready="initialLoadCompleted" @quick-add="openQuickAdd" />
       <div class="desktop-planner h-100">
-        <side-bar @change-date="setSelectedDate" @search="openGlobalSearch"
+        <side-bar ref="desktopSideBar" @change-date="setSelectedDate" @search="openGlobalSearch"
           :quick-add-ready="initialLoadCompleted" :shortcut-modifier="shortcutModifier"></side-bar>
-        <main class="h-100 d-flex flex-column">
+        <main class="h-100 d-flex flex-column" :class="{ 'workspace-empty-lists': compactCustomPanel }">
+        <header v-if="showCalendar" class="workspace-week-toolbar">
+          <div class="workspace-week-heading">
+            <span class="workspace-week-kicker">{{ $t("overview.schedule") }}</span>
+            <h1 class="workspace-week-range" aria-live="polite">{{ visibleDateCaption }}</h1>
+          </div>
+          <button class="workspace-today-button" type="button" @click="setSelectedDate(momentToday(), false)">
+            <i class="bi-calendar-check" aria-hidden="true"></i><span>{{ $t("overview.backToday") }}</span>
+          </button>
+        </header>
         <div
           v-show="showCalendar"
           class="todo-lists-container dated-panel"
@@ -44,7 +53,7 @@
         </div>
 
         <div
-          v-show="showCustomList && showCalendar"
+          v-show="showCustomList && showCalendar && !compactCustomPanel"
           class="main-horizontal-divider"
           id="resizer"
           :class="mainDividerPositionClass"
@@ -81,16 +90,17 @@
           class="todo-lists-container custom-panel"
           :class="{
             'full-screen': !showCalendar,
-            'flex-grow-1': showCalendar,
+            'flex-grow-1': showCalendar && !compactCustomPanel,
+            'empty-custom-panel': !cTodoList.length,
             'hidden-lists-container': hideBottomListContainer,
           }"
         >
-          <button type="button" class="week-day-arrow" :aria-label="$t('pwa.previousList')"
+          <button v-show="cTodoList.length" type="button" class="week-day-arrow" :aria-label="$t('pwa.previousList')"
             :title="$t('pwa.previousList')" aria-controls="desktop-custom-rail" @click="customMoveLeft"
             :disabled="cTodoList.length <= visibleCustomColumns">
             <i class="bi-chevron-left" aria-hidden="true"></i>
           </button>
-          <div id="desktop-custom-rail" class="todo-slider slides" ref="customListContainer">
+          <div v-show="cTodoList.length" id="desktop-custom-rail" class="todo-slider slides" ref="customListContainer">
             <to-do-list
               v-for="(cTodoList, index) in cTodoList"
               :key="cTodoList.listId"
@@ -102,11 +112,20 @@
               @todo-list-mounted="todoListMounted"
             ></to-do-list>
           </div>
-          <button type="button" class="week-day-arrow" :aria-label="$t('pwa.nextList')"
+          <button v-show="cTodoList.length" type="button" class="week-day-arrow" :aria-label="$t('pwa.nextList')"
             :title="$t('pwa.nextList')" aria-controls="desktop-custom-rail" @click="customMoveRight"
             :disabled="cTodoList.length <= visibleCustomColumns">
             <i class="bi-chevron-right" aria-hidden="true"></i>
           </button>
+          <div v-if="!cTodoList.length" class="workspace-empty-list">
+            <i class="bi-list-check workspace-empty-list-icon" aria-hidden="true"></i>
+            <div class="workspace-empty-list-copy">
+              <strong>{{ $t("overview.noLists") }}</strong><small>{{ $t("overview.noListsHint") }}</small>
+            </div>
+            <button type="button" class="workspace-today-button" @click="$refs.desktopSideBar.newCustomTodoList()">
+              <i class="bi-plus-lg" aria-hidden="true"></i><span>{{ $t("ui.newCustomList") }}</span>
+            </button>
+          </div>
         </div>
 
         <div v-show="!showCustomList && !showCalendar" style="margin: auto">
@@ -172,6 +191,7 @@
 
 <script>
 import { calendarColumnLimit, fittedCalendarColumns, fittedColumns, mobilePlannerQuery } from "./helpers/plannerLayout.mjs";
+import { plannerDateRange, compactListsPanel } from "./helpers/plannerOverview.mjs";
 import { desktopStartup, visibleViews } from "./helpers/startupView.mjs";
 import { demoMode, profileStorage } from "./platform/workspaceProfile.js";
 import { normalizeUiFont, normalizeTaskFont } from "./helpers/fontPreferences.mjs";
@@ -361,6 +381,7 @@ export default {
     window.removeEventListener("keydown", this.onPlannerShortcut);
   },
   methods: {
+    momentToday() { return moment().format("YYYYMMDD"); },
     onPlannerShortcut(event) {
       if (!(this.isDesktop || !this.mobileViewport) || !this.initialLoadCompleted || this.quickAddVisible ||
         this.globalSearchVisible || document.querySelector(".modal.show")) return;
@@ -821,6 +842,14 @@ export default {
     showCalendar: function () {
       return this.searchReveal === "day" || visibleViews(this.$store.getters.config).calendar;
     },
+    compactCustomPanel() {
+      return compactListsPanel(this.showCalendar, this.showCustomList, this.cTodoList.length);
+    },
+    visibleDateCaption() {
+      const locale = this.$i18n.locale === "zh_cn" ? "zh-CN" : "en";
+      return plannerDateRange(this.selected_date, this.visibleColumns,
+        this.$store.getters.config.startCalendarYesterday, locale);
+    },
     columns() {
       return calendarColumnLimit(this.$store.getters.config);
     },
@@ -840,7 +869,7 @@ export default {
       return this.$store.getters.config.darkTheme;
     },
     resizableStyle: function () {
-      if (this.showCalendar && this.showCustomList) {
+      if (this.showCalendar && this.showCustomList && !this.compactCustomPanel) {
         return { height: this.calendarHeight };
       } else {
         return {};
@@ -868,13 +897,13 @@ export default {
       }
     },
     hideTopListContainer: function () {
-      if (this.searchReveal === "day") return false;
+      if (this.searchReveal === "day" || this.compactCustomPanel) return false;
       if (!this.$store.getters.config.customList || !this.$store.getters.config.calendar) return false;
 
       return this.$store.getters.config.mainDividerPosition == 2 ? true : false;
     },
     hideBottomListContainer: function () {
-      if (this.searchReveal === "list") return false;
+      if (this.searchReveal === "list" || this.compactCustomPanel) return false;
       if (!this.$store.getters.config.customList || !this.$store.getters.config.calendar) return false;
 
       return this.$store.getters.config.mainDividerPosition == 0 ? true : false;

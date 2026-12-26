@@ -513,6 +513,15 @@
     "inbox": "Inbox",
     "saved": "Added to {destination}"
   },
+  "overview": {
+    "schedule": "Planner",
+    "backToday": "Today",
+    "noLists": "Make room for your undated plans",
+    "noListsHint": "Create a list for ideas, projects, or tasks without a date.",
+    "pendingLegend": "Number of tasks left",
+    "dayWorkload": "{pending} tasks left, {completed} complete",
+    "noTasksToday": "No tasks scheduled for today"
+  },
   "phone": {
     "planner": "Weekly planner",
     "today": "Today",

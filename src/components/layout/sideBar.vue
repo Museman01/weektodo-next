@@ -1,8 +1,8 @@
 <template>
   <nav class="side-bar" :class="{ 'side-bar--calendar-open': showCalendar && calendarOpen }" :aria-label="$t('phone.planner')">
     <span class="rail-brand" aria-hidden="true">
-      <img class="logo" src="/img/logo-color.svg" width="36" height="36" alt="">
-      <img class="logo logo-white" src="/img/logo-white.svg" width="36" height="36" alt="">
+      <img class="logo" :src="logoBase + 'img/logo-color.svg'" width="36" height="36" alt="">
+      <img class="logo logo-white" :src="logoBase + 'img/logo-white.svg'" width="36" height="36" alt="">
     </span>
     <button v-if="showCalendar" class="rail-control rail-today" type="button"
       :title="$t('ui.today')" :aria-label="$t('ui.today')" @click="setTodayDate"><i class="bi bi-house" aria-hidden="true"></i></button>
@@ -84,6 +84,7 @@ export default {
   },
   watch: { showCalendar(value) { if (!value) this.calendarOpen = false; } },
   computed: {
+    logoBase() { return process.env.BASE_URL; },
     showCustomList: function () {
       return this.$store.getters.config.customList;
     },

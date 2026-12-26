@@ -2,7 +2,7 @@
   <section class="phone-planner" :aria-label="$t('phone.planner')">
     <header class="phone-top">
       <div class="phone-brand">
-        <img src="/img/logo-color.svg" alt="" width="22" height="22">WeekToDo Next
+        <img :src="brandLogo" alt="" width="22" height="22">WeekToDo Next
       </div>
       <div class="phone-toolbar">
         <button v-if="view === 'week'" class="phone-icon" type="button" :aria-label="$t('ui.recurringTasks')"
@@ -24,13 +24,13 @@
           <strong>{{ $t('phone.progress', progress) }}</strong>
         </div>
         <span class="phone-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-label="$t('phone.completion')"
-          :aria-valuenow="percentage">
+          :aria-valuenow="percentage" :aria-valuetext="progress.total ? undefined : $t('overview.noTasksToday')">
           <svg viewBox="0 0 52 52" aria-hidden="true">
             <circle class="phone-progress-track" cx="26" cy="26" r="22" />
             <circle class="phone-progress-fill" cx="26" cy="26" r="22" pathLength="100"
               :stroke-dasharray="percentage + ' 100'" transform="rotate(-90 26 26)" />
           </svg>
-          <span>{{ percentage }}%</span>
+          <span>{{ progress.total ? percentage + '%' : '—' }}</span>
         </span>
       </div>
 
@@ -41,10 +41,20 @@
           <button class="phone-icon" type="button" :aria-label="$t('phone.nextWeek')" @click="shiftWeek(1)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
         </div>
         <div :key="weekKey" class="phone-week-grid phone-scene" :style="weekSceneStyle">
-          <button v-for="day in days" :key="day" type="button" :aria-label="displayDate(day)"
+          <button v-for="day in days" :key="day" type="button" :aria-label="weekDayLabel(day)"
             :aria-current="day === today ? 'date' : undefined" :aria-pressed="day === pickedDay" @click="pickDay(day, $event)">
             <span>{{ displayDate(day, { weekday: 'short' }) }}</span>
             <strong>{{ day.slice(-2).replace(/^0/, '') }}</strong>
+            <span class="phone-day-badge" :class="{ 'phone-day-badge--pending': daySummary(day)?.pending, 'phone-day-badge--done': daySummary(day)?.total && !daySummary(day)?.pending }" aria-hidden="true">
+              <template v-if="daySummary(day)?.pending">{{ daySummary(day).pending > 9 ? '9+' : daySummary(day).pending }}</template>
+              <i v-else-if="daySummary(day)?.total" class="bi-check2" aria-hidden="true"></i>
+            </span>
+          </button>
+        </div>
+        <div class="phone-week-footer">
+          <span>{{ $t("overview.pendingLegend") }}</span>
+          <button type="button" class="phone-week-today" :disabled="pickedDay === today" @click="jumpToToday">
+            {{ $t("overview.backToday") }}
           </button>
         </div>
       </section>
@@ -169,6 +179,8 @@ import { Modal } from "bootstrap";
 import { celebrateToday } from "../helpers/dailyConfetti.mjs";
 import { completionCue, microFeedback, allowsMotion } from "../helpers/uiMotion.mjs";
 import { listProgress } from "../helpers/listProgress.mjs";
+import { plannerDateRange, readWeekSummaries, dayWorkload } from "../helpers/plannerOverview.mjs";
+import { withDb } from "../repositories/withDb.js";
 import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
 import repeatingEvents from "../helpers/repeatingEvents.js";
 import toDoListRepository from "../repositories/toDoListRepository.js";
@@ -197,10 +209,12 @@ export default {
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(),
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false,
+      weekSummary: {}, weekSummaryGeneration: 0,
     };
   },
   computed: {
     languageTag() { return this.$i18n.locale === "zh_cn" ? "zh-CN" : "en"; },
+    brandLogo() { return process.env.BASE_URL + "img/logo-color.svg"; },
     config() { return this.$store.getters.config; },
     availableViews() { return visibleViews(this.config); },
     tabs() {
@@ -230,9 +244,7 @@ export default {
     listIndexSceneStyle() { return this.returningToLists ? { "--phone-scene-x": "-8px", "--phone-scene-y": "0px" } : null; },
     days() { return Array.from({ length: 7 }, (_, offset) => this.weekStart.clone().add(offset, "day").format("YYYYMMDD")); },
     weekCaption() {
-      const format = new Intl.DateTimeFormat(this.languageTag, { month: "long", year: "numeric" });
-      const start = this.weekStart.toDate(), end = this.weekStart.clone().add(6, "days").toDate();
-      return format.formatRange ? format.formatRange(start, end) : format.format(start);
+      return plannerDateRange(this.weekKey, 7, false, this.languageTag);
     },
     sectionTitle() {
       if (this.view === "lists") return this.selectedList?.listName || this.$t("phone.untitled");
@@ -249,9 +261,10 @@ export default {
     percentage() { return this.progress.total ? Math.round(this.progress.completed / this.progress.total * 100) : 0; },
   },
   watch: {
-    ready: { immediate: true, handler() { this.loadCurrent(); } },
+    ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
     activeId() { this.loadCurrent(); },
-    view() { this.rememberView(); },
+    view() { this.rememberView(); this.loadWeekOverview(); },
+    weekKey() { this.loadWeekOverview(); },
     pickedDay() { this.rememberView(); },
     pickedList() { this.rememberView(); },
     tabs(tabs) {
@@ -263,6 +276,7 @@ export default {
     this.refreshToday();
     document.addEventListener("visibilitychange", this.refreshToday);
     window.addEventListener("focus", this.refreshToday);
+    window.addEventListener("focus", this.loadWeekOverview);
     window.addEventListener("scroll", this.onDockScroll, { passive: true });
     this.motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
@@ -271,12 +285,44 @@ export default {
     clearTimeout(this.dayTimer);
     document.removeEventListener("visibilitychange", this.refreshToday);
     window.removeEventListener("focus", this.refreshToday);
+    window.removeEventListener("focus", this.loadWeekOverview);
+    this.weekSummaryGeneration++;
     window.removeEventListener("scroll", this.onDockScroll);
     this.motionPreference?.removeEventListener?.("change", this.updateMotionPreference);
   },
   methods: {
     isTaskStriking,
     listProgress,
+    async loadWeekOverview() {
+      if (!this.ready || this.view !== "week") return;
+      const generation = ++this.weekSummaryGeneration;
+      const days = this.days.slice();
+      try {
+        const result = await withDb(db => readWeekSummaries(db, days));
+        if (generation === this.weekSummaryGeneration) this.weekSummary = result;
+      } catch {
+        if (generation === this.weekSummaryGeneration) this.weekSummary = {};
+      }
+    },
+    daySummary(day) {
+      const live = this.$store.getters.todoLists[day];
+      const stored = this.weekSummary[day];
+      if (!Array.isArray(live) && !stored) return null;
+      return dayWorkload(Array.isArray(live) ? live : stored.tasks,
+        this.$store.getters.repeatingEventDateCache[day] || [],
+        this.$store.getters.repeatingEventByDate[day] || stored?.occurrences || {},
+        this.$store.getters.repeatingEventList);
+    },
+    weekDayLabel(day) {
+      const summary = this.daySummary(day), label = this.displayDate(day);
+      return summary ? label + " · " + this.$t("overview.dayWorkload", summary) : label;
+    },
+    jumpToToday() {
+      if (this.pickedDay === this.today) return;
+      this.weekSceneDirection = this.today > this.pickedDay ? 1 : -1;
+      this.taskSceneDirection = this.weekSceneDirection;
+      this.pickedDay = this.today;
+    },
     rememberView() {
       profileStorage.setItem("mobile-last-view", JSON.stringify({
         view: this.view, pickedDay: this.pickedDay, pickedList: this.pickedList,

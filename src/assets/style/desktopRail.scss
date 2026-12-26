@@ -147,3 +147,44 @@
 /* The sidebar is a stacking context; raising only the popover cannot cover the task hover layer. */
 #app-container .desktop-planner > .side-bar.side-bar--calendar-open { z-index: 30; }
 #app-container:has(.side-bar--calendar-open) #todo-item-active { visibility: hidden; pointer-events: none; }
+
+/* Stable desktop date range and a compact, actionable empty lists panel. */
+#app-container .workspace-week-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex: 0 0 auto; padding: 12px 20px 4px; color: var(--week-ink, #22313d);
+}
+#app-container .workspace-week-heading { min-width: 0; }
+#app-container .workspace-week-kicker {
+  display: block; color: var(--week-muted, #59656d); font-size: 11px; font-weight: 650;
+  letter-spacing: .05em;
+}
+#app-container .workspace-week-range {
+  margin: 3px 0 0; font-size: clamp(17px, 1.55vw, 25px); line-height: 1.2;
+  font-weight: 650; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+}
+#app-container .workspace-today-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  flex: 0 0 auto; min-height: 38px; padding: 6px 12px;
+  border: 1px solid var(--week-line, #dbe3e9); border-radius: 12px;
+  background: var(--week-raised, #f6f8f9); color: var(--week-ink, #263247);
+  font: inherit; font-size: 13px; font-weight: 600;
+}
+#app-container .workspace-today-button:hover { background: var(--week-petal, #e3edf2); color: var(--week-onPetal, #1f4356); }
+#app-container .workspace-today-button:focus-visible { outline: 2px solid var(--week-primary, #245b75); outline-offset: 2px; }
+#app-container .workspace-week-toolbar + .dated-panel { margin-block-start: 6px; }
+#app-container .workspace-empty-lists > .dated-panel { flex: 1 1 0; min-height: 0; height: auto; margin-block-end: 8px; }
+#app-container .workspace-empty-lists > .empty-custom-panel {
+  flex: 0 0 auto; height: auto; min-height: 66px; margin: 0 88px 16px 28px; overflow: visible;
+}
+#app-container .workspace-empty-list {
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 12px 16px; border: 1px dashed var(--week-line, #d5dde3); border-radius: 16px;
+  background: var(--week-surface, transparent); color: var(--week-ink, #263247);
+}
+#app-container .workspace-empty-list-copy { display: grid; gap: 3px; min-width: 0; }
+#app-container .workspace-empty-list-copy strong { font-size: 14px; font-weight: 650; }
+#app-container .workspace-empty-list-copy small { color: var(--week-muted, #59656d); line-height: 1.35; font-size: 12px; }
+#app-container .workspace-empty-list-icon { color: var(--week-primary, #245b75); font-size: 22px; }
+#app-container .workspace-empty-list .workspace-today-button { margin-inline-start: auto; }
+#app-container .empty-custom-panel.full-screen .workspace-empty-list { align-self: center; max-width: 520px; margin: auto; }
+#app-container.ready-to-print .workspace-today-button, #app-container.ready-to-print .workspace-empty-list { display: none !important; }

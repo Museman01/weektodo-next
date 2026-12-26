@@ -513,6 +513,15 @@
     "inbox": "收件箱",
     "saved": "已添加到{destination}"
   },
+  "overview": {
+    "schedule": "日程计划",
+    "backToday": "回到今天",
+    "noLists": "创建专属清单",
+    "noListsHint": "将想法、项目或未定日期的任务放在这里。",
+    "pendingLegend": "数字表示未完成任务",
+    "dayWorkload": "剩余 {pending} 项，已完成 {completed} 项",
+    "noTasksToday": "今天没有计划任务"
+  },
   "phone": {
     "planner": "周计划",
     "today": "今天",

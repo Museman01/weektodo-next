@@ -1,17 +1,18 @@
 <template>
-  <div class="weekly-to-do-header d-flex">
+  <div class="weekly-to-do-header d-flex" :class="{ 'day-header': !customTodoList, 'day-header-today': is_today && !customTodoList }" :aria-current="is_today && !customTodoList ? 'date' : undefined">
     <span v-show="!editing" class="header-menu-spacer" aria-hidden="true"></span>
-    <div style="flex-grow: 1" class="noselect">
-      <div v-if="!customTodoList">
-        <h4 :class="{ 'today-date': is_today }">
+    <div class="noselect list-heading-content">
+      <div v-if="!customTodoList" class="day-heading-content">
+        <h4 :class="{ 'today-date': is_today }" class="day-name" :title="moments(id).locale(language).format('dddd')">
           {{ moments(id).locale(language).format("dddd") }}
-          <span class="list-progress">
-            <span aria-hidden="true">({{ progress.completed }}/{{ progress.total }})</span>
-            <span class="visually-hidden">{{ $t("ui.listProgress", progress) }}</span>
-          </span>
         </h4>
-        <span class="weekly-to-do-subheader">
-          {{ moments(id).locale(language).format("LL") }}
+        <span class="weekly-to-do-subheader day-date" :title="moments(id).locale(language).format('LL')">
+          {{ moments(id).locale(language).format("MMM D") }}
+          <span v-if="is_today" class="today-label">{{ $t("ui.today") }}</span>
+        </span>
+        <span class="list-progress day-progress">
+          <span aria-hidden="true">{{ progress.completed }}/{{ progress.total }}</span>
+          <span class="visually-hidden">{{ $t("ui.listProgress", progress) }}</span>
         </span>
       </div>
       <div v-else>
@@ -253,9 +254,30 @@ export default {
   justify-content: center;
 }
 
-.today-date {
-  text-decoration: underline;
+.list-heading-content { min-width: 0; flex: 1; }
+.day-heading-content {
+  display: grid; grid-template-rows: 26px 22px 20px; align-items: center;
+  justify-items: center; min-width: 0; width: 100%; padding: 2px 0;
 }
+.weekly-to-do-header.day-header { min-height: 84px; align-items: flex-start; padding-block: 5px; }
+.weekly-to-do-header .day-name {
+  width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0;
+  font-size: 17px; font-weight: 650; line-height: 26px;
+}
+.day-heading-content .day-date {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  white-space: nowrap; max-width: 100%; min-width: 0; font-size: 11px;
+}
+.day-heading-content .day-progress {
+  margin-inline-start: 0; line-height: 18px; font-size: 12px;
+}
+.today-date { text-decoration: none; color: var(--week-primary, #245b75); }
+.day-header-today { box-shadow: inset 0 -2px 0 var(--week-primary, #245b75); border-radius: 10px; }
+.today-label {
+  font-size: 10px; line-height: 16px; padding: 0 4px; border-radius: 6px;
+  font-weight: 650; color: var(--week-onPetal, #1f4356); background: var(--week-petal, #dceaf1);
+}
+@media print { .day-header-today { box-shadow:none; } }
 
 .weekly-to-do-header h4 {
   margin-bottom: 4px;
