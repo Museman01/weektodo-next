@@ -91,7 +91,7 @@ export default {
       });
 
       const modal = Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false });
-      modal.show();
+      modal.show(this.activeTodo.container?.querySelector(".inline-task-details") || document.activeElement);
     },
     checkTodoClickhandler(event) {
       if (event.target.closest("a")) return;

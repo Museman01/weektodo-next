@@ -431,16 +431,13 @@ export default {
       }
       // Let the date rail settle and move keyboard focus to the exact row.
       requestAnimationFrame(() => {
-        const target = result.kind === "task" ? list.querySelector(".to-do-list")?.children[index] : list;
+        const row = result.kind === "task" ? list.querySelector(".to-do-list")?.children[index] : list;
+        const target = result.kind === "task" ? row?.querySelector(".inline-task-details") : list.querySelector(".new-todo-input");
         if (!target?.isConnected) return this.reportSearchMoved();
         target.classList.add("workspace-search-hit");
-        target.setAttribute("tabindex", "-1");
         target.focus({ preventScroll: true });
-        target.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
-        target.addEventListener("blur", () => {
-          target.classList.remove("workspace-search-hit");
-          target.removeAttribute("tabindex");
-        }, { once: true });
+        row.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+        target.addEventListener("blur", () => target.classList.remove("workspace-search-hit"), { once: true });
       });
     },
     reportSearchMoved() {

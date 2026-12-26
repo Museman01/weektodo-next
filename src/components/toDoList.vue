@@ -143,7 +143,7 @@ export default {
       const task = this.$store.getters.todoLists[id][saved.index];
       if (openDetails && task) {
         this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: task, index: saved.index });
-        this.$nextTick(() => Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false }).show());
+        this.$nextTick(() => Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false }).show(this.$refs.newToDoInput));
       }
     },
     cancelAdd: function () {
