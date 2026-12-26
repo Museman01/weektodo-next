@@ -14,7 +14,8 @@ function scan(directory, prefix = "") {
 function buildServiceWorker(dist) {
   const all = scan(dist).sort();
   const optionalFonts = all.filter((name) => name === "fonts/planner-cjk.css" || /^fonts\/cjk\/.*\.woff2$/.test(name));
-  const assets = all.filter((name) => !optionalFonts.includes(name));
+  // Desktop tray assets are not used by the web application. Some hosts redirect Unicode/encoded paths across scopes.
+  const assets = all.filter((name) => !optionalFonts.includes(name) && !/^trayIcon.*\.(?:png|ico)$/i.test(name));
   if (!assets.includes("index.html") || !assets.some((name) => /^js\/app\..+\.js$/.test(name))) {
     throw new Error("Offline builds require index.html and the webpack application bundle.");
   }

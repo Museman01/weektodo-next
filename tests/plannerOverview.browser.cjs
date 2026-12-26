@@ -20,10 +20,16 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
   if(details.length>1) assert.ok(Math.max(...details)-Math.min(...details)<3,"week headers should align");
   await page.getByRole("button",{name:"Next day",exact:true}).click();
   await page.waitForFunction(original=>document.querySelector(".workspace-week-range")?.textContent.trim()!==original.trim(),start);
-  await page.locator(".workspace-today-button").click();
+  await page.locator(".workspace-week-toolbar .workspace-today-button").click();
   await page.waitForFunction(original=>document.querySelector(".workspace-week-range")?.textContent.trim()===original.trim(),start);
+  const cta = page.locator(".workspace-empty-list .workspace-today-button");
+  await cta.waitFor();
+  const buttonRect = await cta.boundingBox();
+  const floating = await page.locator(".desktop-quick-add").boundingBox();
+  assert.ok(buttonRect.x+buttonRect.width <= floating.x || buttonRect.y+buttonRect.height <= floating.y || floating.y+floating.height <= buttonRect.y, "create list action must not overlap quick add");
   assert.deepEqual(errors,[]);
   await context.close();
  } finally { await browser.close(); }
  console.log("Desktop week heading and navigation verified.");
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
