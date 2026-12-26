@@ -22,3 +22,11 @@ test("checks the fixed repository, never uses an arbitrary response link, and su
   await assert.rejects(checkLatestRelease("2.3.2", signal, async () => ({ok:false})));
   await assert.rejects(checkLatestRelease("2.3.2", signal, async () => ({ok:true,json:async () => ({tag_name:"v3.0.0-beta",prerelease:true})})));
 });
+
+test("release check recognizes v2.5.0 and does not recommend downgrading", async () => {
+  const { signal } = new AbortController();
+  const request = async () => ({ ok: true, json: async () => ({ tag_name: "v2.5.0" }) });
+  assert.equal((await checkLatestRelease("2.4.0", signal, request)).newer, true);
+  assert.equal((await checkLatestRelease("2.5.0", signal, request)).newer, false);
+  assert.equal((await checkLatestRelease("2.6.0", signal, request)).newer, false);
+});

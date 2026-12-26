@@ -14,7 +14,8 @@ let remote = null, revision = 0, writes = 0, reads = 0;
 const etag = () => '"rev-' + revision + '"';
 async function dav(route) {
   const request = route.request();
-  if (request.headers().authorization !== "Basic " + Buffer.from("test-user:" + password).toString("base64")) {
+  const headers = await request.allHeaders();
+  if (headers.authorization !== "Basic " + Buffer.from("test-user:" + password).toString("base64")) {
     return route.fulfill({ status: 401 });
   }
   if (request.method() === "GET") {
@@ -22,7 +23,7 @@ async function dav(route) {
     return remote ? route.fulfill({ status: 200, json: remote, headers: { ETag: etag() } }) : route.fulfill({ status: 404 });
   }
   assert.equal(request.method(), "PUT");
-  const matches = remote ? request.headers()["if-match"] === etag() : request.headers()["if-none-match"] === "*";
+  const matches = remote ? headers["if-match"] === etag() : headers["if-none-match"] === "*";
   if (!matches) return route.fulfill({ status: 412 });
   remote = request.postDataJSON(); revision++; writes++;
   return route.fulfill({ status: 204 });
