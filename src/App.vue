@@ -6,7 +6,7 @@
     :data-week-background="backgroundName" :data-background-family="backgroundFamily" :style="backgroundStyle">
     <div class="app-body" :class="{ 'web-planner': !isDesktop }" :style="{ zoom: `${zoom}%` }">
       <splash-screen v-if="isDesktop" ref="splash"></splash-screen>
-      <mobile-planner v-if="!isDesktop && mobileViewport" :ready="initialLoadCompleted" @quick-add="openQuickAdd" />
+      <mobile-planner v-if="!isDesktop && mobileViewport" ref="mobilePlanner" :ready="initialLoadCompleted" @quick-add="openQuickAdd" @search="openGlobalSearch" />
       <div class="desktop-planner h-100">
         <side-bar ref="desktopSideBar" @change-date="setSelectedDate" @search="openGlobalSearch"
           :quick-add-ready="initialLoadCompleted" :shortcut-modifier="shortcutModifier"></side-bar>
@@ -154,9 +154,9 @@
       <to-do-modal :selectedTodo="selectedTodo"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
       <task-undo-notice />
-      <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier"
+      <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport"
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
-      <quick-add :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError"
+      <quick-add :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
         @submit="saveQuickTask" @cancel="closeQuickAdd" />
       <div class="quick-capture-feedback" role="status" aria-live="polite">{{ quickAddFeedback }}</div>
       <recurrent-events-modal></recurrent-events-modal>
@@ -273,6 +273,7 @@ export default {
       searchReveal: "",
       shortcutModifier: /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform) ? "⌘" : "Ctrl",
       quickAddVisible: false,
+      quickAddContext: {},
       quickAddSaving: false,
       quickAddError: false,
       quickAddFeedback: "",
@@ -396,6 +397,12 @@ export default {
     },
     async goToSearchResult(result) {
       this.globalSearchVisible = false;
+      if (this.$refs.mobilePlanner) {
+        try {
+          if (!await this.$refs.mobilePlanner.navigateSearchResult(result)) this.reportSearchMoved();
+        } catch { this.reportSearchMoved(); }
+        return;
+      }
       const isDay = isSearchDay(result.id);
       const exists = isDay || this.cTodoList.some(list => list.listId === result.id);
       if (!exists) return this.reportSearchMoved();
@@ -433,9 +440,11 @@ export default {
       this.quickAddFeedback = this.$t("workspaceSearch.moved");
       this.quickAddFeedbackTimer = setTimeout(() => { this.quickAddFeedback = ""; }, 3200);
     },
-    openQuickAdd() {
+    openQuickAdd(context) {
       if (!this.initialLoadCompleted || this.quickAddSaving) return;
       this.quickAddError = false;
+      // Desktop shortcut and global action remain context-free.
+      this.quickAddContext = context?.date || context?.listId ? context : {};
       this.quickAddVisible = true;
     },
     closeQuickAdd() {
@@ -453,6 +462,9 @@ export default {
           const lists = withInbox(existing, this.$t("quickCapture.inbox"));
           if (lists !== existing) customToDoListIdsRepository.update(lists);
           destination = lists.find((list) => list.listId === inboxId).listName;
+        } else if (!isSearchDay(task.listId)) {
+          destination = this.cTodoList.find(list => list.listId === task.listId)?.listName;
+          if (destination == null) throw new Error("The selected list no longer exists");
         } else {
           const locale = this.$i18n.locale === "zh_cn" ? "zh-CN" : "en";
           destination = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" })

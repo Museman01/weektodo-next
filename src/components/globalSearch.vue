@@ -33,8 +33,8 @@
       </div>
       <footer class="search-footer">
         <span v-if="total > results.length">{{ $t("workspaceSearch.more", { count: total }) }}</span>
-        <span v-else>{{ $t("workspaceSearch.openHint") }}</span>
-        <span><kbd>{{ modifier }}+Shift+Enter</kbd> {{ $t("quickCapture.title") }}</span>
+        <span v-else>{{ $t(mobile ? "workspaceSearch.tapHint" : "workspaceSearch.openHint") }}</span>
+        <span v-if="!mobile"><kbd>{{ modifier }}+Shift+Enter</kbd> {{ $t("quickCapture.title") }}</span>
       </footer>
     </div>
   </dialog>
@@ -47,7 +47,7 @@ import { withDb } from "../repositories/withDb.js";
 
 export default {
   name: "globalSearch",
-  props: { visible: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" } },
+  props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" } },
   emits: ["close", "navigate"],
   data: () => ({ query: "", index: [], active: 0, generation: 0, failed: false, loading: false }),
   computed: {

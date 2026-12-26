@@ -99,3 +99,12 @@ export function plannerShortcut(event) {
   if (event.key === "Enter" && event.shiftKey) return "quickAdd";
   return null;
 }
+
+
+// Map search snapshots to a phone page without relying on desktop rails or DOM ids.
+export function mobileSearchTarget(result, today, lists) {
+  if (!result || !["list", "task"].includes(result.kind)) return null;
+  if (isSearchDay(result.id)) return { view: result.id === today ? "today" : "week", id: result.id };
+  if (lists.some(list => list.listId === result.id)) return { view: "lists", id: result.id };
+  return null;
+}

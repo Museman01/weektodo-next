@@ -80,7 +80,11 @@ async function profile(browser) {
   await welcome.getByRole("button", { name: "Start planning" }).click();
   await welcome.waitFor({ state: "hidden" });
   await page.locator(".desktop-quick-add").waitFor();
-  await openSettings(page);
+  const indicator = page.locator(".desktop-corner-actions .sync-indicator");
+  assert.equal(await indicator.getAttribute("data-sync-state"), "off");
+  await indicator.click();
+  await page.locator("#sync-token").waitFor();
+  assert.equal(await page.locator(".sync-settings").getAttribute("open"), "");
   await page.locator("#sync-address").fill(davFolder);
   await page.locator("#sync-account").fill("test-user");
   await page.locator("#sync-token").fill(password);
@@ -93,6 +97,10 @@ async function profile(browser) {
     assert.equal(await a.page.locator("#sync-auto").isDisabled(), true);
     await a.page.getByRole("button", { name: "Sync now" }).click();
     await status(a.page, "Tasks saved to the server.");
+    const aIndicator = a.page.locator(".desktop-corner-actions .sync-indicator");
+    assert.equal(await aIndicator.getAttribute("data-sync-state"), "synced");
+    assert.ok(await aIndicator.locator("time").getAttribute("datetime"));
+    assert.match(await aIndicator.getAttribute("aria-label"), /Last sync:/);
     const b = await profile(browser);
     await b.page.getByRole("button", { name: "Sync now" }).click();
     await status(b.page, "Device and server are up to date.");
@@ -110,6 +118,7 @@ async function profile(browser) {
     await b.page.locator("#sync-auto").check();
     await status(b.page, "New server tasks are available.");
     assert.equal(await b.page.locator("#sync-auto").isChecked(), false);
+    assert.equal(await b.page.locator(".desktop-corner-actions .sync-indicator").getAttribute("data-sync-state"), "pending");
     assert.equal(await readTask(b.page), null);
     await Promise.all([
       b.page.waitForNavigation({ waitUntil: "domcontentloaded" }),
@@ -117,6 +126,9 @@ async function profile(browser) {
     ]);
     await b.page.waitForFunction(() => document.querySelector(".desktop-quick-add"));
     assert.equal(await readTask(b.page), "automatic upload");
+    const reloaded = b.page.locator(".desktop-corner-actions .sync-indicator");
+    assert.equal(await reloaded.getAttribute("data-sync-state"), "reconnect");
+    assert.ok(await reloaded.locator("time").getAttribute("datetime"));
     await openSettings(b.page);
     assert.equal(await b.page.locator("#sync-token").inputValue(), "");
     assert.equal(await b.page.locator("#sync-auto").isChecked(), false);

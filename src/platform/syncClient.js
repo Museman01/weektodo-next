@@ -18,10 +18,19 @@ export function savedConnection() {
   const saved = state();
   return { address: saved?.address || "", account: saved?.account || "" };
 }
+// Read only metadata for the exact active folder/account combination.
+export function lastSuccessfulSync(address, account = "") {
+  try {
+    const connection = connectionFrom(address, account);
+    const saved = state();
+    if (saved?.endpoint !== connection.endpoint || saved.account !== connection.account) return null;
+    return Number.isFinite(saved.lastSyncedAt) && saved.lastSyncedAt > 0 ? saved.lastSyncedAt : null;
+  } catch { return null; }
+}
 export function forgetServer() { profileStorage.removeItem(key); }
 function remember(connection, baseline) {
   const { address, endpoint, account } = connection;
-  profileStorage.setItem(key, JSON.stringify({ address, endpoint, provider: "webdav", account, baseline }));
+  profileStorage.setItem(key, JSON.stringify({ address, endpoint, provider: "webdav", account, baseline, lastSyncedAt: Date.now() }));
 }
 async function digest(snapshot) {
   const bytes = new TextEncoder().encode(canonicalSnapshot(snapshot));

@@ -36,6 +36,12 @@
       </div>
     </div>
   </details>
+  <Teleport v-if="desktopStatusHost" :to="desktopStatusHost">
+    <sync-indicator :presentation="presentation" :timestamp="lastSyncedAt" @open="$emit('open-review')" />
+  </Teleport>
+  <Teleport v-if="mobileStatusHost" :to="mobileStatusHost">
+    <sync-indicator :presentation="presentation" :timestamp="lastSyncedAt" @open="$emit('open-review')" />
+  </Teleport>
   <Teleport v-if="noticeHost" :to="noticeHost">
     <aside v-if="autoNotice" class="sync-auto-notice" role="status">
       <span>{{ $t("sync." + autoNotice) }}</span>
@@ -50,7 +56,10 @@
 </template>
 
 <script>
-import { acceptRemote, downloadSnapshot, forgetServer, runSync, savedConnection, saveRemoteBackup, checkSyncConnection, hasSyncBaseline } from "../platform/syncClient.js";
+import { acceptRemote, downloadSnapshot, forgetServer, runSync, savedConnection, saveRemoteBackup, checkSyncConnection, hasSyncBaseline, lastSuccessfulSync } from "../platform/syncClient.js";
+
+import syncIndicator from "./syncIndicator.vue";
+import { syncPresentation } from "../helpers/syncPresentation.mjs";
 
 const errors = new Set(["badAddress", "missingToken", "unreachable", "denied", "changed", "tooLarge", "invalidData", "davFolder", "davAccount", "davRevision", "syncBusy"]);
 
@@ -60,11 +69,17 @@ const retryable = new Set(["syncBusy", "unreachable"]);
 
 export default {
   emits: ["open-review"],
+  components: { syncIndicator },
   data() {
     return { ...savedConnection(), token: "", busy: false, status: "", review: null, backedUp: false,
-      autoEnabled: false, autoNotice: "", autoReady: false, noticeHost: null };
+      autoEnabled: false, autoNotice: "", autoReady: false, noticeHost: null,
+      desktopStatusHost: null, mobileStatusHost: null, lastSyncedAt: null, online: navigator.onLine };
   },
   computed: {
+    presentation() {
+      return syncPresentation({ address: this.address, account: this.account, token: this.token,
+        status: this.status, busy: this.busy, autoEnabled: this.autoEnabled, online: this.online });
+    },
     canConnect() { return !this.busy && this.address && this.token && this.account.trim(); },
     canEnableAuto() { return Boolean(this.canConnect && this.autoReady); },
   },
@@ -76,17 +91,36 @@ export default {
   mounted() {
     this.autoReady = hasSyncBaseline(this.address, this.account);
     this.noticeHost = document.getElementById("app-container");
+    this.refreshTimestamp();
+    this.refreshStatusHosts();
+    // The phone planner mounts/unmounts responsively; the desktop host stays mounted.
+    const appBody = this.noticeHost?.querySelector(".app-body");
+    if (appBody && typeof MutationObserver !== "undefined") {
+      this.statusObserver = new MutationObserver(this.refreshStatusHosts);
+      this.statusObserver.observe(appBody, { childList: true });
+    }
+    window.addEventListener("online", this.updateOnline);
+    window.addEventListener("offline", this.updateOnline);
     this.autoTimer = window.setInterval(this.autoTick, autoIntervalMs);
     document.addEventListener("visibilitychange", this.autoTick);
     window.addEventListener("online", this.autoTick);
   },
   beforeUnmount() {
     this.autoEnabled = false;
+    this.statusObserver?.disconnect();
+    window.removeEventListener("online", this.updateOnline);
+    window.removeEventListener("offline", this.updateOnline);
     window.clearInterval(this.autoTimer);
     document.removeEventListener("visibilitychange", this.autoTick);
     window.removeEventListener("online", this.autoTick);
   },
   methods: {
+    updateOnline() { this.online = navigator.onLine; },
+    refreshTimestamp() { this.lastSyncedAt = lastSuccessfulSync(this.address, this.account); },
+    refreshStatusHosts() {
+      this.desktopStatusHost = this.noticeHost?.querySelector(".desktop-corner-actions") || null;
+      this.mobileStatusHost = this.noticeHost?.querySelector("#phone-sync-status-host") || null;
+    },
     reveal() { this.$refs.details.open = true; },
     connectionChanged() {
       this.autoEnabled = false;
@@ -94,6 +128,8 @@ export default {
       this.review = null;
       this.backedUp = false;
       this.autoReady = hasSyncBaseline(this.address, this.account);
+      this.refreshTimestamp();
+      if (this.status !== "forgotten") this.status = "";
     },
     toggleAuto(enabled) {
       this.autoEnabled = Boolean(enabled && this.canEnableAuto);
@@ -121,6 +157,7 @@ export default {
       try {
         const result = await runSync(this.address, this.token, this.account, { automatic });
         this.status = result.status;
+        this.refreshTimestamp();
         this.review = result.review || null;
         this.autoReady = hasSyncBaseline(this.address, this.account);
         if (autoPauseStatuses.has(result.status)) {
@@ -139,6 +176,7 @@ export default {
     forget() {
       this.autoEnabled = false; this.autoNotice = ""; this.autoReady = false;
       forgetServer();
+      this.lastSyncedAt = null;
       this.address = ""; this.account = ""; this.token = ""; this.review = null; this.backedUp = false; this.status = "forgotten";
     },
     backup() {

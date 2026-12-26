@@ -18,7 +18,14 @@ function buildServiceWorker(dist) {
   if (!assets.includes("index.html") || !assets.some((name) => /^js\/app\..+\.js$/.test(name))) {
     throw new Error("Offline builds require index.html and the webpack application bundle.");
   }
-  const template = readFileSync(path.join(__dirname, "../public/sw.js"), "utf8");
+  let template = readFileSync(path.join(__dirname, "../public/sw.js"), "utf8");
+  // Preview deployments change frequently. Activate the coherently cached shell
+  // immediately, while production keeps its existing offline update behavior.
+  if (process.env.VUE_APP_WEBDAV_PREVIEW === "1") {
+    const install = 'cache.addAll([...urls].map((url) => new Request(url, { cache: "reload" })))';
+    if (!template.includes(install)) throw new Error("Preview service worker install hook not found.");
+    template = template.replace(install, install + ".then(() => self.skipWaiting())");
+  }
   const hash = createHash("sha256").update(template);
   all.forEach((name) => hash.update(name + "\0").update(readFileSync(path.join(dist, name))));
   const revision = hash.digest("hex").slice(0, 16);

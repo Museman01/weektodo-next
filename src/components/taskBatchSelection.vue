@@ -1,7 +1,7 @@
 <template>
   <slot name="entry" :can-start="enabled && !active && tasks.some(eligible)" :begin="begin" />
   <div v-if="enabled && (active || (!menuEntry && tasks.some(eligible)))" class="batch-controls" @keydown.esc.stop="cancel">
-    <button v-if="!active" ref="start" type="button" class="batch-button" @click="begin">{{ $t("batch.select") }}</button>
+    <button v-if="!active" ref="start" type="button" class="batch-button batch-start" @click="begin"><i class="bi-check2-square" aria-hidden="true"></i>{{ $t("batch.select") }}</button>
     <form v-else class="batch-form app-state-in" @submit.prevent="move">
       <span role="status">{{ $t("batch.count", { count: indexes.length }) }}</span>
       <label>
@@ -131,6 +131,7 @@ export default {
 
 <style scoped>
 .batch-controls { margin-block: 4px 8px; color: inherit; }
+.batch-button.batch-start { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding-inline: 13px; color: var(--week-primary, #377295); font-weight: 600; }
 .batch-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .batch-form p { margin: 0; width: 100%; }
 .batch-button, input {

@@ -11,6 +11,7 @@
     "failed": "改期失败。请检查所选任务后重试。"
   },
   "quickAdd": {
+    "destination": "添加到",
     "manualTime": "手动输入（HH:mm）",
     "useClock": "使用时钟",
     "applyTime": "确定",
@@ -508,6 +509,12 @@
     "installedLabel": "已安装 WeekToDo Next",
     "helpInstall": "安装方法"
   },
+  "taskCard": {
+    "time": "时间",
+    "subtaskProgress": "已完成 {completed}/{total} 个子任务",
+    "reminder": "已设置提醒",
+    "delete": "删除「{task}」"
+  },
   "quickCapture": {
     "title": "快速添加",
     "inbox": "收件箱",
@@ -562,6 +569,12 @@
     "connectionReady": "连接成功，找到同步快照。没有上传任务。",
     "davConnectionEmpty": "未找到同步文件。请确认目录已创建。",
     "title": "WebDAV 同步",
+    "indicator": {
+      "off": "未同步", "reconnect": "登录后同步", "ready": "等待同步",
+      "connected": "已连接", "automatic": "自动同步中", "synced": "已同步",
+      "syncing": "正在同步…", "pending": "同步待处理", "warning": "检查同步",
+      "offline": "离线", "last": "最近同步：{time}", "open": "打开同步设置"
+    },
     "autoTitle": "本次打开期间自动同步",
     "autoHint": "先手动同步，再开启本次会话的自动同步。页面可见时每分钟安全上传本机变更；若服务器有新内容，暂停同步，等待你手动应用，避免丢失正在编辑的任务。密码不会保存。",
     "autoNeedsSetup": "自动同步已暂停，请先手动同步建立连接。",
@@ -604,6 +617,7 @@
     "changeView": "切换日期视图，当前为 {period}"
   },
   "workspaceSearch": {
+    "tapHint": "点击结果即可打开",
     "title": "搜索工作区",
     "close": "关闭搜索",
     "prompt": "搜索任务、备注或清单",

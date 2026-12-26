@@ -11,6 +11,7 @@
     "failed": "Could not reschedule. Check the selection and try again."
   },
   "quickAdd": {
+    "destination": "Add to",
     "manualTime": "Type time (HH:mm)",
     "useClock": "Use clock dial",
     "applyTime": "Apply",
@@ -508,6 +509,12 @@
     "installedLabel": "WeekToDo Next is installed",
     "helpInstall": "How to install"
   },
+  "taskCard": {
+    "time": "Time",
+    "subtaskProgress": "{completed} of {total} subtasks complete",
+    "reminder": "Reminder set",
+    "delete": "Delete {task}"
+  },
   "quickCapture": {
     "title": "Quick add",
     "inbox": "Inbox",
@@ -562,6 +569,12 @@
     "connectionReady": "Connected. A sync snapshot exists. No tasks were uploaded.",
     "davConnectionEmpty": "No sync file found. Check that the folder exists.",
     "title": "WebDAV sync",
+    "indicator": {
+      "off": "Sync off", "reconnect": "Sign in to sync", "ready": "Ready to sync",
+      "connected": "Connected", "automatic": "Auto sync on", "synced": "Synced",
+      "syncing": "Syncing…", "pending": "Sync pending", "warning": "Review sync",
+      "offline": "Offline", "last": "Last sync: {time}", "open": "Open sync settings"
+    },
     "autoTitle": "Automatic sync while this page is open",
     "autoHint": "First sync manually, then enable automatic sync for this session. Every minute while visible, local changes are sent safely; incoming changes pause sync so you can apply them without losing an open draft. Your password is not saved.",
     "autoNeedsSetup": "Automatic sync paused. Sync manually to establish this connection.",
@@ -604,6 +617,7 @@
     "changeView": "Change calendar view, currently {period}"
   },
   "workspaceSearch": {
+    "tapHint": "Tap a result to open it",
     "title": "Search workspace",
     "close": "Close search",
     "prompt": "Search tasks, notes, or lists",

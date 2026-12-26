@@ -7,7 +7,7 @@
         @click="activateTask" @click.middle="showToDoDetails">
         <button type="button" class="task-completion-target" :aria-label="$t('pwa.completeTask', { task: activeTodo.toDo.text })"
           :aria-pressed="!!activeTodo.toDo.checked" @click.stop="checkTodoClickhandler">
-        <span v-if="activeTodo.toDo.color != 'none'" class="cicle-icon" :style="'color: ' + activeTodo.toDo.color" :class="{
+        <span v-if="activeTodo.toDo.color && activeTodo.toDo.color !== 'none'" class="cicle-icon" :style="'color: ' + activeTodo.toDo.color" :class="{
           'bi-check-circle-fill': activeTodo.toDo.checked,
           'bi-circle-fill': !activeTodo.toDo.checked,
         }"></span>
@@ -15,13 +15,12 @@
           :class="{ 'bi-check-circle': activeTodo.toDo.checked, 'bi-circle': !activeTodo.toDo.checked, }"></span>
         </button>
         <span class="task-title-ink" :title="activeTodo.toDo.text" :class="{ 'task-title-ink--done': activeTodo.toDo.checked, 'task-title-ink--sweeping': activeTodo.toDo.checked && isTaskStriking(activeTodo.toDo) }" v-html="todoText"></span>
-        <span class="time-details"> {{ timeFormat(activeTodo.toDo.time) }}
-          <span class="alarm-indicator"
-            :class="{ 'show-alarm-indicator': notificationIndicator && activeTodo.toDo.alarm }"></span>
-        </span>
+        <task-card-meta class="active-card-meta" :task="activeTodo.toDo" :show-alarm="notificationIndicator" />
       </span>
-      <i class="bi-three-dots todo-item-menu" type="button" @click="showToDoDetails"></i>
-      <i class="bi-x todo-item-remove" @click="removeTodo"></i>
+      <button type="button" class="todo-item-menu" :aria-label="$t('pwa.taskDetails', { task: activeTodo.toDo.text })"
+        @click="showToDoDetails"><i class="bi-three-dots" aria-hidden="true"></i></button>
+      <button type="button" class="todo-item-remove" :aria-label="$t('taskCard.delete', { task: activeTodo.toDo.text })"
+        @click="removeTodo"><i class="bi-x" aria-hidden="true"></i></button>
     </div>
 
     <div v-if="activeTodo.toDo.subTaskList && activeTodo.toDo.subTaskList.length > 0" class="todo-item-sub-tasks">
@@ -49,12 +48,12 @@ import { Modal } from "bootstrap";
 import { canUseTaskPanel } from "../helpers/taskDetailsLayout.mjs";
 import { shouldCompleteParent } from "../helpers/subtaskCompletion.mjs";
 import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
-import moment from "moment";
+import taskCardMeta from "./taskCardMeta.vue";
 import notifications from "../helpers/notifications";
 import linkifyStr from 'linkify-string';
 
 export default {
-  components: {},
+  components: { taskCardMeta },
   props: {
     activeTodo: { required: true, type: Object }
   },
@@ -135,11 +134,6 @@ export default {
           toggleDesktopTask(this, id, toDo, this.$refs.currentTodo?.querySelector(".cicle-icon"), null, this.hideToDoItem)) return;
       toDoListRepository.update(id, this.$store.getters.todoLists[id]);
     },
-    timeFormat: function (date) {
-      if (date) {
-        return moment(date, "HH:mm").format("hh:mm a");
-      }
-    },
     linkifyText: function (text) {
       return linkifyStr(text, this.options);
     },
@@ -219,6 +213,7 @@ export default {
     white-space: nowrap;
   }
   .task-completion-target, .todo-item-menu, .todo-item-remove { flex: none; }
+  .active-card-meta { flex: 0 1 auto; margin-inline-start: 5px; }
 }
 
 .todo-item.scrolling {
@@ -262,10 +257,10 @@ export default {
 }
 
 .checked-todo {
-  color: #acacac;
+  color: var(--week-muted, #526075);
 
   .dark-theme & {
-    color: #636363;
+    color: var(--week-muted, #a7b6c8);
   }
 }
 
@@ -282,6 +277,8 @@ export default {
   }
 }
 
+.todo-item-menu, .todo-item-remove { background: none; border: 0; padding: 0; align-self: center; min-width: 26px; min-height: 24px; border-radius: 8px; }
+.todo-item-menu:focus-visible, .todo-item-remove:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
 .todo-item-remove {
   font-size: 1.3rem;
   cursor: pointer;

@@ -38,12 +38,12 @@
           <i class="bi-plus-lg"></i> <span>{{ $t('ui.newTask') }}</span>
         </button>
       </li>
-      <li v-show="!allTodoChecked()">
+      <li v-if="menuAvailability.completeAll">
         <button class="dropdown-item" type="button" @click="check_all_items">
           <i class="bi-check2-all"></i> <span>{{ $t('ui.completeAll') }}</span>
         </button>
       </li>
-      <li>
+      <li v-if="menuAvailability.reorder">
         <button class="dropdown-item" type="button" @click="sortItems">
           <i class="bi-sort-down"></i> <span>{{ $t('ui.reorder') }}</span>
         </button>
@@ -53,26 +53,26 @@
           <i class="bi-calendar-event" aria-hidden="true"></i> <span>{{ $t('batch.select') }}</span>
         </button>
       </li>
-      <li v-show="!customTodoList && !allTodoChecked()">
+      <li v-if="menuAvailability.postpone">
         <button class="dropdown-item" type="button" @click="moveUndoneItems" :disabled="postponing">
           <i class="bi-reply-all"></i> <span>{{ $t('ui.postpone') }}</span>
         </button>
       </li>
-      <li>
+      <li v-if="menuAvailability.copy">
         <button class="dropdown-item" type="button" @click="copyListTasksToClipboard">
           <i class="bi-clipboard"></i> <span>{{ $t('ui.copyTasks') }}</span>
         </button>
       </li>
-      <li>
+      <li v-if="menuAvailability.clear || menuAvailability.remove">
         <hr class="dropdown-divider" />
       </li>
-      <li>
+      <li v-if="menuAvailability.clear">
         <button class="dropdown-item" type="button" @click="clearList" data-bs-toggle="modal"
           data-bs-target="#clearListModal">
           <i class="bi-trash"></i> <span>{{ $t('ui.clearList') }}</span>
         </button>
       </li>
-      <li v-show="customTodoList">
+      <li v-if="menuAvailability.remove">
         <button class="dropdown-item" type="button" data-bs-dismiss="modal" @click="removeList" data-bs-toggle="modal"
           data-bs-target="#customListRemoveModal">
           <i class="bi-x-circle"></i> <span>{{ $t('ui.removeList') }}</span>
@@ -84,6 +84,7 @@
 </template>
 
 <script>
+import { listMenuAvailability } from "../helpers/taskCardPresentation.mjs";
 import { listProgress } from "../helpers/listProgress.mjs";
 import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
@@ -162,16 +163,6 @@ export default {
       notifications.refreshDayNotifications(this, todoListId);
       toDoListRepository.update(todoListId, TodoList);
     },
-    allTodoChecked: function () {
-      let allChecked = true;
-      this.toDoList.forEach(function (todo) {
-        if (!todo.checked) {
-          allChecked = false;
-          return;
-        }
-      });
-      return allChecked;
-    },
     editToDoListName: function () {
       this.name = this.$store.getters.cTodoListIds[this.cTodoListIndex].listName;
       this.editing = true;
@@ -226,6 +217,7 @@ export default {
     }
   },
   computed: {
+    menuAvailability() { return listMenuAvailability(this.toDoList, this.customTodoList); },
     progress() {
       return listProgress(this.toDoList);
     },

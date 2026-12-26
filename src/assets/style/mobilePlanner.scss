@@ -120,7 +120,8 @@
     overflow-wrap: anywhere; display: flex; flex-direction: column; justify-content: center;
   }
   .phone-task-detail span { font-weight: 550; }
-  .phone-task-detail small { display: flex; gap: 9px; margin-top: 4px; color: var(--phone-muted); }
+  .phone-task-detail .task-card-meta { margin-top: 4px; color: var(--phone-muted); }
+  .phone-task-detail .task-card-meta span { font-weight: 400; }
   .phone-task-chevron, .phone-list-chevron { margin-inline: 4px 13px; color: var(--phone-muted); font-size: 12px; pointer-events: none; }
   .phone-task-done .phone-task-detail > span { color: var(--phone-muted); }
   .phone-completed { margin-top: 12px; }
@@ -285,4 +286,9 @@
   .phone-week-grid button { border-radius: 10px; }
   .phone-week-caption { font-size: 12px; }
   .phone-week-grid button span { font-size: 9px; }
+}
+
+/* An empty host occupies no space (demo and unsupported sync profiles). */
+#phone-sync-status-host:not(:empty) {
+  display: flex; justify-content: flex-end; max-width: 540px; margin: 0 auto 6px;
 }

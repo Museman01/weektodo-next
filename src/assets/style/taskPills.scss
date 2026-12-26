@@ -33,7 +33,7 @@
   &[data-task-density="compact"] .phone-task-list { gap: 3px; }
   &[data-task-density="compact"] .phone-task { min-height: 46px; border-radius: 15px; }
   &[data-task-density="compact"] .phone-task-detail { min-height: 46px; padding-block: 3px; }
-  &[data-task-density="compact"] .phone-task-detail small { margin-top: 2px; }
+  &[data-task-density="compact"] .phone-task-detail .task-card-meta { margin-top: 2px; }
 
   --task-neutral: #f4f5f7;
   --task-hover-neutral: #e9edf2;

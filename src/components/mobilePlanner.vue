@@ -5,11 +5,13 @@
         <img :src="brandLogo" alt="" width="22" height="22">WeekToDo Next
       </div>
       <div class="phone-toolbar">
+        <button v-if="ready" class="phone-icon" type="button" :aria-label="$t('workspaceSearch.title')" @click="$emit('search')"><i class="bi-search" aria-hidden="true"></i></button>
         <button v-if="view === 'week'" class="phone-icon" type="button" :aria-label="$t('ui.recurringTasks')"
           data-bs-toggle="modal" data-bs-target="#RecurrentEventsModal"><i class="bi-arrow-repeat" aria-hidden="true"></i></button>
         <button class="phone-icon" type="button" :aria-label="$t('settings.settings')" @click="openSettings"><i class="bi-gear" aria-hidden="true"></i></button>
       </div>
     </header>
+    <div id="phone-sync-status-host"></div>
 
     <div class="phone-content" :key="view">
       <p v-if="demoMode" class="phone-demo-note">{{ $t('sync.demoLabel') }} <a href="/mobile">{{ $t('sync.exitDemo') }}</a></p>
@@ -83,7 +85,7 @@
           <i class="bi-check2-square" aria-hidden="true"></i>
           <strong>{{ $t('phone.empty') }}</strong><span>{{ $t('phone.emptyHint') }}</span>
         </div>
-        <task-batch-selection v-else :id="activeId" :tasks="tasksFor(activeId)" :enabled="view === 'week'"
+        <task-batch-selection v-else :id="activeId" :tasks="tasksFor(activeId)" :enabled="view === 'week' || view === 'today'"
           v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
           <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list">
             <li v-for="row in openRows" :key="row.key" class="phone-task" :class="{ 'phone-task-done': row.task.checked }">
@@ -92,14 +94,11 @@
                 :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
               <label v-else-if="!active" class="phone-check"><input type="checkbox" :checked="row.task.checked"
                 :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-              <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
-                @contextmenu="eligible(row.task) && view === 'week' && $event.preventDefault()"
+              <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+                @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="detailClick($event, row.task, () => showTask(row))" :disabled="active && (pending || !eligible(row.task))">
                 <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
-                <small v-if="row.task.time || row.task.subTaskList?.length">
-                  <span v-if="row.task.time"><i class="bi-clock" aria-hidden="true"></i> {{ row.task.time }}</span>
-                  <span v-if="row.task.subTaskList?.length"><i class="bi-list-check" aria-hidden="true"></i> {{ subCount(row.task) }}</span>
-                </small>
+                <task-card-meta :task="row.task" :show-alarm="$store.getters.config.notificationIndicator" show-color />
               </button>
               <i class="bi-chevron-right phone-task-chevron" aria-hidden="true"></i>
             </li>
@@ -113,10 +112,11 @@
                   :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
                 <label v-else-if="!active" class="phone-check"><input type="checkbox" checked
                   :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-                <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
-                @contextmenu="eligible(row.task) && view === 'week' && $event.preventDefault()"
+                <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+                @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="detailClick($event, row.task, () => showTask(row))" :disabled="active && (pending || !eligible(row.task))">
                   <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
+                  <task-card-meta :task="row.task" :show-alarm="$store.getters.config.notificationIndicator" show-color />
                 </button>
                 <i class="bi-chevron-right phone-task-chevron" aria-hidden="true"></i>
               </li>
@@ -128,7 +128,7 @@
 
     <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ taskAnnouncement }}</p>
     <div class="phone-bottom">
-      <button v-if="ready" class="phone-add" type="button" @click="$emit('quick-add')">
+      <button v-if="ready" class="phone-add" type="button" @click="$emit('quick-add', captureContext())">
         <i class="bi-plus-lg" aria-hidden="true"></i><span>{{ $t('pwa.addTask') }}</span>
       </button>
       <nav ref="dock" class="phone-navigation" :class="{ 'phone-navigation--compact': dockCollapsed }"
@@ -171,6 +171,8 @@
 
 <script>
 import taskBatchSelection from "./taskBatchSelection.vue";
+import taskCardMeta from "./taskCardMeta.vue";
+import { taskCardPresentation } from "../helpers/taskCardPresentation.mjs";
 import moment from "moment";
 import loadingIndicator from "./loadingIndicator.vue";
 import { mobileStartup, visibleViews } from "../helpers/startupView.mjs";
@@ -190,10 +192,12 @@ import customListRepository from "../repositories/customToDoListIdsRepository.js
 import dbRepository from "../repositories/dbRepository.js";
 import notifications from "../helpers/notifications.js";
 import tasksHelper from "../helpers/tasksHelper.js";
+import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
+import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
 
 export default {
-  components: { loadingIndicator, taskBatchSelection },
-  emits: ["quick-add"],
+  components: { loadingIndicator, taskBatchSelection, taskCardMeta },
+  emits: ["quick-add", "search"],
   props: { ready: Boolean },
   data() {
     const today = moment().format("YYYYMMDD");
@@ -382,6 +386,35 @@ export default {
         this.dockClickUntil = 0;
       }
     },
+    captureContext() { return mobileCaptureContext(this.view, this.activeId); },
+    async navigateSearchResult(result) {
+      const target = mobileSearchTarget(result, this.today, this.lists);
+      if (!target) return false;
+      // Navigate first, then resolve the current task; a search snapshot can be stale.
+      this.changeView(target.view);
+      if (target.view === "lists") this.selectList(target.id);
+      else this.pickedDay = target.id;
+      await this.$nextTick();
+      if (target.view !== "lists") await this.loadCurrent();
+      else if (!Array.isArray(this.$store.getters.todoLists[target.id])) {
+        await this.$store.dispatch("loadTodoLists", target.id);
+      }
+      await this.$nextTick();
+      if (this.activeId !== target.id) return false;
+      if (result.kind === "list") return true;
+      const tasks = this.tasksFor(target.id);
+      const index = findSearchTaskIndex(tasks, result);
+      if (index < 0) return false;
+      this.showTask({ task: tasks[index], index });
+      return true;
+    },
+    cardDescription(task) {
+      const meta = taskCardPresentation(task);
+      return [meta.time && `${this.$t("taskCard.time")}: ${meta.time}`,
+        meta.total && this.$t("taskCard.subtaskProgress", meta),
+        this.$store.getters.config.notificationIndicator && meta.alarm && this.$t("taskCard.reminder")]
+        .filter(Boolean).join(" · ");
+    },
     taskKey(task) {
       if (!this.taskKeys.has(task)) this.taskKeys.set(task, Symbol());
       return this.taskKeys.get(task);
@@ -390,7 +423,6 @@ export default {
     displayDate(id, opts = { weekday: "long", month: "long", day: "numeric" }) {
       return new Intl.DateTimeFormat(this.languageTag, opts).format(moment(id, "YYYYMMDD").toDate());
     },
-    subCount(task) { return task.subTaskList.filter((sub) => sub.checked).length + "/" + task.subTaskList.length; },
     changeView(id) {
       if (id === "lists" && this.view === "lists" && this.pickedList) this.selectList("");
       if (id !== this.view) {

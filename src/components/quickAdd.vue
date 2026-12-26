@@ -12,12 +12,20 @@
         :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus
         @compositionstart="composing = true" @compositionend="composing = false"
         @keydown.enter="ignoreComposingEnter" />
+      <label class="quick-add-destination">
+        <span>{{ $t("quickAdd.destination") }}</span>
+        <select :value="date ? 'date:' : 'list:' + destination.listId" :disabled="busy" @change="chooseDestination">
+          <option :value="'list:' + inboxId">{{ $t("quickAdd.inbox") }}</option>
+          <option v-for="list in customLists" :key="list.listId" :value="'list:' + list.listId">{{ list.listName }}</option>
+          <option value="date:">{{ date ? dateLabel : $t("quickAdd.date") }}</option>
+        </select>
+      </label>
       <div class="quick-add-chips" role="group" :aria-label="$t('quickAdd.schedule')">
         <div class="quick-add-chip" :class="{ 'has-value': date, 'is-active': activeEditor === 'date' }">
           <button ref="dateButton" type="button" :disabled="busy" :aria-expanded="activeEditor === 'date'"
             :aria-controls="activeEditor === 'date' ? 'quick-add-date-editor' : undefined" @click="toggleEditor('date')">
-            <i :class="date ? 'bi-calendar-event' : 'bi-inbox'" aria-hidden="true"></i>
-            {{ date ? dateLabel : $t("quickAdd.inbox") }}
+            <i :class="date ? 'bi-calendar-event' : 'bi-calendar-plus'" aria-hidden="true"></i>
+            {{ date ? dateLabel : $t("quickAdd.date") }}
           </button>
           <button v-if="date" type="button" class="quick-add-chip-clear" :disabled="busy" :aria-label="$t('quickAdd.clearDate')" @click="clear('date')">
             <i class="bi-x" aria-hidden="true"></i>
@@ -60,6 +68,7 @@ import plannerCalendar from "./plannerCalendar.vue";
 import { dayAt, keyOf } from "../helpers/calendarGrid.mjs";
 import { nextTick } from "vue";
 import { allowsMotion } from "../helpers/uiMotion.mjs";
+import { inboxId, captureDestination } from "../helpers/quickCapture.mjs";
 import { parseQuickAdd, stripQuickAddTokens } from "../helpers/quickAdd.mjs";
 
 export default {
@@ -69,14 +78,18 @@ export default {
     visible: Boolean,
     busy: Boolean,
     error: Boolean,
+    context: { type: Object, default: () => ({}) },
+    lists: { type: Array, default: () => [] },
   },
   emits: ["submit", "cancel"],
   data: () => ({
-    raw: "", dateOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, now: new Date(),
+    raw: "", inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, now: new Date(),
   }),
   computed: {
     parsed() { return parseQuickAdd(this.raw, this.now); },
-    date() { return this.dateOverride || this.parsed.date; },
+    destination() { return captureDestination(this.context, this.parsed.date, this.destinationOverride); },
+    customLists() { return this.lists.filter(list => list.listId !== inboxId); },
+    date() { return this.destination.date; },
     time() { return this.timeOverride || this.parsed.time; },
     calendarDate() {
       if (!this.date) return null;
@@ -107,7 +120,7 @@ export default {
       }
       if (dialog.open) return;
       this.raw = "";
-      this.dateOverride = this.timeOverride = null;
+      this.destinationOverride = this.timeOverride = null;
       this.activeEditor = "";
       this.composing = this.submitted = false;
       this.now = new Date();
@@ -164,11 +177,27 @@ export default {
       if (Number(year) < 1000 || Number(year) > 9999) return;
       this.choose("date", [year, month.padStart(2, "0"), day.padStart(2, "0")].join("-"));
     },
+    chooseDestination(event) {
+      const value = event.target.value;
+      if (value === "date:") {
+        // Keep the previous destination until a date is actually chosen.
+        event.target.value = this.date ? "date:" : "list:" + this.destination.listId;
+        if (!this.date) this.resizeEditor(() => { this.activeEditor = "date"; });
+        return;
+      }
+      const listId = value.slice(5);
+      if (listId !== inboxId && !this.customLists.some(list => list.listId === listId)) return;
+      const token = this.parsed.dateToken;
+      if (token) this.raw = stripQuickAddTokens(this.raw, [token]);
+      this.destinationOverride = { listId };
+      this.resizeEditor(() => { this.activeEditor = ""; });
+    },
     clear(kind) { this.choose(kind, ""); },
     choose(kind, value) {
       const token = this.parsed[kind + "Token"];
       if (token) this.raw = stripQuickAddTokens(this.raw, [token]);
-      this[kind + "Override"] = value || null;
+      if (kind === "date") this.destinationOverride = value ? { date: value } : { listId: inboxId };
+      else this.timeOverride = value || null;
       this.resizeEditor(() => { this.activeEditor = ""; });
       nextTick(() => this.$refs[kind + "Button"]?.focus({ preventScroll: true }));
     },
@@ -181,7 +210,7 @@ export default {
     async save() {
       if (this.busy || this.submitted || this.composing || !this.parsed.title) return;
       this.submitted = true;
-      this.$emit("submit", { title: this.parsed.title, date: this.date, time: this.time });
+      this.$emit("submit", { title: this.parsed.title, ...this.destination, time: this.time });
       await nextTick();
       this.submitted = false;
     },
@@ -202,6 +231,8 @@ export default {
   background: var(--quick-bg); color: var(--quick-ink); box-shadow: 0 20px 64px #16273535;
 }
 .quick-add::backdrop { background: #18222b59; }
+.quick-add-destination { display: flex; align-items: center; gap: 10px; font-size: .875rem; }
+.quick-add-destination select { min-width: 0; flex: 1; min-height: 42px; border: 1px solid var(--quick-line); border-radius: 10px; color: var(--quick-ink); background: var(--quick-bg); padding: 7px 10px; }
 .quick-add-panel { display: grid; gap: 11px; padding: 14px; }
 .quick-add-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .quick-add-header h2 { font-weight: 690; font-size: 17px; line-height: 1.2; margin: 0; }

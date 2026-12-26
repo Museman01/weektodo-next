@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { indexedDB } from "fake-indexeddb";
-import { findSearchTaskIndex, isSearchDay, makeSearchIndex, plannerShortcut, readStoredTaskLists, searchWorkspace } from "../src/helpers/globalSearch.mjs";
+import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, plannerShortcut, readStoredTaskLists, searchWorkspace } from "../src/helpers/globalSearch.mjs";
 
 const fixture = [
   ["20261216", [{ text: "Ship résumé", desc: "Check with Casey", checked: true }, { text: "Send plan", desc: "Invoice" }]],
@@ -63,4 +63,13 @@ test("shortcuts are deliberate and do not interfere while editing", () => {
     { repeat: true }, { altKey: true }, { isComposing: true }, { ctrlKey: true, metaKey: true },
     { shiftKey: true }, { target: { closest: () => ({}) } },
   ]) assert.equal(plannerShortcut({ ...search, ...props }), null);
+});
+
+test("mobile search opens today, the actual week date, and a custom list directly", () => {
+  const lists = [{ listId: "project", listName: "Project" }];
+  assert.deepEqual(mobileSearchTarget({ kind: "task", id: "20261227" }, "20261227", lists), { view: "today", id: "20261227" });
+  assert.deepEqual(mobileSearchTarget({ kind: "task", id: "20370109" }, "20261227", lists), { view: "week", id: "20370109" });
+  assert.deepEqual(mobileSearchTarget({ kind: "list", id: "project" }, "20261227", lists), { view: "lists", id: "project" });
+  assert.deepEqual(mobileSearchTarget({ kind: "task", id: "project" }, "20261227", lists), { view: "lists", id: "project" });
+  assert.equal(mobileSearchTarget({ kind: "task", id: "removed" }, "20261227", lists), null);
 });
