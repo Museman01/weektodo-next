@@ -36,4 +36,5 @@ jobs:
           node tests/webdavSync.browser.cjs || failed=1
           node tests/plannerDayRollover.browser.cjs || failed=1
           node tests/plannerResponsive.browser.cjs || failed=1
+          node tests/plannerWorkload.browser.cjs || failed=1
           exit "$failed"

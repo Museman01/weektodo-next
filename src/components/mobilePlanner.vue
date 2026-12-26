@@ -54,7 +54,8 @@
           </button>
         </div>
         <div class="phone-week-footer">
-          <span>{{ $t("overview.pendingLegend") }}</span>
+          <span class="phone-week-legend"><span>{{ $t("overview.pendingLegend") }}</span>
+            <span><i class="bi-check2" aria-hidden="true"></i> {{ $t("overview.completedLegend") }}</span></span>
           <button type="button" class="phone-week-today" :disabled="pickedDay === today" @click="jumpToToday">
             {{ $t("overview.backToday") }}
           </button>
@@ -74,7 +75,12 @@
       <section v-else :key="activeId || 'tasks'" class="phone-tasks" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')">
         <div class="phone-section-title">
           <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
-          <h2>{{ sectionTitle }}</h2>
+          <div class="phone-section-heading">
+            <h2>{{ sectionTitle }}</h2>
+            <p v-if="view === 'week' && selectedDayWorkload" class="phone-day-workload" aria-live="polite" aria-atomic="true">
+              {{ $t("overview.dayWorkload", selectedDayWorkload) }}
+            </p>
+          </div>
           <button v-if="view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
             @click="openComposer('rename')"><i class="bi-pencil" aria-hidden="true"></i></button>
         </div>
@@ -250,6 +256,17 @@ export default {
     weekCaption() {
       return plannerDateRange(this.weekKey, 7, false, this.languageTag);
     },
+    weekWorkload() {
+      if (this.view !== "week") return {};
+      const { todoLists, repeatingEventDateCache, repeatingEventByDate, repeatingEventList } = this.$store.getters;
+      return Object.fromEntries(this.days.map(day => {
+        const live = todoLists[day], stored = this.weekSummary[day];
+        if (!Array.isArray(live) && !stored) return [day, null];
+        return [day, dayWorkload(Array.isArray(live) ? live : stored.tasks,
+          repeatingEventDateCache[day] || [], repeatingEventByDate[day] || stored?.occurrences || {}, repeatingEventList)];
+      }));
+    },
+    selectedDayWorkload() { return this.weekWorkload[this.pickedDay] || null; },
     sectionTitle() {
       if (this.view === "lists") return this.selectedList?.listName || this.$t("phone.untitled");
       return this.view === "today" ? this.$t("phone.tasks") : this.displayDate(this.pickedDay);
@@ -308,15 +325,7 @@ export default {
         if (generation === this.weekSummaryGeneration) this.weekSummary = {};
       }
     },
-    daySummary(day) {
-      const live = this.$store.getters.todoLists[day];
-      const stored = this.weekSummary[day];
-      if (!Array.isArray(live) && !stored) return null;
-      return dayWorkload(Array.isArray(live) ? live : stored.tasks,
-        this.$store.getters.repeatingEventDateCache[day] || [],
-        this.$store.getters.repeatingEventByDate[day] || stored?.occurrences || {},
-        this.$store.getters.repeatingEventList);
-    },
+    daySummary(day) { return this.weekWorkload[day] || null; },
     weekDayLabel(day) {
       const summary = this.daySummary(day), label = this.displayDate(day);
       return summary ? label + " · " + this.$t("overview.dayWorkload", summary) : label;

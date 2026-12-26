@@ -526,6 +526,7 @@
     "noLists": "创建专属清单",
     "noListsHint": "将想法、项目或未定日期的任务放在这里。",
     "pendingLegend": "数字表示未完成任务",
+    "completedLegend": "全部完成",
     "dayWorkload": "剩余 {pending} 项，已完成 {completed} 项",
     "noTasksToday": "今天没有计划任务"
   },

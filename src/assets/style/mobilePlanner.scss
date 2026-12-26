@@ -99,7 +99,9 @@
   .phone-week-grid button[aria-pressed="true"] strong { box-shadow: none; }
 
   .phone-section-title { display: flex; align-items: center; gap: 9px; margin: 11px 0; }
-  .phone-section-title h2 { font-size: 18px; font-weight: 680; margin: 0; min-width: 0; overflow-wrap: anywhere; flex: 1; }
+  .phone-section-heading { flex: 1; min-width: 0; }
+  .phone-section-title h2 { font-size: 18px; font-weight: 680; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .phone-day-workload { margin: 3px 0 0; color: var(--phone-muted); font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; }
   .phone-empty {
     min-height: 116px; margin: 0; display: grid; gap: 5px; align-content: center;
     justify-items: center; text-align: center; color: var(--phone-muted);
@@ -119,6 +121,7 @@
     flex: 1; min-height: 55px; min-width: 0; padding: 7px 0; text-align: start; background: transparent;
     overflow-wrap: anywhere; display: flex; flex-direction: column; justify-content: center;
   }
+  .phone-task-detail > span { min-width: 0; max-width: 100%; }
   .phone-task-detail span { font-weight: 550; }
   .phone-task-detail .task-card-meta { margin-top: 4px; color: var(--phone-muted); }
   .phone-task-detail .task-card-meta span { font-weight: 400; }
@@ -276,7 +279,10 @@
   .phone-week-grid button[aria-pressed="true"] .phone-day-badge--pending { color: var(--phone-accent-text); background: color-mix(in srgb, var(--phone-accent-text) 24%, transparent); }
   .phone-week-grid button[aria-pressed="true"] .phone-day-badge--done { color: var(--phone-accent-text); }
   .phone-week-footer { display: flex; justify-content: space-between; align-items: center; padding: 3px 3px 0 7px; gap: 6px; color: var(--phone-muted); font-size: 11px; }
-  .phone-planner .phone-week-today { min-height: 44px; padding-inline: 9px; border-radius: 12px; background: transparent; color: var(--phone-accent); font-size: 12px; font-weight: 650; }
+  .phone-week-legend { display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 1px; min-width: 0; }
+  .phone-week-legend > span { white-space: nowrap; }
+  .phone-week-legend i { color: var(--phone-muted); }
+  .phone-planner .phone-week-today { min-height: 44px; flex: none; padding-inline: 9px; border-radius: 12px; background: transparent; color: var(--phone-accent); font-size: 12px; font-weight: 650; }
   .phone-planner .phone-week-today:not(:disabled):hover { background: var(--phone-tint); }
   .phone-summary { padding: 12px 16px; min-height: 76px; margin-bottom: 16px; }
 }
