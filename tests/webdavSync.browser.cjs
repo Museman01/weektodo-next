@@ -7,7 +7,6 @@ const base = new URL(process.env.PREVIEW_URL || "http://127.0.0.1:8765/");
 const davFolder = new URL("dav/", base).href;
 const davFile = new URL("WeekToDo-sync.json", davFolder).href;
 const isolated = base.pathname.startsWith("/webdav-auto-preview/");
-const configKey = isolated ? "weektodo-webdav-preview:config" : "config";
 const dbName = isolated ? "weekToDo-webdav-preview" : "weekToDo";
 const password = "test-only-app-password";
 let remote = null, revision = 0, writes = 0, reads = 0;
@@ -73,12 +72,13 @@ async function profile(browser) {
   const page = await context.newPage();
   const errors = []; page.on("pageerror", e => errors.push(e.message));
   await page.goto(base.href);
-  await page.waitForFunction(key => localStorage.getItem(key), configKey);
-  await page.evaluate(key => {
-    const config = JSON.parse(localStorage.getItem(key));
-    localStorage.setItem(key, JSON.stringify({...config, firstTimeOpen:false, moveOldTasks:false, language:"en"}));
-  }, configKey);
-  await page.reload();
+  // Complete the real onboarding rather than editing settings during startup.
+  const welcome = page.locator("#welcomeModal");
+  await welcome.getByRole("button", { name: /Next/ }).click();
+  await welcome.getByRole("button", { name: /Next/ }).click();
+  await welcome.getByRole("button", { name: /Next/ }).click();
+  await welcome.getByRole("button", { name: "Start planning" }).click();
+  await welcome.waitFor({ state: "hidden" });
   await page.locator(".desktop-quick-add").waitFor();
   await openSettings(page);
   await page.locator("#sync-address").fill(davFolder);
