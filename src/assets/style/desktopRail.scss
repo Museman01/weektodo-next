@@ -185,6 +185,8 @@
 #app-container .workspace-empty-list-copy strong { font-size: 14px; font-weight: 650; }
 #app-container .workspace-empty-list-copy small { color: var(--week-muted, #59656d); line-height: 1.35; font-size: 12px; }
 #app-container .workspace-empty-list-icon { color: var(--week-primary, #245b75); font-size: 22px; }
-#app-container .workspace-empty-list .workspace-today-button { margin-inline-start: auto; }
+#app-container .workspace-empty-list .workspace-today-button { margin-inline-start: clamp(8px, 2vw, 22px); }
+#app-container .workspace-empty-lists .workspace-empty-list { justify-content: flex-start; }
+#app-container .workspace-empty-lists > .empty-custom-panel { margin-inline-end: 170px; }
 #app-container .empty-custom-panel.full-screen .workspace-empty-list { align-self: center; max-width: 520px; margin: auto; }
 #app-container.ready-to-print .workspace-today-button, #app-container.ready-to-print .workspace-empty-list { display: none !important; }
