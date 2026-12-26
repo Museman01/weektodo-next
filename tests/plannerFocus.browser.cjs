@@ -24,7 +24,11 @@ async function quickAdd(page, trigger, title) {
 }
 async function search(page, title, mobile=false) {
   if(mobile) await page.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
-  else await page.keyboard.press("Control+k");
+  else {
+    // Global shortcuts deliberately leave focused text editors untouched.
+    await page.locator(".rail-search").focus();
+    await page.keyboard.press("Control+k");
+  }
   const search=page.locator(".global-search");
   await search.locator("input").fill(title);
   await search.locator(".search-result").filter({hasText:title}).first().waitFor();
