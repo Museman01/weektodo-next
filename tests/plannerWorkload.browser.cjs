@@ -34,8 +34,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       await mobile.getByText(title,{exact:true}).waitFor();
     }
     await page.waitForFunction(()=>document.querySelector(".phone-week-grid button[aria-pressed=true] .phone-day-badge")?.textContent.trim()==="9+");
-    assert.match(await day.getAttribute("aria-label"),/10 tasks left, 0 complete/);
-    assert.match(await summary.textContent(),/10 tasks left, 0 complete/);
+    assert.match(await day.getAttribute("aria-label"),/10 remaining · 0 completed/);
+    assert.match(await summary.textContent(),/10 remaining · 0 completed/);
     const row = mobile.locator(".phone-task").filter({hasText:titles[0]});
     const geometry = await row.evaluate(el=>{
       const detail=el.querySelector(".phone-task-detail"),r=el.getBoundingClientRect(),d=detail.getBoundingClientRect();
@@ -46,13 +46,18 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     for (let i=0;i<titles.length;i++) {
       await mobile.locator(".phone-task").filter({hasText:titles[i]}).locator("input[type=checkbox]").check();
       const remaining=titles.length-i-1;
-      await page.waitForFunction(n=>document.querySelector(".phone-day-workload")?.textContent.includes(n+" tasks left"),remaining);
+      await page.waitForFunction(n=>document.querySelector(".phone-day-workload")?.textContent.includes(n+" remaining"),remaining);
     }
     await badge.locator(".bi-check2").waitFor({state:"attached"});
-    assert.match(await day.getAttribute("aria-label"),/0 tasks left, 10 complete/);
-    await mobile.locator(".phone-completed").getByRole("checkbox").first().uncheck();
+    assert.match(await day.getAttribute("aria-label"),/0 remaining · 10 completed/);
+    const noticeClose = page.locator(".task-undo-notice .task-undo-close");
+    if (await noticeClose.isVisible()) await noticeClose.click();
+    // The row moves to the pending section immediately. A generic first()
+    // checkbox locator would resolve to a different task after the click.
+    await mobile.locator(".phone-completed .phone-task").filter({hasText:titles[0]}).locator("input[type=checkbox]").click();
+    await mobile.locator(".phone-tasks > .phone-task-list .phone-task").filter({hasText:titles[0]}).waitFor();
     await page.waitForFunction(()=>document.querySelector(".phone-week-grid button[aria-pressed=true] .phone-day-badge")?.textContent.trim()==="1");
-    assert.match(await summary.textContent(),/1 tasks left, 9 complete/);
+    assert.match(await summary.textContent(),/1 remaining · 9 completed/);
     assert.deepEqual(errors,[]);
     console.log("Mobile workload badges update at 10/9/0/1 pending, completed checkmark, accessible full count, and unbroken title fits.");
     await context.close();

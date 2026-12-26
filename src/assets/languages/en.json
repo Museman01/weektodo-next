@@ -527,7 +527,7 @@
     "noListsHint": "Create a list for ideas, projects, or tasks without a date.",
     "pendingLegend": "Number of tasks left",
     "completedLegend": "All done",
-    "dayWorkload": "{pending} tasks left, {completed} complete",
+    "dayWorkload": "{pending} remaining · {completed} completed",
     "noTasksToday": "No tasks scheduled for today"
   },
   "phone": {
