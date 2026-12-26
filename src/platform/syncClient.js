@@ -1,8 +1,9 @@
 import { rrulestr } from "rrule";
-import { canonicalSnapshot, decodeSnapshot, syncDecision, taskSnapshot, snapshotLimit } from "../helpers/syncSnapshot.mjs";
+import { canonicalSnapshot, decodeSnapshot, taskSnapshot, snapshotLimit } from "../helpers/syncSnapshot.mjs";
 import { readBackup, restoreBackup } from "../helpers/backupData.mjs";
 import { withDb } from "../repositories/withDb.js";
 import { syncEndpoint, validRevision, authorizationFor } from "../helpers/davTransport.mjs";
+import { executeSync } from "../helpers/syncEngine.mjs";
 import { profileStorage } from "./workspaceProfile.js";
 
 const key = "syncConfig-v1";
@@ -94,7 +95,7 @@ async function push(connection, secret, local, remote) {
   if (!verified || verified.digest !== local.digest) throw error("changed");
   return verified.etag;
 }
-async function installRemote(connection, local, remote) {
+async function installRemote(local, remote) {
   const check = await localSnapshot();
   if (check.digest !== local.digest) throw error("changed");
   const parsed = decodeSnapshot(remote.snapshot, JSON.parse(check.backup.config || "{}"), rrulestr);
@@ -102,7 +103,6 @@ async function installRemote(connection, local, remote) {
   await withDb((db) => restoreBackup(db, profileStorage, parsed, (current) => {
     if (canonicalSnapshot(taskSnapshot(current)) !== expected) throw error("changed");
   }));
-  remember(connection, { etag: remote.etag, digest: remote.digest });
 }
 function connectionFrom(address, account) {
   return { address, account: account.trim(), endpoint: syncEndpoint(address, window.location.hostname) };
@@ -114,26 +114,47 @@ export async function checkSyncConnection(address, secret, account = "") {
   return remote ? "connectionReady" : "davConnectionEmpty";
 }
 
-export async function runSync(address, secret, account = "") {
-  const connection = connectionFrom(address, account);
-  const local = await localSnapshot();
-  const remote = await remoteSnapshot(connection, secret);
+function baselineFor(connection) {
   const saved = state();
-  const baseline = saved?.endpoint === connection.endpoint &&
-    saved.account === connection.account ? saved.baseline : null;
-  const step = syncDecision({ localDigest: local.digest, remoteDigest: remote?.digest, remoteEtag: remote?.etag, baseline });
-  if (step === "review") return { status: remote ? "conflict" : "remoteMissing", review: remote ? { remote, local, connection } : null };
-  if (step === "current") {
-    remember(connection, { etag: remote.etag, digest: remote.digest });
-    return { status: "current" };
+  if (saved?.endpoint !== connection.endpoint || saved.account !== connection.account) return null;
+  const baseline = saved.baseline;
+  if (!validRevision(baseline?.etag) || !/^[a-f0-9]{64}$/.test(baseline?.digest || "")) {
+    throw error("changed");
   }
-  if (step === "download") {
-    await installRemote(connection, local, remote);
-    return { status: "downloaded", reload: true };
-  }
-  const etag = await push(connection, secret, local, remote);
-  remember(connection, { etag, digest: local.digest });
-  return { status: "uploaded" };
+  return baseline;
+}
+export function hasSyncBaseline(address, account = "") {
+  try { return Boolean(baselineFor(connectionFrom(address, account))); }
+  catch { return false; }
+}
+
+// Serialize manual / automatic sync and review acceptance for this origin.
+// Where Web Locks are unavailable, still prevent overlapping calls in this tab.
+let syncing = false;
+async function withSyncLock(operation) {
+  if (syncing) throw error("syncBusy");
+  syncing = true;
+  try {
+    if (typeof navigator !== "undefined" && navigator.locks) {
+      return await navigator.locks.request("weektodo-webdav-sync", { ifAvailable: true }, (lock) => {
+        if (!lock) throw error("syncBusy");
+        return operation();
+      });
+    }
+    return await operation();
+  } finally { syncing = false; }
+}
+
+export function runSync(address, secret, account = "", { automatic = false } = {}) {
+  const connection = connectionFrom(address, account);
+  return withSyncLock(() => executeSync({
+    connection, baseline: baselineFor(connection), automatic,
+    readLocal: localSnapshot,
+    readRemote: () => remoteSnapshot(connection, secret),
+    writeRemote: (local, remote) => push(connection, secret, local, remote),
+    installRemote,
+    remember: (baseline) => remember(connection, baseline),
+  }));
 }
 export function downloadSnapshot(backup, filename) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
@@ -153,7 +174,10 @@ export function saveRemoteBackup(review) {
   }, "WeekToDo-server-backup.wtdb");
 }
 export async function acceptRemote(review, token) {
-  const fresh = await remoteSnapshot(review.connection, token);
-  if (!fresh || fresh.etag !== review.remote.etag) throw error("changed");
-  await installRemote(review.connection, review.local, fresh);
+  return withSyncLock(async () => {
+    const fresh = await remoteSnapshot(review.connection, token);
+    if (!fresh || fresh.etag !== review.remote.etag || fresh.digest !== review.remote.digest) throw error("changed");
+    await installRemote(review.local, fresh);
+    remember(review.connection, { etag: fresh.etag, digest: fresh.digest });
+  });
 }

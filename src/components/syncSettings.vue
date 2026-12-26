@@ -1,5 +1,5 @@
 <template>
-  <details class="sync-settings">
+  <details ref="details" class="sync-settings">
     <summary>
       <span>{{ $t("sync.title") }}</span>
       <i class="bi-chevron-down" aria-hidden="true"></i>
@@ -20,6 +20,13 @@
           <button class="btn btn-outline-secondary" type="button" :disabled="!canConnect" @click="checkConnection">{{ $t("sync.testConnection") }}</button>
           <button v-if="address || token" class="btn btn-outline-secondary" type="button" :disabled="busy" @click="forget">{{ $t("sync.forget") }}</button>
         </div>
+        <div class="form-check form-switch mt-3">
+          <input id="sync-auto" class="form-check-input" type="checkbox" role="switch"
+            :checked="autoEnabled" :disabled="busy || !canEnableAuto" aria-describedby="sync-auto-help"
+            @change="toggleAuto($event.target.checked)">
+          <label for="sync-auto" class="form-check-label">{{ $t("sync.autoTitle") }}</label>
+        </div>
+        <p id="sync-auto-help" class="small mt-1 mb-0">{{ $t("sync.autoHint") }}</p>
       </form>
       <div role="status" class="sync-status"><p v-if="status" :key="status" class="small mt-2 mb-0 app-state-in">{{ $t("sync." + status) }}</p></div>
       <div v-if="review" class="sync-actions mt-2 app-state-in">
@@ -29,24 +36,73 @@
       </div>
     </div>
   </details>
+  <Teleport v-if="noticeHost" :to="noticeHost">
+    <aside v-if="autoNotice" class="sync-auto-notice" role="status">
+      <span>{{ $t("sync." + autoNotice) }}</span>
+      <button class="btn btn-sm btn-outline-secondary" type="button" @click="$emit('open-review')">
+        {{ $t("sync.openSettings") }}
+      </button>
+      <button class="btn btn-sm" type="button" :aria-label="$t('phone.close')" @click="autoNotice = ''">
+        <i class="bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </aside>
+  </Teleport>
 </template>
 
 <script>
-import { acceptRemote, downloadSnapshot, forgetServer, runSync, savedConnection, saveRemoteBackup, checkSyncConnection } from "../platform/syncClient.js";
+import { acceptRemote, downloadSnapshot, forgetServer, runSync, savedConnection, saveRemoteBackup, checkSyncConnection, hasSyncBaseline } from "../platform/syncClient.js";
 
-const errors = new Set(["badAddress", "missingToken", "unreachable", "denied", "changed", "tooLarge", "invalidData", "davFolder", "davAccount", "davRevision"]);
+const errors = new Set(["badAddress", "missingToken", "unreachable", "denied", "changed", "tooLarge", "invalidData", "davFolder", "davAccount", "davRevision", "syncBusy"]);
+
+const autoIntervalMs = 60_000;
+const autoPauseStatuses = new Set(["conflict", "remoteMissing", "remoteAvailable", "autoNeedsSetup"]);
+const retryable = new Set(["syncBusy", "unreachable"]);
 
 export default {
-  data() { return { ...savedConnection(), token: "", busy: false, status: "", review: null, backedUp: false }; },
+  emits: ["open-review"],
+  data() {
+    return { ...savedConnection(), token: "", busy: false, status: "", review: null, backedUp: false,
+      autoEnabled: false, autoNotice: "", autoReady: false, noticeHost: null };
+  },
   computed: {
     canConnect() { return !this.busy && this.address && this.token && this.account.trim(); },
+    canEnableAuto() { return Boolean(this.canConnect && this.autoReady); },
   },
   watch: {
-    address() { this.review = null; this.backedUp = false; },
-    token() { this.review = null; this.backedUp = false; },
-    account() { this.review = null; this.backedUp = false; },
+    address() { this.connectionChanged(); },
+    token() { this.connectionChanged(); },
+    account() { this.connectionChanged(); },
+  },
+  mounted() {
+    this.autoReady = hasSyncBaseline(this.address, this.account);
+    this.noticeHost = document.getElementById("app-container");
+    this.autoTimer = window.setInterval(this.autoTick, autoIntervalMs);
+    document.addEventListener("visibilitychange", this.autoTick);
+    window.addEventListener("online", this.autoTick);
+  },
+  beforeUnmount() {
+    this.autoEnabled = false;
+    window.clearInterval(this.autoTimer);
+    document.removeEventListener("visibilitychange", this.autoTick);
+    window.removeEventListener("online", this.autoTick);
   },
   methods: {
+    reveal() { this.$refs.details.open = true; },
+    connectionChanged() {
+      this.autoEnabled = false;
+      this.autoNotice = "";
+      this.review = null;
+      this.backedUp = false;
+      this.autoReady = hasSyncBaseline(this.address, this.account);
+    },
+    toggleAuto(enabled) {
+      this.autoEnabled = Boolean(enabled && this.canEnableAuto);
+      if (this.autoEnabled) { this.autoNotice = ""; this.autoTick(); }
+    },
+    async autoTick() {
+      if (!this.autoEnabled || !this.canConnect || document.visibilityState !== "visible" || !navigator.onLine) return;
+      await this.performSync(true);
+    },
     async checkConnection() {
       if (!this.canConnect) return;
       this.busy = true;
@@ -57,16 +113,31 @@ export default {
     },
     async sync() {
       if (!this.canConnect) return;
+      this.autoNotice = "";
+      await this.performSync(false);
+    },
+    async performSync(automatic) {
       this.status = "working"; this.busy = true; this.review = null; this.backedUp = false;
       try {
-        const result = await runSync(this.address, this.token, this.account);
+        const result = await runSync(this.address, this.token, this.account, { automatic });
         this.status = result.status;
         this.review = result.review || null;
+        this.autoReady = hasSyncBaseline(this.address, this.account);
+        if (autoPauseStatuses.has(result.status)) {
+          this.autoEnabled = false;
+          if (automatic) this.autoNotice = result.status;
+        }
         if (result.reload) window.location.reload();
-      } catch (err) { this.status = errors.has(err.code) ? err.code : "failed"; }
-      finally { this.busy = false; }
+      } catch (err) {
+        this.status = errors.has(err.code) ? err.code : "failed";
+        if (!retryable.has(this.status)) {
+          this.autoEnabled = false;
+          if (automatic) this.autoNotice = this.status;
+        }
+      } finally { this.busy = false; }
     },
     forget() {
+      this.autoEnabled = false; this.autoNotice = ""; this.autoReady = false;
       forgetServer();
       this.address = ""; this.account = ""; this.token = ""; this.review = null; this.backedUp = false; this.status = "forgotten";
     },
@@ -79,7 +150,7 @@ export default {
     backupRemote() { if (this.review) saveRemoteBackup(this.review); },
     async useRemote() {
       if (!this.review || !this.backedUp || !window.confirm(this.$t("sync.confirmRemote"))) return;
-      this.busy = true;
+      this.autoEnabled = false; this.autoNotice = ""; this.busy = true;
       try {
         await acceptRemote(this.review, this.token);
         window.location.reload();
@@ -112,4 +183,13 @@ export default {
 @media (prefers-reduced-motion: reduce) { .sync-settings summary i { transition: none; } }
 .sync-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .sync-settings input, .sync-settings select { font-size: 16px; user-select: text; -webkit-user-select: text; }
+.sync-auto-notice {
+  position: fixed; z-index: 1035; inset-block-start: max(12px, env(safe-area-inset-top));
+  inset-inline-end: 12px; max-width: min(390px, calc(100vw - 24px));
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px;
+  color: var(--week-ink, #263748); background: var(--week-raised, #fbfcfd);
+  border: 1px solid var(--week-line, #bbc7d0); border-radius: 14px;
+  box-shadow: 0 4px 16px #0002; font-size: .9rem;
+}
+.dark-theme .sync-auto-notice { color: var(--week-ink, #e3e9ee); background: var(--week-raised, #242c35); }
 </style>

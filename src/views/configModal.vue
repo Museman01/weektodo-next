@@ -168,7 +168,7 @@
                   </div>
                 </section>
                 <section v-if="!demoMode && !desktop" class="settings-group settings-card settings-sync-card">
-                  <sync-settings />
+                  <sync-settings ref="syncSettings" @open-review="openSyncReview" />
                 </section>
                 <section class="settings-group settings-danger">
                   <h3>{{ $t('settings.dangerGroup') }}</h3>
@@ -295,6 +295,14 @@ export default {
     focusOnShow() {
       const el = document.getElementById("config-" + this.activePage + "-tab");
       el?.focus({ preventScroll: true });
+    },
+    openSyncReview() {
+      const current = this.$refs.settingsModal;
+      if (document.querySelector(".modal.show:not(#configModal)")) return;
+      Modal.getOrCreateInstance(current).show();
+      this.openCategory("data");
+      const sync = Array.isArray(this.$refs.syncSettings) ? this.$refs.syncSettings[0] : this.$refs.syncSettings;
+      sync?.reveal();
     },
     openCategory(id) {
       if (!this.categories.some((entry) => entry.id === id)) return;

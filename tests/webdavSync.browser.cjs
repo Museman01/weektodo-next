@@ -1,0 +1,123 @@
+/* Real settings UI, two isolated browser profiles, and a synthetic WebDAV server.
+ * PREVIEW_URL=http://127.0.0.1:8765/ node tests/webdavSync.browser.cjs
+ * PLAYWRIGHT_MODULE and CHROMIUM_PATH may select local installations. */
+const assert = require("node:assert/strict");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const base = new URL(process.env.PREVIEW_URL || "http://127.0.0.1:8765/");
+const davFolder = new URL("dav/", base).href;
+const davFile = new URL("WeekToDo-sync.json", davFolder).href;
+const password = "test-only-app-password";
+let remote = null, revision = 0, writes = 0, reads = 0;
+const etag = () => '"rev-' + revision + '"';
+async function dav(route) {
+  const request = route.request();
+  if (request.headers().authorization !== "Basic " + Buffer.from("test-user:" + password).toString("base64")) {
+    return route.fulfill({ status: 401 });
+  }
+  if (request.method() === "GET") {
+    reads++;
+    return remote ? route.fulfill({ status: 200, json: remote, headers: { ETag: etag() } }) : route.fulfill({ status: 404 });
+  }
+  assert.equal(request.method(), "PUT");
+  const matches = remote ? request.headers()["if-match"] === etag() : request.headers()["if-none-match"] === "*";
+  if (!matches) return route.fulfill({ status: 412 });
+  remote = request.postDataJSON(); revision++; writes++;
+  return route.fulfill({ status: 204 });
+}
+async function setTask(page, title) {
+  await page.evaluate(async (text) => {
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open("weekToDo", 4);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("todo_lists", "readwrite");
+        tx.oncomplete = resolve; tx.onabort = () => reject(tx.error);
+        tx.objectStore("todo_lists").put([{ text, listId:"sync-test", checked:false, subTaskList:[] }], "sync-test");
+      });
+    } finally { db.close(); }
+  }, title);
+}
+async function readTask(page) {
+  return page.evaluate(async () => {
+    const db = await new Promise(resolve => {
+      const req = indexedDB.open("weekToDo", 4); req.onsuccess = () => resolve(req.result);
+    });
+    try {
+      return await new Promise(resolve => {
+        const req = db.transaction("todo_lists").objectStore("todo_lists").get("sync-test");
+        req.onsuccess = () => resolve(req.result?.[0]?.text || null);
+      });
+    } finally { db.close(); }
+  });
+}
+async function status(page, text) {
+  await page.waitForFunction(value => document.querySelector(".sync-status")?.textContent.includes(value), text);
+}
+async function openSettings(page) {
+  await page.locator('[data-bs-target="#configModal"]').click();
+  await page.locator("#config-data-tab").click();
+  const details = page.locator(".sync-settings");
+  if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+  await page.locator("#sync-token").waitFor();
+}
+async function profile(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", serviceWorkers: "block" });
+  await context.route(davFile, dav);
+  const page = await context.newPage();
+  const errors = []; page.on("pageerror", e => errors.push(e.message));
+  await page.goto(base.href);
+  await page.waitForFunction(() => localStorage.getItem("config"));
+  await page.evaluate(() => {
+    const config = JSON.parse(localStorage.getItem("config"));
+    localStorage.setItem("config", JSON.stringify({...config, firstTimeOpen:false, moveOldTasks:false, language:"en"}));
+  });
+  await page.reload();
+  await page.locator(".desktop-quick-add").waitFor();
+  await openSettings(page);
+  await page.locator("#sync-address").fill(davFolder);
+  await page.locator("#sync-account").fill("test-user");
+  await page.locator("#sync-token").fill(password);
+  return { context, page, errors };
+}
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const a = await profile(browser);
+    assert.equal(await a.page.locator("#sync-auto").isDisabled(), true);
+    await a.page.getByRole("button", { name: "Sync now" }).click();
+    await status(a.page, "Tasks saved to the server.");
+    const b = await profile(browser);
+    await b.page.getByRole("button", { name: "Sync now" }).click();
+    await status(b.page, "Device and server are up to date.");
+
+    await a.page.bringToFront();
+    await a.page.locator("#sync-auto").check();
+    await status(a.page, "Device and server are up to date.");
+    await setTask(a.page, "automatic upload");
+    await a.page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await status(a.page, "Tasks saved to the server.");
+    assert.equal(remote.tasks["sync-test"][0].text, "automatic upload");
+    assert.equal(writes, 2);
+
+    await b.page.bringToFront();
+    await b.page.locator("#sync-auto").check();
+    await status(b.page, "New server tasks are available.");
+    assert.equal(await b.page.locator("#sync-auto").isChecked(), false);
+    assert.equal(await readTask(b.page), null);
+    await Promise.all([
+      b.page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+      b.page.getByRole("button", { name: "Sync now" }).click(),
+    ]);
+    await b.page.waitForFunction(() => document.querySelector(".desktop-quick-add"));
+    assert.equal(await readTask(b.page), "automatic upload");
+    await openSettings(b.page);
+    assert.equal(await b.page.locator("#sync-token").inputValue(), "");
+    assert.equal(await b.page.locator("#sync-auto").isChecked(), false);
+    assert.equal(await b.page.evaluate(secret => Object.values(localStorage).some(value => value.includes(secret)), password), false);
+    assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+    console.log("WebDAV UI: two profiles, automatic upload, incoming review, manual download, session-only credentials", { reads, writes });
+  } finally { await browser.close(); }
+})().catch(err => { console.error(err); process.exitCode = 1; });
