@@ -1,6 +1,6 @@
 <template>
   <div :id="'list' + id" class="to-do-list-container d-flex flex-column" ref="listContainer" :class="{
-    'old-date': !customTodoList && moments(id).isBefore(Date(), 'day'),
+    'old-date': !customTodoList && id < todayId,
   }" :style="`flex: 0 0 ${100 / visibleColumns}%;`">
     <div v-if="loading" class="loading-spinner">
       <loading-indicator :label="$t('phone.loading')" />
@@ -10,7 +10,7 @@
       menu-entry @return-focus="$refs.listHeader?.focusMenu()">
       <template #entry="{ canStart, begin }">
         <list-header ref="listHeader" :id="id" :customTodoList="customTodoList" :cTodoListIndex="cTodoListIndex"
-          :toDoList="toDoListState" :batch-available="canStart" @begin-batch="begin" />
+          :today-id="todayId" :toDoList="toDoListState" :batch-available="canStart" @begin-batch="begin" />
       </template>
       <template #default="{ active, selected, toggle, eligible, pending, cancel }">
         <TransitionGroup tag="ul" name="week-row" class="to-do-list" @keydown.esc="active && cancel()">
@@ -66,6 +66,7 @@ export default {
   },
   props: {
     id: { required: false, type: String },
+    todayId: { type: String, default: () => moment().format("YYYYMMDD") },
     visibleColumns: { type: Number, default: 1 },
     customTodoList: { required: false, default: false, type: Boolean },
     cTodoListIndex: { required: false, type: Number },

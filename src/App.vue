@@ -40,6 +40,7 @@
               v-for="date in dates_array"
               :key="date"
               :id="date"
+              :today-id="plannerTodayId"
               :visible-columns="visibleColumns"
               :showCustomList="showCustomList"
               @todo-list-mounted="todoListMounted"
@@ -263,6 +264,8 @@ export default {
     return {
       demoMode,
       selected_date: null,
+      plannerTodayId: moment().format("YYYYMMDD"),
+      plannerDayTimer: 0,
       mobileViewport: window.matchMedia(mobilePlannerQuery).matches,
       cTodoList: this.$store.getters.cTodoListIds,
       calendarHeight: "calc(50% - 50px)",
@@ -370,10 +373,15 @@ export default {
       }
     }
 
-    this.resetAppOnDayChange();
+    this.refreshPlannerDay();
+    window.addEventListener("focus", this.refreshPlannerDay);
+    document.addEventListener("visibilitychange", this.refreshPlannerDay);
   },
   beforeUnmount() {
     clearTimeout(this.quickAddFeedbackTimer);
+    clearTimeout(this.plannerDayTimer);
+    window.removeEventListener("focus", this.refreshPlannerDay);
+    document.removeEventListener("visibilitychange", this.refreshPlannerDay);
     this.pressFeedbackCleanup?.();
     this.weekJumpMotion?.cancel();
     if (this.weekMotionFrame !== null) window.cancelAnimationFrame(this.weekMotionFrame);
@@ -709,21 +717,23 @@ export default {
         return this.$t("notifications.pendingTasksYesterdayAndToday", [yesterayPendingTasksCount, todayPendingTasksCount]);
       }
     },
-    resetAppOnDayChange: function () {
-      var x = new moment();
-      var y = new moment().add(1, "d").startOf("date");
-      var duration = moment.duration(y.diff(x)).asMilliseconds();
-
-      setTimeout(
-        function () {
-          if (isElectron() && !this.ipcRenderer.sendSync("is-windows-visible")) {
-            window.location.reload();
-          }
-          this.refreshTodayNotifications();
-          this.resetAppOnDayChange();
-        }.bind(this),
-        duration
-      );
+    refreshPlannerDay() {
+      const now = moment();
+      const id = now.format("YYYYMMDD");
+      const changed = id !== this.plannerTodayId;
+      if (changed) {
+        this.plannerTodayId = id;
+        // A visible planner retains its selected date and any unsaved input.
+        // Electron may retain its background refresh behavior when hidden.
+        if (isElectron() && this.ipcRenderer && !this.ipcRenderer.sendSync("is-windows-visible")) {
+          window.location.reload();
+          return;
+        }
+        this.refreshTodayNotifications();
+      }
+      clearTimeout(this.plannerDayTimer);
+      const untilMidnight = now.clone().add(1, "day").startOf("day").diff(now);
+      this.plannerDayTimer = setTimeout(this.refreshPlannerDay, Math.max(1, untilMidnight + 50));
     },
     moveOldTasksToToday: async function () {
       var promise = new Promise((resolve) => {

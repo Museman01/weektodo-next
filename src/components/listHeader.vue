@@ -98,6 +98,7 @@ export default {
   emits: ["begin-batch"],
   props: {
     id: { required: false, type: String },
+    todayId: { type: String, default: () => moment().format("YYYYMMDD") },
     customTodoList: { required: false, default: false, type: Boolean },
     cTodoListIndex: { required: false, type: Number },
     toDoList: { required: false, type: Array },
@@ -222,7 +223,7 @@ export default {
       return listProgress(this.toDoList);
     },
     is_today: function () {
-      return moment().format("YYYYMMDD") == this.id;
+      return this.todayId === this.id;
     },
     todo_list_name: function () {
       return this.$store.getters.cTodoListIds[this.cTodoListIndex].listName;
