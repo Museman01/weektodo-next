@@ -313,7 +313,7 @@ export default {
     this.$refs.taskDialog.addEventListener("show.bs.modal", this.openWideDetails);
     document.addEventListener("keydown", this.panelEscape);
     this.$refs.taskDialog.addEventListener("hide.bs.modal", this.saveTaskEdits);
-    this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.resetLayout);
+    this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   beforeUnmount() {
     this.taskViewport?.removeEventListener?.("change", this.updateTaskViewport);
@@ -321,39 +321,67 @@ export default {
     this.$refs.taskDialog?.removeEventListener("show.bs.modal", this.openWideDetails);
     document.removeEventListener("keydown", this.panelEscape);
     this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.saveTaskEdits);
-    this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.resetLayout);
+    this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   methods: {
     canShowPanel() {
       return canUseTaskPanel(this.fullscreenToDoModal);
     },
     openWideDetails(event) {
+      const origin = event.relatedTarget || document.activeElement;
+      if (origin instanceof HTMLElement && !event.currentTarget.contains(origin)) this.detailReturnFocus = origin;
+      this.suppressDetailFocus = false;
       if (!this.canShowPanel()) return;
       event.preventDefault();
       if (this.panelOpen) return;
-      this.panelReturnFocus = document.activeElement;
       event.currentTarget.removeAttribute("aria-hidden");
       this.panelOpen = true;
       this.$nextTick(() => this.$refs.taskDialog?.focus({ preventScroll: true }));
     },
+    returnDetailFocus(origin) {
+      this.$nextTick(() => {
+        // A confirmation or another dialog may have taken over. Do not steal focus.
+        if (this.panelOpen || document.querySelector(".modal.show, dialog[open]")) return;
+        const list = document.getElementById("list" + this.todo?.listId);
+        const candidates = [origin, document.querySelector(".phone-section-title h2"),
+          list?.querySelector(".new-todo-input"), document.querySelector(".phone-add"), document.querySelector(".desktop-quick-add")];
+        for (const el of candidates) {
+          if (!el?.isConnected || el === document.body || el === document.documentElement ||
+            !el.getClientRects().length || el.disabled || el.closest("[inert]")) continue;
+          el.focus?.();
+          if (document.activeElement === el) break;
+        }
+      });
+    },
+    onDetailsHidden() {
+      const origin = this.detailReturnFocus;
+      const restore = !this.suppressDetailFocus;
+      this.detailReturnFocus = null;
+      this.suppressDetailFocus = false;
+      this.resetLayout();
+      if (restore) this.returnDetailFocus(origin);
+    },
     closeDetails(restoreFocus = true) {
       const dialog = this.$refs.taskDialog;
       if (!this.panelOpen) {
+        this.suppressDetailFocus = !restoreFocus;
         Modal.getInstance(dialog)?.hide();
         return;
       }
+      const origin = this.detailReturnFocus;
+      this.detailReturnFocus = null;
       this.saveTaskEdits();
       this.resetLayout();
       this.panelOpen = false;
       if (dialog.contains(document.activeElement)) document.activeElement.blur();
       dialog.setAttribute("aria-hidden", "true");
-      if (restoreFocus) this.panelReturnFocus?.focus?.({ preventScroll: true });
-      this.panelReturnFocus = null;
+      if (restoreFocus) this.returnDetailFocus(origin);
     },
     updatePanelViewport() {
       if (!this.panelOpen || this.canShowPanel()) return;
+      const origin = this.detailReturnFocus;
       this.closeDetails(false);
-      this.$nextTick(() => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show());
+      this.$nextTick(() => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(origin));
     },
     panelEscape(event) {
       if (!this.panelOpen || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;

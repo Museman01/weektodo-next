@@ -76,7 +76,7 @@
         <div class="phone-section-title">
           <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
           <div class="phone-section-heading">
-            <h2>{{ sectionTitle }}</h2>
+            <h2 ref="sectionHeading" tabindex="-1">{{ sectionTitle }}</h2>
             <p v-if="view === 'week' && selectedDayWorkload" class="phone-day-workload" aria-live="polite" aria-atomic="true">
               {{ $t("overview.dayWorkload", selectedDayWorkload) }}
             </p>
@@ -100,9 +100,9 @@
                 :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
               <label v-else-if="!active" class="phone-check"><input type="checkbox" :checked="row.task.checked"
                 :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-              <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+              <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
-                @click="detailClick($event, row.task, () => showTask(row))" :disabled="active && (pending || !eligible(row.task))">
+                @click="detailClick($event, row.task, () => showTask(row, $event.currentTarget))" :disabled="active && (pending || !eligible(row.task))">
                 <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
                 <task-card-meta :task="row.task" :show-alarm="$store.getters.config.notificationIndicator" show-color />
               </button>
@@ -118,9 +118,9 @@
                   :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
                 <label v-else-if="!active" class="phone-check"><input type="checkbox" checked
                   :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-                <button class="phone-task-detail" type="button" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+                <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
-                @click="detailClick($event, row.task, () => showTask(row))" :disabled="active && (pending || !eligible(row.task))">
+                @click="detailClick($event, row.task, () => showTask(row, $event.currentTarget))" :disabled="active && (pending || !eligible(row.task))">
                   <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
                   <task-card-meta :task="row.task" :show-alarm="$store.getters.config.notificationIndicator" show-color />
                 </button>
@@ -410,11 +410,19 @@ export default {
       }
       await this.$nextTick();
       if (this.activeId !== target.id) return false;
-      if (result.kind === "list") return true;
+      if (result.kind === "list") {
+        this.$refs.sectionHeading?.focus();
+        return true;
+      }
       const tasks = this.tasksFor(target.id);
       const index = findSearchTaskIndex(tasks, result);
       if (index < 0) return false;
-      this.showTask({ task: tasks[index], index });
+      // A completed task can be inside a collapsed disclosure. Reveal it so
+      // that dismissing details lands on the actual search result.
+      const origin = this.$el.querySelector(`.phone-task-detail[data-task-index="${index}"]`);
+      const disclosure = origin?.closest("details");
+      if (disclosure) disclosure.open = true;
+      this.showTask({ task: tasks[index], index }, origin || this.$refs.sectionHeading);
       return true;
     },
     cardDescription(task) {
@@ -552,9 +560,9 @@ export default {
         listId: toDoListId, tasks, task, wasChecked: before.before.checked,
       });
     },
-    showTask(row) {
+    showTask(row, origin) {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: row.task, index: row.index });
-      Modal.getOrCreateInstance(document.getElementById("toDoModal")).show();
+      Modal.getOrCreateInstance(document.getElementById("toDoModal")).show(origin || this.$refs.sectionHeading);
     },
   },
 };

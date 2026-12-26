@@ -63,9 +63,9 @@ export default {
         if (overlay) overlay.style.display = "none";
       });
     },
-    openDetailsFromKeyboard() {
+    openDetailsFromKeyboard(event) {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.toDo, index: this.index });
-      Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false }).show();
+      Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false }).show(event?.currentTarget);
     },
     editToDo: function () {
       this.text = this.toDo.text;
