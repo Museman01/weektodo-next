@@ -576,7 +576,7 @@
     "missingToken": "Enter your password or app password.",
     "unreachable": "Could not connect. Check the server URL, HTTPS, and allowed website origins.",
     "denied": "Access denied. Check the key and permissions.",
-    "changed": "The data just changed. Nothing was overwritten. Try syncing again.",
+    "changed": "Data changed during sync. The operation stopped. Check both copies and try again.",
     "tooLarge": "Task data exceeds the server’s 5 MB limit.",
     "invalidData": "Server data is invalid. Device data was not changed.",
     "failed": "Could not sync. Try again later.",

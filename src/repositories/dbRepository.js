@@ -1,8 +1,8 @@
-import { controlsDemo, demoMode, isolatedPreview } from "../platform/workspaceProfile.js";
+import { controlsDemo, demoMode, isolatedPreview, syncPreview } from "../platform/workspaceProfile.js";
 
 export default {
     open() {
-        var req = indexedDB.open(isolatedPreview ? 'weekToDo-demo-task-preview' : controlsDemo ? 'weekToDo-demo-controls' : demoMode ? 'weekToDo-demo' : 'weekToDo', 4);
+        var req = indexedDB.open(syncPreview ? 'weekToDo-webdav-preview' : isolatedPreview ? 'weekToDo-demo-task-preview' : controlsDemo ? 'weekToDo-demo-controls' : demoMode ? 'weekToDo-demo' : 'weekToDo', 4);
         req.onupgradeneeded = function (event) {
             var db = event.target.result;
             if (!db.objectStoreNames.contains("todo_lists")) {

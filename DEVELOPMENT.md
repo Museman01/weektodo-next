@@ -35,3 +35,5 @@ On desktop, open a date heading's actions and choose **Select tasks** to show th
 ### WebDAV sync regression tests
 
 `npm test` exercises two isolated synthetic IndexedDB profiles and a conditional-write server model. To verify the actual web settings and request flow, build and serve the app as above, then run `PREVIEW_URL=http://127.0.0.1:8765/ CHROMIUM_PATH=/path/to/chromium node tests/webdavSync.browser.cjs` with Playwright available. This test uses an intercepted synthetic server, never a real WebDAV account.
+
+For the existing test-domain preview, build with `WEEKTODO_PUBLIC_PATH=/webdav-auto-preview/ VUE_APP_WEBDAV_PREVIEW=1`. Its localStorage and IndexedDB are separate from other WeekToDo pages on the same origin. Use the same subpath in the local test URL; the browser test recognizes this isolated profile.

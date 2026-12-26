@@ -6,6 +6,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const base = new URL(process.env.PREVIEW_URL || "http://127.0.0.1:8765/");
 const davFolder = new URL("dav/", base).href;
 const davFile = new URL("WeekToDo-sync.json", davFolder).href;
+const isolated = base.pathname.startsWith("/webdav-auto-preview/");
+const configKey = isolated ? "weektodo-webdav-preview:config" : "config";
+const dbName = isolated ? "weekToDo-webdav-preview" : "weekToDo";
 const password = "test-only-app-password";
 let remote = null, revision = 0, writes = 0, reads = 0;
 const etag = () => '"rev-' + revision + '"';
@@ -25,9 +28,9 @@ async function dav(route) {
   return route.fulfill({ status: 204 });
 }
 async function setTask(page, title) {
-  await page.evaluate(async (text) => {
+  await page.evaluate(async ({text, dbName}) => {
     const db = await new Promise((resolve, reject) => {
-      const req = indexedDB.open("weekToDo", 4);
+      const req = indexedDB.open(dbName, 4);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
@@ -38,12 +41,12 @@ async function setTask(page, title) {
         tx.objectStore("todo_lists").put([{ text, listId:"sync-test", checked:false, subTaskList:[] }], "sync-test");
       });
     } finally { db.close(); }
-  }, title);
+  }, {text: title, dbName});
 }
 async function readTask(page) {
-  return page.evaluate(async () => {
+  return page.evaluate(async (dbName) => {
     const db = await new Promise(resolve => {
-      const req = indexedDB.open("weekToDo", 4); req.onsuccess = () => resolve(req.result);
+      const req = indexedDB.open(dbName, 4); req.onsuccess = () => resolve(req.result);
     });
     try {
       return await new Promise(resolve => {
@@ -51,7 +54,7 @@ async function readTask(page) {
         req.onsuccess = () => resolve(req.result?.[0]?.text || null);
       });
     } finally { db.close(); }
-  });
+  }, dbName);
 }
 async function status(page, text) {
   await page.waitForFunction(value => document.querySelector(".sync-status")?.textContent.includes(value), text);
@@ -69,11 +72,11 @@ async function profile(browser) {
   const page = await context.newPage();
   const errors = []; page.on("pageerror", e => errors.push(e.message));
   await page.goto(base.href);
-  await page.waitForFunction(() => localStorage.getItem("config"));
-  await page.evaluate(() => {
-    const config = JSON.parse(localStorage.getItem("config"));
-    localStorage.setItem("config", JSON.stringify({...config, firstTimeOpen:false, moveOldTasks:false, language:"en"}));
-  });
+  await page.waitForFunction(key => localStorage.getItem(key), configKey);
+  await page.evaluate(key => {
+    const config = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({...config, firstTimeOpen:false, moveOldTasks:false, language:"en"}));
+  }, configKey);
   await page.reload();
   await page.locator(".desktop-quick-add").waitFor();
   await openSettings(page);

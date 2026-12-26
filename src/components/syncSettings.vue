@@ -54,7 +54,7 @@ import { acceptRemote, downloadSnapshot, forgetServer, runSync, savedConnection,
 
 const errors = new Set(["badAddress", "missingToken", "unreachable", "denied", "changed", "tooLarge", "invalidData", "davFolder", "davAccount", "davRevision", "syncBusy"]);
 
-const autoIntervalMs = 60_000;
+const autoIntervalMs = 60000;
 const autoPauseStatuses = new Set(["conflict", "remoteMissing", "remoteAvailable", "autoNeedsSetup"]);
 const retryable = new Set(["syncBusy", "unreachable"]);
 
