@@ -1,15 +1,24 @@
 # WeekToDo Next
 
-WeekToDo Next is a weekly planner for dates, recurring tasks, and custom lists.
+A simple, free weekly planner that helps you organize your tasks and stay focused on what matters.
 
-- **Plan your week:** Add a task directly to a day, or keep undated tasks in a custom list.
-- **Choose an appearance:** Open Settings → Appearance to choose a background, typography, light or dark mode, and task spacing.
-- **Use it on a phone or offline:** The web app adapts to smaller screens and can be installed from a supported browser.
-- **Keep a backup:** Open Settings → Data → Export backup before clearing browser data or switching browsers. Restoring a backup replaces the tasks, lists, and settings currently in that browser.
-- **Storage:** Tasks stay in your browser by default. To sync manually with your own server, use [WebDAV setup](WEBDAV.md).
+[**Download the latest version**](https://github.com/Museman01/weektodo-next/releases/latest)
 
-WeekToDo was originally created by **Manuel Ernesto García**. See the [original project](https://github.com/manuelernestog/weektodo) and its contributors. Distributed under the [GNU General Public License v3.0](LICENSE).
+## Features
 
-Download the web bundle from [Releases](https://github.com/Museman01/weektodo-next/releases). See [Development](DEVELOPMENT.md) to build from source.
+- Plan your week with daily tasks and recurring reminders.
+- Organize your to-dos in custom lists.
+- Add, search, and reschedule tasks quickly.
+- Sync tasks across your devices using your own server, or keep them on a single device.
+- Make the planner your own with themes, typography, and light or dark mode.
+- Enjoy a comfortable experience on desktop and mobile, even offline.
 
-[Font credits and licenses](public/fonts/Planner-Font-Credits.txt) cover Google Sans and the optional web fonts based on Adobe Source Han Sans and Source Han Serif.
+## Get started
+
+Download the latest release, extract the web package, and follow the included startup instructions.
+
+## Credits
+
+Based on [WeekToDo](https://github.com/manuelernestog/weektodo), originally created by Manuel Ernesto García and its contributors.
+
+Licensed under the [GNU General Public License v3.0](LICENSE). [Font credits and licenses](public/fonts/Planner-Font-Credits.txt).
