@@ -414,6 +414,7 @@
     "calendar": "日历",
     "newCustomList": "新建清单",
     "reorderCustomLists": "调整清单顺序",
+    "invalidListName": "请输入清单名称（1–120 个字符）。",
     "reorderListHint": "点击箭头或拖动清单调整顺序。",
     "moveListUp": "上移 {list}",
     "moveListDown": "下移 {list}",
