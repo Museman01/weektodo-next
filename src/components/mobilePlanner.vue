@@ -103,7 +103,7 @@
                 :checked="selected.includes(row.task)" :disabled="pending"
                 :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
               <label v-else-if="!active" class="phone-check"><input type="checkbox" :checked="row.task.checked"
-                :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
+                :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
               <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="detailClick($event, row.task, () => showTask(row, $event.currentTarget))" :disabled="active && (pending || !eligible(row.task))">
@@ -113,15 +113,15 @@
               <i class="bi-chevron-right phone-task-chevron" aria-hidden="true"></i>
             </li>
           </TransitionGroup>
-          <details v-if="doneRows.length" class="phone-completed" :open="!openRows.length || undefined">
-            <summary>{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
+          <details v-if="doneRows.length" class="phone-completed" :open="completedOpen">
+            <summary @click.prevent="completedExpanded = !completedOpen">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
             <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list">
               <li v-for="row in doneRows" :key="row.key" class="phone-task phone-task-done">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                   :checked="selected.includes(row.task)" :disabled="pending"
                   :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
                 <label v-else-if="!active" class="phone-check"><input type="checkbox" checked
-                  :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
+                  :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
                 <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="detailClick($event, row.task, () => showTask(row, $event.currentTarget))" :disabled="active && (pending || !eligible(row.task))">
@@ -222,7 +222,7 @@ export default {
       draft: "", dayTimer: 0, mode: "list", saving: false, saveError: false, taskKeys: new WeakMap(),
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
-      taskAnnouncement: "", taskListMotion: allowsMotion(),
+      taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false,
       weekSummary: {}, weekSummaryGeneration: 0,
     };
@@ -284,12 +284,14 @@ export default {
     doneRows() {
       return this.taskRows.filter((row) => row.task.checked && !(this.taskListMotion && isTaskStriking(row.task)));
     },
+    completedOpen() { return this.completedExpanded ?? !this.openRows.length; },
     progress() { return listProgress(this.tasksFor(this.activeId)); },
     percentage() { return this.progress.total ? Math.round(this.progress.completed / this.progress.total * 100) : 0; },
   },
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
-    activeId() { this.loadCurrent(); },
+    activeId() { this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
+    doneRows() { this.$nextTick(this.restoreCompletionFocus); },
     view() { this.rememberView(); this.loadWeekOverview(); },
     weekKey() { this.loadWeekOverview(); },
     pickedDay() { this.rememberView(); },
@@ -450,7 +452,11 @@ export default {
       // that dismissing details lands on the actual search result.
       const origin = this.$el.querySelector(`.phone-task-detail[data-task-index="${index}"]`);
       const disclosure = origin?.closest("details");
-      if (disclosure) disclosure.open = true;
+      if (disclosure) {
+        this.completedExpanded = true;
+        await this.$nextTick();
+        if (this.activeId !== target.id) return false;
+      }
       this.showTask({ task: tasks[index], index }, origin || this.$refs.sectionHeading);
       return true;
     },
@@ -565,11 +571,40 @@ export default {
         };
       });
     },
+    planCompletionFocus(task, origin) {
+      this.completionFocus = null;
+      if (!origin?.matches(":focus-visible") || document.activeElement !== origin) return;
+      const group = task.checked ? this.doneRows : this.openRows.filter(row => !row.task.checked);
+      const at = group.findIndex(row => row.task === task);
+      const next = at < 0 ? null : group[at + 1]?.task || group[at - 1]?.task;
+      this.completionFocus = { id: this.activeId, origin, task: next || (task.checked ? task : null) };
+    },
+    restoreCompletionFocus() {
+      const request = this.completionFocus;
+      if (!request) return;
+      // Never steal focus if the user has moved elsewhere while a row animates.
+      if (request.id !== this.activeId || (document.activeElement !== request.origin && document.activeElement !== document.body)) {
+        this.completionFocus = null;
+        return;
+      }
+      const index = request.task ? this.tasksFor(request.id).indexOf(request.task) : -1;
+      const selector = request.task?.checked ? ".phone-completed " : ".phone-tasks > .phone-task-list ";
+      const target = request.task && index >= 0
+        ? this.$el.querySelector(selector + `input[data-completion-index="${index}"]`)
+        : this.$el.querySelector(".phone-completed summary");
+      if (!target || !target.getClientRects().length || target.closest("details:not([open])") && target.tagName !== "SUMMARY") return;
+      this.completionFocus = null;
+      target.focus({ preventScroll: true });
+    },
     toggleTask(index, event) {
       const toDoListId = this.activeId;
       const before = taskPosition(this.tasksFor(toDoListId), index);
       const task = before?.task;
       if (!task) return;
+      this.planCompletionFocus(task, event?.target);
+      // Reopening a task from an automatically expanded all-done section should
+      // not hide the remaining completed tasks mid-operation.
+      if (task.checked && event?.target?.closest(".phone-completed")) this.completedExpanded = true;
       if (!task.checked) {
         markTaskStrike(task);
         completionCue(event?.target, this.tasksFor(toDoListId).every((item) => item === task || item.checked));
@@ -584,6 +619,7 @@ export default {
       toDoListRepository.update(toDoListId, tasks);
       notifications.refreshDayNotifications(this, toDoListId);
       offerTaskUndo(this, "checked", before, toDoListId);
+      this.$nextTick(this.restoreCompletionFocus);
       celebrateToday({
         enabled: this.config.dailyConfetti,
         listId: toDoListId, tasks, task, wasChecked: before.before.checked,
