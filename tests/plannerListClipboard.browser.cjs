@@ -42,7 +42,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   // Desktop must offer the same fallback in the corresponding list menu.
   await page.setViewportSize({width:1440,height:900});
   const header=page.locator(".desktop-planner .weekly-to-do-header").filter({hasText:name});
+  const desktopList=page.locator(".desktop-planner .to-do-list-container").filter({has:page.locator(".weekly-to-do-header").filter({hasText:name})});
+  await desktopList.getByText("Alpha copy",{exact:true}).waitFor();
+  await desktopList.getByText("Beta copy",{exact:true}).waitFor();
   await header.locator(".list-menu-button").click();
+  await header.locator(".dropdown-menu.show").waitFor();
   await header.getByRole("button",{name:"Copy Tasks",exact:true}).click();
   const desktopDialog=header.locator(".list-clipboard-dialog");await desktopDialog.waitFor({state:"visible"});
   assert.equal(await desktopDialog.locator("textarea").inputValue(),copied);
