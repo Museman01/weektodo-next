@@ -20,6 +20,8 @@ jobs:
         run: NODE_OPTIONS=--openssl-legacy-provider npm run build:web
       - name: Install browser test dependency
         run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - name: Install Firefox test engine
+        run: node /tmp/planner-qa/node_modules/playwright/cli.js install --with-deps firefox
       - name: Browser regression
         env:
           PREVIEW_URL: http://127.0.0.1:8765/
@@ -44,4 +46,5 @@ jobs:
           node tests/plannerCompletion.browser.cjs || failed=1
           node tests/plannerRecurring.browser.cjs || failed=1
           node tests/plannerRecurrenceDates.browser.cjs || failed=1
+          node tests/plannerFirefox.browser.cjs || failed=1
           exit "$failed"
