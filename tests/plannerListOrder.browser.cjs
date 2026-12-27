@@ -21,6 +21,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await mobile.locator(".phone-new-list").click();
    await mobile.locator("#phone-draft").fill(name);await mobile.locator(".phone-save").click();
    await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+   await mobile.locator(".phone-section-title .bi-arrow-left").click();
   }
   const cards=mobile.locator(".phone-list-card strong");
   const initial=await cards.allTextContents();
