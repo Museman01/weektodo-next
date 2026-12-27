@@ -60,7 +60,7 @@
       </li>
       <li v-if="menuAvailability.copy">
         <button class="dropdown-item" type="button" @click="copyListTasksToClipboard">
-          <i class="bi-clipboard"></i> <span>{{ $t('ui.copyTasks') }}</span>
+          <i class="bi-clipboard" aria-hidden="true"></i> <span>{{ $t('ui.copyTasks') }}</span>
         </button>
       </li>
       <li v-if="menuAvailability.clear || menuAvailability.remove">
