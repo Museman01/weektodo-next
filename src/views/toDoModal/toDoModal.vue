@@ -14,7 +14,7 @@
               @click="focusTaskMenuOnKeyboard" :aria-label="$t('todoDetails.actions')">
               <i class="bi-three-dots-vertical" aria-hidden="true"></i>
             </button>
-            <ul id="task-actions-menu" ref="taskActions" class="dropdown-menu dropdown-menu-end task-action-menu" role="menu" aria-labelledby="btnTaskOptionMenu" @keydown="onTaskMenuKey">
+            <ul id="task-actions-menu" ref="taskActions" class="dropdown-menu dropdown-menu-end task-action-menu" role="menu" aria-labelledby="btnTaskOptionMenu">
               <li role="none" v-if="narrowTask && showingCalendar">
                 <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="openExtraTool('repeat')">
                   <i class="bi-arrow-repeat" aria-hidden="true"></i><span>{{ $t("ui.recurringTasks") }}</span>
@@ -313,6 +313,7 @@ export default {
     this.taskViewport.addEventListener?.("change", this.updateTaskViewport);
     this.$refs.taskDialog.addEventListener("show.bs.modal", this.openWideDetails);
     document.addEventListener("keydown", this.panelEscape);
+    window.addEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog.addEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
@@ -321,6 +322,7 @@ export default {
     this.panelViewport?.removeEventListener?.("change", this.updatePanelViewport);
     this.$refs.taskDialog?.removeEventListener("show.bs.modal", this.openWideDetails);
     document.removeEventListener("keydown", this.panelEscape);
+    window.removeEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
@@ -404,19 +406,32 @@ export default {
       if (event.detail === 0) this.$nextTick(() => this.focusTaskMenuItem(0));
     },
     onTaskMenuKey(event) {
-      if (event.isComposing || !this.$refs.taskActions?.classList.contains("show")) return;
+      const menu = this.$refs.taskActions;
+      const trigger = this.$refs.taskMenu;
+      if (event.isComposing || !menu || !trigger ||
+          (event.target !== trigger && !menu.contains(event.target))) return;
+      const open = menu.classList.contains("show");
+      // Bootstrap delegates arrows on document capture. Scope this earlier handler
+      // to the task menu so its menu-button keyboard contract is consistent.
+      if (!open) {
+        if (event.target === trigger && ["ArrowDown", "ArrowUp"].includes(event.key)) {
+          event.preventDefault(); event.stopPropagation();
+          Dropdown.getOrCreateInstance(trigger).show();
+          this.$nextTick(() => this.focusTaskMenuItem(event.key === "ArrowDown" ? 0 : this.taskMenuItems().length - 1));
+        }
+        return;
+      }
       const items = this.taskMenuItems();
       const current = items.indexOf(document.activeElement);
-      const index = { ArrowDown: current + 1, ArrowUp: current - 1, Home: 0, End: items.length - 1 }[event.key];
+      const index = { ArrowDown: current + 1, ArrowUp: current < 0 ? items.length - 1 : current - 1, Home: 0, End: items.length - 1 }[event.key];
       if (index !== undefined) {
         event.preventDefault(); event.stopPropagation();
         this.focusTaskMenuItem(index);
       } else if (event.key === "Escape" || event.key === "Tab") {
-        // Tab continues from the original menu button; Escape closes only this layer.
         event.stopPropagation();
         if (event.key === "Escape") event.preventDefault();
-        Dropdown.getInstance(this.$refs.taskMenu)?.hide();
-        this.$refs.taskMenu?.focus({ preventScroll: true });
+        Dropdown.getInstance(trigger)?.hide();
+        trigger.focus({ preventScroll: true });
       }
     },
     duplicateAndClose() { this.duplicateTodo(); this.closeDetails(); },
