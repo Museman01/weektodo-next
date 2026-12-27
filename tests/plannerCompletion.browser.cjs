@@ -38,7 +38,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await page.keyboard.press("Space");
       }
       await focusEquals(summary);
-      assert.ok(await completed.evaluate(el=>el.open));
+      await page.waitForFunction(()=>document.querySelector(".phone-completed")?.open);
       // The summary remains a normal keyboard-operated disclosure.
       await page.keyboard.press("Space");
       await page.waitForFunction(()=>!document.querySelector(".phone-completed")?.open);
