@@ -23,7 +23,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await modal.locator("#new-sub-task").press("Enter");
     await modal.locator(".task-subtask-row").filter({hasText:item}).waitFor();
   }
-  await modal.locator(".task-subtask-row").filter({hasText:"Buy fresh pears"}).locator("input[type=checkbox]").check();
+  await modal.locator(".task-subtask-row").filter({hasText:"Buy fresh pears"}).locator(".task-subtask-hit").click();
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   const search=page.locator(".global-search"),input=search.locator("input");
   await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
