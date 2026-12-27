@@ -41,7 +41,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    }
    async function add(title) {
      await mobile.locator(".phone-add").click();await quick.locator("#quick-add-title").fill(title);
-     assert.equal(await quick.locator(".quick-add-destination select").inputValue(),"date:");
+     assert.equal(await quick.locator("#quick-add-destination").getAttribute("data-selected-value"),"date:");
      await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
      await mobile.getByText(title,{exact:true}).waitFor();
    }
@@ -68,7 +68,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await add("DailyUntilTest");let panel=await open("DailyUntilTest");
    await choose(panel,"task-repeat-frequency","Daily");
    await choose(panel,"task-repeat-end","Until Date");
-   await panel.locator('input[type=date]').fill("2027-01-02");
+   await panel.locator("#repeat-until-date-trigger").click();
+   const dateDialog=panel.locator("#repeat-until-date-dialog");await dateDialog.waitFor({state:"visible"});
+   const invalid=dateDialog.locator("#repeat-until-date-input");
+   await invalid.fill("2026-12-30");assert.ok(await dateDialog.getByRole("button",{name:"Done",exact:true}).isDisabled());
+   await invalid.fill("2027-01-02");await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
    await save(panel);
    for(const date of ["2026-12-31","2027-01-01","2027-01-02"]) {
      await gotoDay(date);await mobile.getByText("DailyUntilTest",{exact:true}).waitFor();
@@ -90,7 +94,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      }
    }
    await page.reload();await selectWeek();await gotoDay("2027-01-02");
-   panel=await open("DailyUntilTest");assert.equal(await panel.locator("input[type=date]").inputValue(),"2027-01-02");await close(panel);
+   panel=await open("DailyUntilTest");assert.equal(await panel.locator("#repeat-until-date-trigger").getAttribute("data-selected-value"),"2027-01-02");await close(panel);
    await gotoDay("2027-01-03");assert.equal(await mobile.getByText("DailyUntilTest",{exact:true}).count(),0);
    if(timezoneId==="Asia/Shanghai") {
      await gotoDay("2027-02-28");

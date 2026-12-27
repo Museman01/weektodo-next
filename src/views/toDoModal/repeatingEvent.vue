@@ -54,13 +54,9 @@
           v-model="ocurrences"
           :disabled="repeatingEvent"
         />
-        <input
-          v-if="ocurrencesType == 'untilDate'"
-          type="date" :min="startDate" :aria-label="$t('todoDetails.untilDate')"
-          class="form-control re-input last-input"
-          v-model="untilDate"
-          :disabled="repeatingEvent"
-        />
+        <planner-date-field v-if="ocurrencesType === 'untilDate'" id="repeat-until-date"
+          class="re-input" v-model="untilDate" :min-date="startDate"
+          :label="$t('todoDetails.untilDate')" :disabled="!!repeatingEvent" />
       </div>
 
       <p v-if="!repeatingEvent && formError" class="repeat-error" role="alert">{{ $t("todoDetails." + formError) }}</p>
@@ -78,6 +74,7 @@
 
 <script>
 import plannerSelect from "../../components/plannerSelect.vue";
+import plannerDateField from "../../components/plannerDateField.vue";
 import { recurrenceFormError, monthDayValues, recurrenceUntilDate, recurrenceRuleFields } from "../../helpers/recurringForm.mjs";
 import { recurringOptions } from "../../helpers/recurringOptions.mjs";
 import { RRule, rrulestr } from "rrule";
@@ -89,7 +86,7 @@ import repeatingEventByDateRepository from "../../repositories/repeatingEventByD
 
 export default {
   name: "RepatingEvent",
-  components: { plannerSelect },
+  components: { plannerSelect, plannerDateField },
   emits: ["repeatingEventSelected"],
   data() {
     return {
@@ -303,10 +300,6 @@ export default {
 .form-control:focus,
 .form-select:focus {
   box-shadow: unset;
-}
-
-[type="date"]::-webkit-inner-spin-button {
-  display: none;
 }
 
 .dark-theme input {

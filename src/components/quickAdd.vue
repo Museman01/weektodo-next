@@ -12,14 +12,12 @@
         :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus
         @compositionstart="composing = true" @compositionend="composing = false"
         @keydown.enter="ignoreComposingEnter" />
-      <label class="quick-add-destination">
-        <span>{{ $t("quickAdd.destination") }}</span>
-        <select :value="date ? 'date:' : 'list:' + destination.listId" :disabled="busy" @change="chooseDestination">
-          <option :value="'list:' + inboxId">{{ $t("quickAdd.inbox") }}</option>
-          <option v-for="list in customLists" :key="list.listId" :value="'list:' + list.listId">{{ list.listName }}</option>
-          <option value="date:">{{ date ? dateLabel : $t("quickAdd.date") }}</option>
-        </select>
-      </label>
+      <div class="quick-add-destination">
+        <label for="quick-add-destination">{{ $t("quickAdd.destination") }}</label>
+        <planner-select ref="destinationPicker" id="quick-add-destination" :label="$t('quickAdd.destination')"
+          :model-value="destinationValue" :options="destinationOptions" :disabled="busy"
+          @update:model-value="chooseDestination" />
+      </div>
       <div class="quick-add-chips" role="group" :aria-label="$t('quickAdd.schedule')">
         <div class="quick-add-chip" :class="{ 'has-value': date, 'is-active': activeEditor === 'date' }">
           <button ref="dateButton" type="button" :disabled="busy" :aria-expanded="activeEditor === 'date'"
@@ -65,6 +63,7 @@
 <script>
 import quickTimePicker from "./quickTimePicker.vue";
 import plannerCalendar from "./plannerCalendar.vue";
+import plannerSelect from "./plannerSelect.vue";
 import { dayAt, keyOf } from "../helpers/calendarGrid.mjs";
 import { nextTick } from "vue";
 import { allowsMotion } from "../helpers/uiMotion.mjs";
@@ -73,7 +72,7 @@ import { parseQuickAdd, stripQuickAddTokens } from "../helpers/quickAdd.mjs";
 
 export default {
   name: "quickAdd",
-  components: { quickTimePicker, plannerCalendar },
+  components: { quickTimePicker, plannerCalendar, plannerSelect },
   props: {
     visible: Boolean,
     busy: Boolean,
@@ -89,6 +88,12 @@ export default {
     parsed() { return parseQuickAdd(this.raw, this.now); },
     destination() { return captureDestination(this.context, this.parsed.date, this.destinationOverride); },
     customLists() { return this.lists.filter(list => list.listId !== inboxId); },
+    destinationValue() { return this.date ? "date:" : "list:" + this.destination.listId; },
+    destinationOptions() {
+      return [{ value: "list:" + inboxId, label: this.$t("quickAdd.inbox") },
+        ...this.customLists.map(list => ({ value: "list:" + list.listId, label: list.listName })),
+        { value: "date:", label: this.date ? this.dateLabel : this.$t("quickAdd.date") }];
+    },
     date() { return this.destination.date; },
     time() { return this.timeOverride || this.parsed.time; },
     calendarDate() {
@@ -115,6 +120,7 @@ export default {
         this.editorRequest = (this.editorRequest || 0) + 1;
         this.editorMotion?.cancel();
         this.editorMotion = null;
+        this.$refs.destinationPicker?.close(false);
         if (dialog.open) dialog.close();
         return;
       }
@@ -177,11 +183,9 @@ export default {
       if (Number(year) < 1000 || Number(year) > 9999) return;
       this.choose("date", [year, month.padStart(2, "0"), day.padStart(2, "0")].join("-"));
     },
-    chooseDestination(event) {
-      const value = event.target.value;
+    chooseDestination(value) {
       if (value === "date:") {
         // Keep the previous destination until a date is actually chosen.
-        event.target.value = this.date ? "date:" : "list:" + this.destination.listId;
         if (!this.date) this.resizeEditor(() => { this.activeEditor = "date"; });
         return;
       }
@@ -232,7 +236,8 @@ export default {
 }
 .quick-add::backdrop { background: #18222b59; }
 .quick-add-destination { display: flex; align-items: center; gap: 10px; font-size: .875rem; }
-.quick-add-destination select { min-width: 0; flex: 1; min-height: 42px; border: 1px solid var(--quick-line); border-radius: 10px; color: var(--quick-ink); background: var(--quick-bg); padding: 7px 10px; }
+.quick-add-destination label { flex: 0 0 auto; }
+.quick-add-destination .planner-select { min-width: 0; flex: 1; --planner-select-radius: 12px; }
 .quick-add-panel { display: grid; gap: 11px; padding: 14px; }
 .quick-add-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .quick-add-header h2 { font-weight: 690; font-size: 17px; line-height: 1.2; margin: 0; }

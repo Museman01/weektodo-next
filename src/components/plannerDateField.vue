@@ -1,0 +1,108 @@
+<template>
+  <div class="planner-date-field">
+    <button ref="trigger" :id="id + '-trigger'" class="planner-date-trigger date-field-trigger"
+      type="button" :aria-label="label + (modelValue ? ': ' + formatted : '')"
+      aria-haspopup="dialog" :aria-expanded="open" :aria-controls="id + '-dialog'"
+      :data-selected-value="modelValue || ''" :disabled="disabled" @click="show">
+      <i class="bi-calendar-event" aria-hidden="true"></i><span>{{ formatted || label }}</span>
+    </button>
+    <dialog ref="dialog" :id="id + '-dialog'" class="app-date-dialog app-native-dialog"
+      :aria-labelledby="id + '-heading'" @cancel.prevent.stop="close" @click.self="close"
+      @keydown.esc.stop.prevent="close" @close="onClose">
+      <header class="date-field-header">
+        <h3 :id="id + '-heading'">{{ label }}</h3>
+        <button type="button" class="date-field-close" :aria-label="$t('phone.close')" @click="close"><i class="bi-x-lg" aria-hidden="true"></i></button>
+      </header>
+      <div class="date-field-entry">
+        <input :id="id + '-input'" :aria-label="label" v-model.trim="draft" type="text"
+          placeholder="YYYY-MM-DD" autocomplete="off"
+          :aria-invalid="draft && !validDraft ? 'true' : undefined"
+          @keydown.enter.prevent.stop="applyDraft" />
+        <button type="button" class="date-field-done" :disabled="!validDraft" @click="applyDraft">{{ $t('todoDetails.done') }}</button>
+      </div>
+      <planner-calendar v-if="open" :id="id + '-calendar'" inline
+        :model-value="parsedDraft" :min-date="minimum"
+        :week-starts-on="$store.getters.config.weekStartOnMonday ? 1 : 0"
+        @update:model-value="pick" @dismiss="close" />
+    </dialog>
+  </div>
+</template>
+
+<script>
+import plannerCalendar from "./plannerCalendar.vue";
+import { dayAt, keyOf } from "../helpers/calendarGrid.mjs";
+
+function parseDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y,m,d] = value.split("-").map(Number);
+  const date = dayAt(y,m-1,d);
+  return y >= 1000 && y <= 9999 && date.getFullYear() === y && date.getMonth() === m-1 && date.getDate() === d ? date : null;
+}
+function iso(date) {
+  const key = keyOf(date);
+  if (!key) return "";
+  const [y,m,d] = key.split("-");
+  return [y.padStart(4,"0"),m.padStart(2,"0"),d.padStart(2,"0")].join("-");
+}
+
+export default {
+  components: { plannerCalendar },
+  props: { id: { type: String, required: true }, label: { type: String, required: true },
+    modelValue: { type: String, default: null }, minDate: { type: String, default: "" }, disabled: Boolean },
+  emits: ["update:modelValue"],
+  data: () => ({ open: false, draft: "" }),
+  computed: {
+    parsedDraft() { return parseDate(this.draft); },
+    minimum() { return parseDate(this.minDate); },
+    validDraft() { return !!this.parsedDraft && (!this.minimum || this.parsedDraft >= this.minimum); },
+    formatted() {
+      const date = parseDate(this.modelValue);
+      return date ? new Intl.DateTimeFormat(this.$i18n.locale === "zh_cn" ? "zh-CN" : "en", {dateStyle:"medium"}).format(date) : "";
+    },
+  },
+  watch: { disabled(value) { if (value) this.close(); } },
+  beforeUnmount() { if (this.$refs.dialog?.open) this.$refs.dialog.close(); },
+  methods: {
+    focus() { this.$refs.trigger?.focus({preventScroll:true}); },
+    show() {
+      if (this.disabled || this.open || this.$refs.dialog.open) return;
+      this.draft = this.modelValue || "";
+      this.open = true;
+      this.$refs.dialog.showModal();
+    },
+    close() { if (this.$refs.dialog?.open) this.$refs.dialog.close(); },
+    onClose() { this.open = false; this.focus(); },
+    applyDraft() { if (this.validDraft) this.pick(this.parsedDraft); },
+    pick(date) {
+      if (this.disabled) return;
+      if (date && (this.minimum && date < this.minimum || date.getFullYear() < 1000 || date.getFullYear() > 9999)) return;
+      this.$emit("update:modelValue", iso(date));
+      this.close();
+    },
+  },
+};
+</script>
+
+<style scoped>
+.planner-date-field { min-width: 0; max-width: 100%; }
+.date-field-trigger { display: inline-flex; gap: 7px; align-items: center; justify-content: space-between; max-width: 100%;
+  border: 1px solid var(--week-line,#aeb9c1); background: var(--week-raised,#f7f8fb); color: inherit; border-radius: 12px;
+  padding: 5px 10px; min-height: 44px; cursor: pointer; }
+.date-field-trigger span { min-width: 0; overflow-wrap: anywhere; }
+.date-field-trigger:disabled { opacity:.56; cursor:default; }
+.app-date-dialog { width: min(340px,calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 12px;
+  margin: auto; color: var(--week-ink,#253446); background: var(--week-floor,#fff);
+  border: 1px solid var(--week-line,#c6d1da); border-radius: 24px; overflow: auto; }
+.app-date-header, .date-field-header, .date-field-entry { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.date-field-header { justify-content:space-between; }
+.date-field-header h3 { font-size:16px; font-weight:650; margin:0; overflow-wrap:anywhere; }
+.date-field-header button, .date-field-entry button { min-width:44px; min-height:44px; border:1px solid var(--week-line,#c6d1da);
+  color:inherit; background:var(--week-raised,#f2f4f6); border-radius:12px; cursor:pointer; padding:4px 10px; }
+.date-field-entry input { min-width:0; flex:1; min-height:44px; font-size:16px; padding:5px 9px;
+  border:1px solid var(--week-line,#b2bdc6); border-radius:12px; color:inherit; background:var(--week-floor,#fff); user-select:text; }
+.date-field-entry input[aria-invalid="true"] { border-color:var(--week-danger,#ac354a); }
+.date-field-entry button:disabled { opacity:.45; cursor:default; }
+.app-date-dialog::backdrop { background: rgba(20,30,40,.32); }
+#app-container .app-date-dialog :deep(.planner-date-popover--inline) { position:static; width:100%; max-width:100%; box-shadow:none; }
+.date-field-trigger:focus-visible, .app-date-dialog :is(button,input):focus-visible { outline:2px solid var(--week-primary,#397899); outline-offset:1px; }
+</style>

@@ -32,9 +32,19 @@
       <div v-if="review" class="sync-actions mt-2 app-state-in">
         <button class="btn btn-outline-secondary" type="button" :disabled="busy" @click="backup">{{ $t("sync.backupLocal") }}</button>
         <button class="btn btn-outline-secondary" type="button" :disabled="busy" @click="backupRemote">{{ $t("sync.backupRemote") }}</button>
-        <button class="btn btn-outline-secondary" type="button" :disabled="busy || !backedUp" @click="useRemote">{{ $t("sync.useRemote") }}</button>
+        <button class="btn btn-outline-secondary" type="button" :disabled="busy || !backedUp" @click="askRemote">{{ $t("sync.useRemote") }}</button>
       </div>
     </div>
+    <dialog ref="remoteConfirm" class="sync-confirm-dialog app-native-dialog" aria-labelledby="sync-confirm-heading"
+      @cancel.prevent.stop="cancelRemote" @keydown.esc.prevent.stop="cancelRemote"
+      @click.self="cancelRemote" @close="remoteConfirmation = null">
+      <h3 id="sync-confirm-heading">{{ $t("sync.useRemote") }}</h3>
+      <p>{{ $t("sync.confirmRemote") }}</p>
+      <div class="sync-confirm-actions">
+        <button type="button" class="btn sync-confirm-cancel" autofocus @click="cancelRemote">{{ $t("ui.cancel") }}</button>
+        <button type="button" class="btn sync-confirm-approve" :disabled="busy || !backedUp || remoteConfirmation !== review" @click="useRemote">{{ $t("sync.useRemote") }}</button>
+      </div>
+    </dialog>
   </details>
   <Teleport v-if="desktopStatusHost" :to="desktopStatusHost">
     <sync-indicator :presentation="presentation" :timestamp="lastSyncedAt" @open="$emit('open-review')" />
@@ -72,7 +82,7 @@ export default {
   components: { syncIndicator },
   data() {
     return { ...savedConnection(), token: "", busy: false, status: "", review: null, backedUp: false,
-      autoEnabled: false, autoNotice: "", autoReady: false, noticeHost: null,
+      autoEnabled: false, autoNotice: "", autoReady: false, noticeHost: null, remoteConfirmation: null,
       desktopStatusHost: null, mobileStatusHost: null, lastSyncedAt: null, online: navigator.onLine };
   },
   computed: {
@@ -123,6 +133,7 @@ export default {
     },
     reveal() { this.$refs.details.open = true; },
     connectionChanged() {
+      this.cancelRemote();
       this.autoEnabled = false;
       this.autoNotice = "";
       this.review = null;
@@ -186,11 +197,22 @@ export default {
       }
     },
     backupRemote() { if (this.review) saveRemoteBackup(this.review); },
+    askRemote() {
+      if (this.busy || !this.review || !this.backedUp || this.$refs.remoteConfirm?.open) return;
+      this.remoteConfirmation = this.review;
+      this.$refs.remoteConfirm.showModal();
+    },
+    cancelRemote() {
+      if (this.$refs.remoteConfirm?.open) this.$refs.remoteConfirm.close();
+      this.remoteConfirmation = null;
+    },
     async useRemote() {
-      if (!this.review || !this.backedUp || !window.confirm(this.$t("sync.confirmRemote"))) return;
+      const review = this.remoteConfirmation;
+      if (this.busy || !review || !this.backedUp || review !== this.review || !this.$refs.remoteConfirm?.open) return;
+      this.cancelRemote();
       this.autoEnabled = false; this.autoNotice = ""; this.busy = true;
       try {
-        await acceptRemote(this.review, this.token);
+        await acceptRemote(review, this.token);
         window.location.reload();
       } catch (err) { this.status = errors.has(err.code) ? err.code : "failed"; }
       finally { this.busy = false; }
@@ -220,7 +242,16 @@ export default {
 .sync-body { padding: 12px; border-block-start: 1px solid var(--settings-stroke); }
 @media (prefers-reduced-motion: reduce) { .sync-settings summary i { transition: none; } }
 .sync-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.sync-settings input, .sync-settings select { font-size: 16px; user-select: text; -webkit-user-select: text; }
+.sync-settings input { font-size: 16px; user-select: text; -webkit-user-select: text; }
+.sync-confirm-dialog { width:min(440px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto;
+  padding:20px; border-radius:24px; border:1px solid var(--week-line,#b7c4ce);
+  background:var(--week-floor,#fff); color:var(--week-ink,#203044); }
+.sync-confirm-dialog h3 { font-size:18px; font-weight:650; margin:0 0 10px; }
+.sync-confirm-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.sync-confirm-actions button { min-height:44px; color:inherit; border:1px solid var(--week-line,#b7c4ce);
+  border-radius:14px; padding:6px 12px; }
+.sync-confirm-actions .sync-confirm-approve { background:var(--week-primary,#315e79); color:var(--week-onPrimary,#fff); }
+.sync-confirm-dialog::backdrop { background:rgba(20,30,40,.32); }
 .sync-auto-notice {
   position: fixed; z-index: 1035; inset-block-start: max(12px, env(safe-area-inset-top));
   inset-inline-end: 12px; max-width: min(390px, calc(100vw - 24px));

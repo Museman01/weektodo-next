@@ -8,10 +8,8 @@
         <button ref="selectPending" type="button" class="batch-button" :aria-disabled="!canSelectPending || pending ? 'true' : undefined" @click="selectAllPending">{{ $t("batch.selectPending") }}</button>
         <button type="button" class="batch-button" :aria-disabled="!indexes.length || pending ? 'true' : undefined" @click="clearSelection">{{ $t("batch.clear") }}</button>
       </div>
-      <label>
-        <span class="visually-hidden">{{ $t("batch.destination") }}</span>
-        <input ref="dateInput" v-model="date" type="date" required :disabled="pending" />
-      </label>
+      <planner-date-field :id="'batch-date-' + id" ref="dateInput" v-model="date"
+        :label="$t('batch.destination')" :disabled="pending" />
       <button type="button" class="batch-button" :disabled="pending" @click="pickNextMonday">{{ $t("batch.nextMonday") }}</button>
       <button type="submit" class="batch-button" :disabled="pending || !indexes.length || !validDate">{{ $t("batch.move") }}</button>
       <button type="button" class="batch-button" :disabled="pending" @click="cancel">{{ $t("batch.cancel") }}</button>
@@ -24,11 +22,13 @@
 
 <script>
 import moment from "moment";
+import plannerDateField from "./plannerDateField.vue";
 import repository from "../repositories/toDoListRepository";
 import notifications from "../helpers/notifications";
 import { taskUndo } from "../helpers/taskUndo.js";
 
 export default {
+  components: { plannerDateField },
   props: { id: String, tasks: { type: Array, required: true }, enabled: Boolean, menuEntry: Boolean },
   emits: ["return-focus"],
   data: () => ({ active: false, selected: [], date: "", pending: false, error: false, press: null, suppressClick: false }),
