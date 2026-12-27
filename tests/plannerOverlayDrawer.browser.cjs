@@ -200,7 +200,38 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   for(const title of ["Child one","Child two","Child three","Extra child 1"]){
    assert.equal(await modal.locator(".task-subtask-row").filter({has:page.getByText(title,{exact:true})}).locator("input").isChecked(),true);
   }
+  // A drawer checkbox must immediately reorder the same child, not wait for a
+  // second-click timer that could later target another row at the old index.
+  const childRow=name=>modal.locator(".sub-task").filter({has:page.getByText(name,{exact:true})});
+  const childCheck=name=>childRow(name).locator(".task-subtask-check");
+  const secondDetails=childCheck("Extra child 2"),thirdDetails=childCheck("Extra child 3"),fourthDetails=childCheck("Extra child 4");
+  const key=await secondDetails.getAttribute("id");
+  await page.keyboard.press("Tab");
+  await secondDetails.focus();
+  await page.keyboard.press("Space");
+  await page.waitForFunction(el=>document.activeElement===el,await thirdDetails.elementHandle());
+  assert.equal(await secondDetails.getAttribute("id"),key);
+  assert.equal(await secondDetails.isChecked(),true);
+  assert.equal(await thirdDetails.isChecked(),false);
+  await page.keyboard.press("Space");
+  await page.waitForFunction(el=>document.activeElement===el,await fourthDetails.elementHandle());
+  assert.equal(await thirdDetails.isChecked(),true);
+  assert.equal(await fourthDetails.isChecked(),false);
+  // The checkbox and explicit edit action have separate behavior.
+  await childRow("Extra child 4").getByRole("button",{name:"Edit subtask",exact:true}).click();
+  const editor=modal.locator(".edit-sub-task:visible");
+  await editor.fill("Changed but cancelled");await editor.press("Escape");
+  await childCheck("Extra child 4").waitFor();
+  assert.equal(await childCheck("Extra child 4").isChecked(),false);
+  await childRow("Extra child 4").getByRole("button",{name:"Edit subtask",exact:true}).click();
+  await editor.fill("Edited child four");await editor.press("Enter");
+  await childCheck("Edited child four").waitFor();
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.reload();await item.waitFor({state:"visible"});await item.locator(".inline-task-details").focus();await page.keyboard.press("Enter");
+  await modal.waitFor({state:"visible"});assert.equal(await childCheck("Extra child 2").isChecked(),true);assert.equal(await childCheck("Extra child 3").isChecked(),true);
+  assert.equal(await childCheck("Edited child four").isChecked(),false);
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  console.log("Drawer completion focus, stable child IDs, explicit editing/cancellation and reload persistence passed.");
   assert.deepEqual(errors,[]);
   console.log("Accessible hover child labels, keyboard completion focus, stale-list dismissal and persisted child state passed.");
   console.log("Opaque glass hover card retains wash and prevents overlapping task text after child completion.");
