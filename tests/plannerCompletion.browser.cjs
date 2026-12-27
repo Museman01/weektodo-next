@@ -48,7 +48,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       const doneOrder=await done.evaluateAll(nodes=>nodes.map(n=>n.getAttribute("aria-label")));
       await done.first().focus();
       for(let i=0;i<3;i++) {
-        await focusEquals(mobile.getByRole("checkbox",{name:doneOrder[i],exact:true}));
+        await focusEquals(completed.getByRole("checkbox",{name:doneOrder[i],exact:true}));
         await page.keyboard.press("Space");
         if(i<2) {
           await page.waitForFunction(n=>document.querySelectorAll(".phone-completed input[data-completion-index]").length===n,2-i);
@@ -56,7 +56,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         }
       }
       await completed.waitFor({state:"detached"});
-      await focusEquals(mobile.getByRole("checkbox",{name:doneOrder[2],exact:true}));
+      await focusEquals(mobile.locator(".phone-tasks > .phone-task-list").getByRole("checkbox",{name:doneOrder[2],exact:true}));
       assert.equal(await pending.count(),3);
       assert.deepEqual(errors,[]);
       console.log("Mobile continuous keyboard completion/reopen and persistent disclosure passed ("+reducedMotion+").");
