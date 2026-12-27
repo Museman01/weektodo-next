@@ -1,39 +1,33 @@
 <template>
-  <div
+  <button
     v-if="!inline"
     id="reDropDown"
     class="header-menu-icons"
     type="button"
     data-bs-toggle="dropdown"
     data-bs-auto-close="outside"
-    :title="$t('ui.recurringTasks')"
+    :aria-label="$t('ui.recurringTasks')" aria-expanded="false" :title="$t('ui.recurringTasks')"
   >
-    <i id="btnRepeatingEvent" :class="{ 'bi-arrow-clockwise': !repeatingEvent, 'bi-arrow-repeat': repeatingEvent }"></i>
-  </div>
+    <i id="btnRepeatingEvent" aria-hidden="true" :class="{ 'bi-arrow-clockwise': !repeatingEvent, 'bi-arrow-repeat': repeatingEvent }"></i>
+  </button>
 
   <component :is="inline ? 'div' : 'ul'" :class="{ 'dropdown-menu repeating-event-dropdown': !inline }"
     :aria-labelledby="inline ? undefined : 'btnRepeatingEvent'">
-    <div class="mx-3 d-flex flex-column drop-container">
+    <div class="mx-3 d-flex flex-column drop-container" :class="{ 'repeat-inline': inline }">
       <planner-select class="re-input" id="task-repeat-frequency" :label="$t('todoDetails.repeatFrequency')"
         v-model="repeatingType" :options="frequencies" :disabled="!!repeatingEvent" />
 
-      <div v-if="repeatingType" class="d-flex flex-column">
-        <div v-show="repeatingType == '5' || (repeatingEvent && repeatingType == '2')" class="weekDays-selector mt-3 mb-1">
-          <input type="checkbox" :disabled="repeatingEvent" id="weekday-mon" class="weekday" v-model="weekdays.mon" />
-          <label for="weekday-mon">{{ moments().isoWeekday(1).locale(language).format("dd")[0] }}</label>
-          <input type="checkbox" :disabled="repeatingEvent" id="weekday-tue" class="weekday" v-model="weekdays.tue" />
-          <label for="weekday-tue">{{ moments().isoWeekday(2).locale(language).format("dd")[0] }}</label>
-          <input type="checkbox" :disabled="repeatingEvent" id="weekday-wed" class="weekday" v-model="weekdays.wed" />
-          <label for="weekday-wed">{{ moments().isoWeekday(3).locale(language).format("dd")[0] }}</label>
-          <input type="checkbox" :disabled="repeatingEvent" id="weekday-thu" class="weekday" v-model="weekdays.thu" />
-          <label for="weekday-thu">{{ moments().isoWeekday(4).locale(language).format("dd")[0] }}</label>
-          <input type="checkbox" :disabled="repeatingEvent" id="weekday-fri" class="weekday" v-model="weekdays.fri" />
-          <label for="weekday-fri">{{ moments().isoWeekday(5).locale(language).format("dd")[0] }}</label>
-          <input type="checkbox" :disabled="repeatingEvent" id="weekday-sat" class="weekday" v-model="weekdays.sat" />
-          <label for="weekday-sat">{{ moments().isoWeekday(6).locale(language).format("dd")[0] }}</label>
-          <input type="checkbox" :disabled="repeatingEvent" id="weekday-sun" class="weekday" v-model="weekdays.sun" />
-          <label for="weekday-sun">{{ moments().isoWeekday(7).locale(language).format("dd")[0] }}</label>
-        </div>
+      <div v-if="hasFrequency" class="d-flex flex-column">
+        <fieldset v-show="repeatingType == '5' || (repeatingEvent && repeatingType == '2')" class="weekDays-selector mt-3 mb-1">
+          <legend>{{ $t("todoDetails.repeatOn") }}</legend>
+          <div class="weekday-grid">
+            <template v-for="day in weekdayOptions" :key="day.key">
+              <input type="checkbox" :disabled="!!repeatingEvent" :id="'weekday-' + day.key" class="weekday visually-hidden"
+                v-model="weekdays[day.key]" :aria-label="day.full" />
+              <label :for="'weekday-' + day.key" :title="day.full">{{ day.short }}</label>
+            </template>
+          </div>
+        </fieldset>
 
         <div v-show="repeatingType == '6'" class="mt-3 mb-1">
           <input
@@ -41,13 +35,13 @@
             type="text"
             class="form-control day-of-month"
             :disabled="repeatingEvent"
-            placeholder="1,2,15"
+            :aria-label="$t('todoDetails.daysOfMonth')" placeholder="1,2,15,-1"
           />
         </div>
 
         <div class="d-flex align-items-center justify-content-between re-input">
-          <label class="opacity-50">{{ $t("todoDetails.interval") }}</label>
-          <input type="number" class="form-control lex-shrink-1 counter" v-model="interval" :disabled="repeatingEvent" />
+          <label for="repeat-interval" class="opacity-50">{{ $t("todoDetails.interval") }}</label>
+          <input id="repeat-interval" type="number" min="1" step="1" class="form-control lex-shrink-1 counter" v-model="interval" :disabled="!!repeatingEvent" />
         </div>
 
         <planner-select class="re-input" id="task-repeat-end" :label="$t('todoDetails.repeatEnd')"
@@ -55,22 +49,23 @@
 
         <input
           v-if="ocurrencesType == 'ocurrences'"
-          type="number"
+          type="number" min="1" step="1" :aria-label="$t('todoDetails.occurrences')"
           class="form-control re-input last-input"
           v-model="ocurrences"
           :disabled="repeatingEvent"
         />
         <input
           v-if="ocurrencesType == 'untilDate'"
-          type="date"
+          type="date" :min="startDate" :aria-label="$t('todoDetails.untilDate')"
           class="form-control re-input last-input"
           v-model="untilDate"
           :disabled="repeatingEvent"
         />
       </div>
 
+      <p v-if="!repeatingEvent && formError" class="repeat-error" role="alert">{{ $t("todoDetails." + formError) }}</p>
       <div class="d-flex flex-row re-form-row re-input">
-        <button v-if="!repeatingEvent" type="button" class="btn flex-fill" @click="done">
+        <button v-if="!repeatingEvent" type="button" class="btn flex-fill" :disabled="!!formError" @click="done">
           {{ $t("todoDetails.done") }}
         </button>
         <button v-if="repeatingEvent" type="button" class="btn flex-fill" @click="split">
@@ -83,6 +78,7 @@
 
 <script>
 import plannerSelect from "../../components/plannerSelect.vue";
+import { recurrenceFormError, monthDayValues } from "../../helpers/recurringForm.mjs";
 import { recurringOptions } from "../../helpers/recurringOptions.mjs";
 import { RRule, rrulestr } from "rrule";
 import repeatingEventRepository from "../../repositories/repeatingEventRepository";
@@ -113,6 +109,7 @@ export default {
   },
   methods: {
     done() {
+      if (this.formError) return;
       const rule = this.repeatingEventRule();
       var repeatingEventId = this.repeatingEvent ? this.repeatingEvent : moment().format("x");
       if (rule) {
@@ -143,11 +140,11 @@ export default {
       this.$emit("repeatingEventSelected", null);
     },
     repeatingEventRule() {
-      if (!this.repeatingType) return null;
+      if (!this.hasFrequency) return null;
 
       var ruleOptions = {
-        freq: this.repeatingType,
-        interval: this.interval,
+        freq: Number(this.repeatingType),
+        interval: Number(this.interval),
         dtstart: moment.utc(this.todo.listId, "YYYYMMDD").toDate(),
       };
 
@@ -169,13 +166,13 @@ export default {
       }
 
       if (this.repeatingType == 6) {
-        const daysOfMonthArray = this.daysOfMonth.split(",").map((num) => parseInt(num));
+        const daysOfMonthArray = monthDayValues(this.daysOfMonth);
         ruleOptions.bymonthday = daysOfMonthArray;
         ruleOptions.freq = 1;
       }
 
       if (this.ocurrencesType == "ocurrences") {
-        ruleOptions.count = this.ocurrences;
+        ruleOptions.count = Number(this.ocurrences);
       } else if (this.ocurrencesType == "untilDate") {
         ruleOptions.until = moment(this.untilDate);
       }
@@ -216,7 +213,7 @@ export default {
       this.weekdays = { mon: false, tue: false, wed: false, thu: false, fri: false, sat: false, sun: false };
       if (re) {
         const rule = rrulestr(re.repeating_rule);
-        this.repeatingType = rule.options.freq;
+        this.repeatingType = String(rule.options.freq);
         this.interval = rule.options.interval;
         this.ocurrences = rule.options.count;
         this.ocurrencesType = re.ocurrencesType;
@@ -231,10 +228,10 @@ export default {
           rule.options.byweekday.includes(4) && (this.weekdays.fri = true);
           rule.options.byweekday.includes(5) && (this.weekdays.sat = true);
           rule.options.byweekday.includes(6) && (this.weekdays.sun = true);
-          this.repeatingType = 5;
+          this.repeatingType = "5";
         }
         if (rule.options.bymonthday.length > 0) {
-          this.repeatingType = 6;
+          this.repeatingType = "6";
           this.daysOfMonth = rule.options.bymonthday.join(",");
         }
       } else {
@@ -249,6 +246,15 @@ export default {
     } },
   },
   computed: {
+    hasFrequency() { return this.repeatingType !== "" && this.repeatingType != null; },
+    startDate() { return moment(this.todo?.listId, "YYYYMMDD", true).format("YYYY-MM-DD"); },
+    weekdayOptions() { return ["mon","tue","wed","thu","fri","sat","sun"].map((key,i) => {
+      const day = moment().isoWeekday(i + 1).locale(this.language);
+      return { key, short: day.format("ddd"), full: day.format("dddd") };
+    }); },
+    formError() { return recurrenceFormError({ frequency: this.repeatingType, interval: this.interval,
+      weekdays: this.weekdays, monthDays: this.daysOfMonth, endType: this.ocurrencesType, count: this.ocurrences,
+      untilDate: this.untilDate, startDate: this.startDate }); },
     frequencies() { return recurringOptions(this.$t, { value: "", label: this.$t("todoDetails.noRepeat") }); },
     endOptions() {
       return [["", "indefinitely"], ["ocurrences", "occurrences"], ["untilDate", "untilDate"]].map(([value, name]) =>
@@ -271,7 +277,7 @@ export default {
 
 .repeating-event-dropdown {
   margin-left: -80px !important;
-  width: 200px;
+  width: min(330px, calc(100vw - 32px));
 }
 
 .re-input {
@@ -291,7 +297,7 @@ export default {
   border: none;
   border-bottom: 1px solid #ced4da;
   border-radius: unset;
-  padding: 5ps;
+  padding: 5px;
 }
 
 .form-control:focus,
@@ -326,41 +332,19 @@ export default {
   color: #838383;
 }
 
-.weekDays-selector {
-  display: flex;
-  justify-content: center;
+.weekDays-selector { border: 0; padding: 0; min-width: 0; }
+.weekDays-selector legend { float: none; width: auto; color: var(--week-muted, #53677a); font-size: 13px; margin: 0 0 5px; }
+.weekday-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; }
+.weekday-grid label {
+  border-radius: 9px; background: var(--week-petal, #eaecef); color: var(--week-onPetal, #26394b);
+  min-height: 38px; min-width: 0; display: grid; place-items: center; cursor: pointer; font-size: 12px;
 }
-
-.weekDays-selector input {
-  display: none !important;
-}
-
-.weekDays-selector input[type="checkbox"] + label {
-  display: inline-block;
-  border-radius: 3px;
-  background: #eaecef;
-  height: 20px;
-  width: 20px;
-  margin-right: 3px;
-  line-height: 20px;
-  text-align: center;
-  cursor: pointer;
-  font-size: 12px;
-  text-transform: uppercase;
-}
-
-.dark-theme .weekDays-selector input[type="checkbox"] + label {
-  background: #15161e;
-  color: #ffffff;
-}
-
-.weekDays-selector input[type="checkbox"]:disabled + label {
-  cursor: unset;
-  opacity: 0.6;
-}
-
-.weekDays-selector input[type="checkbox"]:checked + label {
-  background: #5c5c5c;
-  color: #ffffff;
+.weekday-grid input:focus-visible + label { outline: 2px solid var(--week-primary, #377295); outline-offset: 2px; }
+.weekday-grid input:disabled + label { cursor: default; opacity: .65; }
+.weekday-grid input:checked + label { background: var(--week-primary, #377295); color: var(--week-onPrimary, white); font-weight: 650; }
+.repeat-error { font-size: 12px; margin: 8px 0 0; color: var(--bs-danger-text-emphasis, #b34848); }
+@media (max-width: 420px) {
+  .repeat-inline .weekday-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+  .repeat-inline .weekday-grid label { min-height: 44px; }
 }
 </style>

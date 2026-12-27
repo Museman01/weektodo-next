@@ -42,4 +42,5 @@ jobs:
           node tests/plannerWeekPicker.browser.cjs || failed=1
           node tests/plannerOffline.browser.cjs || failed=1
           node tests/plannerCompletion.browser.cjs || failed=1
+          node tests/plannerRecurring.browser.cjs || failed=1
           exit "$failed"
