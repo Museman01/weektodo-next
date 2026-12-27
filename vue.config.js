@@ -1,4 +1,11 @@
+const webpack = require("webpack");
+
 module.exports = {
+  // The interface supports English (Moment built-in) and Simplified Chinese.
+  // Keep the Chinese locale available without shipping every unused locale.
+  configureWebpack: {
+    plugins: [new webpack.ContextReplacementPlugin(/moment[\\/]locale$/, /^\.\/zh-cn(?:\.js)?$/)],
+  },
   publicPath: process.env.WEEKTODO_PUBLIC_PATH || "/", 
   pluginOptions: {
     electronBuilder: {
