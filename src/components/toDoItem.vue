@@ -15,7 +15,7 @@
             <span v-else class="cicle-icon"
               :class="{ 'bi-check-circle': toDo.checked, 'bi-circle': !toDo.checked, }"></span>
             </button>
-            <span class="desktop-task-card-content">
+            <span class="desktop-task-card-content" @click="activateInlineTitle">
               <span class="task-title-ink" :title="toDo.text" :class="{ 'task-title-ink--done': toDo.checked, 'task-title-ink--sweeping': toDo.checked && isTaskStriking(toDo) }" v-html="todoText"></span>
               <task-card-meta :task="toDo" :show-alarm="notificationIndicator" />
             </span>
@@ -32,6 +32,7 @@
 
 <script>
 import { Modal } from "bootstrap";
+import { canUseTaskPanel } from "../helpers/taskDetailsLayout.mjs";
 import toDoListRepository from "../repositories/toDoListRepository";
 import { toggleDesktopTask } from "../helpers/desktopTaskCompletion.js";
 import { isTaskStriking } from "../helpers/taskStrike.js";
@@ -55,8 +56,14 @@ export default {
   },
   methods: {
     isTaskStriking,
+    activateInlineTitle(event) {
+      if (event.target.closest("a")) return;
+      if (canUseTaskPanel(this.$store.getters.config.fullscreenToDoModal)) {
+        this.openDetailsFromKeyboard({ currentTarget: this.$refs.itemContainer?.querySelector(".inline-task-details") });
+      } else this.completeInline(event);
+    },
     completeInline(event) {
-      const origin = event.currentTarget.querySelector(".cicle-icon") || event.currentTarget;
+      const origin = this.$refs.itemContainer?.querySelector(".inline-task-check .cicle-icon") || event.currentTarget;
       toggleDesktopTask(this, this.toDoListId, this.toDo, origin, event, () => {
         const overlay = document.getElementById("todo-item-active");
         if (overlay) overlay.style.display = "none";
@@ -95,6 +102,9 @@ export default {
       this.todoDragHover = false;
     },
     showToDoItem: function (event) {
+      const activeTodoItem = document.getElementById("todo-item-active");
+      if (!activeTodoItem || activeTodoItem.classList.contains("scrolling") ||
+          document.getElementById("app-container")?.classList.contains("scrolling")) return;
       // Hovering the stable inline three-dot button must not swap its target.
       const controls = this.$refs.itemContainer?.querySelectorAll(".inline-task-details,.inline-task-check");
       if (event && [...(controls || [])].some(control => {
@@ -111,10 +121,10 @@ export default {
       };
       this.$store.commit('setActiveTodo', activeTodo);
 
-      const activeTodoItem = document.getElementById("todo-item-active");
       this.$nextTick(function () {
         const anchor = this.$refs.itemContainer;
-        if (!anchor?.isConnected || this.$store.getters.activeTodo.container !== anchor || !activeTodoItem) return;
+        if (!anchor?.isConnected || this.$store.getters.activeTodo.container !== anchor ||
+            activeTodoItem.classList.contains("scrolling")) return;
         const bounding = anchor.getBoundingClientRect();
         activeTodoItem.style.width = `${bounding.width}px`;
         activeTodoItem.style.top = `${bounding.y}px`;

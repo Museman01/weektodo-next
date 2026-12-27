@@ -1,6 +1,6 @@
 <template>
   <div id="todo-item-active" class="todo-item task-pill" ref="currentTodo" draggable="true"
-    @dragstart="startDrag($event)" @dragend="endDrag()" @wheel="movingWheel"
+    @dragstart="startDrag($event)" @dragend="endDrag()"
     :class="{ 'dragging': todoDragging, 'task-pill--completed': activeTodo.toDo.checked }" @mouseleave="hideToDoItem">
     <div class="d-flex">
       <span class="noselect item-text desktop-task-card-text" :class="{ 'checked-todo': activeTodo.toDo.checked, 'compact-view': compactView }"
@@ -71,11 +71,13 @@ export default {
     document.addEventListener("pointermove", this.dismissOutsidePointer, true);
     window.addEventListener("resize", this.hideToDoItem);
     document.addEventListener("scroll", this.dismissOnPageScroll, true);
+    document.addEventListener("wheel", this.suppressHoverDuringWheel, { capture: true, passive: true });
   },
   beforeUnmount() {
     document.removeEventListener("pointermove", this.dismissOutsidePointer, true);
     window.removeEventListener("resize", this.hideToDoItem);
     document.removeEventListener("scroll", this.dismissOnPageScroll, true);
+    document.removeEventListener("wheel", this.suppressHoverDuringWheel, true);
     clearTimeout(this.scrollingTimeOut);
   },
   methods: {
@@ -196,20 +198,22 @@ export default {
     hideToDoItem: function () {
       if (this.$refs.currentTodo) this.$refs.currentTodo.style.display = `none`;
     },
-    movingWheel() {
-      this.$refs.currentTodo.style.display = `none`;
-      this.$refs.currentTodo.classList.add("scrolling");
-      document.getElementById("app-container").classList.add("scrolling");
-      if (this.scrollingTimeOut != null) return;
-
+    suppressHoverDuringWheel(event) {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest(".to-do-list-container, #todo-item-active") ||
+          target.closest("#todo-item-active .todo-item-sub-tasks")) return;
+      const overlay = this.$refs.currentTodo;
+      if (!overlay || this.todoDragging) return;
+      // Suppress only the floating preview while scrolling. The original task
+      // controls remain clickable and keyboard accessible, even if the pointer
+      // never moves again after a wheel gesture.
+      this.hideToDoItem();
+      overlay.classList.add("scrolling");
+      clearTimeout(this.scrollingTimeOut);
       this.scrollingTimeOut = setTimeout(() => {
         this.scrollingTimeOut = null;
-        document.onmousemove = function () {
-          document.onmousemove = null;
-          document.getElementById("todo-item-active").classList.remove("scrolling");
-          document.getElementById("app-container").classList.remove("scrolling");
-        }
-      }, 400);
+        overlay.classList.remove("scrolling");
+      }, 220);
     }
   },
   watch: {

@@ -35,6 +35,28 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   await today.getByText("Keep this task",{exact:true}).waitFor();await today.getByText("Second task",{exact:true}).waitFor();
   assert.deepEqual(await geometry(),before);
+  // A wheel over a task header should dismiss only the transient hover
+  // overlay, not lock the original controls pending another mouse move.
+  await page.evaluate(()=>{window.__wheelSentinel=()=>{};document.onmousemove=window.__wheelSentinel});
+  await page.mouse.move(15,15);
+  const wheelTitle=await item.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(wheelTitle.x+8,wheelTitle.y+wheelTitle.height/2);
+  await active.waitFor({state:"visible"});
+  await page.mouse.wheel(0,90);await active.waitFor({state:"hidden"});
+  assert.ok(await active.evaluate(el=>el.classList.contains("scrolling")));
+  assert.equal(await page.locator("#app-container").evaluate(el=>el.classList.contains("scrolling")),false);
+  // Down/up does not move the pointer or retrigger hover.
+  await page.mouse.down();await page.mouse.up();
+  await modal.waitFor({state:"visible"});
+  assert.equal(await modal.locator("#task-title-field").inputValue(),"Keep this task");
+  await page.waitForFunction(()=>!document.querySelector("#todo-item-active").classList.contains("scrolling"));
+  assert.ok(await page.evaluate(()=>document.onmousemove===window.__wheelSentinel));
+  await page.evaluate(()=>{document.onmousemove=null;delete window.__wheelSentinel});
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.mouse.move(15,15);await page.mouse.move(wheelTitle.x+8,wheelTitle.y+wheelTitle.height/2);
+  await active.waitFor({state:"visible"});
+  await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
+  console.log("Wheel dismissal never locks inline clicks or replaces another mousemove handler.");
   // Glass hover card must be opaque over the original row and neighboring text,
   // including after the user completes a child task.
   const settings=page.locator("#configModal");
@@ -137,6 +159,19 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     console.log("Matching inline/hover metadata",width,compact?"compact":"wrapped",Math.round(row.title.w),row.parts.map(p=>p.text));
    }
   }
+  // At narrower desktop widths the existing title action is completion,
+  // rather than opening the wide drawer. It must also work during suppression.
+  const secondRow=today.locator(".inline-todo-item").filter({hasText:"Second task"});
+  await secondRow.scrollIntoViewIfNeeded();
+  const secondTitle=await secondRow.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(secondTitle.x+8,secondTitle.y+secondTitle.height/2);
+  await active.waitFor({state:"visible"});
+  await page.mouse.wheel(0,60);await active.waitFor({state:"hidden"});
+  await page.mouse.down();await page.mouse.up();
+  await page.waitForFunction(el=>el.getAttribute("aria-pressed")==="true",await secondRow.locator(".inline-task-check").elementHandle());
+  assert.equal(await modal.isVisible(),false);
+  await page.waitForFunction(()=>!document.querySelector("#todo-item-active").classList.contains("scrolling"));
+  await page.mouse.move(15,15);
   // Background insertion returns a replacement list. A previously rendered
   // hover card must disappear or rebind to fresh subtask objects. Browsers
   // may emit mouseenter on the new row underneath a stationary pointer.
