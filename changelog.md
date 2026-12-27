@@ -1,3 +1,27 @@
+## 2.6.0-beta.1 · Preview / 测试版
+
+基于 2.5.0 整合本轮界面与交互优化，供体验评估，尚非正式发布。
+
+- 桌面周计划、今日标记和空清单布局更清晰，日期跨午夜自动更新，不打断编辑。
+- 手机周计划显示每天待办数量，可直接跳转日期；横屏时底部导航与新增按钮并排。
+- 快速添加跟随当前日期或清单；任务卡片统一显示时间、子任务等关键信息，任务操作菜单更易点击。
+- 全局搜索覆盖任务、备注、子任务和清单，支持待办/已完成筛选、准确计数及分页浏览。
+- 批量改期支持全选未完成、取消选择与撤销；任务完成、搜索结果和详情关闭后保持正确键盘焦点。
+- 任务移动统一日历与清单选择，支持键盘操作、长名称换行和撤销。
+- 重复任务自定义星期、结束日期和月末规则更准确，修复部分时区结束日期问题。
+- 同步状态更清楚，保留离线使用；改善加载体积与中英文界面一致性。
+
+This preview brings together the latest UI and interaction improvements on top of 2.5.0. It is not a stable release.
+
+- Clearer desktop week layout, current-day indicator, and empty list states; midnight rollover preserves editing.
+- Mobile workload badges, date navigation, and a compact landscape dock.
+- Contextual Quick Add, consistent task metadata, and touch- and keyboard-friendly task actions.
+- Workspace search across titles, notes, subtasks, and lists, with status filters, exact counts, and pagination.
+- Improved batch rescheduling, undo, and keyboard focus after completion and navigation.
+- Unified calendar/list destination picker with long-name wrapping and undo.
+- More accurate recurring task weekdays, inclusive end dates, and month-end rules.
+- Clear sync status, offline support, smaller loading footprint, and consistent bilingual UI.
+
 ## 2.5.0
 
 - WebDAV 支持在当前页面会话中开启前台自动同步。单端变更自动上传，服务器有更新或双端冲突时暂停并提示处理，不会突然刷新或覆盖正在编辑的任务。
