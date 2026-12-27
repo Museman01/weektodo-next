@@ -1,0 +1,46 @@
+const assert=require("node:assert/strict");
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+ try{
+  const ctx=await browser.newContext({viewport:{width:390,height:800},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+  const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
+  for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+  await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+  const mobile=page.locator(".phone-planner"),tabs=mobile.locator(".phone-dock-destinations button"),quick=page.locator(".quick-add"),add=mobile.locator(".phone-add");
+  await add.waitFor();await tabs.nth(0).click();
+  for(let i=0;i<12;i++){
+   await add.click();await quick.locator("#quick-add-title").fill("Task compact "+i);await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
+   await mobile.getByText("Task compact "+i,{exact:true}).waitFor();
+  }
+  for(const width of [390,320]){
+   await page.setViewportSize({width,height:800});await page.evaluate(()=>scrollTo(0,0));
+   const toggle=mobile.locator(".phone-dock-toggle");
+   if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+   await tabs.nth(0).click();
+   const m=await mobile.evaluate(el=>{
+    const box=s=>el.querySelector(s).getBoundingClientRect(),bottom=box(".phone-bottom");
+    return {top:box(".phone-top").height,title:box(".phone-title").height,summary:box(".phone-summary").height,
+      row:box(".phone-task").height,detail:box(".phone-task-detail").height,check:box(".phone-check").height,
+      dock:bottom.height,visible:[...el.querySelectorAll(".phone-task")].filter(r=>r.getBoundingClientRect().bottom<=bottom.top).length,
+      add:box(".phone-add").width,tab:box(".phone-dock-destinations button").width,tabHeight:box(".phone-dock-destinations button").height,
+      addLeft:box(".phone-add").left, navRight:box(".phone-navigation").right, width:innerWidth};
+   });
+   console.log("Compact portrait",width,JSON.stringify(m));
+   assert.ok(m.top<=54&&m.title<=38&&m.summary<=58&&m.row<=55&&m.detail>=44&&m.check>=44&&m.dock<=72&&m.visible>=9&&m.add>=44&&m.tab>=44&&m.tabHeight>=44&&m.addLeft>=m.navRight,JSON.stringify(m));
+   await tabs.nth(1).click();
+   const week=await mobile.locator(".phone-week").evaluate(el=>({height:el.getBoundingClientRect().height,targets:[...el.querySelectorAll(".phone-week-grid button")].map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height}))}));
+   console.log("Compact week",width,JSON.stringify(week));assert.ok(week.height<=155&&week.targets.every(t=>t.w>=43.8&&t.h>=44),JSON.stringify(week));
+   await tabs.nth(0).click();
+  }
+  await tabs.nth(2).click();await mobile.locator(".phone-new-list").click();
+  await mobile.locator("#phone-draft").fill("Compact list");await mobile.locator(".phone-save").click();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+  await mobile.locator(".phone-section-title .bi-arrow-left").click();
+  const list=mobile.locator(".phone-list-card").filter({hasText:"Compact list"});const rect=await list.boundingBox();assert.ok(rect.height>=44&&rect.height<=59,JSON.stringify(rect));
+  assert.deepEqual(errors,[]);
+  console.log("Compact 320/390px portrait and week layout, 44px touch controls, task visibility and list-card size verified.");
+  await ctx.close();
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
