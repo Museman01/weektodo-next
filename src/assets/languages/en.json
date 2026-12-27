@@ -2,6 +2,8 @@
   "batch": {
     "nextMonday": "Next Monday",
     "select": "Select tasks",
+    "selectPending": "Select all unfinished",
+    "clear": "Clear",
     "count": "{count} selected",
     "destination": "New date",
     "move": "Reschedule",

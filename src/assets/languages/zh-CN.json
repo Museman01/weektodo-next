@@ -2,6 +2,8 @@
   "batch": {
     "nextMonday": "下周一",
     "select": "选择任务",
+    "selectPending": "全选未完成",
+    "clear": "清除选择",
     "count": "已选 {count} 项",
     "destination": "新日期",
     "move": "改期",
