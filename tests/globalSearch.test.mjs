@@ -91,3 +91,24 @@ test("search filters count all matches before slicing ranked results",()=>{
  const empty=searchWorkspace(records,"missing",undefined,"pending");
  assert.deepEqual(empty.counts,{all:0,pending:0,completed:0,lists:0});
 });
+
+test("subtask matches resolve their parent, preserve title ranking and completion filters", () => {
+  const stored = [["20261216", [
+    { text: "Draft proposal", subTaskList: [{ text: "Review budget sheet", checked: true }, { text: "Send attachments" }, { text: "Review budget draft" }] },
+    { text: "Review budget", subTaskList: [] },
+    { text: "Another task", checked: true, subTaskList: [{ text: "Review budget" }] },
+    { text: "Unrelated", subTaskList: [{ text: "" }, null] },
+  ]], ["deleted", [{ text: "Removed parent", subTaskList: [{ text: "Review budget" }] }]]];
+  const index = makeSearchIndex(stored, []);
+  const result = searchWorkspace(index, "review budget");
+  assert.deepEqual(result.counts, {all: 3, pending: 2, completed: 1, lists: 0});
+  assert.equal(result.results[0].title, "Review budget");
+  const parent = result.results.find(row => row.title === "Draft proposal");
+  assert.equal(parent.subtaskTeaser, "Review budget sheet");
+  assert.equal(parent.subtaskChecked, true);
+  assert.equal(findSearchTaskIndex(stored[0][1], parent), 0);
+  assert.equal(searchWorkspace(index, "proposal attachments").results[0].subtaskTeaser, "Send attachments");
+  assert.equal(searchWorkspace(index, "budget attachments").total, 1);
+  assert.equal(searchWorkspace(index, "review budget", undefined, "completed").results[0].title, "Another task");
+  assert.equal(searchWorkspace(index, "removed parent").total, 0);
+});

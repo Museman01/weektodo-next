@@ -35,6 +35,10 @@
             <strong>{{ result.title }}</strong>
             <small>{{ result.kind === 'list' ? $t("workspaceSearch.list") : taskContext(result) }}</small>
             <small v-if="result.teaser" class="search-teaser">{{ result.teaser }}</small>
+            <small v-if="result.subtaskTeaser" class="search-teaser search-subtask">
+              <i :class="result.subtaskChecked ? 'bi-check-circle' : 'bi-list-check'" aria-hidden="true"></i>
+              {{ $t(result.subtaskChecked ? "workspaceSearch.completedSubtask" : "workspaceSearch.subtask") }}: {{ result.subtaskTeaser }}
+            </small>
           </div>
         </div>
       </div>
@@ -173,6 +177,7 @@ export default {
 .search-copy strong { font-size: 14px; }
 .search-copy small { font-size: 12px; color: var(--search-muted); }
 .search-teaser { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.search-subtask i { color: var(--search-accent); }
 .search-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
 .search-footer kbd { background: var(--search-tint); color: var(--search-ink); }
 @media (prefers-reduced-motion: reduce) {
