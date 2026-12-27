@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { indexedDB } from "fake-indexeddb";
+import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, workspaceSearchPage } from "../src/helpers/globalSearch.mjs";
+
+const fixture = [
+  ["20261216", [{ text: "Ship résumé", desc: "Check with Casey", checked: true }, { text: "Send plan", desc: "Invoice" }]],
+  ["20370109", [{ text: "Update address", desc: "Use this new contact" }]],
+  ["project", [{ text: "Review draft", desc: "Legal feedback on contract" }]],
+  ["removed", [{ text: "Must not be searchable" }]],
+];
+const lists = [{ listId: "project", listName: "Project" }, { listId: "empty", listName: "Empty list" }];
+
+test("workspace search reads case-insensitive titles, notes, dates and empty lists", () => {
+  const index = makeSearchIndex(fixture, lists);
+  const pick = text => searchWorkspace(index, text).results;
+  assert.equal(pick("ＲÉＳＵＭÉ")[0].checked, true);
+  assert.equal(pick("casey")[0].teaser, "Check with Casey");
+  assert.equal(pick("2037-01-09")[0].title, "Update address");
+  assert.equal(pick("project contract")[0].title, "Review draft");
+  assert.equal(pick("empty list")[0].kind, "list");
+  assert.equal(pick("must not")[0], undefined);
+  assert.equal(isSearchDay("20260229"), false);
+});
+
+test("jump resolves the exact row after a known order changes and rejects ambiguous copies", () => {
+  const result = searchWorkspace(makeSearchIndex(fixture, lists), "resume").results[0];
+  const tasks = fixture[0][1];
+  assert.equal(findSearchTaskIndex(tasks, result), 0);
+  assert.equal(findSearchTaskIndex([...tasks].reverse(), result), 1);
+  assert.equal(findSearchTaskIndex([tasks[1], tasks[0], tasks[0]], result), -1);
+  assert.equal(findSearchTaskIndex([{ ...tasks[0], text: "Changed" }], result), -1);
+});
+
+test("the read-only cursor sees off-screen records but never opens another workspace", async () => {
+  const open = id => new Promise((resolve, reject) => {
+    const req = indexedDB.open(id, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("todo_lists");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const fill = (db, records) => new Promise((resolve, reject) => {
+    const tx = db.transaction("todo_lists", "readwrite");
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+    for (const [id, list] of records) tx.objectStore("todo_lists").put(list, id);
+  });
+  const real = await open("workspace-search-real");
+  const demo = await open("workspace-search-demo");
+  try {
+    await fill(real, fixture);
+    await fill(demo, [["20261216", [{ text: "Sample fixture only" }]]]);
+    const results = makeSearchIndex(await readStoredTaskLists(real), lists);
+    assert.equal(searchWorkspace(results, "update address").total, 1);
+    assert.equal(searchWorkspace(results, "sample fixture").total, 0);
+  } finally { real.close(); demo.close(); }
+});
+
+test("shortcuts are deliberate and do not interfere while editing", () => {
+  const search = { key: "k", ctrlKey: true, metaKey: false, target: { closest: () => null } };
+  assert.equal(plannerShortcut(search), "search");
+  assert.equal(plannerShortcut({ ...search, key: "Enter", ctrlKey: false, metaKey: true, shiftKey: true }), "quickAdd");
+  for (const props of [
+    { repeat: true }, { altKey: true }, { isComposing: true }, { ctrlKey: true, metaKey: true },
+    { shiftKey: true }, { target: { closest: () => ({}) } },
+  ]) assert.equal(plannerShortcut({ ...search, ...props }), null);
+});
+
+test("mobile search opens today, the actual week date, and a custom list directly", () => {
+  const lists = [{ listId: "project", listName: "Project" }];
+  assert.deepEqual(mobileSearchTarget({ kind: "task", id: "20261227" }, "20261227", lists), { view: "today", id: "20261227" });
+  assert.deepEqual(mobileSearchTarget({ kind: "task", id: "20370109" }, "20261227", lists), { view: "week", id: "20370109" });
+  assert.deepEqual(mobileSearchTarget({ kind: "list", id: "project" }, "20261227", lists), { view: "lists", id: "project" });
+  assert.deepEqual(mobileSearchTarget({ kind: "task", id: "project" }, "20261227", lists), { view: "lists", id: "project" });
+  assert.equal(mobileSearchTarget({ kind: "task", id: "removed" }, "20261227", lists), null);
+});
+
+test("search filters count all matches before slicing ranked results",()=>{
+ const records=makeSearchIndex([["20261216",[
+  ...Array.from({length:72},(_,i)=>({text:"Shared pending "+i,checked:false})),
+  ...Array.from({length:64},(_,i)=>({text:"Shared completed "+i,checked:true})),
+ ]]], [{listId:"shared-list",listName:"Shared list"}]);
+ const all=searchWorkspace(records,"shared");
+ assert.deepEqual(all.counts,{all:137,pending:72,completed:64,lists:1});
+ assert.equal(all.total,137);assert.equal(all.results.length,60);
+ const completed=searchWorkspace(records,"shared",undefined,"completed");
+ assert.deepEqual(completed.counts,all.counts);
+ assert.equal(completed.total,64);assert.ok(completed.results.every(row=>row.checked&&row.kind==="task"));
+ assert.equal(completed.results.length,60);
+ const list=searchWorkspace(records,"shared",undefined,"lists");
+ assert.equal(list.total,1);assert.equal(list.results[0].kind,"list");
+ const empty=searchWorkspace(records,"missing",undefined,"pending");
+ assert.deepEqual(empty.counts,{all:0,pending:0,completed:0,lists:0});
+});
+
+test("subtask matches resolve their parent, preserve title ranking and completion filters", () => {
+  const stored = [["20261216", [
+    { text: "Draft proposal", subTaskList: [{ text: "Review budget sheet", checked: true }, { text: "Send attachments" }, { text: "Review budget draft" }] },
+    { text: "Review budget", subTaskList: [] },
+    { text: "Another task", checked: true, subTaskList: [{ text: "Review budget" }] },
+    { text: "Unrelated", subTaskList: [{ text: "" }, null] },
+  ]], ["deleted", [{ text: "Removed parent", subTaskList: [{ text: "Review budget" }] }]]];
+  const index = makeSearchIndex(stored, []);
+  const result = searchWorkspace(index, "review budget");
+  assert.deepEqual(result.counts, {all: 3, pending: 2, completed: 1, lists: 0});
+  assert.equal(result.results[0].title, "Review budget");
+  const parent = result.results.find(row => row.title === "Draft proposal");
+  assert.equal(parent.subtaskTeaser, "Review budget sheet");
+  assert.equal(parent.subtaskChecked, true);
+  assert.equal(findSearchTaskIndex(stored[0][1], parent), 0);
+  assert.equal(searchWorkspace(index, "proposal attachments").results[0].subtaskTeaser, "Send attachments");
+  assert.equal(searchWorkspace(index, "budget attachments").total, 1);
+  assert.equal(searchWorkspace(index, "review budget", undefined, "completed").results[0].title, "Another task");
+  assert.equal(searchWorkspace(index, "removed parent").total, 0);
+});
+
+test("large ranked queries can page through every match without reranking or rendering more than 60", () => {
+ const stored = [["20300101", Array.from({length: 20000}, (_,i) => ({
+   text: i % 4 === 0 ? "Budget entry " + i : "Archive " + i,
+   checked: i % 3 === 0, desc: "notes " + i, subTaskList: [{text: "Review " + i}],
+ }))]];
+ const index = makeSearchIndex(stored,[{listId:"budget",listName:"Budget"}]);
+ const ranked = rankWorkspace(index, "budget");
+ assert.equal(ranked.total,5001);
+ assert.equal(ranked.counts.all,5001);
+ const first = workspaceSearchPage(ranked);
+ assert.equal(first.results[0].kind,"list");
+ assert.equal(first.results.length,60);
+ const last = workspaceSearchPage(ranked,9999);
+ assert.equal(last.page,83);assert.equal(last.offset,4980);assert.equal(last.results.length,21);
+ const keys=[];for(let p=0;p<first.pages;p++) {
+  const page=workspaceSearchPage(ranked,p);
+  assert.ok(page.results.length<=60);
+  keys.push(...page.results.map(row=>row.kind+":"+row.id+":"+row.index));
+  assert.deepEqual(page.counts,ranked.counts);
+ }
+ assert.equal(new Set(keys).size,5001);
+ assert.equal(keys.length,5001);
+ const completed = rankWorkspace(index,"budget","completed");
+ assert.equal(completed.counts.all,5001);
+ assert.ok(workspaceSearchPage(completed,1).results.every(row=>row.checked));
+ assert.equal(workspaceSearchPage(rankWorkspace(index,"missing"),99).page,0);
+});

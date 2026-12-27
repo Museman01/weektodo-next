@@ -1,0 +1,227 @@
+<template>
+  <dialog ref="dialog" class="global-search app-native-dialog" aria-labelledby="workspace-search-title" @cancel.prevent="$emit('close')" @click.self="$emit('close')">
+    <div class="global-search-panel">
+      <header class="search-heading">
+        <h2 id="workspace-search-title">{{ $t("workspaceSearch.title") }}</h2>
+        <button type="button" class="search-close" :aria-label="$t('workspaceSearch.close')" @click="$emit('close')">
+          <i class="bi-x-lg" aria-hidden="true"></i>
+        </button>
+      </header>
+      <div class="search-field">
+        <i class="bi-search" aria-hidden="true"></i>
+        <input ref="input" v-model="query" type="search" autocomplete="off"
+          role="combobox" aria-autocomplete="list" :aria-label="$t('workspaceSearch.prompt')"
+          :aria-expanded="Boolean(results.length)" aria-controls="workspace-search-results"
+          :aria-activedescendant="results[active] ? 'workspace-search-option-' + active : undefined"
+          :placeholder="$t('workspaceSearch.prompt')" @keydown="onKeydown" />
+      </div>
+      <div v-if="query.trim() && !loading && !failed" class="search-filters" role="group" :aria-label="$t('workspaceSearch.filters')">
+        <button v-for="option in filters" :key="option.key" type="button" :aria-pressed="filter === option.key"
+          :aria-label="$t('workspaceSearch.filterCount', { label: option.label, count: matches.counts[option.key] })"
+          @click="chooseFilter(option.key, $event)">
+          {{ option.label }} <span aria-hidden="true">{{ matches.counts[option.key] }}</span>
+        </button>
+      </div>
+      <p v-if="failed" class="search-message" role="alert">{{ $t("workspaceSearch.error") }}</p>
+      <p v-else-if="loading" class="search-message" role="status">{{ $t("workspaceSearch.loading") }}</p>
+      <p v-else-if="query.trim() && !results.length" class="search-message" role="status">{{ $t("workspaceSearch.empty") }}</p>
+      <p v-else-if="!query.trim()" class="search-message">{{ $t("workspaceSearch.hint") }}</p>
+      <div class="search-results" id="workspace-search-results" ref="results" role="listbox" :aria-label="$t('workspaceSearch.results')" v-show="results.length">
+        <div v-for="(result, i) in results" :id="'workspace-search-option-' + i"
+          :key="result.kind + ':' + result.id + ':' + (result.index ?? '')"
+          class="search-result" role="option" :aria-selected="active === i" @click="take(result)">
+          <i :class="result.kind === 'list' ? 'bi-list-task' : result.checked ? 'bi-check-circle' : 'bi-circle'" aria-hidden="true"></i>
+          <div class="search-copy">
+            <strong>{{ result.title }}</strong>
+            <small>{{ result.kind === 'list' ? $t("workspaceSearch.list") : taskContext(result) }}</small>
+            <small v-if="result.teaser" class="search-teaser">{{ result.teaser }}</small>
+            <small v-if="result.subtaskTeaser" class="search-teaser search-subtask">
+              <i :class="result.subtaskChecked ? 'bi-check-circle' : 'bi-list-check'" aria-hidden="true"></i>
+              {{ $t(result.subtaskChecked ? "workspaceSearch.completedSubtask" : "workspaceSearch.subtask") }}: {{ result.subtaskTeaser }}
+            </small>
+          </div>
+        </div>
+      </div>
+      <footer class="search-footer">
+        <span v-if="matches.pages > 1" class="search-pagination">
+          <span role="status">{{ $t("workspaceSearch.range", { first: matches.offset + 1, last: matches.offset + results.length, count: total }) }}</span>
+          <span class="search-page-controls">
+            <button type="button" :disabled="matches.page === 0" :aria-label="$t('workspaceSearch.previousPage')" @click="changePage(-1, $event)"><i class="bi-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" :disabled="matches.page + 1 === matches.pages" :aria-label="$t('workspaceSearch.nextPage')" @click="changePage(1, $event)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
+          </span>
+        </span>
+        <span v-else-if="query.trim() && !loading && !failed && total" role="status">{{ $t("workspaceSearch.matchCount", { count: total }) }}</span>
+        <span v-else>{{ $t(mobile ? "workspaceSearch.tapHint" : "workspaceSearch.openHint") }}</span>
+        <span v-if="!mobile"><kbd>{{ modifier }}+Shift+Enter</kbd> {{ $t("quickCapture.title") }}</span>
+      </footer>
+    </div>
+  </dialog>
+</template>
+
+<script>
+import { nextTick, markRaw } from "vue";
+import { makeSearchIndex, readStoredTaskLists, rankWorkspace, workspaceSearchPage } from "../helpers/globalSearch.mjs";
+import { withDb } from "../repositories/withDb.js";
+
+export default {
+  name: "globalSearch",
+  props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" } },
+  emits: ["close", "navigate"],
+  data: () => ({ query: "", filter: "all", page: 0, index: [], active: 0, generation: 0, failed: false, loading: false }),
+  computed: {
+    filters() { return ["all","pending","completed","lists"].map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
+    ranked() { return rankWorkspace(this.index, this.query, this.filter); },
+    matches() { return workspaceSearchPage(this.ranked, this.page); },
+    results() { return this.matches.results; },
+    total() { return this.matches.total; },
+  },
+  watch: {
+    visible() { this.syncDialog(); },
+    query() { this.resetResults(); },
+    filter() { this.resetResults(); },
+  },
+  mounted() { this.syncDialog(); },
+  methods: {
+    async syncDialog() {
+      const dialog = this.$refs.dialog;
+      const generation = ++this.generation;
+      if (!this.visible) {
+        if (dialog.open) dialog.close();
+        return;
+      }
+      this.query = "";
+      this.filter = "all";
+      this.page = 0;
+      this.index = [];
+      this.active = 0;
+      this.failed = false;
+      this.loading = true;
+      if (!dialog.open) dialog.showModal();
+      this.$refs.input.focus();
+      try {
+        const stored = await withDb(readStoredTaskLists);
+        if (this.visible && generation === this.generation) this.index = markRaw(makeSearchIndex(stored, this.lists));
+      } catch {
+        if (this.visible && generation === this.generation) this.failed = true;
+      } finally {
+        if (generation === this.generation) this.loading = false;
+      }
+    },
+    scrollToStart() {
+      nextTick(() => { if (this.$refs.results) this.$refs.results.scrollTop = 0; });
+    },
+    resetResults() {
+      this.page = 0;
+      this.active = 0;
+      this.scrollToStart();
+    },
+    changePage(direction, event) {
+      const page = this.matches.page + direction;
+      if (page < 0 || page >= this.matches.pages) return;
+      this.page = page;
+      this.active = 0;
+      this.scrollToStart();
+      if (event.detail === 0) this.$refs.input.focus({ preventScroll: true });
+    },
+    chooseFilter(key, event) {
+      this.filter = key;
+      this.active = 0;
+      if (event.detail === 0) this.$refs.input.focus({ preventScroll: true });
+    },
+    taskContext(result) {
+      const locale = this.$i18n.locale === "zh_cn" ? "zh-CN" : "en";
+      const context = result.dated
+        ? new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" })
+          .format(new Date(result.context + "T12:00:00"))
+        : result.context;
+      return [context, result.time, this.$t(result.checked ? "workspaceSearch.completed" : "workspaceSearch.pending")].filter(Boolean).join(" · ");
+    },
+    take(result) {
+      if (result) this.$emit("navigate", result);
+    },
+    async onKeydown(event) {
+      if (event.isComposing) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.$emit("close");
+        return;
+      }
+      if (!this.results.length) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        this.take(this.results[this.active]);
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        this.active = (this.active + step + this.results.length) % this.results.length;
+        await nextTick();
+        this.$refs.dialog.querySelector("#workspace-search-option-" + this.active)?.scrollIntoView({ block: "nearest" });
+      }
+    },
+  },
+};
+</script>
+
+<style scoped>
+.global-search {
+  --search-ink: var(--week-ink, #233440); --search-bg: var(--week-raised, #f9fbfd);
+  --search-muted: var(--week-muted, #516475); --search-line: var(--week-line, #d3dee7);
+  --search-accent: var(--week-primary, #315e79); --search-tint: var(--week-petal, #e1edf3);
+  inset: 0; margin: auto; width: min(650px, calc(100% - 24px)); max-height: min(80dvh, 650px);
+  padding: 0; border: 1px solid var(--search-line); border-radius: 22px;
+  background: var(--search-bg); color: var(--search-ink); box-shadow: 0 20px 64px #16273535;
+}
+.global-search::backdrop { background: #18222b59; }
+.global-search-panel { display: grid; gap: 10px; padding: 14px; }
+.search-heading, .search-field, .search-result { display: flex; align-items: center; gap: 9px; }
+.search-heading { justify-content: space-between; }
+.search-heading h2 { font-size: 18px; font-weight: 670; margin: 0; }
+.search-close { min-width: 44px; min-height: 44px; border: 0; border-radius: 13px; background: transparent; color: inherit; }
+.search-close, .search-result { transition: color var(--m3-fast-effects-time) var(--m3-fast-effects), background-color var(--m3-fast-effects-time) var(--m3-fast-effects); }
+.search-close:hover { background: var(--search-tint); }
+.search-field { padding-inline: 12px; border: 1px solid var(--search-line); border-radius: 13px; }
+.search-field:focus-within { outline: 2px solid var(--search-accent); }
+.search-field i, .search-result > i { color: var(--search-accent); }
+.search-field input { border: 0; outline: 0; background: transparent; color: inherit; width: 100%; min-height: 48px; font-size: 16px; }
+/* The rounded wrapper already supplies the keyboard focus ring. */
+.global-search .search-field input:focus-visible { outline: none !important; box-shadow: none !important; }
+.search-filters { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.search-filters button { min-height: 34px; border-radius: 12px; border: 1px solid var(--search-line); padding: 4px 9px; color: inherit; background: transparent; font-size: 12px; }
+.search-filters button[aria-pressed="true"] { background: var(--search-tint); color: var(--week-onPetal, #193747); border-color: var(--search-accent); font-weight: 650; }
+.search-filters button:focus-visible { outline: 2px solid var(--search-accent); outline-offset: 2px; }
+.search-filters span { font-variant-numeric: tabular-nums; opacity: .85; }
+@media (pointer: coarse) { .search-filters button { min-height: 44px; } }
+.search-message, .search-footer { font-size: 13px; color: var(--search-muted); margin: 0; }
+.search-results:not([style*="display: none"]) { animation: app-state-enter var(--m3-fast-effects-time) var(--m3-fast-effects) both; }
+.search-results { max-height: min(48dvh, 420px); overflow: auto; overscroll-behavior: contain; }
+.search-result { padding: 8px 9px; min-height: 53px; border-radius: 12px; cursor: pointer; overflow-wrap: anywhere; }
+.search-result[aria-selected="true"], .search-result:hover { background: var(--search-tint); color: var(--week-onPetal, #193747); }
+.search-copy { display: grid; gap: 2px; }
+.search-copy strong { font-size: 14px; }
+.search-copy small { font-size: 12px; color: var(--search-muted); }
+.search-teaser { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.search-subtask i { color: var(--search-accent); }
+.search-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+.search-pagination { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1 1 auto; font-variant-numeric: tabular-nums; }
+.search-page-controls { display: flex; gap: 4px; flex: none; }
+.search-page-controls button { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; background: var(--search-tint); color: var(--search-ink); border: 1px solid var(--search-line); border-radius: 12px; }
+.search-page-controls button:disabled { opacity: .45; cursor: default; }
+.search-page-controls button:focus-visible { outline: 2px solid var(--search-accent); outline-offset: 2px; }
+.search-footer kbd { background: var(--search-tint); color: var(--search-ink); }
+/* On a short screen, spend the available height on results rather than
+   scrolling the entire dialog and losing the query, filters and footer. */
+@media (min-height: 320px) and (max-height: 500px) and (pointer: coarse) {
+  .global-search { max-height: calc(100dvh - 24px); }
+  .global-search-panel {
+    display: flex; flex-direction: column; gap: 7px; padding: 10px;
+    box-sizing: border-box; max-height: calc(100dvh - 26px);
+  }
+  .search-heading, .search-field, .search-filters, .search-footer, .search-message { flex: 0 0 auto; }
+  .search-results { flex: 1 1 auto; min-height: 0; max-height: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-results:not([style*="display: none"]) { animation: none; }
+  .search-close, .search-result { transition: none; }
+}
+</style>

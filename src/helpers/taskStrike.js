@@ -13,5 +13,5 @@ export function markTaskStrike(task) {
   active.set(task, action);
   window.setTimeout(() => {
     if (active.get(task) === action) active.delete(task);
-  }, 275);
+  }, 235);
 }

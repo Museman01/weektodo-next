@@ -6,6 +6,12 @@
   --task-row-pad: 3px;
   --task-rule-step: calc(var(--task-row-height) + 2 * var(--task-row-gap));
 
+  &[data-task-density="comfortable"] {
+    --task-row-height: 42px;
+    --task-row-gap: 5px;
+    --task-row-pad: 6px;
+  }
+
   &[data-task-density="compact"] {
     --task-row-height: 26px;
     --task-row-gap: 2px;
@@ -20,10 +26,14 @@
 
   .desktop-planner .task-pill > input { min-height: calc(var(--task-row-height) - 4px); }
 
+  &[data-task-density="comfortable"] .phone-task-list { gap: 9px; }
+  &[data-task-density="comfortable"] .phone-task { min-height: 70px; }
+  &[data-task-density="comfortable"] .phone-task-detail { min-height: 66px; padding-block: 10px; }
+
   &[data-task-density="compact"] .phone-task-list { gap: 3px; }
   &[data-task-density="compact"] .phone-task { min-height: 46px; border-radius: 15px; }
   &[data-task-density="compact"] .phone-task-detail { min-height: 46px; padding-block: 3px; }
-  &[data-task-density="compact"] .phone-task-detail small { margin-top: 2px; }
+  &[data-task-density="compact"] .phone-task-detail .task-card-meta { margin-top: 2px; }
 
   --task-neutral: #f4f5f7;
   --task-hover-neutral: #e9edf2;
@@ -73,6 +83,7 @@
 
   .task-pill .item-time {
     margin-inline-end: 5px;
+    white-space: nowrap;
   }
 
   .desktop-planner .task-pill--entry {

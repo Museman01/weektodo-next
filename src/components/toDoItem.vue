@@ -2,26 +2,27 @@
   <div class="item-drop-zone" @dragenter.self="onDragenter" @dragleave.self="onDragleave" @drop="onDragleave"
     :class="[{ 'drag-hover': todoDragHover }]">
     <div class="todo-item-container task-pill" :class="{ 'compact-view': compactView, 'task-pill--completed': toDo.checked }" ref="itemContainer">
-      <div v-if="!editing" class="inline-todo-item d-flex flex-column" @mouseenter="showToDoItem">
+      <div v-if="!editing" class="inline-todo-item d-flex flex-column" @mouseenter="showToDoItem" tabindex="0" :aria-label="$t('pwa.taskDetails', { task: toDo.text })"
+        @keydown.enter.self.prevent="openDetailsFromKeyboard">
         <div class="d-flex">
           <span class="noselect item-text" :class="{ 'checked-todo': toDo.checked, 'compact-view': compactView }"
             style="flex-grow: 1">
-            <span v-if="toDo.color != 'none'" class="cicle-icon" :style="'color: ' + toDo.color" :class="{
+            <button type="button" class="inline-task-check" :aria-label="$t('pwa.completeTask', { task: toDo.text })"
+              :aria-pressed="!!toDo.checked" @click.stop="completeInline">
+            <span v-if="toDo.color && toDo.color !== 'none'" class="cicle-icon" :style="'color: ' + toDo.color" :class="{
               'bi-check-circle-fill': toDo.checked,
               'bi-circle-fill': !toDo.checked,
             }"></span>
             <span v-else class="cicle-icon"
               :class="{ 'bi-check-circle': toDo.checked, 'bi-circle': !toDo.checked, }"></span>
-            <span class="task-title-ink" :class="{ 'task-title-ink--done': toDo.checked, 'task-title-ink--sweeping': toDo.checked && isTaskStriking(toDo) }" v-html="todoText"></span>
-            <span v-if="!compactView" class="item-time mx-2" :class="{ 'checked-todo': toDo.checked }"> {{
-                timeFormat(toDo.time)
-            }} <div class="alarm-indicator" :class="{ 'show-alarm-indicator': notificationIndicator && toDo.alarm }">
-              </div></span>
+            </button>
+            <span class="task-card-content">
+              <span class="task-title-ink" :class="{ 'task-title-ink--done': toDo.checked, 'task-title-ink--sweeping': toDo.checked && isTaskStriking(toDo) }" v-html="todoText"></span>
+              <task-card-meta :task="toDo" :show-alarm="notificationIndicator" />
+            </span>
           </span>
-          <span v-if="compactView" class="item-time" :class="{ 'checked-todo': toDo.checked }"> {{ timeFormat(toDo.time)
-          }}
-            <div class="alarm-indicator" :class="{ 'show-alarm-indicator': notificationIndicator && toDo.alarm }"></div>
-          </span>
+          <button type="button" class="inline-task-details" :aria-label="$t('pwa.taskDetails', { task: toDo.text })"
+            @click.stop="openDetailsFromKeyboard"><i class="bi-three-dots" aria-hidden="true"></i></button>
         </div>
       </div>
       <input v-show="editing" class="edit todo-input" type="text" v-model="text" ref="toDoEditInput" @blur="doneEdit()"
@@ -31,13 +32,15 @@
 </template>
 
 <script>
+import { Modal } from "bootstrap";
 import toDoListRepository from "../repositories/toDoListRepository";
+import { toggleDesktopTask } from "../helpers/desktopTaskCompletion.js";
 import { isTaskStriking } from "../helpers/taskStrike.js";
-import moment from "moment";
+import taskCardMeta from "./taskCardMeta.vue";
 import linkifyStr from 'linkify-string';
 
 export default {
-  components: {},
+  components: { taskCardMeta },
   props: {
     toDo: { required: true, type: Object },
     index: { required: true, type: Number },
@@ -53,6 +56,17 @@ export default {
   },
   methods: {
     isTaskStriking,
+    completeInline(event) {
+      const origin = event.currentTarget.querySelector(".cicle-icon") || event.currentTarget;
+      toggleDesktopTask(this, this.toDoListId, this.toDo, origin, event, () => {
+        const overlay = document.getElementById("todo-item-active");
+        if (overlay) overlay.style.display = "none";
+      });
+    },
+    openDetailsFromKeyboard(event) {
+      this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.toDo, index: this.index });
+      Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false }).show(event?.currentTarget);
+    },
     editToDo: function () {
       this.text = this.toDo.text;
       this.editing = true;
@@ -81,11 +95,6 @@ export default {
     onDragleave: function () {
       this.todoDragHover = false;
     },
-    timeFormat: function (date) {
-      if (date) {
-        return moment(date, "HH:mm").format("hh:mm a");
-      }
-    },
     showToDoItem: function () {
       var activeTodo = {
         toDo: this.toDo,
@@ -98,7 +107,9 @@ export default {
 
       const activeTodoItem = document.getElementById("todo-item-active");
       this.$nextTick(function () {
-        const bounding = this.$refs.itemContainer.getBoundingClientRect();
+        const anchor = this.$refs.itemContainer;
+        if (!anchor?.isConnected || this.$store.getters.activeTodo.container !== anchor || !activeTodoItem) return;
+        const bounding = anchor.getBoundingClientRect();
         activeTodoItem.style.width = `${bounding.width}px`;
         activeTodoItem.style.top = `${bounding.y}px`;
         activeTodoItem.style.left = `${bounding.x}px`;
@@ -186,10 +197,10 @@ export default {
 }
 
 .checked-todo {
-  color: #acacac;
+  color: var(--week-muted, #526075);
 
   .dark-theme & {
-    color: #636363;
+    color: var(--week-muted, #a7b6c8);
   }
 }
 
@@ -260,6 +271,24 @@ export default {
 }
 
 .todo-item-container.compact-view {
-  height: 26px;
+  min-height: 26px;
 }
+.inline-todo-item .item-text { display: flex; align-items: center; min-width: 0; height: auto; }
+.task-card-content { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; min-width: 0; }
+.inline-todo-item .task-title-ink { flex: 1 1 5em; min-width: 0; }
+.inline-todo-item .compact-view .task-card-content { flex-wrap: nowrap; }
+.inline-todo-item .compact-view .task-title-ink { white-space: nowrap; }
+.inline-todo-item .compact-view .task-card-meta { flex: 0 1 auto; }
+.inline-task-details { flex: none; align-self: center; min-width: 26px; min-height: 24px; margin-inline-end: 4px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--week-muted, currentColor); }
+.inline-task-details:hover { background: var(--week-petal, rgba(128,128,128,.16)); }
+.inline-task-details:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
+.inline-todo-item .item-text.compact-view .task-title-ink { overflow: hidden; text-overflow: ellipsis; }
+.inline-task-check {
+  display: inline-grid; place-items: center; vertical-align: middle; min-width: 36px;
+  min-height: max(22px, calc(var(--task-row-height, 34px) - 2 * var(--task-row-pad, 3px) - 4px));
+  padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer;
+}
+.inline-task-check .cicle-icon { margin: 0; }
+.inline-task-check:hover { background: var(--week-petal, rgba(128,128,128,.16)); }
+.inline-task-check:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
 </style>

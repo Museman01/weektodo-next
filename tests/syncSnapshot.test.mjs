@@ -21,3 +21,12 @@ test("sync never silently resolves concurrent or first-contact differences", () 
   assert.equal(syncDecision({localDigest:"c", remoteDigest:"b", remoteEtag:"B", baseline}), "review");
   assert.equal(syncDecision({localDigest:"b", remoteDigest:"b", remoteEtag:"B", baseline}), "current");
 });
+
+test("uses content to detect changes and treats a broken strong validator as a conflict", () => {
+  const baseline = { digest: "a", etag: '"A"' };
+  // Some servers change ETags on a metadata-only update.
+  assert.equal(syncDecision({localDigest:"b", remoteDigest:"a", remoteEtag:'"B"', baseline}), "upload");
+  // A strong revision reused for changed contents is not safe for a conditional write.
+  assert.equal(syncDecision({localDigest:"a", remoteDigest:"b", remoteEtag:'"A"', baseline}), "review");
+  assert.equal(syncDecision({localDigest:"c", remoteDigest:"b", remoteEtag:'"A"', baseline}), "review");
+});

@@ -7,7 +7,7 @@
   100% { opacity: 1; translate: 0 0; }
 }
 @keyframes settings-theme-in {
-  from { opacity: .65; translate: 0 5px; }
+  from { opacity: .88; translate: 0 2px; }
   to { opacity: 1; translate: 0 0; }
 }
 @keyframes settings-group-in {
@@ -15,7 +15,7 @@
   to { opacity: 1; translate: 0 0; }
 }
 
-#app-container #configModal {
+#app-container :is(#configModal, #welcomeModal) {
   --settings-bg: var(--week-raised, #f4f7fa);
   --settings-sheet: var(--week-canvas, #fbfdfe);
   --settings-row: var(--week-surface, #f1f5f8);
@@ -31,7 +31,93 @@
   --settings-card-radius: 18px;
   --settings-gutter: clamp(17px, 3vw, 28px);
   --settings-curve: cubic-bezier(.16,.83,.24,1);
+  --control-curve: cubic-bezier(.22, .66, .32, 1);
+  --control-settle: cubic-bezier(.27, .69, .32, 1.13);
+  --control-travel: 345ms;
+  --control-color-time: 225ms;
 
+  :is(.settings-icon-button, .settings-action-row, .pwa-install-button, .welcome-style-card, .btn-footer > .btn) {
+    transition: background-color var(--control-color-time) var(--control-curve),
+      color var(--control-color-time) var(--control-curve),
+      border-color var(--control-color-time) var(--control-curve);
+  }
+  .settings-options, .settings-card {
+    background: var(--settings-row); border: 1px solid var(--settings-stroke); border-radius: var(--settings-card-radius); min-width: 0;
+  }
+  .settings-card { padding: 12px; }
+  .settings-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    min-height: 54px; padding: 9px 12px; font-size: 14px;
+  }
+  .settings-row + .settings-row { border-top: 1px solid var(--settings-stroke); }
+  .settings-row-label { min-width: 0; cursor: pointer; line-height: 1.35; }
+  .settings-row-label small { display: block; color: var(--settings-muted); font-size: 11px; margin-top: 4px; }
+  .settings-switch {
+    position: relative; display: grid; align-items: center; min-width: 48px; min-height: 44px;
+    padding: 0; margin: 0; flex: 0 0 auto; touch-action: manipulation;
+  }
+  .settings-switch .form-check-input {
+    position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0;
+    opacity: 0; cursor: pointer; animation: none;
+  }
+  .settings-switch-track {
+    position: relative; display: block; width: 48px; height: 28px; border-radius: 999px;
+    border: 2px solid var(--settings-muted); background: var(--settings-sheet);
+    transition: background-color var(--control-color-time) var(--control-curve),
+      border-color var(--control-color-time) var(--control-curve);
+  }
+  .settings-switch-thumb {
+    --thumb-offset: 0px;
+    --thumb-size: .8;
+    position: absolute; inset-block-start: calc(50% - 10px); inset-inline-start: 3px;
+    display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+    color: var(--settings-accent); background: var(--settings-muted);
+    translate: var(--thumb-offset) 0; scale: var(--thumb-size);
+    transition: translate var(--control-travel) var(--control-settle),
+      scale 270ms var(--control-settle),
+      background-color var(--control-color-time) var(--control-curve);
+  }
+  .settings-switch-thumb i {
+    opacity: 0; font-size: 13px; scale: .86;
+    transition: opacity var(--control-color-time) var(--control-curve),
+      scale 240ms var(--control-settle);
+  }
+  .settings-switch .form-check-input:checked + .settings-switch-track {
+    background: var(--settings-accent); border-color: var(--settings-accent);
+  }
+  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
+    --thumb-offset: 18px;
+    --thumb-size: 1;
+    background: var(--settings-on-accent);
+  }
+  .settings-switch .form-check-input:active:not(:disabled) + .settings-switch-track .settings-switch-thumb {
+    --thumb-size: 1.045 .92;
+    transition-duration: var(--control-travel), 115ms, var(--control-color-time);
+    transition-timing-function: var(--control-settle), var(--control-curve), var(--control-curve);
+  }
+  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb i {
+    opacity: 1; scale: 1;
+  }
+  .settings-switch:dir(rtl) .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
+    --thumb-offset: -18px;
+  }
+  .settings-switch .form-check-input:focus-visible + .settings-switch-track {
+    outline: 2px solid var(--settings-accent); outline-offset: 3px;
+  }
+  .settings-switch .form-check-input:disabled + .settings-switch-track { opacity: .55; }
+
+  /* Theme switches slide without the press squash or spring overshoot. */
+  :is(#setting-darkTheme, #welcome-dark-mode) + .settings-switch-track .settings-switch-thumb {
+    scale: 1;
+    transition: translate var(--control-travel) var(--control-curve),
+      background-color var(--control-color-time) var(--control-curve);
+  }
+  :is(#setting-darkTheme, #welcome-dark-mode) + .settings-switch-track .settings-switch-thumb i {
+    scale: 1; transition: opacity var(--control-color-time) var(--control-curve);
+  }
+}
+
+#app-container #configModal {
   .modal-dialog {
     max-width: min(942px, calc(100vw - 36px));
     transition: transform 260ms var(--settings-curve), opacity 190ms ease;
@@ -103,55 +189,10 @@
   .settings-category-heading p, .settings-group-note { margin: 0 0 9px; color: var(--settings-muted); font-size: 13px; }
   .settings-group { min-width: 0; margin-bottom: 17px; }
   .settings-group h3 { margin: 0 0 7px; font-size: 14px; font-weight: 680; }
-  .settings-options, .settings-card {
-    background: var(--settings-row); border: 1px solid var(--settings-stroke); border-radius: var(--settings-card-radius); min-width: 0;
-  }
-  .settings-card { padding: 12px; }
   .settings-sync-card { padding: 0; }
   .settings-theme-card { margin-top: 13px; }
   .settings-theme-card .background-picker { margin-bottom: 0 !important; }
-  .settings-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    min-height: 54px; padding: 9px 12px; font-size: 14px;
-  }
-  .settings-row + .settings-row, .settings-action-row + .settings-action-row { border-top: 1px solid var(--settings-stroke); }
-  .settings-row-label { min-width: 0; cursor: pointer; line-height: 1.35; }
-  .settings-row-label small { display: block; color: var(--settings-muted); font-size: 11px; margin-top: 4px; }
-  .settings-switch {
-    position: relative; display: grid; align-items: center; min-width: 48px; min-height: 44px;
-    padding: 0; margin: 0; flex: 0 0 auto;
-  }
-  .settings-switch .form-check-input {
-    position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0;
-    opacity: 0; cursor: pointer; animation: none;
-  }
-  .settings-switch-track {
-    position: relative; display: block; width: 48px; height: 28px; border-radius: 999px;
-    border: 2px solid var(--settings-muted); background: var(--settings-sheet);
-    transition: background-color var(--m3-fast-effects-time) var(--m3-fast-effects),
-      border-color var(--m3-fast-effects-time) var(--m3-fast-effects);
-  }
-  .settings-switch-thumb {
-    position: absolute; inset: 50% auto auto 3px; display: grid; place-items: center;
-    width: 20px; height: 20px; border-radius: 50%; color: var(--settings-accent);
-    background: var(--settings-muted); transform: translate(0, -50%) scale(.75);
-    transition: transform var(--m3-fast-spatial-time) var(--m3-fast-spatial),
-      background-color var(--m3-fast-effects-time) var(--m3-fast-effects);
-  }
-  .settings-switch-thumb i {
-    opacity: 0; font-size: 13px;
-    transition: opacity var(--m3-fast-effects-time) var(--m3-fast-effects);
-  }
-  .settings-switch .form-check-input:checked + .settings-switch-track {
-    background: var(--settings-accent); border-color: var(--settings-accent);
-  }
-  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
-    transform: translate(18px, -50%) scale(1); background: var(--settings-on-accent);
-  }
-  .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb i { opacity: 1; color: var(--settings-accent); }
-  .settings-switch .form-check-input:focus-visible + .settings-switch-track {
-    outline: 2px solid var(--settings-accent); outline-offset: 3px;
-  }
+  .settings-action-row + .settings-action-row { border-top: 1px solid var(--settings-stroke); }
   #config-language input[type="radio"] { accent-color: var(--settings-accent); }
   .settings-view-hint { margin: 7px 2px 0; }
   .pwa-install-button {
@@ -166,7 +207,7 @@
   .pwa-install-button:focus-visible, .pwa-install-help summary:focus-visible {
     outline: 2px solid var(--settings-accent); outline-offset: 2px;
   }
-  .settings-switch .form-check-input:disabled + .settings-switch-track { opacity: .55; }
+
   .pwa-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
   .pwa-settings-copy { flex: 1 1 12rem; }
   .pwa-settings h3 { margin: 0 0 3px; }
@@ -222,34 +263,52 @@
   }
   .theme-categories {
     position: relative; isolation: isolate; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr;
-    width: max-content; max-width: 100%; background: var(--settings-sheet);
+    width: max-content; max-width: 100%; background: var(--settings-sheet); touch-action: manipulation;
     border: 1px solid var(--settings-stroke); border-radius: 999px; padding: 3px; flex-shrink: 0;
   }
   .theme-categories::before {
-    content: ""; position: absolute; z-index: -1; inset: 3px auto 3px 3px; width: calc(50% - 3px);
-    border-radius: 999px; background: var(--settings-accent);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
-    transition: transform var(--m3-fast-spatial-time) var(--m3-fast-spatial),
-      background-color var(--m3-fast-effects-time) var(--m3-fast-effects);
+    content: ""; position: absolute; z-index: -1; inset-block: 3px; inset-inline-start: 3px;
+    width: calc(50% - 3px); border-radius: 999px;
+    background: var(--settings-tint);
+    background: color-mix(in srgb, var(--settings-accent) 17%, var(--settings-sheet));
+    transition: translate var(--control-travel) var(--control-settle),
+      background-color var(--control-color-time) var(--control-curve);
   }
   .settings-density-card .settings-group-note { margin: 10px 0 0; }
   .theme-categories[data-group="compact"]::before,
-  .theme-categories[data-group="traditional"]::before { transform: translateX(100%); }
+  .theme-categories[data-group="traditional"]::before { translate: 100% 0; }
+  .theme-categories:dir(rtl):is([data-group="compact"], [data-group="traditional"])::before { translate: -100% 0; }
   .theme-categories button {
-    border: 0; border-radius: 999px; background: transparent; color: var(--settings-muted);
+    border: 0; border-radius: 999px; background: transparent; color: var(--settings-ink);
     min-height: 36px; min-width: 78px; padding-inline: 9px; font-size: 12px; font-weight: 650;
     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-    transition: color var(--m3-fast-effects-time) var(--m3-fast-effects),
-      scale var(--m3-fast-spatial-time) var(--m3-fast-spatial);
+    transition: scale 235ms var(--control-settle);
   }
-  .theme-categories button[aria-pressed="true"] { color: var(--settings-on-accent); }
+  .task-density-options { width: min(100%, 330px); }
+  .task-density-options button { min-width: 0; min-height: 44px; padding-inline: 4px; gap: 2px; }
+  .task-density-options button .theme-segment-check { flex-basis: 12px; width: 12px; font-size: 12px; }
+  @media (max-width: 420px) {
+    .task-density-options button .theme-segment-check { display: none; }
+  }
+  .task-density-options::before { width: calc((100% - 6px) / 3); }
+  .task-density-options[data-group="default"]::before { translate: 100% 0; }
+  .task-density-options[data-group="compact"]::before { translate: 200% 0; }
+  .task-density-options:dir(rtl)[data-group="default"]::before { translate: -100% 0; }
+  .task-density-options:dir(rtl)[data-group="compact"]::before { translate: -200% 0; }
+  .theme-categories button:active { scale: .975; transition: scale 115ms var(--control-curve); }
   .theme-segment-check {
-    opacity: 0; scale: .75; flex: 0 0 14px; width: 14px; font-size: 14px;
-    transition: opacity var(--m3-fast-effects-time) var(--m3-fast-effects),
-      scale var(--m3-fast-spatial-time) var(--m3-fast-spatial);
+    opacity: 0; scale: .86; flex: 0 0 14px; width: 14px; font-size: 14px;
+    transition: opacity var(--control-color-time) var(--control-curve),
+      scale 260ms var(--control-settle);
   }
   .theme-categories button[aria-pressed="true"] .theme-segment-check { opacity: 1; scale: 1; }
   .theme-categories button:focus-visible { outline-offset: -2px; }
+  /* Keep actual theme buttons stationary. The selected indicator still slides. */
+  .background-picker .theme-categories { --control-settle: var(--control-curve); }
+  .background-picker .theme-categories button,
+  .background-picker .theme-categories button:active { scale: none; transition: color var(--control-color-time) var(--control-curve); }
+  .background-picker .theme-categories .theme-segment-check { scale: none; transition: opacity var(--control-color-time) var(--control-curve); }
+
   .settings-nav-row {
     transition: background-color var(--m3-fast-effects-time) var(--m3-fast-effects),
       color var(--m3-fast-effects-time) var(--m3-fast-effects),
@@ -257,10 +316,10 @@
   }
   .theme-current { display: inline-flex; flex-wrap: wrap; gap: 3px 5px; font-size: 12px; color: var(--settings-muted); }
   .theme-current strong { color: var(--settings-ink); font-weight: 650; }
-  .background-group--animated { animation: settings-theme-in 200ms var(--settings-curve) both; }
+  .background-group--animated { animation: settings-theme-in 240ms var(--settings-curve) both; }
 }
 
-#app-container.dark-theme #configModal {
+#app-container.dark-theme :is(#configModal, #welcomeModal) {
   --settings-bg: var(--week-raised, #202933);
   --settings-sheet: var(--week-canvas, #18212a);
   --settings-row: var(--week-surface, #252f39);
@@ -311,5 +370,98 @@
   #app-container #configModal .sync-settings > :not(summary) { animation: none !important; }
   #app-container #configModal .settings-nav-icon { scale: none !important; }
   #app-container #configModal .theme-categories::before { transition: none; }
+  #app-container #configModal :is(.theme-categories button, .theme-segment-check),
+  #app-container :is(#configModal, #welcomeModal) :is(.settings-switch-thumb, .settings-switch-thumb i, .settings-switch-track) { transition: none; }
+  #app-container :is(#configModal, #welcomeModal)
+  :is(.settings-icon-button, .settings-action-row, .pwa-install-button, .welcome-style-card, .btn-footer > .btn) { transition: none; }
+  #app-container #configModal .theme-categories button:active { scale: 1; }
+  #app-container :is(#configModal, #welcomeModal) .settings-switch .form-check-input:active + .settings-switch-track .settings-switch-thumb {
+    scale: .8;
+  }
+  #app-container :is(#configModal, #welcomeModal) .settings-switch .form-check-input:checked:active + .settings-switch-track .settings-switch-thumb {
+    scale: 1;
+  }
+  #app-container :is(#configModal, #welcomeModal) :is(#setting-darkTheme, #welcome-dark-mode) + .settings-switch-track .settings-switch-thumb {
+    scale: 1; transition: none;
+  }
+}
+@media (forced-colors: active) {
+  #app-container #configModal .theme-categories button[aria-pressed="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
+  #app-container :is(#configModal, #welcomeModal) .settings-switch .form-check-input:checked + .settings-switch-track { border-color: Highlight; }
 }
 
+
+/* Liquid glass settings are a single frosted shell with inset, refractive
+   surfaces rather than the solid Material settings sheet. Text stays on
+   a sufficiently opaque layer, and nested controls don't stack blur. */
+#app-container[data-background-family="glass"] #configModal {
+  --settings-radius: 34px;
+  --settings-card-radius: 23px;
+  --settings-stroke: color-mix(in srgb, var(--week-line) 68%, var(--glass-edge));
+  --settings-sheet: color-mix(in srgb, var(--week-floor) 86%, transparent);
+  --settings-row: color-mix(in srgb, var(--week-raised) 82%, transparent);
+  --settings-bg: color-mix(in srgb, var(--week-surface) 72%, transparent);
+  --liquid-rim: inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 var(--glass-reflection);
+  --liquid-gloss: var(--glass-coat, none), linear-gradient(140deg, var(--glass-reflection), transparent 60%);
+  .week-settings-surface {
+    background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--week-bloom) 31%, transparent), transparent 58%),
+      radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--week-petal) 25%, transparent), transparent 60%),
+      var(--liquid-gloss), var(--settings-sheet);
+    border-color: var(--glass-edge); box-shadow: var(--liquid-rim), 0 19px 56px var(--glass-shadow);
+    -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+  }
+  .week-settings-header {
+    background: var(--liquid-gloss), color-mix(in srgb, var(--week-raised) 47%, transparent);
+    border-bottom: 1px solid var(--settings-stroke);
+    box-shadow: inset 0 1px 0 var(--glass-reflection);
+  }
+  .settings-icon-button {
+    border-radius: 50%; border-color: var(--glass-edge);
+    background: var(--liquid-gloss), var(--settings-row);
+    box-shadow: var(--liquid-rim);
+  }
+  .week-settings-layout { grid-template-columns: minmax(202px, 244px) minmax(0, 1fr); }
+  .settings-navigation {
+    margin: 10px 0 10px 10px; padding: 13px 10px;
+    border: 1px solid var(--glass-edge); border-radius: 25px;
+    background: var(--liquid-gloss), var(--settings-bg); box-shadow: var(--liquid-rim), 0 3px 14px var(--glass-shadow);
+  }
+  .settings-nav-row { border-radius: 18px; }
+  .settings-nav-icon {
+    border-radius: 14px; border: 1px solid var(--glass-edge);
+    background: var(--liquid-gloss), var(--settings-row);
+    box-shadow: var(--liquid-rim); color: var(--settings-accent);
+  }
+  .settings-nav-row:hover, .settings-nav-row[aria-current="page"] {
+    background: var(--liquid-gloss), color-mix(in srgb, var(--week-petal) 68%, var(--settings-sheet));
+    color: var(--settings-ink); border-color: var(--glass-edge); box-shadow: var(--liquid-rim);
+  }
+  .settings-nav-row[aria-current="page"] .settings-nav-icon {
+    scale: none; background: var(--liquid-gloss), color-mix(in srgb, var(--week-raised) 76%, transparent);
+  }
+  .settings-content { background: transparent; }
+  .settings-card, .settings-options, .settings-startup-picker .planner-select-trigger {
+    background: var(--liquid-gloss), var(--settings-row);
+    border-color: var(--glass-edge); box-shadow: var(--liquid-rim), 0 3px 10px color-mix(in srgb, var(--glass-shadow) 65%, transparent);
+  }
+  .settings-row + .settings-row { border-top-color: var(--settings-stroke); }
+  .settings-switch-track { box-shadow: inset 0 1px 2px var(--glass-shadow); }
+}
+@media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  #app-container[data-background-family="glass"] #configModal {
+    --settings-radius: 30px 30px 15px 15px;
+    .settings-navigation { margin: 7px; height: calc(100% - 14px); padding: 10px 7px max(18px, env(safe-area-inset-bottom)); }
+    .settings-nav-row { background: var(--liquid-gloss), var(--settings-row); border-color: var(--glass-edge); margin-top: 5px; }
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #app-container[data-background-family="glass"] #configModal {
+    --settings-sheet: var(--week-floor); --settings-row: var(--week-raised);
+    --settings-bg: var(--week-surface); --settings-stroke: var(--week-line);
+    --liquid-rim: none; --liquid-gloss: none;
+    .week-settings-surface, .week-settings-header, .settings-navigation,
+    .settings-card, .settings-options, .settings-startup-picker .planner-select-trigger,
+    .settings-icon-button, .settings-nav-icon { background: var(--settings-sheet); border-color: var(--week-line); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .settings-nav-row:hover, .settings-nav-row[aria-current="page"] { background: var(--week-petal); border-color: var(--week-line); box-shadow: none; }
+  }
+}

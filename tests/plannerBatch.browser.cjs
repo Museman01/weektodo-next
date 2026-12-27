@@ -1,0 +1,62 @@
+const assert = require("node:assert/strict");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+  try {
+    const context=await browser.newContext({viewport:{width:320,height:800},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    const page=await context.newPage(), errors=[];
+    page.on("pageerror", e=>errors.push(e.message));
+    await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+    const welcome=page.locator("#welcomeModal");
+    await welcome.getByRole("button",{name:/Next/}).waitFor();
+    for(let i=0;i<3;i++) await welcome.getByRole("button",{name:/Next/}).click();
+    await welcome.getByRole("button",{name:"Start planning"}).click();
+    await welcome.waitFor({state:"hidden"});
+    const mobile=page.locator(".phone-planner"), form=page.locator(".quick-add");
+    for(const title of ["BatchFirst","BatchSecond","BatchCompleted"]) {
+      await mobile.locator(".phone-add").click();
+      await form.locator("#quick-add-title").fill(title);
+      await form.locator(".quick-add-submit").click();
+      await form.waitFor({state:"hidden"});
+      await mobile.getByText(title,{exact:true}).waitFor();
+    }
+    await mobile.getByRole("checkbox",{name:"Toggle completion for BatchCompleted"}).click();
+    await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"attached"});
+    const dismiss=page.locator(".task-undo-notice .task-undo-close");
+    if(await dismiss.isVisible()) await dismiss.click();
+    const start=mobile.getByRole("button",{name:"Select tasks",exact:true});
+    await start.click();
+    const batch=mobile.locator(".batch-form");
+    const all=batch.getByRole("button",{name:"Select all unfinished"});
+    const clear=batch.getByRole("button",{name:"Clear",exact:true});
+    const count=batch.getByRole("status");
+    await all.click();
+    assert.equal(await count.textContent(),"2 selected");
+    assert.equal(await mobile.getByRole("checkbox",{name:"Select BatchFirst"}).isChecked(),true);
+    assert.equal(await mobile.getByRole("checkbox",{name:"Select BatchSecond"}).isChecked(),true);
+    await clear.click();
+    assert.equal(await count.textContent(),"0 selected");
+    await all.click();
+    await mobile.getByRole("checkbox",{name:"Select BatchSecond"}).uncheck();
+    assert.equal(await count.textContent(),"1 selected");
+    await batch.getByRole("button",{name:"Cancel"}).click();
+    await page.waitForFunction(()=>document.activeElement?.classList.contains("batch-start"));
+    await start.click();
+    await all.click();
+    assert.equal(await count.textContent(),"2 selected");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await batch.getByRole("button",{name:"Reschedule"}).click();
+    const undo=page.locator(".task-undo-notice .task-undo-apply");
+    await undo.waitFor({state:"visible"});
+    await mobile.getByText("BatchFirst",{exact:true}).waitFor({state:"detached"});
+    await mobile.getByText("BatchSecond",{exact:true}).waitFor({state:"detached"});
+    // The explicitly excluded completed item remains on the source date.
+    await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"attached"});
+    await undo.click();
+    await mobile.getByText("BatchFirst",{exact:true}).waitFor();
+    await mobile.getByText("BatchSecond",{exact:true}).waitFor();
+    assert.deepEqual(errors,[]);
+    console.log("320px batch selection, partial deselection, cancel focus, reschedule excluding completed and undo passed.");
+    await context.close();
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1});

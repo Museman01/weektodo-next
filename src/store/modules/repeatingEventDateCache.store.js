@@ -1,54 +1,27 @@
 import { rrulestr } from "rrule";
-import moment from "moment";
+import { recurrenceWindow, appendRuleDates, replaceRuleDates } from "../../helpers/recurrenceWindow.mjs";
 
-const state = {
-  repeatingEventDateCache: {},
-};
-
+const state = { repeatingEventDateCache: {} };
 const getters = {
-  repeatingEventDateCache(state) {
-    return state.repeatingEventDateCache;
-  },
+  repeatingEventDateCache(state) { return state.repeatingEventDateCache; },
 };
+
+const datesFor = (event, start, end) => rrulestr(event.repeating_rule).between(start, end, true);
 
 const mutations = {
   resetRepeatingEventDateCache(state) {
     state.repeatingEventDateCache = {};
   },
   loadRepeatingEventDateCache(state, repeatingEventList) {
-    var today = new Date();
-    var future_date = new Date();
-
-    future_date.setFullYear(today.getFullYear() + 10);
-    for (const [id, re] of Object.entries(repeatingEventList)) {
-      const rule = rrulestr(re.repeating_rule);
-      rule.between(today, future_date).forEach((date) => {
-        if (state.repeatingEventDateCache[moment.utc(date).format("YYYYMMDD")]) {
-          state.repeatingEventDateCache[moment.utc(date).format("YYYYMMDD")].push(id);
-        } else {
-          state.repeatingEventDateCache[moment.utc(date).format("YYYYMMDD")] = [id];
-        }
-      });
-    }
+    const [start, end] = recurrenceWindow();
+    const cache = {};
+    for (const [id, event] of Object.entries(repeatingEventList)) appendRuleDates(cache, id, datesFor(event, start, end));
+    state.repeatingEventDateCache = cache;
   },
-  addRepeatingEventToDateCache(state, re) {
-    var today = new Date();
-    var future_date = new Date();
-    future_date.setFullYear(today.getFullYear() + 10);
-    const rule = rrulestr(re.repeating_rule);
-    rule.between(today, future_date).forEach((date) => {
-      if (state.repeatingEventDateCache[moment.utc(date).format("YYYYMMDD")]) {
-        state.repeatingEventDateCache[moment.utc(date).format("YYYYMMDD")].push(re.id);
-      } else {
-        state.repeatingEventDateCache[moment.utc(date).format("YYYYMMDD")] = [re.id];
-      }
-    });
+  addRepeatingEventToDateCache(state, event) {
+    const [start, end] = recurrenceWindow();
+    replaceRuleDates(state.repeatingEventDateCache, event.id, datesFor(event, start, end));
   },
 };
 
-export default {
-  namespaced: false,
-  state,
-  getters,
-  mutations,
-};
+export default { namespaced: false, state, getters, mutations };

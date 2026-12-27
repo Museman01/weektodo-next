@@ -39,7 +39,7 @@ test("modern palettes define distinct light and dark backgrounds", () => {
 
 test("modern and traditional each keep one coherent set of selectable choices", () => {
   assert.deepEqual(backgroundGroups.map((group) => group.id), ["modern", "traditional"]);
-  assert.equal(new Set(backgroundNames).size, 29);
+  assert.equal(new Set(backgroundNames).size, 34);
   assert.equal(getBackgroundFamily("glassFrost"), "glass");
   assert.equal(getBackgroundFamily("paper"), "flat");
   assert.equal(getBackgroundFamily("classic"), "flat");
@@ -52,6 +52,9 @@ test("white and beige paper are different flat palettes with readable text", () 
   assert.equal(getBackgroundFamily("white"), "flat");
   assert.equal(getBackgroundFamily("paper"), "flat");
   assert.equal(backgroundTokens("white")["--week-canvas"], "#ffffff");
+  const darkWhite = backgroundTokens("white", true);
+  assert.equal(darkWhite["--week-canvas"], "#000000");
+  assert.notEqual(darkWhite["--week-surface"], darkWhite["--week-canvas"]);
   assert.match(backgroundTokens("paper")["--week-canvas"], /^#[a-f0-9]{6}$/);
   assert.notEqual(backgroundTokens("paper")["--week-canvas"], backgroundTokens("white")["--week-canvas"]);
   for (const name of ["white", "paper"]) for (const dark of [false, true]) {
@@ -105,5 +108,38 @@ test("expressive accents remain crisp on calm backgrounds in both modes", () => 
     assert.ok(contrast(t["--week-primary"], t["--week-raised"]) >= 4.5, id);
     assert.ok(spread(t["--week-canvas"]) <= 22, id);
     assert.ok(spread(t["--week-spark"]) >= 55, id);
+  }
+});
+
+test("five additional glass finishes retain legibility and distinct material signatures", () => {
+  const ids = ["glassPearl", "glassJade", "glassAmber", "glassSmoke", "glassRose"];
+  for (const dark of [false, true]) {
+    const glassIds = backgroundNames.filter(name => getBackgroundFamily(name) === "glass");
+    assert.equal(glassIds.length, 10);
+    const all = glassIds.map(id => backgroundTokens(id, dark));
+    assert.equal(new Set(all.map(t => t["--glass-filter"])).size, 9); // Frost and Dusk share glass geometry.
+    const finishes = ids.map(id => backgroundTokens(id, dark));
+    assert.equal(new Set(finishes.map(t => t["--glass-coat"])).size, 5);
+    assert.equal(new Set(finishes.map(t => t["--glass-surface"])).size, 5);
+    for (const [i,t] of finishes.entries()) {
+      assert.match(t["--glass-coat"], /gradient/);
+      for (const [a,b] of [["surface","ink"],["canvas","ink"],["surface","muted"],["primary","onPrimary"],["bloom","onBloom"],["petal","onPetal"]]) {
+        assert.ok(contrast(t["--week-"+a],t["--week-"+b]) >= 4.5, ids[i]+" "+a+"/"+b+" "+dark);
+      }
+    }
+    assert.equal(backgroundTokens("lagoon",dark)["--glass-coat"],undefined);
+    assert.equal(backgroundTokens("glassClear",dark)["--glass-coat"],undefined);
+  }
+});
+
+test("all glass finishes use restrained sheen and rim opacity in both modes", () => {
+  const alpha = value => Number(value.match(/, ([.0-9]+)\)$/)[1]);
+  for (const name of backgroundNames.filter(name => getBackgroundFamily(name) === "glass")) {
+    for (const dark of [false,true]) {
+      const tokens=backgroundTokens(name,dark);
+      assert.ok(alpha(tokens["--glass-reflection"]) <= (dark ? 0.10 : 0.19), name);
+      assert.ok(alpha(tokens["--glass-edge"]) <= (dark ? 0.19 : 0.50), name);
+      assert.ok(alpha(tokens["--glass-reflection"]) < alpha(tokens["--glass-edge"]), name);
+    }
   }
 });

@@ -3,22 +3,24 @@
     @dragstart="startDrag($event, activeTodo.toDo, activeTodo.index)" @dragend="endDrag()" @wheel="movingWheel"
     :class="{ 'dragging': todoDragging, 'task-pill--completed': activeTodo.toDo.checked }" @mouseleave="hideToDoItem">
     <div class="d-flex">
-      <span class="noselect item-text" :class="{ 'checked-todo': activeTodo.toDo.checked }" style="flex-grow: 1"
-        @click="checkTodoClickhandler" @click.middle="showToDoDetails">
-        <span v-if="activeTodo.toDo.color != 'none'" class="cicle-icon" :style="'color: ' + activeTodo.toDo.color" :class="{
+      <span class="noselect item-text" :class="{ 'checked-todo': activeTodo.toDo.checked }"
+        @click="activateTask" @click.middle="showToDoDetails">
+        <button type="button" class="task-completion-target" :aria-label="$t('pwa.completeTask', { task: activeTodo.toDo.text })"
+          :aria-pressed="!!activeTodo.toDo.checked" @click.stop="checkTodoClickhandler">
+        <span v-if="activeTodo.toDo.color && activeTodo.toDo.color !== 'none'" class="cicle-icon" :style="'color: ' + activeTodo.toDo.color" :class="{
           'bi-check-circle-fill': activeTodo.toDo.checked,
           'bi-circle-fill': !activeTodo.toDo.checked,
         }"></span>
         <span v-else class="cicle-icon"
           :class="{ 'bi-check-circle': activeTodo.toDo.checked, 'bi-circle': !activeTodo.toDo.checked, }"></span>
-        <span class="task-title-ink" :class="{ 'task-title-ink--done': activeTodo.toDo.checked, 'task-title-ink--sweeping': activeTodo.toDo.checked && isTaskStriking(activeTodo.toDo) }" v-html="todoText"></span>
-        <span class="time-details"> {{ timeFormat(activeTodo.toDo.time) }}
-          <div class="alarm-indicator"
-            :class="{ 'show-alarm-indicator': notificationIndicator && activeTodo.toDo.alarm }"></div>
-        </span>
+        </button>
+        <span class="task-title-ink" :title="activeTodo.toDo.text" :class="{ 'task-title-ink--done': activeTodo.toDo.checked, 'task-title-ink--sweeping': activeTodo.toDo.checked && isTaskStriking(activeTodo.toDo) }" v-html="todoText"></span>
+        <task-card-meta class="active-card-meta" :task="activeTodo.toDo" :show-alarm="notificationIndicator" />
       </span>
-      <i class="bi-three-dots todo-item-menu" type="button" @click="showToDoDetails"></i>
-      <i class="bi-x todo-item-remove" @click="removeTodo"></i>
+      <button type="button" class="todo-item-menu" :aria-label="$t('pwa.taskDetails', { task: activeTodo.toDo.text })"
+        @click="showToDoDetails"><i class="bi-three-dots" aria-hidden="true"></i></button>
+      <button type="button" class="todo-item-remove" :aria-label="$t('taskCard.delete', { task: activeTodo.toDo.text })"
+        @click="removeTodo"><i class="bi-x" aria-hidden="true"></i></button>
     </div>
 
     <div v-if="activeTodo.toDo.subTaskList && activeTodo.toDo.subTaskList.length > 0" class="todo-item-sub-tasks">
@@ -39,18 +41,19 @@
 
 <script>
 import toDoListRepository from "../repositories/toDoListRepository";
-import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
+import { isTaskStriking } from "../helpers/taskStrike.js";
 import { completionCue } from "../helpers/uiMotion.mjs";
+import { toggleDesktopTask } from "../helpers/desktopTaskCompletion.js";
 import { Modal } from "bootstrap";
+import { canUseTaskPanel } from "../helpers/taskDetailsLayout.mjs";
+import { shouldCompleteParent } from "../helpers/subtaskCompletion.mjs";
 import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
-import moment from "moment";
+import taskCardMeta from "./taskCardMeta.vue";
 import notifications from "../helpers/notifications";
 import linkifyStr from 'linkify-string';
-import ClickHandler from "@manuelernestog/click-handler";
-import tasksHelper from "../helpers/tasksHelper";
 
 export default {
-  components: {},
+  components: { taskCardMeta },
   props: {
     activeTodo: { required: true, type: Object }
   },
@@ -60,7 +63,6 @@ export default {
       todoDragHover: false,
       todoDragging: false,
       options: { target: '_blank', defaultProtocol: 'https' },
-      clickhandler: new ClickHandler(),
       scrollingTimeOut: null
     };
   },
@@ -77,42 +79,25 @@ export default {
       offerTaskUndo(this, "deleted", before, toDoListId);
       this.hideToDoItem();
     },
+    activateTask(event) {
+      if (event.target.closest("a")) return;
+      if (canUseTaskPanel(this.$store.getters.config.fullscreenToDoModal)) this.showToDoDetails();
+      else this.checkTodoClickhandler(event);
+    },
     showToDoDetails: function () {
       this.$store.commit("actionsSelectedTodoIdUpdate", {
         toDo: this.activeTodo.toDo,
         index: this.activeTodo.index,
       });
 
-      let modal = new Modal(document.getElementById("toDoModal"), { keyboard: false });
-      modal.show();
+      const modal = Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false });
+      modal.show(this.activeTodo.container?.querySelector(".inline-task-details") || document.activeElement);
     },
-    checkTodoClickhandler: function (e) {
-      if (e.target.href) return;
-
-      const { toDoListId: id, index, toDo } = this.activeTodo;
-      const before = taskPosition(this.$store.getters.todoLists[id], index);
-      if (!before || before.task !== toDo) return;
-      if (!toDo.checked) markTaskStrike(toDo);
-      this.$store.commit("checkTodo", { toDoListId: id, index });
-      const origin = e.currentTarget?.querySelector(".cicle-icon") || e.currentTarget;
-      this.clickhandler.handle(() => { this.checkToDo(id, index, origin, before) }, this.activeTodo.edit, `${id}${index}`);
-    },
-    checkToDo: function (toDoListId, index, origin, before) {
-      const tasks = this.$store.getters.todoLists[toDoListId];
-      if (tasks?.[index] !== before.task) return;
-      if (tasks[index].checked) completionCue(origin, tasks.every((task) => task.checked));
-      if (tasks?.[index]?.checked && this.$store.getters.config.moveCompletedTaskToBottom) {
-        this.$refs.currentTodo.style.display = `none`;
-        this.$store.commit("moveTodoToEnd", { toDoListId: toDoListId, index: index, });
-      }
-      if (this.$store.getters.config.autoReorderTasks) {
-        this.$refs.currentTodo.style.display = `none`;
-        toDoListRepository.update(toDoListId, tasksHelper.reorderTasksList(this.$store.getters.todoLists[toDoListId]));
-      } else {
-        toDoListRepository.update(toDoListId, this.$store.getters.todoLists[toDoListId]);
-      }
-      notifications.refreshDayNotifications(this, toDoListId);
-      if (before.before.checked !== before.task.checked) offerTaskUndo(this, "checked", before, toDoListId);
+    checkTodoClickhandler(event) {
+      if (event.target.closest("a")) return;
+      const { toDoListId: id, toDo } = this.activeTodo;
+      const origin = event.currentTarget?.querySelector(".cicle-icon") || event.currentTarget;
+      toggleDesktopTask(this, id, toDo, origin, event, this.hideToDoItem);
     },
     startDrag: function (event, item, index) {
       event.dataTransfer.dropEffect = "move";
@@ -137,18 +122,17 @@ export default {
       this.todoDragHover = false;
     },
     checkSubTask: function (subTask, index, e) {
-      if (e.target.href) return;
-
-      if (!e.target.value) subTask.checked = !subTask.checked;
-      if (subTask.checked) completionCue(e.currentTarget?.closest(".d-flex")?.querySelector("input") || e.currentTarget);
-      var todoList = this.activeTodo.toDo.subTaskList;
-      if (subTask.checked && this.moveSubtaskToBotttom) { todoList.push(todoList.splice(index, 1)[0]); }
-      toDoListRepository.update(this.activeTodo.toDoListId, this.$store.getters.todoLists[this.activeTodo.toDoListId]);
-    },
-    timeFormat: function (date) {
-      if (date) {
-        return moment(date, "HH:mm").format("hh:mm a");
+      if (e.target.closest("a")) return;
+      if (e.type === "click") subTask.checked = !subTask.checked;
+      const { toDoListId: id, toDo } = this.activeTodo;
+      const todoList = toDo.subTaskList;
+      if (subTask.checked) {
+        completionCue(e.currentTarget?.closest(".d-flex")?.querySelector("input") || e.currentTarget);
+        if (this.moveSubtaskToBotttom) todoList.push(todoList.splice(index, 1)[0]);
       }
+      if (shouldCompleteParent(toDo, subTask) &&
+          toggleDesktopTask(this, id, toDo, this.$refs.currentTodo?.querySelector(".cicle-icon"), null, this.hideToDoItem)) return;
+      toDoListRepository.update(id, this.$store.getters.todoLists[id]);
     },
     linkifyText: function (text) {
       return linkifyStr(text, this.options);
@@ -213,13 +197,23 @@ export default {
   }
 
   .item-text {
-    white-space: unset;
-    word-break: normal;
-    height: unset;
-    overflow-wrap: break-word;
-    word-wrap: break-word;
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    align-items: center;
+    height: auto;
     z-index: 1;
   }
+
+  .task-title-ink {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .task-completion-target, .todo-item-menu, .todo-item-remove { flex: none; }
+  .active-card-meta { flex: 0 1 auto; margin-inline-start: 5px; }
 }
 
 .todo-item.scrolling {
@@ -253,8 +247,9 @@ export default {
 
 .time-details {
   opacity: 0.6;
-  display: inline;
-  margin-left: 5px;
+  flex: none;
+  white-space: nowrap;
+  margin-inline-start: 5px;
 }
 
 .todo-item.checked-todo .time-details {
@@ -262,10 +257,10 @@ export default {
 }
 
 .checked-todo {
-  color: #acacac;
+  color: var(--week-muted, #526075);
 
   .dark-theme & {
-    color: #636363;
+    color: var(--week-muted, #a7b6c8);
   }
 }
 
@@ -282,6 +277,8 @@ export default {
   }
 }
 
+.todo-item-menu, .todo-item-remove { background: none; border: 0; padding: 0; align-self: center; min-width: 26px; min-height: 24px; border-radius: 8px; }
+.todo-item-menu:focus-visible, .todo-item-remove:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
 .todo-item-remove {
   font-size: 1.3rem;
   cursor: pointer;
@@ -375,4 +372,22 @@ export default {
 .bi-check-circle {
   opacity: 0.7;
 }
+</style>
+
+<style scoped>
+.task-completion-target {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  min-width: 36px;
+  min-height: max(22px, calc(var(--task-row-height, 34px) - 2 * var(--task-row-pad, 3px) - 4px));
+  border-radius: 8px;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+.task-completion-target:hover { background: var(--week-petal, rgba(128,128,128,.16)); }
+.task-completion-target .cicle-icon { margin: 0; }
+.task-completion-target:focus-visible { outline: 2px solid var(--week-primary, #377295); }
 </style>

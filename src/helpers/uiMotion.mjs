@@ -31,7 +31,7 @@ export function completionCue(anchor, total = false) {
     cue.append(point);
   }
   document.body.append(cue);
-  window.setTimeout(() => cue.remove(), total ? 485 : 375);
+  window.setTimeout(() => cue.remove(), total ? 535 : 420);
 }
 
 export function microFeedback(target, kind = "save") {

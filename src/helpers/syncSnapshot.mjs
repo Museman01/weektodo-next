@@ -43,7 +43,10 @@ export function syncDecision({ localDigest, remoteDigest, remoteEtag, baseline }
   if (localDigest === remoteDigest) return "current";
   if (!baseline) return "review";
   const localChanged = localDigest !== baseline.digest;
-  const remoteChanged = remoteEtag !== baseline.etag;
+  const remoteChanged = remoteDigest !== baseline.digest;
+  // A strong ETag must not identify different contents. Treat a broken
+  // server validator as a conflict rather than trusting its conditional PUT.
+  if (remoteChanged && remoteEtag === baseline.etag) return "review";
   if (localChanged && remoteChanged) return "review";
   if (localChanged) return "upload";
   if (remoteChanged) return "download";

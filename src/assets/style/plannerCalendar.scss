@@ -46,9 +46,11 @@
   width: 304px; max-width: calc(100vw - 48px); padding: 8px;
   background: var(--cal-surface); color: var(--cal-ink); border: 1px solid var(--cal-border);
   border-radius: 22px; box-shadow: 0 12px 30px rgba(7,21,36,.20);
-  animation: week-view-arrive 175ms var(--m3-fast-spatial) both;
+  --menu-origin: var(--menu-x, 20%) top; --menu-lift: 0 -7px;
 }
-#app-container .planner-date--side .planner-date-popover { top: 0; inset-inline-start: calc(100% + 8px); }
+#app-container .planner-date--side .planner-date-popover {
+  top: 0; inset-inline-start: calc(100% + 8px); --menu-origin: left top; --menu-lift: -5px 0;
+}
 #app-container .planner-date-header { display: grid; grid-template-columns: 40px minmax(0,1fr) 40px; align-items: center; gap: 2px; }
 #app-container .planner-date-header button { min-height: 40px; padding: 0 2px; border-radius: 14px; }
 #app-container .planner-date-header .planner-date-heading { font-size: 15px; font-weight: 680; }
@@ -65,4 +67,18 @@
 #app-container .planner-date button:disabled { opacity: .42; cursor: default; }
 .planner-date-footer { padding-top: 4px; display: flex; justify-content: flex-end; }
 #app-container .planner-date-footer button { padding: 4px 10px; min-height: 34px; border-radius: 999px; color: var(--cal-accent); font-size: 13px; }
-@media (prefers-reduced-motion: reduce) { #app-container .planner-date-popover { animation: none; } }
+
+/* Keep the footer reachable in a short touch viewport. */
+@media (max-height: 450px) and (pointer: coarse) {
+  #app-container .planner-date-popover {
+    padding: 6px;
+    max-block-size: calc(100dvh - 88px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #app-container .planner-date-header button { min-height: 36px; }
+  #app-container .planner-date-weekdays { padding-block: 4px; }
+  #app-container .planner-date-grid button,
+  #app-container .planner-date-periods button { min-height: 30px; }
+  #app-container .planner-date-footer button { min-height: 30px; }
+}
