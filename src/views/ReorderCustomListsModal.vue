@@ -4,7 +4,7 @@
       <div class="modal-content">
         <div class="modal-header">
           <h5 id="reorder-lists-title" class="modal-title">{{ $t('ui.reorderCustomLists') }}</h5>
-          <button type="button" class="list-order-control" data-bs-dismiss="modal" :aria-label="$t('ui.close')"><i class="bi-x-lg" aria-hidden="true"></i></button>
+          <button type="button" class="list-order-control" data-bs-dismiss="modal" :aria-label="$t('phone.close')"><i class="bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
           <p class="order-hint">{{ $t('ui.reorderListHint') }}</p>
