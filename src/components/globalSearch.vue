@@ -180,6 +180,17 @@ export default {
 .search-subtask i { color: var(--search-accent); }
 .search-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
 .search-footer kbd { background: var(--search-tint); color: var(--search-ink); }
+/* On a short screen, spend the available height on results rather than
+   scrolling the entire dialog and losing the query, filters and footer. */
+@media (min-height: 320px) and (max-height: 500px) and (pointer: coarse) {
+  .global-search { max-height: calc(100dvh - 24px); }
+  .global-search-panel {
+    display: flex; flex-direction: column; gap: 7px; padding: 10px;
+    box-sizing: border-box; max-height: calc(100dvh - 26px);
+  }
+  .search-heading, .search-field, .search-filters, .search-footer, .search-message { flex: 0 0 auto; }
+  .search-results { flex: 1 1 auto; min-height: 0; max-height: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .search-results:not([style*="display: none"]) { animation: none; }
   .search-close, .search-result { transition: none; }
