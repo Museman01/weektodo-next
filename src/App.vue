@@ -557,7 +557,7 @@ export default {
     },
     resetCustomList: function () {
       this.$nextTick(function () {
-        this.$refs.customListContainer.scrollLeft = 0;
+        if (this.$refs.customListContainer) this.$refs.customListContainer.scrollLeft = 0;
       });
     },
     todoListWidth: function () {

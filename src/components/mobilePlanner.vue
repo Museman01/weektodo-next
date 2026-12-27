@@ -67,6 +67,7 @@
       </section>
 
       <div v-if="view === 'lists' && !pickedList" class="phone-list-index phone-scene" :style="listIndexSceneStyle">
+        <button v-if="lists.length > 1" class="phone-reorder-lists" type="button" data-bs-toggle="modal" data-bs-target="#ReorderCustomListsModal"><i class="bi-arrow-down-up" aria-hidden="true"></i> {{ $t('ui.reorderCustomLists') }}</button>
         <button v-for="list in lists" :key="list.listId" type="button" class="phone-list-card" @click="selectList(list.listId)">
           <span class="phone-list-icon"><i class="bi-list-check" aria-hidden="true"></i></span>
           <span><strong>{{ list.listName || $t('phone.untitled') }}</strong>

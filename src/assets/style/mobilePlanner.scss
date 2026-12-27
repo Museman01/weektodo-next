@@ -140,6 +140,7 @@
   .phone-list-card > span:nth-child(2) { min-width: 0; flex: 1; overflow-wrap: anywhere; }
   .phone-list-card strong, .phone-list-card small { display: block; }
   .phone-list-card small { color: var(--phone-muted); margin-top: 2px; }
+  .phone-planner .phone-reorder-lists { min-height: 44px; color: var(--phone-accent); background: transparent; border: 1px solid var(--phone-line); border-radius: 14px; justify-self: end; padding: 0 12px; }
   .phone-planner .phone-new-list {
     min-height: 52px; background: transparent; color: var(--phone-accent);
     border: 1px dashed var(--phone-line); border-radius: 18px; font-weight: 620;
