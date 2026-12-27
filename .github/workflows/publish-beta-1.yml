@@ -1,0 +1,94 @@
+name: Build and publish WeekToDo Next v2.6.0-beta.1
+on:
+  push:
+    branches: [release/v2.6.0-beta.1]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f725b5d710b4b29e7ddc82d8139923a9c49e9486
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+      - run: npm ci --prefix tests --ignore-scripts
+      - run: npm test
+      - name: Build production web
+        run: NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+      - name: Confirm beta version metadata
+        run: node -e 'const v = require("./package.json").version; if (v !== "2.6.0-beta.1" || require("./dist/version.json").version !== v) process.exit(1)'
+      - name: Install browser test dependency
+        run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - name: Install Firefox test engine
+        run: node /tmp/planner-qa/node_modules/playwright/cli.js install --with-deps firefox
+      - name: Browser regression
+        env:
+          PREVIEW_URL: http://127.0.0.1:8765/
+          PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist > /tmp/planner-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS "$PREVIEW_URL" >/dev/null && break; sleep 1; done
+          failed=0
+          node tests/plannerOverview.browser.cjs || failed=1
+          node tests/contextCapture.browser.cjs || failed=1
+          node tests/webdavSync.browser.cjs || failed=1
+          node tests/plannerDayRollover.browser.cjs || failed=1
+          node tests/plannerResponsive.browser.cjs || failed=1
+          node tests/plannerWorkload.browser.cjs || failed=1
+          node tests/plannerFocus.browser.cjs || failed=1
+          node tests/plannerBatch.browser.cjs || failed=1
+          node tests/plannerWeekPicker.browser.cjs || failed=1
+          node tests/plannerOffline.browser.cjs || failed=1
+          node tests/plannerCompletion.browser.cjs || failed=1
+          node tests/plannerRecurring.browser.cjs || failed=1
+          node tests/plannerRecurrenceDates.browser.cjs || failed=1
+          node tests/plannerFirefox.browser.cjs || failed=1
+          node tests/plannerSearchFilter.browser.cjs || failed=1
+          node tests/plannerSubtaskSearch.browser.cjs || failed=1
+          node tests/plannerLandscape.browser.cjs || failed=1
+          node tests/plannerSearchPagination.browser.cjs || failed=1
+          node tests/plannerTaskMenu.browser.cjs || failed=1
+          node tests/plannerDestination.browser.cjs || failed=1
+          node tests/plannerThemeNoBounce.browser.cjs || failed=1
+          node tests/plannerGlassChrome.browser.cjs || failed=1
+          node tests/plannerGlassFinishes.browser.cjs || failed=1
+          node tests/plannerGlassComponents.browser.cjs || failed=1
+          exit "$failed"
+
+      - name: Package verified web build
+        run: |
+          set -euo pipefail
+          cat > dist/START_HERE.txt <<'EOF'
+          WeekToDo Next v2.6.0-beta.1
+          Extract the ZIP. In the extracted directory, run:
+            python3 -m http.server 8765 --bind 127.0.0.1
+          On Windows, use:
+            py -m http.server 8765 --bind 127.0.0.1
+          Open http://127.0.0.1:8765/ in your browser.
+          EOF
+          (cd dist && zip -q -r ../weektodo-next-v2.6.0-beta.1-web.zip . -x '*.map' '*.zip')
+          unzip -t weektodo-next-v2.6.0-beta.1-web.zip
+          sha256sum weektodo-next-v2.6.0-beta.1-web.zip > weektodo-next-v2.6.0-beta.1-web.zip.sha256
+          awk 'NR>1 && /^## /{exit} NR>1{print}' changelog.md > /tmp/beta-notes.md
+          test -s /tmp/beta-notes.md
+      - name: Publish pre-release only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v2.6.0-beta.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite"
+            exit 1
+          fi
+          gh release create v2.6.0-beta.1 weektodo-next-v2.6.0-beta.1-web.zip weektodo-next-v2.6.0-beta.1-web.zip.sha256 --repo "$GITHUB_REPOSITORY" --target f725b5d710b4b29e7ddc82d8139923a9c49e9486 --title "WeekToDo Next v2.6.0 Beta 1" --notes-file /tmp/beta-notes.md --prerelease --latest=false
+          gh release view v2.6.0-beta.1 --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft,tagName,targetCommitish,url,assets
+          gh release view --repo "$GITHUB_REPOSITORY" --json tagName,url
