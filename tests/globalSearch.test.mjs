@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { indexedDB } from "fake-indexeddb";
-import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, plannerShortcut, readStoredTaskLists, searchWorkspace } from "../src/helpers/globalSearch.mjs";
+import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, workspaceSearchPage } from "../src/helpers/globalSearch.mjs";
 
 const fixture = [
   ["20261216", [{ text: "Ship résumé", desc: "Check with Casey", checked: true }, { text: "Send plan", desc: "Invoice" }]],
@@ -111,4 +111,32 @@ test("subtask matches resolve their parent, preserve title ranking and completio
   assert.equal(searchWorkspace(index, "budget attachments").total, 1);
   assert.equal(searchWorkspace(index, "review budget", undefined, "completed").results[0].title, "Another task");
   assert.equal(searchWorkspace(index, "removed parent").total, 0);
+});
+
+test("large ranked queries can page through every match without reranking or rendering more than 60", () => {
+ const stored = [["20300101", Array.from({length: 20000}, (_,i) => ({
+   text: i % 4 === 0 ? "Budget entry " + i : "Archive " + i,
+   checked: i % 3 === 0, desc: "notes " + i, subTaskList: [{text: "Review " + i}],
+ }))]];
+ const index = makeSearchIndex(stored,[{listId:"budget",listName:"Budget"}]);
+ const ranked = rankWorkspace(index, "budget");
+ assert.equal(ranked.total,5001);
+ assert.equal(ranked.counts.all,5001);
+ const first = workspaceSearchPage(ranked);
+ assert.equal(first.results[0].kind,"list");
+ assert.equal(first.results.length,60);
+ const last = workspaceSearchPage(ranked,9999);
+ assert.equal(last.page,83);assert.equal(last.offset,4980);assert.equal(last.results.length,21);
+ const keys=[];for(let p=0;p<first.pages;p++) {
+  const page=workspaceSearchPage(ranked,p);
+  assert.ok(page.results.length<=60);
+  keys.push(...page.results.map(row=>row.kind+":"+row.id+":"+row.index));
+  assert.deepEqual(page.counts,ranked.counts);
+ }
+ assert.equal(new Set(keys).size,5001);
+ assert.equal(keys.length,5001);
+ const completed = rankWorkspace(index,"budget","completed");
+ assert.equal(completed.counts.all,5001);
+ assert.ok(workspaceSearchPage(completed,1).results.every(row=>row.checked));
+ assert.equal(workspaceSearchPage(rankWorkspace(index,"missing"),99).page,0);
 });

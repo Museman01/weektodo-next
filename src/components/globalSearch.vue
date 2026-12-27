@@ -26,7 +26,7 @@
       <p v-else-if="loading" class="search-message" role="status">{{ $t("workspaceSearch.loading") }}</p>
       <p v-else-if="query.trim() && !results.length" class="search-message" role="status">{{ $t("workspaceSearch.empty") }}</p>
       <p v-else-if="!query.trim()" class="search-message">{{ $t("workspaceSearch.hint") }}</p>
-      <div class="search-results" id="workspace-search-results" role="listbox" :aria-label="$t('workspaceSearch.results')" v-show="results.length">
+      <div class="search-results" id="workspace-search-results" ref="results" role="listbox" :aria-label="$t('workspaceSearch.results')" v-show="results.length">
         <div v-for="(result, i) in results" :id="'workspace-search-option-' + i"
           :key="result.kind + ':' + result.id + ':' + (result.index ?? '')"
           class="search-result" role="option" :aria-selected="active === i" @click="take(result)">
@@ -43,7 +43,13 @@
         </div>
       </div>
       <footer class="search-footer">
-        <span v-if="total > results.length" role="status">{{ $t("workspaceSearch.more", { count: total }) }}</span>
+        <span v-if="matches.pages > 1" class="search-pagination">
+          <span role="status">{{ $t("workspaceSearch.range", { first: matches.offset + 1, last: matches.offset + results.length, count: total }) }}</span>
+          <span class="search-page-controls">
+            <button type="button" :disabled="matches.page === 0" :aria-label="$t('workspaceSearch.previousPage')" @click="changePage(-1, $event)"><i class="bi-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" :disabled="matches.page + 1 === matches.pages" :aria-label="$t('workspaceSearch.nextPage')" @click="changePage(1, $event)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
+          </span>
+        </span>
         <span v-else-if="query.trim() && !loading && !failed && total" role="status">{{ $t("workspaceSearch.matchCount", { count: total }) }}</span>
         <span v-else>{{ $t(mobile ? "workspaceSearch.tapHint" : "workspaceSearch.openHint") }}</span>
         <span v-if="!mobile"><kbd>{{ modifier }}+Shift+Enter</kbd> {{ $t("quickCapture.title") }}</span>
@@ -54,24 +60,25 @@
 
 <script>
 import { nextTick, markRaw } from "vue";
-import { makeSearchIndex, readStoredTaskLists, searchWorkspace } from "../helpers/globalSearch.mjs";
+import { makeSearchIndex, readStoredTaskLists, rankWorkspace, workspaceSearchPage } from "../helpers/globalSearch.mjs";
 import { withDb } from "../repositories/withDb.js";
 
 export default {
   name: "globalSearch",
   props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" } },
   emits: ["close", "navigate"],
-  data: () => ({ query: "", filter: "all", index: [], active: 0, generation: 0, failed: false, loading: false }),
+  data: () => ({ query: "", filter: "all", page: 0, index: [], active: 0, generation: 0, failed: false, loading: false }),
   computed: {
     filters() { return ["all","pending","completed","lists"].map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
-    matches() { return searchWorkspace(this.index, this.query, undefined, this.filter); },
+    ranked() { return rankWorkspace(this.index, this.query, this.filter); },
+    matches() { return workspaceSearchPage(this.ranked, this.page); },
     results() { return this.matches.results; },
     total() { return this.matches.total; },
   },
   watch: {
     visible() { this.syncDialog(); },
-    query() { this.active = 0; },
-    filter() { this.active = 0; },
+    query() { this.resetResults(); },
+    filter() { this.resetResults(); },
   },
   mounted() { this.syncDialog(); },
   methods: {
@@ -84,6 +91,7 @@ export default {
       }
       this.query = "";
       this.filter = "all";
+      this.page = 0;
       this.index = [];
       this.active = 0;
       this.failed = false;
@@ -98,6 +106,22 @@ export default {
       } finally {
         if (generation === this.generation) this.loading = false;
       }
+    },
+    scrollToStart() {
+      nextTick(() => { if (this.$refs.results) this.$refs.results.scrollTop = 0; });
+    },
+    resetResults() {
+      this.page = 0;
+      this.active = 0;
+      this.scrollToStart();
+    },
+    changePage(direction, event) {
+      const page = this.matches.page + direction;
+      if (page < 0 || page >= this.matches.pages) return;
+      this.page = page;
+      this.active = 0;
+      this.scrollToStart();
+      if (event.detail === 0) this.$refs.input.focus({ preventScroll: true });
     },
     chooseFilter(key, event) {
       this.filter = key;
@@ -179,6 +203,11 @@ export default {
 .search-teaser { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
 .search-subtask i { color: var(--search-accent); }
 .search-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+.search-pagination { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1 1 auto; font-variant-numeric: tabular-nums; }
+.search-page-controls { display: flex; gap: 4px; flex: none; }
+.search-page-controls button { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; background: var(--search-tint); color: var(--search-ink); border: 1px solid var(--search-line); border-radius: 12px; }
+.search-page-controls button:disabled { opacity: .45; cursor: default; }
+.search-page-controls button:focus-visible { outline: 2px solid var(--search-accent); outline-offset: 2px; }
 .search-footer kbd { background: var(--search-tint); color: var(--search-ink); }
 /* On a short screen, spend the available height on results rather than
    scrolling the entire dialog and losing the query, filters and footer. */
