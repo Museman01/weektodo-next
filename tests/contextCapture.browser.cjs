@@ -62,6 +62,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await search("ContextWeekUnique");
     await page.locator("#toDoModal.show").waitFor();
     assert.equal(await mobile.locator(".phone-week").count(), 1);
+    // Bootstrap activates the focus trap after the opening transition.
+    await page.waitForFunction(()=>document.querySelector("#toDoModal")?.contains(document.activeElement));
     await page.keyboard.press("Escape");
     await page.locator("#toDoModal").waitFor({ state: "hidden" });
 
@@ -81,6 +83,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await save();
     await search("ContextInboxUnique");
     await page.locator("#toDoModal.show").waitFor();
+    // Bootstrap activates the focus trap after the opening transition.
+    await page.waitForFunction(()=>document.querySelector("#toDoModal")?.contains(document.activeElement));
     await page.keyboard.press("Escape");
     await page.locator("#toDoModal").waitFor({ state: "hidden" });
     await search("ContextListUnique");
