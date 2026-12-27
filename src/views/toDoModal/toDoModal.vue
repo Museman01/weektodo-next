@@ -1,6 +1,6 @@
 <template>
-  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen }" @keydown.esc="pressEsc" id="toDoModal"
-    ref="taskDialog" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
+  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.esc="pressEsc" id="toDoModal"
+    ref="taskDialog" :inert="panelLeaving" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header task-details-header">
@@ -236,6 +236,7 @@ export default {
     return {
       narrowTask: window.matchMedia(mobilePlannerQuery).matches,
       panelOpen: false,
+      panelLeaving: false,
       editingTitle: false,
       addingSubtask: false,
       scheduleOpen: false,
@@ -293,6 +294,7 @@ export default {
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   beforeUnmount() {
+    clearTimeout(this.panelLeaveTimer);
     this.taskViewport?.removeEventListener?.("change", this.updateTaskViewport);
     this.panelViewport?.removeEventListener?.("change", this.updatePanelViewport);
     this.$refs.taskDialog?.removeEventListener("show.bs.modal", this.openWideDetails);
@@ -332,6 +334,8 @@ export default {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.todo, index });
     },
     openWideDetails(event) {
+      clearTimeout(this.panelLeaveTimer);
+      this.panelLeaving = false;
       const origin = event.relatedTarget || document.activeElement;
       if (origin instanceof HTMLElement && !event.currentTarget.contains(origin)) this.detailReturnFocus = origin;
       this.suppressDetailFocus = false;
@@ -375,10 +379,20 @@ export default {
       const origin = this.detailReturnFocus;
       this.detailReturnFocus = null;
       this.saveTaskEdits();
-      this.resetLayout();
+      const animate = restoreFocus && this.canShowPanel() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      this.panelLeaving = animate;
       this.panelOpen = false;
       if (dialog.contains(document.activeElement)) document.activeElement.blur();
       dialog.setAttribute("aria-hidden", "true");
+      if (animate) {
+        // Keep the existing content and blur in place throughout the exit.
+        clearTimeout(this.panelLeaveTimer);
+        this.panelLeaveTimer = setTimeout(() => {
+          if (!this.panelLeaving) return;
+          this.panelLeaving = false;
+          this.resetLayout();
+        }, 230);
+      } else this.resetLayout();
       if (restoreFocus) this.returnDetailFocus(origin);
     },
     updatePanelViewport() {
@@ -1347,6 +1361,7 @@ export default {
     overflow: visible;
     z-index: 50;
     animation: task-overlay-arrive 220ms cubic-bezier(.22,.72,.24,1);
+    &.task-details-leaving { pointer-events: none; animation: task-overlay-depart 220ms cubic-bezier(.25,.65,.35,1) both; }
 
     .modal-dialog {
       height: 100%;
@@ -1368,7 +1383,15 @@ export default {
   }
 }
 @keyframes task-overlay-arrive { from { opacity: 0; } to { opacity: 1; } }
+@keyframes task-overlay-depart { from { opacity: 1; } to { opacity: 0; } }
+// Opacity on the inspector wrapper disables the child's backdrop blur.
+#app-container[data-background-family="glass"] .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel {
+  animation: none;
+  .modal-content { animation: task-overlay-arrive 220ms cubic-bezier(.22,.72,.24,1) both; }
+  &.task-details-leaving .modal-content { animation: task-overlay-depart 220ms cubic-bezier(.25,.65,.35,1) both; }
+}
 @media (prefers-reduced-motion: reduce) {
-  #app-container .app-body > #toDoModal.task-details-panel { animation: none; }
+  #app-container .app-body > #toDoModal.task-details-panel,
+  #app-container[data-background-family="glass"] .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel .modal-content { animation: none; }
 }
 </style>

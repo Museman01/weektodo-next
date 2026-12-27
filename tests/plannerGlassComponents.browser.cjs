@@ -108,7 +108,23 @@ async function glass(locator,layer=false){
    await page.keyboard.press("Escape");await details.locator("#task-date-popup").waitFor({state:"hidden"});
    await details.locator("#btnTaskOptionMenu").click();await glass(details.locator("#task-actions-menu"),true);
    await details.locator("#btnTaskOptionMenu").click();
-   await details.locator(".task-details-close").click();await details.waitFor({state:"hidden"});
+   if(!mobile){
+    await page.emulateMedia({reducedMotion:"no-preference",contrast:"no-preference"});
+    await details.locator("#btnTaskOptionMenu").click();
+    const menu=details.locator("#task-actions-menu");
+    await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector("#task-actions-menu")).opacity)>.99);
+    await details.locator("#btnTaskOptionMenu").click();
+    const samples=await menu.evaluate(el=>new Promise(resolve=>{const a=[];const start=performance.now();function frame(){const s=getComputedStyle(el);a.push({op:Number(s.opacity),display:s.display,left:el.getBoundingClientRect().left});if(performance.now()-start<285)requestAnimationFrame(frame);else resolve(a)}requestAnimationFrame(frame)}));
+    assert.ok(samples.some(v=>v.op>.05&&v.op<.95&&v.display!=="none"),JSON.stringify(samples));
+    assert.equal(samples.at(-1).display,"none");
+    await details.locator(".task-details-close").click();
+    await page.waitForFunction(()=>document.querySelector("#toDoModal").classList.contains("task-details-leaving"));
+    assert.equal(await details.evaluate(el=>getComputedStyle(el).opacity),"1");
+    await details.waitFor({state:"hidden"});
+    await page.emulateMedia({reducedMotion:"reduce",contrast:"no-preference"});
+   }else{
+    await details.locator(".task-details-close").click();await details.waitFor({state:"hidden"});
+   }
    // Verify all Bootstrap windows, including less frequently opened ones.
    const sheets=await page.locator("#app-container .modal-content:not(.week-settings-surface)").evaluateAll(els=>els.map(el=>{
     const s=getComputedStyle(el),c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);

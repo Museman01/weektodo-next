@@ -2,9 +2,9 @@
 #app-container {
   --menu-arrive: cubic-bezier(.18, .76, .29, 1.025);
   --menu-opacity: cubic-bezier(.2, .55, .35, 1);
-  --menu-depart: cubic-bezier(.32, .04, .36, 1);
+  --menu-depart: cubic-bezier(.25, .65, .35, 1);
   --menu-arrive-ms: 335ms;
-  --menu-depart-ms: 255ms;
+  --menu-depart-ms: 220ms;
 
   .anchored-menu-enter-active,
   .anchored-menu-leave-active {
@@ -17,11 +17,11 @@
   }
   .anchored-menu-leave-active {
     pointer-events: none;
-    transition: opacity 195ms var(--menu-depart), scale var(--menu-depart-ms) var(--menu-depart),
+    transition: opacity var(--menu-depart-ms) var(--menu-depart), scale var(--menu-depart-ms) var(--menu-depart),
       translate var(--menu-depart-ms) var(--menu-depart);
   }
   .anchored-menu-leave-to {
-    opacity: 0; scale: .979 .945; translate: var(--menu-lift, 0 -5px);
+    opacity: 0; scale: .99; translate: 0 -2px;
   }
 
   /* Bootstrap/Popper owns transform; individual properties don't move its anchor. */
@@ -62,10 +62,10 @@
   #app-container .dropdown-menu[data-week-menu-motion] {
     transform-origin: var(--menu-origin);
     opacity: 0;
-    scale: .979 .945;
-    translate: var(--menu-lift);
+    scale: .99;
+    translate: 0 -2px;
     pointer-events: none;
-    transition: opacity 195ms var(--menu-depart), scale var(--menu-depart-ms) var(--menu-depart),
+    transition: opacity var(--menu-depart-ms) var(--menu-depart), scale var(--menu-depart-ms) var(--menu-depart),
       translate var(--menu-depart-ms) var(--menu-depart), display var(--menu-depart-ms) allow-discrete;
   }
   #app-container .dropdown-menu[data-week-menu-motion].show {

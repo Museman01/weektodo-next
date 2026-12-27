@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="dialog" class="list-clipboard-dialog" :aria-label="$t(labelKey)" @close="restore" @keydown.esc.stop>
+  <dialog ref="dialog" class="list-clipboard-dialog app-native-dialog" :aria-label="$t(labelKey)" @close="restore" @keydown.esc.stop>
     <div class="list-clipboard-heading">
       <h2>{{ $t(labelKey) }}</h2>
       <button type="button" class="list-order-control" :aria-label="$t('phone.close')" @click="$refs.dialog.close()"><i class="bi-x-lg" aria-hidden="true"></i></button>
