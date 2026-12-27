@@ -24,7 +24,7 @@
   border-color: var(--liquid-control-line);
 }
 @mixin liquid-panel {
-  background: var(--glass-coat, none), var(--liquid-control-wash), var(--liquid-panel);
+  background: var(--liquid-window-paint);
   border-color: var(--liquid-control-line);
   box-shadow: var(--liquid-control-rim), 0 14px 42px var(--glass-shadow);
   color: var(--week-ink);
@@ -39,11 +39,12 @@
   --liquid-selection: color-mix(in srgb, var(--week-petal) 88%, transparent);
   --liquid-primary: color-mix(in srgb, var(--week-primary) 97%, var(--week-surface));
   --liquid-panel: color-mix(in srgb, var(--week-floor) 43%, transparent);
-  --liquid-popover: color-mix(in srgb, var(--week-floor) 52%, transparent);
+  --liquid-popover: var(--liquid-panel);
   --liquid-hover: color-mix(in srgb, color-mix(in srgb, var(--week-raised) 72%, var(--week-petal)) 90%, transparent);
   --liquid-floating-filter: blur(10px) saturate(1.12);
   --liquid-hover-filter: blur(24px) saturate(.94);
   --liquid-control-wash: linear-gradient(153deg, color-mix(in srgb, var(--glass-reflection) 43%, transparent), transparent 58%);
+  --liquid-window-paint: var(--glass-coat, none), var(--liquid-control-wash), var(--liquid-panel);
   --liquid-control-rim: inset 0 0 0 1px var(--liquid-control-line), inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 55%, transparent);
   --liquid-primary-rim: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px color-mix(in srgb, var(--week-primary) 80%, var(--glass-edge));
   /* Desktop primary and secondary controls, including the small rail buttons. */
@@ -147,12 +148,27 @@
    sheet shape/design. Use backdrop blur, not element opacity, so foreground
    text and icons remain sharp even when task rows are visible behind a sheet. */
 #app-container[data-week-background][data-background-family="glass"] {
-  .modal-content:not(.week-settings-surface), #toDoModal.narrow-task .modal-content,
-  #welcomeModal .modal-content,
   .quick-add, .global-search, .phone-composer, .list-clipboard-dialog {
     @include liquid-panel;
     -webkit-backdrop-filter: var(--liquid-floating-filter);
     backdrop-filter: var(--liquid-floating-filter);
+  }
+  // Same exact paint as quick-add, but on a sibling glass layer rather than
+  // the modal's content container. A nested calendar/menu can then sample
+  // the editor's text behind it instead of inheriting a backdrop root.
+  .modal-content, #toDoModal.narrow-task .modal-content, #welcomeModal .modal-content,
+  #configModal .week-settings-surface {
+    @include liquid-panel;
+    position: relative; isolation: isolate;
+    background: transparent;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    &::before {
+      content: ""; position: absolute; inset: 0; z-index: -1;
+      pointer-events: none; border-radius: inherit;
+      background: var(--liquid-window-paint);
+      -webkit-backdrop-filter: var(--liquid-floating-filter);
+      backdrop-filter: var(--liquid-floating-filter);
+    }
   }
   .dropdown-menu, .modal-content .dropdown-menu,
   .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time, .toast {
@@ -195,7 +211,10 @@ body:has(#app-container[data-background-family="glass"]) .modal-backdrop.show {
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 body:has(#app-container[data-background-family="glass"]) .modal-backdrop.fade::before {
-  background: rgba(21, 36, 46, .09);
+  background: rgba(21, 36, 46, .08);
+}
+body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backdrop.fade::before {
+  background: rgba(235, 238, 241, .08);
 }
 // A fractional-opacity ancestor becomes a backdrop root. Fade the glass
 // surface instead of the entire Bootstrap wrapper, so background blur does
@@ -233,12 +252,17 @@ body:has(#app-container[data-background-family="glass"]) .modal-backdrop.fade::b
     --liquid-control-line: var(--week-line); --glass-coat: none !important;
   }
   #app-container[data-week-background][data-background-family="glass"] {
-    .modal-content:not(.week-settings-surface), #toDoModal.narrow-task .modal-content, #welcomeModal .modal-content, .quick-add, .global-search, .phone-composer,
+    .modal-content, #toDoModal.narrow-task .modal-content, #welcomeModal .modal-content,
+    #configModal .week-settings-surface, .quick-add, .global-search, .phone-composer,
     .list-clipboard-dialog, .dropdown-menu, .modal-content .dropdown-menu, .planner-date-popover,
     .planner-select-list, .task-undo-notice, .quick-time, .toast, #todo-item-active.task-pill {
       background-image: none; background-color: var(--week-floor) !important;
       box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none;
       transition: none !important;
+    }
+    .modal-content::before, #toDoModal.narrow-task .modal-content::before,
+    #welcomeModal .modal-content::before, #configModal .week-settings-surface::before {
+      content: none; -webkit-backdrop-filter: none; backdrop-filter: none;
     }
     .quick-add::backdrop, .global-search::backdrop, .phone-composer::backdrop, .list-clipboard-dialog::backdrop {
       background: rgba(0,0,0,.4); backdrop-filter: none; -webkit-backdrop-filter: none;
@@ -247,7 +271,8 @@ body:has(#app-container[data-background-family="glass"]) .modal-backdrop.fade::b
   body:has(#app-container[data-background-family="glass"]) .modal-backdrop.show {
     background-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
   }
-  body:has(#app-container[data-background-family="glass"]) .modal-backdrop.fade::before {
+  body:has(#app-container[data-background-family="glass"]) .modal-backdrop.fade::before,
+  body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backdrop.fade::before {
     background: rgba(0,0,0,.4);
   }
 }

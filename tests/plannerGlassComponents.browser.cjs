@@ -2,7 +2,7 @@ const assert=require("node:assert/strict");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 async function style(locator){
  await locator.waitFor({state:"visible"});
- return locator.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {image:s.backgroundImage,shadow:s.boxShadow,blur:s.backdropFilter,alpha:(()=>{const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3]})(),left:r.left,right:r.right,height:r.height,width:innerWidth}});
+ return locator.evaluate(el=>{const own=getComputedStyle(el),layer=getComputedStyle(el,"::before"),s=el.matches(".modal-content")&&layer.content!=="none"?layer:own,r=el.getBoundingClientRect();return {image:s.backgroundImage,shadow:own.boxShadow,blur:s.backdropFilter,color:s.backgroundColor,alpha:(()=>{const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3]})(),left:r.left,right:r.right,height:r.height,width:innerWidth}});
 }
 async function glass(locator,layer=false){
  const s=await style(locator);
@@ -11,6 +11,7 @@ async function glass(locator,layer=false){
  assert.ok(s.left>=-1&&s.right<=s.width+1,JSON.stringify(s));
  if(layer){assert.ok(s.blur.includes("blur"),JSON.stringify(s));assert.ok(s.alpha>=90&&s.alpha<=145,JSON.stringify(s));}
  else assert.equal(s.blur,"none",JSON.stringify(s));
+ return s;
 }
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
@@ -40,19 +41,23 @@ async function glass(locator,layer=false){
    await openSettings();await theme("glassPrism");
    await glass(settings.locator(".week-settings-surface"),true);
    const scrim=await page.locator(".modal-backdrop.show").evaluate(el=>{const s=getComputedStyle(el,"::before");return s.backgroundColor});
-   assert.match(scrim,/0\.09\)/,scrim);
+   assert.match(scrim,/0\.08\)/,scrim);
    await glass(settings.locator(".settings-close"));await glass(settings.locator("#setting-darkTheme + .settings-switch-track"));
    // The brightest legacy finish is now capped to a subtle highlight.
    const shine=await page.locator("#app-container").evaluate(el=>getComputedStyle(el).getPropertyValue("--glass-reflection"));
    assert.ok(Number(shine.match(/, ([.0-9]+)\)/)[1])<=.19,shine);
    await settings.locator("#setting-darkTheme").check();await page.locator("#app-container.dark-theme").waitFor();
+   // Match the owner's dark Smoked Quartz quick-add visual reference.
+   await theme("glassSmoke");const reference=await glass(settings.locator(".week-settings-surface"),true);
+   const signature=s=>[s.color,s.image,s.blur];
+   const sameMaterial=async locator=>assert.deepEqual(signature(await glass(locator,true)),signature(reference));
    await glass(settings.locator(".settings-close"));await glass(settings.locator("#setting-darkTheme + .settings-switch-track"));
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
    await glass(add);
    if(mobile){
     const tabs=planner.locator(".phone-dock-destinations button");
     await tabs.nth(0).click();
-    await add.click();await glass(quick,true);await glass(quick.locator(".quick-add-submit"));
+    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));
     await glass(quick.locator(".quick-add-chip").first());
     await quick.locator("#quick-add-title").fill("Glassy task");
     await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
@@ -64,14 +69,14 @@ async function glass(locator,layer=false){
     await rail.locator(".rail-new-list").click();
     const listEditor=planner.locator(".custom-todo-input:visible");
     await listEditor.fill("Sample custom projects");await listEditor.press("Enter");await listEditor.waitFor({state:"hidden"});
-    await add.click();await glass(quick,true);await glass(quick.locator(".quick-add-submit"));
+    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));
     await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
     const today=page.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
     const entry=today.locator(".new-todo-input");await entry.fill("Glassy task");await entry.press("Enter");
     await glass(today.locator(".task-pill").filter({hasText:"Glassy task"}).first());
     await rail.locator(".rail-search").click();
    }
-   await glass(search,true);await glass(search.locator(".search-close"));
+   await sameMaterial(search);await glass(search.locator(".search-close"));
    await search.locator("input").fill("Glassy task");await search.getByRole("option").waitFor();
    await glass(search.locator(".search-filters button").first());await glass(search.getByRole("option"));
    await search.locator("input").press("Enter");await search.waitFor({state:"hidden"});
@@ -82,21 +87,21 @@ async function glass(locator,layer=false){
     await page.keyboard.press("Enter");
    }
    const details=page.locator("#toDoModal");await details.waitFor({state:"visible"});
-   await glass(details.locator(".modal-content"),true);await glass(details.locator("#btnTaskOptionMenu"));
+   await sameMaterial(details.locator(".modal-content"));await glass(details.locator("#btnTaskOptionMenu"));
    if(mobile)await details.locator(".task-schedule-summary .task-section-trigger").click();
    if(!mobile){
     const repeat=details.locator("#reDropDown");await glass(repeat);
     const shape=await repeat.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {radius:s.borderRadius,width:r.width,height:r.height,style:s.borderStyle}});
     assert.equal(shape.radius,"50%");assert.ok(Math.abs(shape.width-shape.height)<1,JSON.stringify(shape));
-    await repeat.click();await glass(details.locator(".repeating-event-dropdown"),true);
+    await repeat.click();await sameMaterial(details.locator(".repeating-event-dropdown"));
     await repeat.click();await details.locator(".repeating-event-dropdown").waitFor({state:"hidden"});
     await details.locator("#task-destination").click();
-    await glass(details.locator("#task-destination-options"),true);
+    await sameMaterial(details.locator("#task-destination-options"));
     await page.keyboard.press("Escape");await details.locator("#task-destination-options").waitFor({state:"hidden"});
    }
    const date=details.locator(".todo-list-selector .planner-date-trigger");
    await glass(date);await glass(details.locator("#task-time-field"));
-   await date.click();await glass(details.locator("#task-date-popup"),true);
+   await date.click();await sameMaterial(details.locator("#task-date-popup"));
    const calendar=details.locator("#task-date-popup");
    const checkCalendar=async()=>{const bounds=await calendar.evaluate(el=>{
     const p=el.getBoundingClientRect(),drawer=el.closest(".modal-content").getBoundingClientRect();
@@ -106,7 +111,7 @@ async function glass(locator,layer=false){
    await checkCalendar();
    if(!mobile){await page.setViewportSize({width:1240,height:840});await checkCalendar();await page.setViewportSize({width:1440,height:840});}
    await page.keyboard.press("Escape");await details.locator("#task-date-popup").waitFor({state:"hidden"});
-   await details.locator("#btnTaskOptionMenu").click();await glass(details.locator("#task-actions-menu"),true);
+   await details.locator("#btnTaskOptionMenu").click();await sameMaterial(details.locator("#task-actions-menu"));
    await details.locator("#btnTaskOptionMenu").click();
    if(!mobile){
     await page.emulateMedia({reducedMotion:"no-preference",contrast:"no-preference"});
@@ -127,13 +132,13 @@ async function glass(locator,layer=false){
    }
    // Verify all Bootstrap windows, including less frequently opened ones.
    const sheets=await page.locator("#app-container .modal-content:not(.week-settings-surface)").evaluateAll(els=>els.map(el=>{
-    const s=getComputedStyle(el),c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);
-    return {id:el.closest(".modal").id,alpha:ctx.getImageData(0,0,1,1).data[3],blur:s.backdropFilter};
+    const s=getComputedStyle(el,"::before"),c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);
+    return {id:el.closest(".modal").id,alpha:ctx.getImageData(0,0,1,1).data[3],blur:s.backdropFilter,color:s.backgroundColor,image:s.backgroundImage};
    }));
-   for(const sheet of sheets){assert.ok(sheet.alpha>=90&&sheet.alpha<=145&&sheet.blur.includes("blur"),JSON.stringify(sheet));}
+   for(const sheet of sheets){assert.ok(sheet.alpha>=90&&sheet.alpha<=145,JSON.stringify(sheet));assert.deepEqual(signature(sheet),signature(reference),sheet.id);}
    if(mobile)await planner.locator(".phone-dock-destinations button").nth(1).click();
    await planner.locator('[data-bs-target="#RecurrentEventsModal"]').click();
-   const recurring=page.locator("#RecurrentEventsModal");await glass(recurring.locator(".modal-content"),true);
+   const recurring=page.locator("#RecurrentEventsModal");await sameMaterial(recurring.locator(".modal-content"));
    await page.emulateMedia({contrast:"more",reducedMotion:"reduce"});
    await page.waitForFunction(()=>{
     const e=document.querySelector("#RecurrentEventsModal .modal-content"),s=getComputedStyle(e);

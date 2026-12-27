@@ -399,19 +399,15 @@
   --settings-card-radius: 23px;
   --settings-stroke: color-mix(in srgb, var(--week-line) 68%, var(--glass-edge));
   --settings-sheet: var(--liquid-panel);
-  --settings-row: color-mix(in srgb, var(--week-raised) 34%, transparent);
-  --settings-bg: color-mix(in srgb, var(--week-surface) 35%, transparent);
+  --settings-row: color-mix(in srgb, var(--week-raised) 22%, transparent);
+  --settings-bg: color-mix(in srgb, var(--week-surface) 22%, transparent);
   --liquid-rim: inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 var(--glass-reflection);
-  --liquid-gloss: var(--glass-coat, none), linear-gradient(140deg, var(--glass-reflection), transparent 60%);
-  .week-settings-surface {
-    background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--week-bloom) 31%, transparent), transparent 58%),
-      radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--week-petal) 25%, transparent), transparent 60%),
-      var(--liquid-gloss), var(--settings-sheet);
-    border-color: var(--glass-edge); box-shadow: var(--liquid-rim), 0 19px 56px var(--glass-shadow);
-    -webkit-backdrop-filter: var(--liquid-floating-filter); backdrop-filter: var(--liquid-floating-filter);
-  }
+  --liquid-gloss: var(--liquid-control-wash);
+  // The actual glass sheet uses the shared quick-add window paint in
+  // liquidGlass.scss. Keep this surface clear; only the rim and layout differ.
+  .week-settings-surface { background: transparent; }
   .week-settings-header {
-    background: var(--liquid-gloss), color-mix(in srgb, var(--week-raised) 28%, transparent);
+    background: var(--liquid-gloss), color-mix(in srgb, var(--week-raised) 14%, transparent);
     border-bottom: 1px solid var(--settings-stroke);
     box-shadow: inset 0 1px 0 var(--glass-reflection);
   }
