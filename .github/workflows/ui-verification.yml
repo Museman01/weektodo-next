@@ -1,7 +1,7 @@
 name: Planner UI browser verification
 on:
   push:
-    branches: [qa/planner-experiment]
+    branches: [qa/planner-beta.1]
 permissions:
   contents: read
 jobs:
@@ -18,6 +18,8 @@ jobs:
       - run: npm test
       - name: Build production web
         run: NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+      - name: Confirm beta version metadata
+        run: node -e 'const v = require("./package.json").version; if (v !== "2.6.0-beta.1" || require("./dist/version.json").version !== v) process.exit(1)'
       - name: Install browser test dependency
         run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
       - name: Install Firefox test engine
