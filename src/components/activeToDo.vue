@@ -21,7 +21,7 @@
         @click="showToDoDetails"><i class="bi-three-dots" aria-hidden="true"></i></button>
     </div>
 
-    <div v-if="activeTodo.toDo.subTaskList && activeTodo.toDo.subTaskList.length > 0" class="todo-item-sub-tasks">
+    <div v-if="activeTodo.toDo.subTaskList && activeTodo.toDo.subTaskList.length > 0" class="todo-item-sub-tasks" @wheel.stop>
       <ul class="sub-tasks">
         <li v-for="(subTask, index) in activeTodo.toDo.subTaskList" :key="index" class="sub-task">
           <div class="d-flex flex-row mt-1" :class="{ 'checked-sub-task': subTask.checked }">
@@ -253,11 +253,11 @@ export default {
 }
 
 .checked-sub-task {
-  color: #c4c4c4;
+  color: var(--week-muted, #526075);
   text-decoration: line-through;
 
   .dark-theme & {
-    color: #3a3a40;
+    color: var(--week-muted, #a7b6c8);
   }
 
   input {
