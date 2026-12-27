@@ -39,12 +39,16 @@
       <section v-if="view === 'week'" class="phone-week" :aria-label="$t('phone.chooseDate')">
         <div class="phone-week-heading">
           <button class="phone-icon" type="button" :aria-label="$t('phone.previousWeek')" @click="shiftWeek(-1)"><i class="bi-chevron-left" aria-hidden="true"></i></button>
-          <strong :key="weekKey" class="phone-week-caption phone-scene" :style="weekSceneStyle">{{ weekCaption }}</strong>
+          <planner-calendar id="phone-week-date-popup" class="phone-week-picker" :model-value="pickedDate"
+            :week-starts-on="config.weekStartOnMonday ? 1 : 0" @update:model-value="pickCalendarDay">
+            <template #caption><strong :key="weekKey" class="phone-week-caption phone-scene" :style="weekSceneStyle">{{ weekCaption }}</strong></template>
+          </planner-calendar>
           <button class="phone-icon" type="button" :aria-label="$t('phone.nextWeek')" @click="shiftWeek(1)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
         </div>
-        <div :key="weekKey" class="phone-week-grid phone-scene" :style="weekSceneStyle">
+        <div ref="weekGrid" :key="weekKey" class="phone-week-grid phone-scene" :style="weekSceneStyle" role="toolbar" :aria-label="$t('phone.chooseDate')" @keydown="weekKeys">
           <button v-for="day in days" :key="day" type="button" :aria-label="weekDayLabel(day)"
-            :aria-current="day === today ? 'date' : undefined" :aria-pressed="day === pickedDay" @click="pickDay(day, $event)">
+            :aria-current="day === today ? 'date' : undefined" :aria-pressed="day === pickedDay" :data-week-day="day"
+            :tabindex="day === pickedDay ? 0 : -1" aria-keyshortcuts="ArrowLeft ArrowRight Home End PageUp PageDown" @click="pickDay(day, $event)">
             <span>{{ displayDate(day, { weekday: 'short' }) }}</span>
             <strong>{{ day.slice(-2).replace(/^0/, '') }}</strong>
             <span class="phone-day-badge" :class="{ 'phone-day-badge--pending': daySummary(day)?.pending, 'phone-day-badge--done': daySummary(day)?.total && !daySummary(day)?.pending }" aria-hidden="true">
@@ -176,6 +180,7 @@
 </template>
 
 <script>
+import plannerCalendar from "./plannerCalendar.vue";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import taskCardMeta from "./taskCardMeta.vue";
 import { taskCardPresentation } from "../helpers/taskCardPresentation.mjs";
@@ -202,7 +207,7 @@ import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
 import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
 
 export default {
-  components: { loadingIndicator, taskBatchSelection, taskCardMeta },
+  components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar },
   emits: ["quick-add", "search"],
   props: { ready: Boolean },
   data() {
@@ -242,6 +247,7 @@ export default {
       if (this.view === "lists") return Array.isArray(this.$store.getters.todoLists[this.activeId]);
       return this.loadedDays.has(this.activeId);
     },
+    pickedDate() { return moment(this.pickedDay, "YYYYMMDD").toDate(); },
     weekStart() {
       const date = moment(this.pickedDay, "YYYYMMDD");
       return this.config.weekStartOnMonday ? date.startOf("isoWeek") : date.day(0);
@@ -330,11 +336,35 @@ export default {
       const summary = this.daySummary(day), label = this.displayDate(day);
       return summary ? label + " · " + this.$t("overview.dayWorkload", summary) : label;
     },
+    selectWeekDate(day) {
+      if (this.pickedDay === day) return;
+      const direction = day > this.pickedDay ? 1 : -1;
+      this.taskSceneDirection = direction;
+      if (!this.days.includes(day)) this.weekSceneDirection = direction;
+      this.pickedDay = day;
+    },
+    focusWeekDay() {
+      this.$nextTick(() => this.$refs.weekGrid?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }));
+    },
     jumpToToday() {
-      if (this.pickedDay === this.today) return;
-      this.weekSceneDirection = this.today > this.pickedDay ? 1 : -1;
-      this.taskSceneDirection = this.weekSceneDirection;
-      this.pickedDay = this.today;
+      this.selectWeekDate(this.today);
+      this.focusWeekDay();
+    },
+    pickCalendarDay(date) {
+      if (date instanceof Date && Number.isFinite(date.getTime())) this.selectWeekDate(moment(date).format("YYYYMMDD"));
+    },
+    weekKeys(event) {
+      const day = event.target?.dataset.weekDay;
+      if (!day || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const offset = { ArrowLeft: -1, ArrowRight: 1, PageUp: -7, PageDown: 7 }[event.key];
+      let target;
+      if (event.key === "Home") target = this.days[0];
+      else if (event.key === "End") target = this.days[6];
+      else if (offset) target = moment(day, "YYYYMMDD").add(offset, "day").format("YYYYMMDD");
+      if (!target) return;
+      event.preventDefault();
+      this.selectWeekDate(target);
+      this.focusWeekDay();
     },
     rememberView() {
       profileStorage.setItem("mobile-last-view", JSON.stringify({
@@ -344,8 +374,7 @@ export default {
     updateMotionPreference() { this.taskListMotion = allowsMotion(); },
     pickDay(day, event) {
       if (this.pickedDay === day) return;
-      this.taskSceneDirection = day > this.pickedDay ? 1 : -1;
-      this.pickedDay = day;
+      this.selectWeekDate(day);
       microFeedback(event.currentTarget, "select");
     },
     scrollPosition() {
