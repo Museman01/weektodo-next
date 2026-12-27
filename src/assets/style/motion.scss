@@ -226,10 +226,19 @@ body:has(.modal.fade[aria-modal="true"]:not(.show)) .modal-backdrop.fade.show::b
     transition-timing-function: var(--motion-standard);
   }
 
-  // Keep the dock's size and the liquid rim on the same motion curve.
+  // The portrait capsule uses max-width (not width) within a flex row.
+  // Keep the morph intact when the shared theme transitions are applied.
   .phone-navigation {
-    transition-property: width, min-height, background-color, border-color, box-shadow;
+    transition: max-width var(--dock-morph-duration, 280ms) var(--dock-morph-ease, var(--motion-settle)),
+      background-color var(--motion-theme) var(--motion-standard),
+      border-color var(--motion-theme) var(--motion-standard),
+      box-shadow var(--motion-theme) var(--motion-standard);
   }
+  .phone-navigation .phone-dock-toggle {
+    transition: width var(--dock-morph-duration, 280ms) var(--dock-morph-ease, var(--motion-settle)),
+      color 160ms ease;
+  }
+  .phone-navigation .phone-dock-toggle:active:not(:disabled) { scale: none; }
 
   button, .btn, .sidebar-icon, .side-bar > i, .slider-btn, .choice-card, .list-group-item,
   .form-check-input, .phone-check input, .phone-completed summary,
@@ -287,7 +296,7 @@ body:has(.modal.fade[aria-modal="true"]:not(.show)) .modal-backdrop.fade.show::b
 @media (prefers-reduced-motion: reduce) {
   #app-container .week-view-reveal, #app-container .week-row-move,
   #app-container .week-row-enter-active, #app-container .week-row-leave-active,
-  #app-container .phone-navigation, #app-container .phone-composer {
+  #app-container .phone-navigation, #app-container .phone-navigation .phone-dock-toggle, #app-container .phone-composer {
     transition: none !important;
     animation: none !important;
   }
