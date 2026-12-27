@@ -131,3 +131,15 @@ test("five additional glass finishes retain legibility and distinct material sig
     assert.equal(backgroundTokens("glassClear",dark)["--glass-coat"],undefined);
   }
 });
+
+test("all glass finishes use restrained sheen and rim opacity in both modes", () => {
+  const alpha = value => Number(value.match(/, ([.0-9]+)\)$/)[1]);
+  for (const name of backgroundNames.filter(name => getBackgroundFamily(name) === "glass")) {
+    for (const dark of [false,true]) {
+      const tokens=backgroundTokens(name,dark);
+      assert.ok(alpha(tokens["--glass-reflection"]) <= (dark ? 0.10 : 0.19), name);
+      assert.ok(alpha(tokens["--glass-edge"]) <= (dark ? 0.19 : 0.50), name);
+      assert.ok(alpha(tokens["--glass-reflection"]) < alpha(tokens["--glass-edge"]), name);
+    }
+  }
+});

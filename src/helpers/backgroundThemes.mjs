@@ -91,15 +91,17 @@ export function backgroundTokens(value, darkMode = false) {
     const index = darkMode ? 1 : 0;
     tokens["--glass-surface"] = rgba(roles.surface, material.opacity[index]);
     tokens["--glass-content"] = rgba(roles.surface, darkMode ? 0.95 : 0.93);
-    tokens["--glass-edge"] = rgba(material.edgeColor?.[index] ?? "#ffffff", material.edge[index]);
-    tokens["--glass-reflection"] = rgba("#ffffff", material.gloss[index]);
+    // Frosted rather than mirror-polished: keep rims visible without bright glare.
+    const restrained = (value, factor) => Math.round(value * factor * 1000) / 1000;
+    tokens["--glass-edge"] = rgba(material.edgeColor?.[index] ?? "#ffffff", restrained(material.edge[index], 0.52));
+    tokens["--glass-reflection"] = rgba("#ffffff", restrained(material.gloss[index], 0.36));
     tokens["--glass-shadow"] = darkMode ? "rgba(0, 0, 0, 0.30)" : "rgba(34, 48, 76, 0.12)";
     tokens["--glass-filter"] = "blur(" + material.blur + "px) saturate(" + material.saturation + ")";
     // Each additional finish has a distinct direction and material character.
     // Derive the wash from the accessible palette so both color modes stay coherent.
-    const tint = (role, light, dark) => rgba(roles[role], darkMode ? dark : light);
+    const tint = (role, light, dark) => rgba(roles[role], restrained(darkMode ? dark : light, 0.64));
     const finishes = {
-      pearl: `linear-gradient(118deg, ${rgba("#ffffff", darkMode ? 0.12 : 0.44)}, transparent 26%, ${tint("bloom", 0.24, 0.20)} 56%, ${tint("accent", 0.20, 0.18)} 76%, transparent)`,
+      pearl: `linear-gradient(118deg, ${rgba("#ffffff", darkMode ? 0.045 : 0.13)}, transparent 26%, ${tint("bloom", 0.24, 0.20)} 56%, ${tint("accent", 0.20, 0.18)} 76%, transparent)`,
       jade: `linear-gradient(165deg, ${tint("bloom", 0.38, 0.32)}, transparent 58%, ${tint("primary", 0.12, 0.13)})`,
       amber: `radial-gradient(ellipse at 92% 8%, ${tint("primary", 0.19, 0.17)}, transparent 57%), linear-gradient(128deg, ${tint("bloom", 0.38, 0.33)}, transparent 58%, ${tint("accent", 0.18, 0.15)})`,
       smoke: `linear-gradient(160deg, ${tint("muted", 0.11, 0.07)}, transparent 42%, ${tint("floor", 0.28, 0.48)})`,
