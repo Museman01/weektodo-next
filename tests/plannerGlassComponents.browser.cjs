@@ -73,7 +73,11 @@ async function glass(locator,layer=false){
    const details=page.locator("#toDoModal");await details.waitFor({state:"visible"});
    await glass(details.locator(".modal-content"),true);await glass(details.locator("#btnTaskOptionMenu"));
    if(mobile)await details.locator(".task-schedule-summary .task-section-trigger").click();
-   await glass(details.locator("#task-destination"));await glass(details.locator("#task-time-field"));
+   // The destination select is intentionally absent when the workspace has only the calendar.
+   const date=details.locator(".todo-list-selector .planner-date-trigger");
+   await glass(date);await glass(details.locator("#task-time-field"));
+   await date.click();await glass(details.locator("#task-date-popup"));
+   await page.keyboard.press("Escape");await details.locator("#task-date-popup").waitFor({state:"hidden"});
    await details.locator(".task-details-close").click();await details.waitFor({state:"hidden"});
    // Leaving liquid glass must restore the original non-glass control styling.
    await openSettings();await theme("lagoon");await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
