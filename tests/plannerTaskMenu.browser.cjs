@@ -29,7 +29,7 @@ async function focused(locator){
     await today.locator(".new-todo-input").fill("Menu keyboard test");await today.locator(".new-todo-input").press("Enter");
     rows=today.locator(".inline-todo-item").filter({hasText:"Menu keyboard test"});origin=rows.first().locator(".inline-task-details");
    }
-   await origin.click();
+   await origin.focus();await page.keyboard.press("Enter");
    const modal=page.locator("#toDoModal"),trigger=modal.locator("#btnTaskOptionMenu"),menu=modal.getByRole("menu"),items=menu.getByRole("menuitem");
    await modal.waitFor({state:"visible"});
    assert.equal(await trigger.getAttribute("aria-expanded"),"false");
