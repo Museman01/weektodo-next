@@ -1,11 +1,11 @@
 <template>
-  <dialog ref="dialog" class="list-clipboard-dialog" :aria-label="$t('ui.copyTasks')" @close="restore">
+  <dialog ref="dialog" class="list-clipboard-dialog" :aria-label="$t(labelKey)" @close="restore" @keydown.esc.stop>
     <div class="list-clipboard-heading">
-      <h2>{{ $t('ui.copyTasks') }}</h2>
+      <h2>{{ $t(labelKey) }}</h2>
       <button type="button" class="list-order-control" :aria-label="$t('phone.close')" @click="$refs.dialog.close()"><i class="bi-x-lg" aria-hidden="true"></i></button>
     </div>
     <p>{{ $t('ui.copyTasksManual') }}</p>
-    <textarea ref="text" readonly :value="text" :aria-label="$t('ui.copyTasks')" rows="7"></textarea>
+    <textarea ref="text" readonly :value="text" :aria-label="$t(labelKey)" rows="7"></textarea>
     <button type="button" class="list-clipboard-select" @click="selectText">{{ $t('ui.selectTaskText') }}</button>
   </dialog>
 </template>
@@ -13,23 +13,32 @@
 <script>
 import { listTasksText } from "../helpers/listTasksText.mjs";
 export default {
+  props: { labelKey: { type: String, default: "ui.copyTasks" } },
   data() { return { text: "", origin: null }; },
   methods: {
-    async copy(tasks, origin) {
-      const text = listTasksText(tasks);
+    copy(tasks, origin) {
+      return this.copyText(listTasksText(tasks), origin);
+    },
+    async copyText(text, origin, isCurrent = () => true) {
       if (!text) return false;
       try {
         await navigator.clipboard.writeText(text);
-        return true;
+        return isCurrent();
       } catch {
         // A browser may deny clipboard access; show the same text locally.
-        if (!this.$refs.dialog?.isConnected) return false;
+        if (!this.$refs.dialog?.isConnected || !isCurrent()) return false;
         this.origin = origin;
         this.text = text;
         if (!this.$refs.dialog.open) this.$refs.dialog.showModal();
         await this.$nextTick();
         this.selectText();
         return false;
+      }
+    },
+    dismiss() {
+      if (this.$refs.dialog?.open) {
+        this.origin = null;
+        this.$refs.dialog.close();
       }
     },
     selectText() {

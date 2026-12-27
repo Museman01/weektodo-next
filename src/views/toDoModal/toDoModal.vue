@@ -185,6 +185,7 @@
           </Transition>
           </section>
           <description-text-area :key="editorRevision" :compact="narrowTask" v-model="notesDraft" @commit="saveTextEdits" />
+          <list-clipboard ref="taskClipboard" label-key="donate.copy" />
         </div>
       </div>
     </div>
@@ -210,6 +211,7 @@ import { canUseTaskPanel, taskPanelQuery } from "../../helpers/taskDetailsLayout
 import { mobilePlannerQuery } from "../../helpers/plannerLayout.mjs";
 import plannerCalendar from "../../components/plannerCalendar.vue";
 import plannerSelect from "../../components/plannerSelect.vue";
+import listClipboard from "../../components/listClipboard.vue";
 import toDoListRepository from "../../repositories/toDoListRepository";
 import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
@@ -272,6 +274,7 @@ export default {
     colorPicker,
     plannerCalendar,
     plannerSelect,
+    listClipboard,
     toastMessage,
     timePicker,
     repeatingEvent,
@@ -442,6 +445,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.$refs.taskClipboard?.dismiss();
       this.editingTitle = this.addingSubtask = this.scheduleOpen = false;
       this.extraTool = "";
       this.$refs.taskDialog?.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(
@@ -758,19 +762,25 @@ export default {
       toast.show();
     },
     async copyTodo() {
-      await navigator.clipboard.writeText(this.todoToString());
-      let toast = new Toast(document.getElementById("copiedTaskToClipboard"));
-      toast.show();
+      if (!this.currentTaskList()) return;
+      this.saveTextEdits();
+      const task = this.todo;
+      const trigger = this.$refs.taskMenu;
+      Dropdown.getInstance(trigger)?.hide();
+      trigger?.focus({ preventScroll: true });
+      const copied = await this.$refs.taskClipboard.copyText(this.todoToString(), trigger, () =>
+        this.todo === task && (this.panelOpen || this.$refs.taskDialog?.classList.contains("show")));
+      if (copied) new Toast(document.getElementById("copiedTaskToClipboard")).show();
     },
     todoToString() {
       var text = "";
       text += this.todo.text;
-      if (this.todo.desc != "") {
+      if (this.todo.desc) {
         text += "\n\n";
         text += this.$t("todoDetails.notes") + ":\n\n";
         text += this.todo.desc;
       }
-      if (this.todo.subTaskList.length > 0) {
+      if (this.todo.subTaskList?.length > 0) {
         text += "\n\n";
         text += this.$t("todoDetails.subtasks") + ":\n\n";
         this.todo.subTaskList.forEach(function (task) {
