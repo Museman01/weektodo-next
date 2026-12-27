@@ -25,7 +25,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     const card=settings.locator('.choice-card[data-week-background="'+name+'"]');
     await card.click();await page.waitForFunction(value=>document.querySelector("#app-container")?.dataset.weekBackground===value,name);
    }
-   async function box(el){return el.evaluate(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {width:r.width,left:r.left,right:r.right,radius:s.borderRadius,image:s.backgroundImage,blur:s.backdropFilter,shadow:s.boxShadow,margin:s.marginLeft,overflow:e.scrollWidth-e.clientWidth}})}
+   async function box(el){return el.evaluate(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),before=getComputedStyle(e,"::before"),paint=e.matches(".modal-content")&&before.content!=="none"?before:s;return {width:r.width,left:r.left,right:r.right,radius:s.borderRadius,image:paint.backgroundImage,blur:paint.backdropFilter,shadow:s.boxShadow,margin:s.marginLeft,overflow:e.scrollWidth-e.clientWidth}})}
    await open();await select("lagoon");
    const material=await box(surface),materialRail=await box(rail);
    await select("glassClear");

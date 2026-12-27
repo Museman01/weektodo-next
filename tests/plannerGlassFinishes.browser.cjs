@@ -31,12 +31,12 @@ const zh=["月光","翡翠","琥珀","烟晶","蔷薇"];
     assert.ok(["none","1"].includes(c.scale));assert.equal(c.animation,"none");
    }
    await open();
-   const choices=settings.locator('.choice-card[data-background-family="glass"]');assert.equal(await choices.count(),10);
+   const choices=settings.locator('.choice-card[data-background-family="glass"]');assert.equal(await choices.count(),10);assert.equal(await choices.locator(".choice-description").count(),0);
    const checkNames=async expected=>{
     for(let i=0;i<ids.length;i++){
      const card=settings.locator('.choice-card[data-week-background="'+ids[i]+'"]');
-     assert.equal(await card.locator(".choice-title").innerText(),expected[i]);
-     const b=await card.boundingBox();assert.ok(b.x>=-1&&b.x+b.width<=width+1,JSON.stringify(b));
+     assert.equal(await card.locator(".choice-title").innerText(),expected[i]);assert.equal((await card.innerText()).trim(),expected[i]);
+     const b=await card.boundingBox();assert.ok(b.x>=-1&&b.x+b.width<=width+1&&b.height<=90,JSON.stringify(b));
      assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }
    };
@@ -51,7 +51,7 @@ const zh=["月光","翡翠","琥珀","烟晶","蔷薇"];
      const ui=await page.evaluate(mobile=>{
       const root=document.querySelector("#app-container"),rail=root.querySelector(mobile?".phone-navigation":".desktop-planner > .side-bar"),surface=root.querySelector("#configModal .week-settings-surface");
       const s=getComputedStyle(root);
-      return {coat:s.getPropertyValue("--glass-coat").trim(),filter:getComputedStyle(rail).backdropFilter,rail:getComputedStyle(rail).backgroundImage,surface:getComputedStyle(surface).backgroundImage};
+      return {coat:s.getPropertyValue("--glass-coat").trim(),filter:getComputedStyle(rail).backdropFilter,rail:getComputedStyle(rail).backgroundImage,surface:getComputedStyle(surface,"::before").backgroundImage};
      },mobile);
      assert.ok(ui.coat.includes("gradient")&&ui.rail.includes("gradient")&&ui.surface.includes("gradient"),JSON.stringify(ui));
      signature.push(ui);
