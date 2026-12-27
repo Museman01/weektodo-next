@@ -96,7 +96,11 @@ async function glass(locator,layer=false){
    await planner.locator('[data-bs-target="#RecurrentEventsModal"]').click();
    const recurring=page.locator("#RecurrentEventsModal");await glass(recurring.locator(".modal-content"),true);
    await page.emulateMedia({contrast:"more",reducedMotion:"reduce"});
-   await page.waitForFunction(()=>matchMedia("(prefers-contrast: more)").matches&&getComputedStyle(document.querySelector("#RecurrentEventsModal .modal-content")).backdropFilter==="none");
+   await page.waitForFunction(()=>{
+    const e=document.querySelector("#RecurrentEventsModal .modal-content"),s=getComputedStyle(e);
+    const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);
+    return matchMedia("(prefers-contrast: more)").matches&&s.backdropFilter==="none"&&ctx.getImageData(0,0,1,1).data[3]===255;
+   });
    const accessible=await style(recurring.locator(".modal-content"));assert.equal(accessible.alpha,255);assert.equal(accessible.blur,"none");
    await page.emulateMedia({contrast:"no-preference",reducedMotion:"reduce"});
    await recurring.locator(".recurring-close").click();await recurring.waitFor({state:"hidden"});
