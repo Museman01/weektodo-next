@@ -205,6 +205,7 @@
 import { celebrateToday } from "../../helpers/dailyConfetti.mjs";
 import { completionCue } from "../../helpers/uiMotion.mjs";
 import { markTaskStrike } from "../../helpers/taskStrike.js";
+import { findLiveTaskIndex } from "../../helpers/liveTaskSelection.mjs";
 import { canUseTaskPanel, taskPanelQuery } from "../../helpers/taskDetailsLayout.mjs";
 import { mobilePlannerQuery } from "../../helpers/plannerLayout.mjs";
 import plannerCalendar from "../../components/plannerCalendar.vue";
@@ -256,6 +257,7 @@ export default {
       movingTask: false,
       moveError: false,
       rebindingTask: false,
+      rebindingLiveList: false,
       tempSubTask: "",
       showingCalendar: true,
       loadingView: false,
@@ -299,6 +301,32 @@ export default {
   methods: {
     canShowPanel() {
       return canUseTaskPanel(this.fullscreenToDoModal);
+    },
+    currentTaskList() {
+      const list = this.liveSelectedList;
+      if (!Array.isArray(list) || !list.includes(this.todo)) return null;
+      this.todoList = list;
+      this.index = list.indexOf(this.todo);
+      return list;
+    },
+    reconcileLiveTask() {
+      if (this.movingTask || this.rebindingTask || this.rebindingLiveList ||
+          (!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show"))) return;
+      if (this.currentTaskList()) return;
+      const list = this.liveSelectedList;
+      const index = findLiveTaskIndex(list, this.todoList, this.todo);
+      if (index < 0) {
+        // The list was cleared/deleted or task identity is ambiguous. Never
+        // save an obsolete list or hand a pending draft to a different task.
+        this.newSubTask.text = "";
+        this.closeDetails(false);
+        return;
+      }
+      this.todoList = list;
+      this.index = index;
+      this.todo = list[index];
+      this.rebindingLiveList = true;
+      this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.todo, index });
     },
     openWideDetails(event) {
       const origin = event.relatedTarget || document.activeElement;
@@ -470,7 +498,7 @@ export default {
     },
     addSubTask() {
       const text = this.newSubTask.text.trim();
-      if (!text || !this.todoList?.includes(this.todo)) return;
+      if (!text || !this.currentTaskList()) return;
       this.todo.subTaskList.push({ text, checked: false, editing: false });
       this.newSubTask.text = "";
       this.updateTodo(false);
@@ -509,7 +537,7 @@ export default {
       event.currentTarget.blur();
     },
     saveTextEdits() {
-      if (!this.todoList?.includes(this.todo) || !this.todo?.listId) return;
+      if (!this.currentTaskList() || !this.todo?.listId) return;
       const name = this.titleDraft.replace(/[\r\n]+/g, " ").trim() || this.todo.text || "";
       const notes = this.notesDraft;
       if (this.todo.text !== name || this.todo.desc !== notes) {
@@ -594,23 +622,19 @@ export default {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: restored, index });
     },
     updateTodo: function (resetRepeatinEvent = true) {
-      if (resetRepeatinEvent) {
-        this.todo.repeatingEvent = null;
-      }
-      this.updateTodoList(this.todo.listId, this.todoList);
+      const list = this.currentTaskList();
+      if (!list) return;
+      if (resetRepeatinEvent) this.todo.repeatingEvent = null;
+      this.updateTodoList(this.todo.listId, list);
     },
     updateTodoWithReorder: function (resetRepeatinEvent = true) {
-      if (resetRepeatinEvent) {
-        this.todo.repeatingEvent = null;
-      }
-
-      if (this.$store.getters.config.autoReorderTasks) {
-        this.updateTodoList(this.todo.listId, tasksHelper.reorderTasksList(this.todoList));
-      } else {
-        this.updateTodoList(this.todo.listId, this.todoList);
-      }
+      const list = this.currentTaskList();
+      if (!list) return;
+      if (resetRepeatinEvent) this.todo.repeatingEvent = null;
+      this.updateTodoList(this.todo.listId, this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList(list) : list);
     },
     updateTodoList: function (todoListId, TodoList) {
+      if (!Array.isArray(TodoList) || this.$store.getters.todoLists[todoListId] !== TodoList) return;
       notifications.refreshDayNotifications(this, todoListId);
       toDoListRepository.update(todoListId, TodoList);
     },
@@ -708,6 +732,7 @@ export default {
         () => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(), { once: true });
     },
     duplicateTodo: function () {
+      if (!this.currentTaskList()) return;
       var newTodo = {
         text: this.todo.text,
         checked: this.todo.checked,
@@ -760,7 +785,7 @@ export default {
       this.updateTodo(false);
     },
     changeTime(time) {
-      if (!this.todoList?.includes(this.todo)) return;
+      if (!this.currentTaskList()) return;
       this.todo.time = time;
       if (!time) {
         this.todo.alarm = false;
@@ -798,9 +823,15 @@ export default {
     }
   },
   watch: {
+    liveSelectedList() { this.$nextTick(this.reconcileLiveTask); },
+    liveTaskPresent(present) { if (!present) this.$nextTick(this.reconcileLiveTask); },
     fullscreenToDoModal() { this.updatePanelViewport(); },
     selectedTodo: function (newVal) {
       if (!newVal?.toDo) return;
+      if (this.rebindingLiveList) {
+        this.rebindingLiveList = false;
+        if (newVal.toDo === this.todo) return;
+      }
       if (!this.rebindingTask) {
         this.saveTaskEdits();
         this.resetLayout();
@@ -854,6 +885,8 @@ export default {
     }
   },
   computed: {
+    liveSelectedList() { return this.$store.getters.todoLists[this.todo?.listId]; },
+    liveTaskPresent() { return this.liveSelectedList?.includes(this.todo) ?? false; },
     destinationValue() { return this.showingCalendar ? "date:" : "list:" + this.pickedCList; },
     destinationChoices() {
       const choices = [];

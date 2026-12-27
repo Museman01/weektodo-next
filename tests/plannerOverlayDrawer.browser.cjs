@@ -46,11 +46,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.waitForFunction(()=>document.querySelector("#app-container")?.dataset.weekBackground==="glassJade");
   await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
   await dots.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
-  for(const child of ["Child one","Child two","Child three"]){
+  for(const child of ["Child one","Child two","Child three",...Array.from({length:18},(_,i)=>"Extra child "+i)]){
    await modal.locator("#new-sub-task").fill(child);await modal.locator("#new-sub-task").press("Enter");
    await modal.locator(".task-subtask-row").filter({hasText:child}).waitFor();
   }
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.setViewportSize({width:1440,height:600});
   await page.mouse.move(0,0);const anchor=await item.locator(".task-title-ink").boundingBox();
   await page.mouse.move(anchor.x+8,anchor.y+anchor.height/2);await active.waitFor({state:"visible"});
   const alpha=()=>active.evaluate(el=>{
@@ -62,6 +63,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const child=active.locator(".sub-task").filter({hasText:"Child one"}).locator("input");
   await child.click();assert.equal(await child.isChecked(),true);
   paint=await alpha();assert.equal(paint.alpha,255);
+  const checked=active.locator(".sub-task").filter({hasText:"Child one"}).locator(".checked-sub-task");
+  const contrast=await checked.evaluate(el=>({color:getComputedStyle(el).color,muted:getComputedStyle(document.querySelector("#app-container")).getPropertyValue("--week-muted").trim()}));
+  assert.notEqual(contrast.color,"rgb(196, 196, 196)");
+  const region=active.locator(".todo-item-sub-tasks");
+  const scroll=await region.evaluate(el=>({height:el.clientHeight,extent:el.scrollHeight}));assert.ok(scroll.extent>scroll.height,JSON.stringify(scroll));
+  const rr=await region.boundingBox();await page.mouse.move(rr.x+rr.width/2,rr.y+Math.min(35,rr.height/2));
+  await page.mouse.wheel(0,180);await page.waitForFunction(el=>el.scrollTop>0,await region.elementHandle());assert.equal(await active.isVisible(),true);
   await page.mouse.move(0,0);
   await active.waitFor({state:"hidden"});
   assert.deepEqual(errors,[]);
