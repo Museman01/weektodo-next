@@ -26,15 +26,16 @@ async function press(page,locator,check=locator){
    if(mobile)await page.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).click();
    else await page.locator('[data-bs-target="#configModal"]').filter({visible:true}).first().click();
    const settings=page.locator("#configModal");await settings.locator("#config-display-tab").click();
-   const category=settings.locator(".background-picker .theme-categories button[aria-pressed=false]").first();
+   const categoryName=(await settings.locator(".background-picker .theme-categories button[aria-pressed=false]").first().innerText()).trim();
+   const category=settings.locator(".background-picker .theme-categories").getByRole("button",{name:categoryName,exact:true});
    await press(page,category);await stationary(category);
    await page.waitForFunction(()=>!document.querySelector(".background-group--animated")?.getAnimations().some(a=>a.playState==="running"));
    await page.evaluate(()=>{
     window.themeTransitionSeen=[];
     new MutationObserver(()=>{for(const value of ["week-theme-revealing","week-color-mode-fading"])if(document.documentElement.classList.contains(value))window.themeTransitionSeen.push(value)}).observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
    });
-   const label=settings.locator(".background-choice").filter({has:page.locator("input:not(:checked)")}).first();
-   const card=label.locator(".choice-card"),radio=label.locator("input");
+   const value=await settings.locator("input[name=week-background]:not(:checked)").first().getAttribute("value");
+   const card=settings.locator('.choice-card[data-week-background="'+value+'"]'),radio=settings.locator('input[name=week-background][value="'+value+'"]');
    await press(page,card);
    await page.waitForFunction(el=>el.checked,await radio.elementHandle());
    for(let i=0;i<8;i++){await stationary(card);await pause(30);}
