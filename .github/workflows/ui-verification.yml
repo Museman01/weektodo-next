@@ -47,4 +47,5 @@ jobs:
           node tests/plannerRecurring.browser.cjs || failed=1
           node tests/plannerRecurrenceDates.browser.cjs || failed=1
           node tests/plannerFirefox.browser.cjs || failed=1
+          node tests/plannerSearchFilter.browser.cjs || failed=1
           exit "$failed"

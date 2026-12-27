@@ -73,22 +73,28 @@ function snippet(note, terms) {
   const end = start + 180;
   return (start ? "…" : "") + compact.slice(start, end) + (end < compact.length ? "…" : "");
 }
-export function searchWorkspace(index, text, limit = LIMIT) {
+export function searchWorkspace(index, text, limit = LIMIT, filter = "all") {
   const query = fold(text).trim().replace(/\s+/gu, " ");
-  if (!query) return { results: [], total: 0 };
+  const counts = { all: 0, pending: 0, completed: 0, lists: 0 };
+  if (!query) return { results: [], total: 0, counts };
+  if (!Object.hasOwn(counts, filter)) filter = "all";
   const terms = query.split(" ");
   let total = 0;
   const ranked = Array.from({ length: 20 }, () => []);
   for (const row of index) {
     const { foldedTitle: title, foldedContext: context, foldedNote: note } = row;
     if (!terms.every(term => title.includes(term) || context.includes(term) || note.includes(term))) continue;
+    const kind = row.kind === "list" ? "lists" : row.checked ? "completed" : "pending";
+    counts.all++;
+    counts[kind]++;
+    if (filter !== "all" && filter !== kind) continue;
     const rank = title === query ? 0 : title.startsWith(query) ? 1
       : terms.every(term => title.includes(term)) ? 2 : note.includes(query) ? 3 : 4;
     total++;
     const bucket = ranked[rank * 4 + Number(!!row.checked) * 2 + Number(row.kind !== "list")];
     if (bucket.length < limit) bucket.push(row);
   }
-  return { total, results: ranked.flat().slice(0, limit).map(row =>
+  return { total, counts, results: ranked.flat().slice(0, limit).map(row =>
     ({ ...row, teaser: row.note && terms.some(term => row.foldedNote.includes(term)) ? snippet(row.note, terms) : "" })) };
 }
 
