@@ -190,3 +190,63 @@
 #app-container .workspace-empty-lists > .empty-custom-panel { margin-inline-end: 170px; }
 #app-container .empty-custom-panel.full-screen .workspace-empty-list { align-self: center; max-width: 520px; margin: auto; }
 #app-container.ready-to-print .workspace-today-button, #app-container.ready-to-print .workspace-empty-list { display: none !important; }
+
+/* Liquid glass: a floating capsule with a reflective rim, independent of the
+   material/flat rails. Do not clip the date popover or keyboard focus. */
+#app-container[data-background-family="glass"] .desktop-planner > .side-bar {
+  --rail-radius: 20px;
+  --rail-hover: color-mix(in srgb, var(--week-raised) 66%, transparent);
+  --rail-active: var(--week-ink);
+  width: 66px; margin: 10px 9px 10px 10px; padding-inline: 7px;
+  border-radius: 34px;
+  color: var(--week-ink);
+  background-color: var(--glass-surface);
+  background-image: linear-gradient(112deg, var(--glass-reflection), transparent 25%, transparent 73%, var(--glass-reflection)),
+    linear-gradient(170deg, color-mix(in srgb, var(--week-bloom) 24%, transparent), transparent 30%, transparent 70%, color-mix(in srgb, var(--week-petal) 28%, transparent));
+  box-shadow: inset 0 1px 0 var(--glass-reflection), inset 1px 0 0 var(--glass-edge),
+    inset -1px -1px 0 var(--glass-reflection), 0 8px 24px var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  > .rail-brand {
+    border-radius: 16px;
+    background: linear-gradient(150deg, var(--glass-reflection), transparent 64%), color-mix(in srgb, var(--week-raised) 44%, transparent);
+    box-shadow: inset 0 1px 0 var(--glass-edge); margin-bottom: 6px;
+  }
+  > .rail-today, > .rail-new-list {
+    color: var(--week-ink);
+    border-radius: 18px;
+    border: 1px solid var(--glass-edge);
+    background: linear-gradient(145deg, var(--glass-reflection), transparent 64%), color-mix(in srgb, var(--week-bloom) 60%, var(--glass-surface));
+    box-shadow: inset 0 1px 0 var(--glass-reflection), 0 3px 8px var(--glass-shadow);
+  }
+  > .rail-new-list { background: linear-gradient(145deg, var(--glass-reflection), transparent 64%), color-mix(in srgb, var(--week-petal) 65%, var(--glass-surface)); }
+  > .rail-control:hover, > .planner-date--side .planner-date-trigger:hover,
+  > .planner-date--side .planner-date-trigger[aria-expanded="true"] {
+    color: var(--week-ink);
+    border-radius: 18px;
+    background: linear-gradient(145deg, var(--glass-reflection), transparent 65%), var(--rail-hover);
+    box-shadow: inset 0 1px 0 var(--glass-edge);
+  }
+  > .rail-spacer { position: relative; width: 22px; }
+  > .rail-spacer::before, > .rail-spacer::after {
+    content: ""; position: absolute; inset-inline: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--week-line), transparent);
+  }
+  > .rail-spacer::before { top: 4px; }
+  > .rail-spacer::after { bottom: 4px; }
+}
+#app-container[data-background-family="glass"]:has(#configModal.show) .desktop-planner > .side-bar > [data-bs-target="#configModal"] {
+  background: linear-gradient(145deg, var(--glass-reflection), transparent 64%), color-mix(in srgb, var(--week-petal) 65%, var(--glass-surface));
+  color: var(--week-ink); box-shadow: inset 0 1px 0 var(--glass-edge);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #app-container[data-background-family="glass"] .desktop-planner > .side-bar {
+    background: var(--week-floor); border-color: var(--week-line); box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    > .rail-brand, > .rail-today, > .rail-new-list, > .rail-control:hover,
+    > .planner-date--side .planner-date-trigger:hover,
+    > .planner-date--side .planner-date-trigger[aria-expanded="true"] {
+      background: var(--week-petal); border-color: var(--week-line); box-shadow: none;
+    }
+  }
+}

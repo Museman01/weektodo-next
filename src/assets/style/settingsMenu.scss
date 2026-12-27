@@ -105,6 +105,16 @@
     outline: 2px solid var(--settings-accent); outline-offset: 3px;
   }
   .settings-switch .form-check-input:disabled + .settings-switch-track { opacity: .55; }
+
+  /* Theme switches slide without the press squash or spring overshoot. */
+  :is(#setting-darkTheme, #welcome-dark-mode) + .settings-switch-track .settings-switch-thumb {
+    scale: 1;
+    transition: translate var(--control-travel) var(--control-curve),
+      background-color var(--control-color-time) var(--control-curve);
+  }
+  :is(#setting-darkTheme, #welcome-dark-mode) + .settings-switch-track .settings-switch-thumb i {
+    scale: 1; transition: opacity var(--control-color-time) var(--control-curve);
+  }
 }
 
 #app-container #configModal {
@@ -293,6 +303,12 @@
   }
   .theme-categories button[aria-pressed="true"] .theme-segment-check { opacity: 1; scale: 1; }
   .theme-categories button:focus-visible { outline-offset: -2px; }
+  /* Keep actual theme buttons stationary. The selected indicator still slides. */
+  .background-picker .theme-categories { --control-settle: var(--control-curve); }
+  .background-picker .theme-categories button,
+  .background-picker .theme-categories button:active { scale: none; transition: color var(--control-color-time) var(--control-curve); }
+  .background-picker .theme-categories .theme-segment-check { scale: none; transition: opacity var(--control-color-time) var(--control-curve); }
+
   .settings-nav-row {
     transition: background-color var(--m3-fast-effects-time) var(--m3-fast-effects),
       color var(--m3-fast-effects-time) var(--m3-fast-effects),
@@ -365,9 +381,87 @@
   #app-container :is(#configModal, #welcomeModal) .settings-switch .form-check-input:checked:active + .settings-switch-track .settings-switch-thumb {
     scale: 1;
   }
+  #app-container :is(#configModal, #welcomeModal) :is(#setting-darkTheme, #welcome-dark-mode) + .settings-switch-track .settings-switch-thumb {
+    scale: 1; transition: none;
+  }
 }
 @media (forced-colors: active) {
   #app-container #configModal .theme-categories button[aria-pressed="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
   #app-container :is(#configModal, #welcomeModal) .settings-switch .form-check-input:checked + .settings-switch-track { border-color: Highlight; }
 }
 
+
+/* Liquid glass settings are a single frosted shell with inset, refractive
+   surfaces rather than the solid Material settings sheet. Text stays on
+   a sufficiently opaque layer, and nested controls don't stack blur. */
+#app-container[data-background-family="glass"] #configModal {
+  --settings-radius: 34px;
+  --settings-card-radius: 23px;
+  --settings-stroke: color-mix(in srgb, var(--week-line) 68%, var(--glass-edge));
+  --settings-sheet: color-mix(in srgb, var(--week-floor) 86%, transparent);
+  --settings-row: color-mix(in srgb, var(--week-raised) 82%, transparent);
+  --settings-bg: color-mix(in srgb, var(--week-surface) 72%, transparent);
+  --liquid-rim: inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 var(--glass-reflection);
+  --liquid-gloss: linear-gradient(140deg, var(--glass-reflection), transparent 60%);
+  .week-settings-surface {
+    background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--week-bloom) 31%, transparent), transparent 58%),
+      radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--week-petal) 25%, transparent), transparent 60%),
+      var(--liquid-gloss), var(--settings-sheet);
+    border-color: var(--glass-edge); box-shadow: var(--liquid-rim), 0 19px 56px var(--glass-shadow);
+    -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+  }
+  .week-settings-header {
+    background: var(--liquid-gloss), color-mix(in srgb, var(--week-raised) 47%, transparent);
+    border-bottom: 1px solid var(--settings-stroke);
+    box-shadow: inset 0 1px 0 var(--glass-reflection);
+  }
+  .settings-icon-button {
+    border-radius: 50%; border-color: var(--glass-edge);
+    background: var(--liquid-gloss), var(--settings-row);
+    box-shadow: var(--liquid-rim);
+  }
+  .week-settings-layout { grid-template-columns: minmax(202px, 244px) minmax(0, 1fr); }
+  .settings-navigation {
+    margin: 10px 0 10px 10px; padding: 13px 10px;
+    border: 1px solid var(--glass-edge); border-radius: 25px;
+    background: var(--liquid-gloss), var(--settings-bg); box-shadow: var(--liquid-rim), 0 3px 14px var(--glass-shadow);
+  }
+  .settings-nav-row { border-radius: 18px; }
+  .settings-nav-icon {
+    border-radius: 14px; border: 1px solid var(--glass-edge);
+    background: var(--liquid-gloss), var(--settings-row);
+    box-shadow: var(--liquid-rim); color: var(--settings-accent);
+  }
+  .settings-nav-row:hover, .settings-nav-row[aria-current="page"] {
+    background: var(--liquid-gloss), color-mix(in srgb, var(--week-petal) 68%, var(--settings-sheet));
+    color: var(--settings-ink); border-color: var(--glass-edge); box-shadow: var(--liquid-rim);
+  }
+  .settings-nav-row[aria-current="page"] .settings-nav-icon {
+    scale: none; background: var(--liquid-gloss), color-mix(in srgb, var(--week-raised) 76%, transparent);
+  }
+  .settings-content { background: transparent; }
+  .settings-card, .settings-options, .settings-startup-picker .planner-select-trigger {
+    background: var(--liquid-gloss), var(--settings-row);
+    border-color: var(--glass-edge); box-shadow: var(--liquid-rim), 0 3px 10px color-mix(in srgb, var(--glass-shadow) 65%, transparent);
+  }
+  .settings-row + .settings-row { border-top-color: var(--settings-stroke); }
+  .settings-switch-track { box-shadow: inset 0 1px 2px var(--glass-shadow); }
+}
+@media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  #app-container[data-background-family="glass"] #configModal {
+    --settings-radius: 30px 30px 15px 15px;
+    .settings-navigation { margin: 7px; height: calc(100% - 14px); padding: 10px 7px max(18px, env(safe-area-inset-bottom)); }
+    .settings-nav-row { background: var(--liquid-gloss), var(--settings-row); border-color: var(--glass-edge); margin-top: 5px; }
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #app-container[data-background-family="glass"] #configModal {
+    --settings-sheet: var(--week-floor); --settings-row: var(--week-raised);
+    --settings-bg: var(--week-surface); --settings-stroke: var(--week-line);
+    --liquid-rim: none; --liquid-gloss: none;
+    .week-settings-surface, .week-settings-header, .settings-navigation,
+    .settings-card, .settings-options, .settings-startup-picker .planner-select-trigger,
+    .settings-icon-button, .settings-nav-icon { background: var(--settings-sheet); border-color: var(--week-line); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .settings-nav-row:hover, .settings-nav-row[aria-current="page"] { background: var(--week-petal); border-color: var(--week-line); box-shadow: none; }
+  }
+}
