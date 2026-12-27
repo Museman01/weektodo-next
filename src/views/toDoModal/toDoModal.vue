@@ -1401,6 +1401,7 @@ export default {
 @keyframes task-overlay-arrive { from { translate: 100% 0; } to { translate: 0 0; } }
 @keyframes task-overlay-depart { from { translate: 0 0; } to { translate: 100% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  #app-container .app-body > #toDoModal.task-details-panel { animation: none; }
+  #app-container .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel,
+  #app-container .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel.task-details-leaving { animation: none; }
 }
 </style>
