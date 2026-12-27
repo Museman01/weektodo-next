@@ -62,4 +62,6 @@ jobs:
           node tests/plannerListFilter.browser.cjs || failed=1
           node tests/plannerListRename.browser.cjs || failed=1
           node tests/plannerMobileCompact.browser.cjs || failed=1
+          node tests/plannerDockMorph.browser.cjs || failed=1
+          node tests/plannerOverlayDrawer.browser.cjs || failed=1
           exit "$failed"

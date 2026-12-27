@@ -95,7 +95,12 @@ export default {
     onDragleave: function () {
       this.todoDragHover = false;
     },
-    showToDoItem: function () {
+    showToDoItem: function (event) {
+      // Hovering the stable inline three-dot button must not swap its target.
+      const details = this.$refs.itemContainer?.querySelector(".inline-task-details");
+      const rect = details?.getBoundingClientRect();
+      if (rect && event && event.clientX >= rect.left && event.clientX <= rect.right &&
+          event.clientY >= rect.top && event.clientY <= rect.bottom) return;
       var activeTodo = {
         toDo: this.toDo,
         index: this.index,
@@ -113,10 +118,11 @@ export default {
         activeTodoItem.style.width = `${bounding.width}px`;
         activeTodoItem.style.top = `${bounding.y}px`;
         activeTodoItem.style.left = `${bounding.x}px`;
+        // Keep the overlay's first row anchored: a preview with subtasks
+        // scrolls its extra content rather than shifting every hit target.
+        activeTodoItem.style.setProperty("--active-anchor-height", `${bounding.height}px`);
+        activeTodoItem.style.setProperty("--active-subtask-space", `${Math.max(0, window.innerHeight - bounding.bottom - 10)}px`);
         activeTodoItem.style.display = `block`;
-        const margin_bottom = 10;
-        var offset = parseInt(window.innerHeight) - (parseInt(bounding.y) + parseInt(activeTodoItem.offsetHeight)) - margin_bottom;
-        if (offset < 0) activeTodoItem.style.top = `${bounding.y + offset}px`;
       });
     },
   },

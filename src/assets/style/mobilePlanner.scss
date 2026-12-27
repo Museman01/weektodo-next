@@ -175,12 +175,14 @@
     box-shadow: 0 6px 18px #0b162535; pointer-events: auto; font-weight: 670;
   }
   .phone-navigation {
-    display: flex; align-items: center; justify-content: center;
-    flex: 1 1 408px; max-width: 408px; min-width: 0; min-height: 56px; margin: 0; padding: 3px 4px;
+    position: relative; display: flex; align-items: center; justify-content: center;
+    flex: 1 1 408px; max-width: 408px; min-width: 0; height: 56px; min-height: 56px; margin: 0; padding: 3px 4px;
+    --dock-morph-duration: 280ms;
+    --dock-morph-ease: cubic-bezier(.22,.72,.24,1);
     border: 1px solid var(--phone-line); background: var(--phone-card); border-radius: 999px;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .40), 0 6px 20px rgba(14, 28, 43, .15);
     pointer-events: auto; touch-action: none;
-    transition: width 220ms cubic-bezier(.2, .72, .25, 1), min-height 220ms cubic-bezier(.2, .72, .25, 1);
+    transition: max-width var(--dock-morph-duration) var(--dock-morph-ease);
   }
   @supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
     .phone-navigation {
@@ -194,11 +196,17 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 6px 20px rgba(0, 0, 0, .35);
     }
   }
-  .phone-navigation--compact { flex: 0 1 168px; min-height: 52px; padding-block: 3px; }
+  .phone-navigation--compact { max-width: 168px; }
   .phone-dock-destinations {
     --dock-icon-height: 26px;
     display: grid; grid-template-columns: repeat(var(--dock-count, 3), minmax(0, 1fr));
-    flex: 1; min-width: 0; position: relative; isolation: isolate;
+    min-width: 0; position: absolute; inset-inline-start: 4px; inset-inline-end: 48px;
+    top: 3px; bottom: 3px; isolation: isolate;
+    transform-origin: center;
+  }
+  .phone-dock-pages-enter-active { transition: opacity 180ms ease-out 70ms, transform 210ms var(--dock-morph-ease) 40ms; }
+  .phone-dock-pages-leave-active { transition: opacity 125ms ease-out, transform 180ms var(--dock-morph-ease); pointer-events: none; }
+  .phone-dock-pages-enter-from, .phone-dock-pages-leave-to { opacity: 0; transform: translateX(5px) scale(.96);
   }
   .phone-dock-destinations::before {
     content: ""; position: absolute; z-index: -1; pointer-events: none;
@@ -219,21 +227,31 @@
   .phone-nav-icon { display: grid; place-items: center; width: 42px; max-width: 100%; height: var(--dock-icon-height, 26px); border-radius: 12px; font-size: 19px; }
   .phone-navigation button[aria-current="page"] { color: var(--phone-ink); font-weight: 700; }
   .phone-dock-destinations button[aria-current="page"] .phone-nav-icon { color: var(--week-onSpark, var(--phone-tint-text)); }
-  .phone-navigation--compact .phone-nav-icon { background: var(--week-spark, var(--phone-tint)); color: var(--week-onSpark, var(--phone-tint-text)); }
+  .phone-dock-compact-content .phone-nav-icon { background: var(--week-spark, var(--phone-tint)); color: var(--week-onSpark, var(--phone-tint-text)); width: 42px; flex: 0 0 42px; }
   .phone-navigation .phone-dock-toggle {
-    flex: 0 0 44px; height: 44px; border-radius: 999px;
+    position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%);
+    width: 44px; height: 44px; border-radius: 999px;
     display: flex; align-items: center; justify-content: center; padding: 0;
     background: transparent; color: var(--phone-muted);
+    transition: width var(--dock-morph-duration) var(--dock-morph-ease), color 160ms ease;
   }
-  .phone-navigation--compact .phone-dock-toggle {
-    flex: 1; min-width: 0; justify-content: flex-start; gap: 7px; padding: 0 9px 0 2px;
-    color: var(--phone-ink);
+  .phone-navigation--compact .phone-dock-toggle { width: calc(100% - 8px); color: var(--phone-ink); }
+  .phone-dock-compact-content {
+    position: absolute; inset: 0 30px 0 3px; display: flex; align-items: center; gap: 6px;
+    opacity: 0; transform: translateX(5px); pointer-events: none; overflow: hidden;
+    transition: opacity 110ms ease-out, transform 160ms var(--dock-morph-ease);
   }
-  .phone-navigation--compact .phone-nav-icon { width: 42px; flex: 0 0 42px; }
-  .phone-dock-label { flex: 1; font-size: 12px; font-weight: 680; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .phone-dock-chevron { font-size: 11px; }
+  .phone-navigation--compact .phone-dock-compact-content {
+    opacity: 1; transform: translateX(0);
+    transition: opacity 180ms ease-out 85ms, transform 200ms var(--dock-morph-ease) 60ms;
+  }
+  .phone-dock-label { flex: 1; min-width: 0; font-size: 12px; font-weight: 680; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phone-dock-chevron { position: absolute; inset-inline-end: 16px; font-size: 11px; transition: transform var(--dock-morph-duration) var(--dock-morph-ease); }
+  .phone-navigation--compact .phone-dock-chevron { transform: rotate(180deg); }
   @media (prefers-reduced-motion: reduce) {
-    .phone-navigation, .phone-dock-destinations::before { transition: none; }
+    .phone-navigation, .phone-dock-destinations::before, .phone-dock-toggle, .phone-dock-chevron,
+    .phone-dock-compact-content, .phone-navigation--compact .phone-dock-compact-content,
+    .phone-dock-pages-enter-active, .phone-dock-pages-leave-active { transition: none; }
   }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
     .phone-navigation, .dark-theme .phone-navigation {
@@ -327,6 +345,8 @@
 /* Keep a single dock row on portraits as well as wide, short touch windows. */
 @media screen and (max-width: 539px) {
   .phone-planner .phone-add { position: relative; width: 50px; padding: 0; font-size: 19px; border-radius: 16px; }
+  .phone-navigation { max-width: min(408px, calc(100vw - 74px)); }
+  .phone-navigation--compact { max-width: 168px; }
   .phone-planner .phone-add span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
@@ -339,7 +359,7 @@
   }
   .phone-planner .phone-add { flex: 0 0 auto; margin: 0; }
   .phone-navigation { flex: 1 1 408px; max-width: 408px; min-width: 0; width: auto; margin: 0; }
-  .phone-navigation--compact { flex: 0 1 168px; }
+  .phone-navigation--compact { max-width: 168px; }
 }
 
 /* The touch navigation follows the same glass capsule as the desktop rail. */
@@ -350,7 +370,7 @@
     backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter);
   }
   #app-container[data-background-family="glass"] .phone-dock-destinations::before,
-  #app-container[data-background-family="glass"] .phone-navigation--compact .phone-nav-icon {
+  #app-container[data-background-family="glass"] .phone-dock-compact-content .phone-nav-icon {
     background: linear-gradient(140deg, var(--glass-reflection), transparent 65%), color-mix(in srgb, var(--week-petal) 78%, var(--glass-surface));
     color: var(--week-ink);
   }
@@ -367,5 +387,5 @@
     backdrop-filter: none; -webkit-backdrop-filter: none;
   }
   #app-container[data-background-family="glass"] .phone-dock-destinations::before,
-  #app-container[data-background-family="glass"] .phone-navigation--compact .phone-nav-icon { background: var(--week-petal); }
+  #app-container[data-background-family="glass"] .phone-dock-compact-content .phone-nav-icon { background: var(--week-petal); }
 }
