@@ -51,7 +51,7 @@ const zh=["月光","翡翠","琥珀","烟晶","蔷薇"];
      const ui=await page.evaluate(mobile=>{
       const root=document.querySelector("#app-container"),rail=root.querySelector(mobile?".phone-navigation":".desktop-planner > .side-bar"),surface=root.querySelector("#configModal .week-settings-surface");
       const s=getComputedStyle(root);
-      return {coat:s.getPropertyValue("--glass-coat").trim(),filter:getComputedStyle(rail).backdropFilter,rail:getComputedStyle(rail).backgroundImage,surface:getComputedStyle(surface,"::before").backgroundImage};
+      return {coat:s.getPropertyValue("--glass-coat").trim(),filter:getComputedStyle(rail).backdropFilter,rail:getComputedStyle(rail).backgroundImage,surface:getComputedStyle(surface).backgroundImage};
      },mobile);
      assert.ok(ui.coat.includes("gradient")&&ui.rail.includes("gradient")&&ui.surface.includes("gradient"),JSON.stringify(ui));
      signature.push(ui);
