@@ -220,7 +220,7 @@ $canvas-dither: url("~@/assets/style/gradient-dither.png");
   #app-container[data-week-background][data-background-family="glass"] {
     @include glass-controls {
       background-color: var(--glass-surface);
-      background-image: linear-gradient(145deg, var(--glass-reflection), transparent 54%);
+      background-image: var(--glass-coat, none), linear-gradient(145deg, var(--glass-reflection), transparent 54%);
       border: 1px solid var(--glass-edge);
       box-shadow: inset 0 1px 0 var(--glass-reflection), 0 4px 14px var(--glass-shadow);
       -webkit-backdrop-filter: var(--glass-filter);

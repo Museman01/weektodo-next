@@ -6,6 +6,11 @@ const glass = {
   glassPrism: { palette: "lagoon", opacity: [0.54, 0.75], blur: 15, saturation: 0.92, gloss: [0.52, 0.26], edge: [0.94, 0.35] },
   glassFrost: { palette: "lagoon", opacity: [0.62, 0.8], blur: 14, saturation: 0.86, gloss: [0.34, 0.11], edge: [0.84, 0.18] },
   glassDusk: { palette: "iris", opacity: [0.62, 0.8], blur: 14, saturation: 0.86, gloss: [0.34, 0.11], edge: [0.84, 0.18] },
+  glassPearl: { palette: "material", opacity: [0.71, 0.81], blur: 19, saturation: 1.04, gloss: [0.47, 0.19], edge: [0.91, 0.31], chroma: 0.52, coat: "pearl" },
+  glassJade: { palette: "pineFog", opacity: [0.47, 0.72], blur: 10, saturation: 1.10, gloss: [0.32, 0.13], edge: [0.84, 0.26], chroma: 0.76, coat: "jade", edgeColor: ["#eafff4", "#b7ebd6"] },
+  glassAmber: { palette: "brass", opacity: [0.58, 0.79], blur: 12, saturation: 1.12, gloss: [0.43, 0.18], edge: [0.86, 0.30], chroma: 0.72, coat: "amber", edgeColor: ["#fff4d4", "#ffd794"] },
+  glassSmoke: { palette: "graphite", opacity: [0.85, 0.91], blur: 28, saturation: 0.62, gloss: [0.09, 0.065], edge: [0.42, 0.16], chroma: 0.18, coat: "smoke" },
+  glassRose: { palette: "rosewood", opacity: [0.65, 0.83], blur: 21, saturation: 1.02, gloss: [0.28, 0.12], edge: [0.80, 0.24], chroma: 0.70, coat: "rose", edgeColor: ["#fff0f5", "#f5bdcd"] },
 };
 const paper = {
   white: {
@@ -71,7 +76,7 @@ export function backgroundTokens(value, darkMode = false) {
   const mode = darkMode ? "dark" : "light";
   const material = glass[name];
   const source = palettes[name] || (material && palettes[material.palette]) || paper[name];
-  const amount = material ? 0.38 : (paper[name] ? 0.72 : 0.55);
+  const amount = material ? (material.chroma ?? 0.38) : (paper[name] ? 0.72 : 0.55);
   const roles = source.retainAccent ? source[mode] : Object.fromEntries(
     Object.entries(source[mode]).map(([role, value]) => [role, mutedColor(value, amount)])
   );
@@ -86,10 +91,22 @@ export function backgroundTokens(value, darkMode = false) {
     const index = darkMode ? 1 : 0;
     tokens["--glass-surface"] = rgba(roles.surface, material.opacity[index]);
     tokens["--glass-content"] = rgba(roles.surface, darkMode ? 0.95 : 0.93);
-    tokens["--glass-edge"] = rgba("#ffffff", material.edge[index]);
+    tokens["--glass-edge"] = rgba(material.edgeColor?.[index] ?? "#ffffff", material.edge[index]);
     tokens["--glass-reflection"] = rgba("#ffffff", material.gloss[index]);
     tokens["--glass-shadow"] = darkMode ? "rgba(0, 0, 0, 0.30)" : "rgba(34, 48, 76, 0.12)";
     tokens["--glass-filter"] = "blur(" + material.blur + "px) saturate(" + material.saturation + ")";
+    // Each additional finish has a distinct direction and material character.
+    // Derive the wash from the accessible palette so both color modes stay coherent.
+    const tint = (role, light, dark) => rgba(roles[role], darkMode ? dark : light);
+    const finishes = {
+      pearl: `linear-gradient(118deg, ${rgba("#ffffff", darkMode ? 0.12 : 0.44)}, transparent 26%, ${tint("bloom", 0.24, 0.20)} 56%, ${tint("accent", 0.20, 0.18)} 76%, transparent)`,
+      jade: `linear-gradient(165deg, ${tint("bloom", 0.38, 0.32)}, transparent 58%, ${tint("primary", 0.12, 0.13)})`,
+      amber: `radial-gradient(ellipse at 92% 8%, ${tint("primary", 0.19, 0.17)}, transparent 57%), linear-gradient(128deg, ${tint("bloom", 0.38, 0.33)}, transparent 58%, ${tint("accent", 0.18, 0.15)})`,
+      smoke: `linear-gradient(160deg, ${tint("muted", 0.11, 0.07)}, transparent 42%, ${tint("floor", 0.28, 0.48)})`,
+      rose: `radial-gradient(ellipse at 8% 0%, ${tint("bloom", 0.42, 0.30)}, transparent 64%), radial-gradient(ellipse at 100% 100%, ${tint("accent", 0.23, 0.18)}, transparent 70%)`,
+    };
+    if (material.coat) tokens["--glass-coat"] = finishes[material.coat];
+
   }
   return tokens;
 }

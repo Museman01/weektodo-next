@@ -55,6 +55,11 @@
     "currentTheme": "当前主题：",
     "backgroundPick": "背景主题",
     "backgroundNames": {
+      "glassPearl": "月光",
+      "glassJade": "翡翠",
+      "glassAmber": "琥珀",
+      "glassSmoke": "烟晶",
+      "glassRose": "蔷薇",
       "limeSlate": "青柠灰",
       "amberNight": "琥珀蓝",
       "coralAsh": "珊瑚灰",
@@ -87,6 +92,11 @@
       "walnut": "浅胡桃"
     },
     "glassDescriptions": {
+      "glassPearl": "珍珠虹光",
+      "glassJade": "清透绿意",
+      "glassAmber": "暖金反射",
+      "glassSmoke": "低反射深雾",
+      "glassRose": "玫瑰柔雾",
       "glassClear": "轻透底色",
       "glassSilk": "柔和雾面",
       "glassPrism": "边缘微光",
