@@ -95,9 +95,10 @@ async function glass(locator,layer=false){
    if(mobile)await planner.locator(".phone-dock-destinations button").nth(1).click();
    await planner.locator('[data-bs-target="#RecurrentEventsModal"]').click();
    const recurring=page.locator("#RecurrentEventsModal");await glass(recurring.locator(".modal-content"),true);
-   await page.emulateMedia({contrast:"more"});
+   await page.emulateMedia({contrast:"more",reducedMotion:"reduce"});
+   await page.waitForFunction(()=>matchMedia("(prefers-contrast: more)").matches&&getComputedStyle(document.querySelector("#RecurrentEventsModal .modal-content")).backdropFilter==="none");
    const accessible=await style(recurring.locator(".modal-content"));assert.equal(accessible.alpha,255);assert.equal(accessible.blur,"none");
-   await page.emulateMedia({contrast:"no-preference"});
+   await page.emulateMedia({contrast:"no-preference",reducedMotion:"reduce"});
    await recurring.locator(".recurring-close").click();await recurring.waitFor({state:"hidden"});
    // Leaving liquid glass must restore the original non-glass control styling.
    await openSettings();await theme("lagoon");await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
