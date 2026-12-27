@@ -55,8 +55,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   }
   await page.setViewportSize({width:390,height:800});
   assert.equal(await mobile.locator(".phone-task-detail").filter({hasText:"Landscape task"}).count(),8);
-  const portrait=await mobile.locator(".phone-bottom").evaluate(el=>({add:el.querySelector(".phone-add").getBoundingClientRect().bottom,nav:el.querySelector("nav").getBoundingClientRect().top}));
-  assert.ok(portrait.add<=portrait.nav+1,"portrait keeps stacked navigation");
+  const portrait=await mobile.locator(".phone-bottom").evaluate(el=>({height:el.getBoundingClientRect().height,add:el.querySelector(".phone-add").getBoundingClientRect().left,nav:el.querySelector("nav").getBoundingClientRect().right}));
+  assert.ok(portrait.height<=72 && portrait.add>=portrait.nav,"portrait keeps a compact single-row dock");
   assert.deepEqual(errors,[]);
   assert.ok(observations.every(Boolean),"short landscape must keep dock compact and search controls visible: "+JSON.stringify(observations));
   console.log("Landscape 667x375 and 844x390 dock, internal search scrolling, task details and portrait restoration passed.");
