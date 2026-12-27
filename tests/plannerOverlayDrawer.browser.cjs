@@ -152,6 +152,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    return getComputedStyle(overlay).display==="none"||!overlay.querySelector("#"+key);
   },staleKey);
   await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
+  await page.waitForFunction(()=>!document.querySelector(".week-row-leave-active"));
   await item.scrollIntoViewIfNeeded();
   const freshTitle=await item.locator(".task-title-ink").boundingBox();
   await page.mouse.move(freshTitle.x+Math.min(8,freshTitle.width/2),freshTitle.y+Math.min(8,freshTitle.height/2));
