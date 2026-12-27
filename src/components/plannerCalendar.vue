@@ -4,7 +4,7 @@
       :aria-expanded="open" :aria-controls="id" :aria-label="iconOnly ? $t('calendarPicker.choose') : $t('calendarPicker.current', { date: displayDate })"
       @click="toggle">
       <i class="bi bi-calendar-event" aria-hidden="true"></i>
-      <span v-if="!iconOnly">{{ displayDate || $t("calendarPicker.choose") }}</span>
+      <slot v-if="!iconOnly" name="caption"><span>{{ displayDate || $t("calendarPicker.choose") }}</span></slot>
     </button>
     <Transition name="anchored-menu" @before-enter="prepareMenu" @before-leave="retireMenu">
     <div v-if="hasOpened" v-show="open" :id="id" class="planner-date-popover" :class="{ 'planner-date-popover--inline': inline }" role="dialog" :aria-label="$t('calendarPicker.choose')">
