@@ -1,14 +1,15 @@
 const currentPath = window.location.pathname;
 const appPath = (suffix) => new URL(process.env.BASE_URL + suffix, window.location.href).pathname;
 export const syncPreview = process.env.VUE_APP_WEBDAV_PREVIEW === "1";
-export const compactPreview = process.env.VUE_APP_COMPACT_PREVIEW === "1";
+export const integratedPreview = process.env.VUE_APP_INTEGRATED_PREVIEW === "1";
+export const compactPreview = process.env.VUE_APP_COMPACT_PREVIEW === "1" || integratedPreview;
 export const isolatedPreview = process.env.VUE_APP_ISOLATED_PREVIEW === "1" || compactPreview;
 export const controlsDemo = !syncPreview && (isolatedPreview || ["controls-demo", "tasks-demo", "planner-demo", "press-demo", "workspace-demo", "settings-layout-demo", "sidebar-demo", "font-demo", "appearance-demo", "color-mode-demo", "planner-help-demo", "type-demo"].some((path) => currentPath === appPath(path)));
 export const demoMode = !syncPreview && (controlsDemo || currentPath === appPath("demo"));
 const originalDemoPrefix = "weektodo-demo:";
 const controlsDemoPrefix = "weektodo-demo-controls:";
 const syncPreviewPrefix = "weektodo-webdav-preview:";
-const prefix = syncPreview ? syncPreviewPrefix : compactPreview ? originalDemoPrefix + "compact-preview:" : isolatedPreview ? originalDemoPrefix + "task-preview:" : controlsDemo ? controlsDemoPrefix : originalDemoPrefix;
+const prefix = syncPreview ? syncPreviewPrefix : integratedPreview ? originalDemoPrefix + "integrated-preview:" : compactPreview ? originalDemoPrefix + "compact-preview:" : isolatedPreview ? originalDemoPrefix + "task-preview:" : controlsDemo ? controlsDemoPrefix : originalDemoPrefix;
 const physical = (name) => demoMode || syncPreview ? prefix + name : name;
 
 export const profileStorage = {

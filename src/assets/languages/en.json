@@ -573,6 +573,7 @@
     "untitled": "Untitled list",
     "allLists": "All lists",
     "filterLists": "Filter lists",
+    "integratedPreviewLabel": "Integrated review · sample tasks",
     "compactPreviewLabel": "Compact review · sample tasks",
     "clearListFilter": "Clear filter",
     "filteredListCount": "{count} of {total} lists",

@@ -140,7 +140,7 @@
             aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter" @click="openQuickAdd">
             <i class="bi-plus-lg" aria-hidden="true"></i><span>{{ $t('pwa.addTask') }}</span>
           </button>
-          <aside v-if="demoMode" class="desktop-demo-label">{{ $t("sync.demoLabel") }} <a href="/">{{ $t("sync.exitDemo") }}</a></aside>
+          <aside v-if="demoMode" class="desktop-demo-label">{{ $t(integratedPreview ? "phone.integratedPreviewLabel" : "sync.demoLabel") }} <a href="/">{{ $t("sync.exitDemo") }}</a></aside>
         </div>
       </div>
 
@@ -194,7 +194,7 @@
 import { calendarColumnLimit, fittedCalendarColumns, fittedColumns, mobilePlannerQuery } from "./helpers/plannerLayout.mjs";
 import { plannerDateRange, compactListsPanel } from "./helpers/plannerOverview.mjs";
 import { desktopStartup, visibleViews } from "./helpers/startupView.mjs";
-import { demoMode, profileStorage } from "./platform/workspaceProfile.js";
+import { demoMode, integratedPreview, profileStorage } from "./platform/workspaceProfile.js";
 import { normalizeUiFont, normalizeTaskFont } from "./helpers/fontPreferences.mjs";
 import { backgroundTokens, getBackgroundFamily, getBackgroundName } from "./helpers/backgroundThemes.mjs";
 import toDoList from "./components/toDoList";
@@ -262,7 +262,7 @@ export default {
   },
   data() {
     return {
-      demoMode,
+      demoMode, integratedPreview,
       selected_date: null,
       plannerTodayId: moment().format("YYYYMMDD"),
       plannerDayTimer: 0,
