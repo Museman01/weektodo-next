@@ -46,7 +46,7 @@
   .desktop-planner > .side-bar > .rail-control,
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger,
   .workspace-today-button, .batch-button, .inline-task-details,
-  .phone-icon, .phone-new-list, .phone-reorder-lists, .phone-week-today, .list-order-control,
+  .phone-icon, .phone-new-list, .phone-reorder-lists, .phone-week-today, .list-order-control, .list-clipboard-select,
   .quick-add-close, .search-close, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
   .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
@@ -103,7 +103,7 @@
     background: color-mix(in srgb, var(--week-primary) 14%, transparent);
   }
   /* Real floating panels: one backdrop filter, with quieter interior controls. */
-  .quick-add, .global-search, .phone-composer {
+  .quick-add, .global-search, .phone-composer, .list-clipboard-dialog {
     @include liquid-panel;
     -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
   }
@@ -166,7 +166,7 @@
     --liquid-selection: var(--week-petal); --liquid-primary: var(--week-primary);
     --liquid-control-wash: none; --liquid-control-rim: none; --liquid-primary-rim: none;
     --liquid-control-line: var(--week-line); --glass-coat: none !important;
-    .quick-add, .global-search, .phone-composer, #toDoModal .modal-content {
+    .quick-add, .global-search, .phone-composer, .list-clipboard-dialog, #toDoModal .modal-content {
       background: var(--week-floor); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
     }
     .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time { background: var(--week-floor); box-shadow: none; }

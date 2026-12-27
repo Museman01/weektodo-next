@@ -99,6 +99,7 @@
   .phone-week-grid button[aria-pressed="true"] strong { box-shadow: none; }
 
   .phone-section-title { display: flex; align-items: center; gap: 9px; margin: 11px 0; }
+  .phone-copy-feedback { color: var(--phone-accent); margin: 4px 0 8px; font-size: 14px; }
   .phone-section-heading { flex: 1; min-width: 0; }
   .phone-section-title h2 { font-size: 18px; font-weight: 680; margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .phone-section-title h2:focus-visible { outline: 2px solid var(--phone-accent); outline-offset: 3px; border-radius: 4px; }

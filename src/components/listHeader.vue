@@ -79,11 +79,13 @@
         </button>
       </li>
     </ul>
+    <list-clipboard ref="listClipboard" />
     <span v-if="postponeError" class="small" role="alert">{{ $t("phone.saveError") }}</span>
   </div>
 </template>
 
 <script>
+import listClipboard from "./listClipboard.vue";
 import { listMenuAvailability } from "../helpers/taskCardPresentation.mjs";
 import { listProgress } from "../helpers/listProgress.mjs";
 import moment from "moment";
@@ -94,7 +96,7 @@ import tasksHelper from "../helpers/tasksHelper";
 import { Dropdown, Toast } from 'bootstrap';
 
 export default {
-  components: {},
+  components: { listClipboard },
   emits: ["begin-batch"],
   props: {
     id: { required: false, type: String },
@@ -197,16 +199,10 @@ export default {
       this.$store.commit("setListToClear", this.id);
     },
     copyListTasksToClipboard: async function () {
-      await navigator.clipboard.writeText(this.todoListToString());
-      let toast = new Toast(document.getElementById("copiedTaskToClipboard"));
-      toast.show();
-    },
-    todoListToString: function () {
-      return this.toDoList.map((x) => {
-        let task = `- ${x.text}`;
-        if (x.time) task += ` [${x.time}]`;
-        return task;
-      }).join('\n')
+      if (await this.$refs.listClipboard.copy(this.toDoList, this.$refs.listMenu)) {
+        let toast = new Toast(document.getElementById("copiedTaskToClipboard"));
+        toast.show();
+      }
     },
     newTask: function () {
       this.$nextTick(function () {

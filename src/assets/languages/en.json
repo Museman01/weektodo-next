@@ -444,6 +444,9 @@
     "open": "Open",
     "quit": "Quit",
     "copyTasks": "Copy Tasks",
+    "tasksCopied": "Tasks copied.",
+    "copyTasksManual": "Clipboard access is unavailable. Select and copy the text below.",
+    "selectTaskText": "Select all text",
     "task": "Task",
     "Frecuency": "Frecuency",
     "showAll": "Show All"

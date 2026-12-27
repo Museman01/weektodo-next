@@ -86,9 +86,12 @@
               {{ $t("overview.dayWorkload", selectedDayWorkload) }}
             </p>
           </div>
+          <button v-if="view === 'lists' && selectedList && isLoaded && taskRows.length" class="phone-icon phone-copy-list" type="button"
+            :aria-label="$t('ui.copyTasks')" :title="$t('ui.copyTasks')" @click="copyList($event.currentTarget)"><i class="bi-clipboard" aria-hidden="true"></i></button>
           <button v-if="view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
             @click="openComposer('rename')"><i class="bi-pencil" aria-hidden="true"></i></button>
         </div>
+        <p v-if="listCopyFeedback" class="phone-copy-feedback" role="status">{{ $t('ui.tasksCopied') }}</p>
         <p v-if="!isLoaded" role="status" class="phone-empty d-flex align-items-center justify-content-center gap-2">
           <loading-indicator />{{ $t('phone.loading') }}
         </p>
@@ -163,6 +166,7 @@
       </nav>
     </div>
 
+    <list-clipboard ref="listClipboard" />
     <dialog ref="composer" class="phone-composer" @close="draft = ''" aria-labelledby="phone-composer-title">
       <form @submit.prevent="saveDraft">
         <div class="phone-composer-heading">
@@ -182,6 +186,7 @@
 
 <script>
 import plannerCalendar from "./plannerCalendar.vue";
+import listClipboard from "./listClipboard.vue";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import taskCardMeta from "./taskCardMeta.vue";
 import { taskCardPresentation } from "../helpers/taskCardPresentation.mjs";
@@ -208,7 +213,7 @@ import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
 import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
 
 export default {
-  components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar },
+  components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar, listClipboard },
   emits: ["quick-add", "search"],
   props: { ready: Boolean },
   data() {
@@ -225,7 +230,7 @@ export default {
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false,
-      weekSummary: {}, weekSummaryGeneration: 0,
+      weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0,
     };
   },
   computed: {
@@ -291,7 +296,7 @@ export default {
   },
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
-    activeId() { this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
+    activeId() { clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
     doneRows() { this.$nextTick(this.restoreCompletionFocus); },
     view() { this.rememberView(); this.loadWeekOverview(); },
     weekKey() { this.loadWeekOverview(); },
@@ -312,6 +317,7 @@ export default {
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
   },
   beforeUnmount() {
+    clearTimeout(this.listCopyTimer);
     clearTimeout(this.dayTimer);
     document.removeEventListener("visibilitychange", this.refreshToday);
     window.removeEventListener("focus", this.refreshToday);
@@ -485,6 +491,15 @@ export default {
       }
       this.view = id;
       this.setDock(false);
+    },
+    async copyList(origin) {
+      const id = this.activeId;
+      if (this.view !== "lists" || !this.isLoaded) return;
+      const copied = await this.$refs.listClipboard.copy(this.tasksFor(id), origin);
+      if (!copied || id !== this.activeId) return;
+      this.listCopyFeedback = true;
+      clearTimeout(this.listCopyTimer);
+      this.listCopyTimer = setTimeout(() => { this.listCopyFeedback = false; }, 3000);
     },
     selectList(id) {
       this.returningToLists = !id;
