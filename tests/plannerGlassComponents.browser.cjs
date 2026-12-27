@@ -69,7 +69,12 @@ async function glass(locator,layer=false){
    await search.locator("input").fill("Glassy task");await search.getByRole("option").waitFor();
    await glass(search.locator(".search-filters button").first());await glass(search.getByRole("option"));
    await search.locator("input").press("Enter");await search.waitFor({state:"hidden"});
-   if(!mobile)await page.keyboard.press("Enter");
+   if(!mobile){
+    const origin=page.locator(".inline-todo-item").filter({hasText:"Glassy task"}).locator(".inline-task-details");
+    await origin.waitFor({state:"visible"});
+    await page.waitForFunction(el=>document.activeElement===el,await origin.elementHandle());
+    await page.keyboard.press("Enter");
+   }
    const details=page.locator("#toDoModal");await details.waitFor({state:"visible"});
    await glass(details.locator(".modal-content"),true);await glass(details.locator("#btnTaskOptionMenu"));
    if(mobile)await details.locator(".task-schedule-summary .task-section-trigger").click();
