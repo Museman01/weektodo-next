@@ -5,8 +5,7 @@
       <div v-if="!editing" class="inline-todo-item d-flex flex-column" @mouseenter="showToDoItem" tabindex="0" :aria-label="$t('pwa.taskDetails', { task: toDo.text })"
         @keydown.enter.self.prevent="openDetailsFromKeyboard">
         <div class="d-flex">
-          <span class="noselect item-text" :class="{ 'checked-todo': toDo.checked, 'compact-view': compactView }"
-            style="flex-grow: 1">
+          <span class="noselect item-text desktop-task-card-text" :class="{ 'checked-todo': toDo.checked, 'compact-view': compactView }">
             <button type="button" class="inline-task-check" :aria-label="$t('pwa.completeTask', { task: toDo.text })"
               :aria-pressed="!!toDo.checked" @click.stop="completeInline">
             <span v-if="toDo.color && toDo.color !== 'none'" class="cicle-icon" :style="'color: ' + toDo.color" :class="{
@@ -16,8 +15,8 @@
             <span v-else class="cicle-icon"
               :class="{ 'bi-check-circle': toDo.checked, 'bi-circle': !toDo.checked, }"></span>
             </button>
-            <span class="task-card-content">
-              <span class="task-title-ink" :class="{ 'task-title-ink--done': toDo.checked, 'task-title-ink--sweeping': toDo.checked && isTaskStriking(toDo) }" v-html="todoText"></span>
+            <span class="desktop-task-card-content">
+              <span class="task-title-ink" :title="toDo.text" :class="{ 'task-title-ink--done': toDo.checked, 'task-title-ink--sweeping': toDo.checked && isTaskStriking(toDo) }" v-html="todoText"></span>
               <task-card-meta :task="toDo" :show-alarm="notificationIndicator" />
             </span>
           </span>
@@ -168,23 +167,6 @@ export default {
   }
 }
 
-.item-text {
-  width: 1rem;
-  min-height: 1.2rem;
-  line-height: 1.3rem;
-  font-size: 0.865rem;
-  margin: 2px 0px 2px 0px;
-  padding: 0 3px 0 7px;
-}
-
-.item-text:not(.compact-view) { overflow-wrap: anywhere; }
-.item-text.compact-view {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  height: 1.2rem;
-}
-
 .item-time {
   height: 1.2rem;
   line-height: 1.3rem;
@@ -281,16 +263,9 @@ export default {
 .todo-item-container.compact-view {
   min-height: 26px;
 }
-.inline-todo-item .item-text { display: flex; align-items: center; min-width: 0; height: auto; }
-.task-card-content { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; min-width: 0; }
-.inline-todo-item .task-title-ink { flex: 1 1 5em; min-width: 0; }
-.inline-todo-item .compact-view .task-card-content { flex-wrap: nowrap; }
-.inline-todo-item .compact-view .task-title-ink { white-space: nowrap; }
-.inline-todo-item .compact-view .task-card-meta { flex: 0 1 auto; }
 .inline-task-details { flex: none; align-self: center; min-width: 26px; min-height: 24px; margin-inline-end: 4px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--week-muted, currentColor); }
 .inline-task-details:hover { background: var(--week-petal, rgba(128,128,128,.16)); }
 .inline-task-details:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
-.inline-todo-item .item-text.compact-view .task-title-ink { overflow: hidden; text-overflow: ellipsis; }
 .inline-task-check {
   display: inline-grid; place-items: center; vertical-align: middle; min-width: 36px;
   min-height: max(22px, calc(var(--task-row-height, 34px) - 2 * var(--task-row-pad, 3px) - 4px));

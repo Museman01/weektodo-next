@@ -46,6 +46,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.waitForFunction(()=>document.querySelector("#app-container")?.dataset.weekBackground==="glassJade");
   await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
   await dots.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
+  const fullTitle="Keep this task — a deliberately long title for narrow columns";
+  await modal.locator("#task-title-field").fill(fullTitle);
+  await modal.locator("#task-title-field").press("Enter");
+  await modal.locator("#task-time-field-presets").getByRole("button",{name:"09:00",exact:true}).click();
+  await modal.locator(".task-alarm-button").click();
   for(const child of ["Child one","Child two","Child three",...Array.from({length:18},(_,i)=>"Extra child "+i)]){
    await modal.locator("#new-sub-task").fill(child);await modal.locator("#new-sub-task").press("Enter");
    await modal.locator(".task-subtask-row").filter({hasText:child}).waitFor();
@@ -72,6 +77,42 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.mouse.wheel(0,180);await page.waitForFunction(el=>el.scrollTop>0,await region.elementHandle());assert.equal(await active.isVisible(),true);
   await page.mouse.move(0,0);
   await active.waitFor({state:"hidden"});
+  // Verify inline and hover cards share identical title, metadata and button
+  // coordinates at desktop minimum-width columns, including compact mode.
+  const inspect=el=>{
+   const anchor=el.getBoundingClientRect(),rect=s=>{const r=el.querySelector(s).getBoundingClientRect();return {x:r.left-anchor.left,y:r.top-anchor.top,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};
+   const title=rect(".task-title-ink"),meta=rect(".task-card-meta");
+   const parts=[...el.querySelectorAll(".task-card-meta-part")].map(part=>{const r=part.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,text:part.textContent.trim()}});
+   const menu=rect(".inline-task-details,.todo-item-menu"),check=rect(".inline-task-check,.task-completion-target");
+   return {title,meta,parts,menu,check,edge:anchor.right,titleMode:getComputedStyle(el.querySelector(".task-title-ink")).whiteSpace};
+  };
+  for(const compact of [true,false]){
+   await desktop.locator('.side-bar [data-bs-target="#configModal"]').click();
+   await settings.locator("#config-display-tab").click();
+   await settings.locator("#setting-compactView").setChecked(compact);
+   await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+   for(const width of [1440,1100]){
+    await page.setViewportSize({width,height:900});await page.mouse.move(0,0);
+    await item.scrollIntoViewIfNeeded();
+    const row=await item.evaluate(inspect),target=await item.locator(".task-title-ink").boundingBox();
+    assert.ok(row.title.w>=30,JSON.stringify(row));
+    assert.equal(row.titleMode,compact?"nowrap":"normal");
+    assert.equal(row.parts.length,3,JSON.stringify(row));
+    assert.ok(row.parts.every(p=>p.right<=row.menu.right-row.menu.w+1&&p.bottom<=row.meta.bottom+1),JSON.stringify(row));
+    await page.mouse.move(target.x+Math.min(8,target.width/2),target.y+Math.min(8,target.height/2));
+    await active.waitFor({state:"visible"});
+    const hover=await active.evaluate(inspect);
+    for(const key of ["title","meta","menu","check"]){
+     for(const prop of ["x","y","w","h"]) assert.ok(Math.abs(row[key][prop]-hover[key][prop])<=2,JSON.stringify({width,compact,key,prop,row:row[key],hover:hover[key]}));
+    }
+    assert.equal(hover.parts.length,3);
+    assert.ok(hover.parts.every(p=>p.right<=hover.menu.right-hover.menu.w+1&&p.bottom<=hover.meta.bottom+1),JSON.stringify(hover));
+    const sameTarget=await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest(".todo-item-menu"),{x:row.menu.right-row.menu.w/2,y:(await item.boundingBox()).y+row.menu.y+row.menu.h/2});
+    assert.ok(sameTarget);
+    await page.mouse.move(0,0);await active.waitFor({state:"hidden"});
+    console.log("Matching inline/hover metadata",width,compact?"compact":"wrapped",Math.round(row.title.w),row.parts.map(p=>p.text));
+   }
+  }
   assert.deepEqual(errors,[]);
   console.log("Opaque glass hover card retains wash and prevents overlapping task text after child completion.");
   console.log("Hover three dots retain the actual pointer target, deletion remains explicit, overlay drawer preserves desktop column dimensions and scroll.");
