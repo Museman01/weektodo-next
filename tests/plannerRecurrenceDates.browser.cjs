@@ -72,7 +72,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    const dateDialog=panel.locator("#repeat-until-date-dialog");await dateDialog.waitFor({state:"visible"});
    const invalid=dateDialog.locator("#repeat-until-date-input");
    await invalid.fill("2026-12-30");assert.ok(await dateDialog.getByRole("button",{name:"Done",exact:true}).isDisabled());
-   await invalid.fill("2027-01-02");await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
+   const calendar=dateDialog.locator(".planner-date-popover");
+   assert.ok(await calendar.getByRole("button",{name:"Previous period"}).isDisabled());
+   const minDay=calendar.locator('[data-day="2026-12-31"]');
+   assert.equal(await minDay.getAttribute("tabindex"),"0");
+   assert.ok(await calendar.locator('[data-day="2026-12-30"]').isDisabled());
+   await minDay.focus();await page.keyboard.press("PageUp");
+   await page.waitForFunction(()=>document.activeElement?.dataset.day==="2026-12-31");
+   await invalid.fill("2027-01-02");
+   // The calendar follows a valid typed date and never steals text input focus.
+   await calendar.locator('[data-day="2027-1-2"][aria-pressed=true][tabindex="0"]').waitFor();
+   assert.ok(await invalid.evaluate(el=>document.activeElement===el));
+   await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
    await save(panel);
    for(const date of ["2026-12-31","2027-01-01","2027-01-02"]) {
      await gotoDay(date);await mobile.getByText("DailyUntilTest",{exact:true}).waitFor();
