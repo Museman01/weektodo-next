@@ -34,9 +34,6 @@
                 <span class="swatch-block"></span><span class="swatch-accent"></span>
               </span>
               <span class="choice-title">{{ themeLabel(name) }}</span>
-              <span v-if="section.id === 'glass'" class="choice-description">
-                {{ $t("settings.glassDescriptions." + name) }}
-              </span>
             </span>
           </label>
         </div>
@@ -127,7 +124,7 @@ export default {
   --week-ink: #293145;
   display: block;
   padding: 5px;
-  min-block-size: 6.5rem;
+  min-block-size: 4.5rem;
   block-size: 100%;
   background: var(--week-surface);
   color: var(--week-ink);
@@ -192,12 +189,6 @@ export default {
 }
 .choice-card[data-background-family="flat"] .swatch-block {
   background: var(--week-surface, #e5e6ec);
-}
-.choice-description {
-  display: block;
-  font-size: 0.7rem;
-  margin-top: 3px;
-  line-height: 1.25;
 }
 .choice-title {
   display: block;
