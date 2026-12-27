@@ -97,7 +97,7 @@
         </div>
         <task-batch-selection v-else :id="activeId" :tasks="tasksFor(activeId)" :enabled="view === 'week' || view === 'today'"
           v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
-          <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list">
+          <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
             <li v-for="row in openRows" :key="row.key" class="phone-task" :class="{ 'phone-task-done': row.task.checked }">
               <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                 :checked="selected.includes(row.task)" :disabled="pending"
@@ -115,7 +115,7 @@
           </TransitionGroup>
           <details v-if="doneRows.length" class="phone-completed" :open="completedOpen">
             <summary @click.prevent="completedExpanded = !completedOpen">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
-            <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list">
+            <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
               <li v-for="row in doneRows" :key="row.key" class="phone-task phone-task-done">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                   :checked="selected.includes(row.task)" :disabled="pending"
@@ -570,6 +570,16 @@ export default {
           } catch (error) { db.close(); reject(error); }
         };
       });
+    },
+    retireTaskRow(row) {
+      // An animated outgoing row must not expose stale checkbox indexes or
+      // duplicate interactive controls while its replacement enters.
+      row.inert = true;
+      row.setAttribute("aria-hidden", "true");
+    },
+    restoreTaskRow(row) {
+      row.inert = false;
+      row.removeAttribute("aria-hidden");
     },
     planCompletionFocus(task, origin) {
       this.completionFocus = null;
