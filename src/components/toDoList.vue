@@ -253,6 +253,8 @@ export default {
 }
 
 .to-do-list-container {
+  // Long non-wrapping task titles must never widen a flex calendar column.
+  min-width: 0;
   padding-left: 13px;
   padding-right: 13px;
   scroll-snap-align: start;
