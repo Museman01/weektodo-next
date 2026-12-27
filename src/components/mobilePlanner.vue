@@ -68,7 +68,21 @@
 
       <div v-if="view === 'lists' && !pickedList" class="phone-list-index phone-scene" :style="listIndexSceneStyle">
         <button v-if="lists.length > 1" class="phone-reorder-lists" type="button" data-bs-toggle="modal" data-bs-target="#ReorderCustomListsModal"><i class="bi-arrow-down-up" aria-hidden="true"></i> {{ $t('ui.reorderCustomLists') }}</button>
-        <button v-for="list in lists" :key="list.listId" type="button" class="phone-list-card" @click="selectList(list.listId)">
+        <div v-if="lists.length >= 6 || listQuery" class="phone-list-filter">
+          <div class="phone-list-filter-field">
+            <i class="bi-search" aria-hidden="true"></i>
+            <input ref="listFilterInput" type="text" inputmode="search" v-model="listQuery"
+              :placeholder="$t('phone.filterLists')" :aria-label="$t('phone.filterLists')" autocomplete="off"
+              @keydown="listFilterKeys">
+            <button v-if="listQuery" class="phone-icon phone-list-filter-clear" type="button" :aria-label="$t('phone.clearListFilter')" @click="clearListFilter"><i class="bi-x-lg" aria-hidden="true"></i></button>
+          </div>
+          <p v-if="listQuery.trim()" role="status" class="phone-list-filter-count">{{ $t('phone.filteredListCount', { count: filteredLists.length, total: lists.length }) }}</p>
+        </div>
+        <div v-if="listQuery.trim() && !filteredLists.length" class="phone-empty phone-no-lists">
+          <i class="bi-search" aria-hidden="true"></i><strong>{{ $t('phone.noMatchingLists') }}</strong>
+          <button class="phone-reorder-lists" type="button" @click="clearListFilter">{{ $t('phone.clearListFilter') }}</button>
+        </div>
+        <button v-for="list in filteredLists" :key="list.listId" type="button" class="phone-list-card" @click="selectList(list.listId)">
           <span class="phone-list-icon"><i class="bi-list-check" aria-hidden="true"></i></span>
           <span><strong>{{ list.listName || $t('phone.untitled') }}</strong>
             <small>{{ $t('phone.progress', listProgress(tasksFor(list.listId))) }}</small></span>
@@ -187,6 +201,7 @@
 <script>
 import plannerCalendar from "./plannerCalendar.vue";
 import listClipboard from "./listClipboard.vue";
+import { filterListNames } from "../helpers/filterListNames.mjs";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import taskCardMeta from "./taskCardMeta.vue";
 import { taskCardPresentation } from "../helpers/taskCardPresentation.mjs";
@@ -230,7 +245,7 @@ export default {
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false,
-      weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0,
+      weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "",
     };
   },
   computed: {
@@ -246,6 +261,7 @@ export default {
     },
     activeTab() { return this.tabs.find((tab) => tab.id === this.view); },
     lists() { return this.$store.getters.cTodoListIds; },
+    filteredLists() { return filterListNames(this.lists, this.listQuery, this.$t("phone.untitled")); },
     selectedList() { return this.lists.find((list) => list.listId === this.pickedList); },
     activeId() { return this.view === "today" ? this.today : this.view === "week" ? this.pickedDay : this.selectedList?.listId; },
     isLoaded() {
@@ -298,7 +314,7 @@ export default {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
     activeId() { clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
     doneRows() { this.$nextTick(this.restoreCompletionFocus); },
-    view() { this.rememberView(); this.loadWeekOverview(); },
+    view() { if (this.view !== "lists") this.listQuery = ""; this.rememberView(); this.loadWeekOverview(); },
     weekKey() { this.loadWeekOverview(); },
     pickedDay() { this.rememberView(); },
     pickedList() { this.rememberView(); },
@@ -501,10 +517,28 @@ export default {
       clearTimeout(this.listCopyTimer);
       this.listCopyTimer = setTimeout(() => { this.listCopyFeedback = false; }, 3000);
     },
+    clearListFilter() {
+      this.listQuery = "";
+      this.$nextTick(() => this.$refs.listFilterInput?.focus());
+    },
+    listFilterKeys(event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.clearListFilter();
+      } else if (event.key === "Enter" && this.listQuery.trim() && this.filteredLists.length) {
+        event.preventDefault();
+        this.selectList(this.filteredLists[0].listId);
+        this.$nextTick(() => this.$refs.sectionHeading?.focus());
+      }
+    },
     selectList(id) {
+      const restoreFilter = !id && Boolean(this.pickedList) && Boolean(this.listQuery.trim());
       this.returningToLists = !id;
       this.taskSceneDirection = id ? 1 : 0;
       this.pickedList = id;
+      if (restoreFilter) this.$nextTick(() => this.$refs.listFilterInput?.focus());
     },
     shiftWeek(offset) {
       this.weekSceneDirection = offset;
@@ -567,6 +601,7 @@ export default {
           await this.persistTasks(listId, []);
           this.$store.commit("newCustomTodoList", { listId, listName: text });
           customListRepository.update(this.lists);
+          this.listQuery = "";
           this.selectList(listId);
         }
         this.$refs.composer.close();

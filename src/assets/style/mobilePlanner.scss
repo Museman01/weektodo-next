@@ -133,6 +133,20 @@
   .phone-completed summary { min-height: 44px; padding: 10px 5px; color: var(--phone-muted); cursor: pointer; }
 
   .phone-list-index { display: grid; gap: 8px; }
+  .phone-list-filter { min-width: 0; }
+  .phone-list-filter-field {
+    display: flex; align-items: center; gap: 8px; min-height: 48px;
+    padding: 2px 6px 2px 12px; border: 1px solid var(--phone-line); border-radius: 15px;
+    color: var(--phone-muted); background: var(--phone-card);
+  }
+  .phone-list-filter-field input {
+    min-width: 0; flex: 1; width: 100%; min-height: 44px; color: var(--phone-ink);
+    background: transparent; border: 0; font-size: 16px; outline-offset: 0;
+  }
+  .phone-list-filter-field:focus-within { border-color: var(--phone-accent); }
+  .phone-list-filter-count { color: var(--phone-muted); font-size: 13px; margin: 5px 2px 1px; }
+  .phone-no-lists .phone-reorder-lists { justify-self: center; }
+
   .phone-planner .phone-list-card { width: 100%; text-align: start; min-height: 67px; padding: 9px 1px 9px 11px; gap: 11px; }
   .phone-list-icon {
     flex: 0 0 43px; height: 43px; display: grid; place-items: center; font-size: 21px;
