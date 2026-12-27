@@ -46,6 +46,7 @@ export default {
       this.$refs.text?.select();
     },
     restore() {
+      if (this.$refs.dialog?.open) return;
       const origin = this.origin;
       this.text = "";
       this.origin = null;

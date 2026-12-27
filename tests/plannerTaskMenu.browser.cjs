@@ -91,7 +91,7 @@ async function focused(locator){
    await fallback.waitFor({state:"visible"});
    await fallback.getByRole("button",{name:"Close",exact:true}).click();
    await fallback.waitFor({state:"hidden"});await focused(trigger);
-   assert.equal(await area.inputValue(),"");
+   await page.waitForFunction(el=>el.value==="",await area.elementHandle());
    await trigger.focus();await page.keyboard.press("Enter");await menu.waitFor({state:"visible"});
    await page.keyboard.press("End");await page.keyboard.press("ArrowUp");await focused(menu.getByRole("menuitem",{name:"Duplicate",exact:true}));
    await page.keyboard.press("Enter");await modal.waitFor({state:"hidden"});await page.waitForFunction(sel=>document.querySelectorAll(sel).length>0,mobile?".phone-task-detail":".inline-todo-item");
