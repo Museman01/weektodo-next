@@ -1,9 +1,9 @@
 <template>
   <div id="todo-item-active" class="todo-item task-pill" ref="currentTodo" draggable="true"
-    @dragstart="startDrag($event, activeTodo.toDo, activeTodo.index)" @dragend="endDrag()" @wheel="movingWheel"
+    @dragstart="startDrag($event)" @dragend="endDrag()"
     :class="{ 'dragging': todoDragging, 'task-pill--completed': activeTodo.toDo.checked }" @mouseleave="hideToDoItem">
     <div class="d-flex">
-      <span class="noselect item-text" :class="{ 'checked-todo': activeTodo.toDo.checked }"
+      <span class="noselect item-text desktop-task-card-text" :class="{ 'checked-todo': activeTodo.toDo.checked, 'compact-view': compactView }"
         @click="activateTask" @click.middle="showToDoDetails">
         <button type="button" class="task-completion-target" :aria-label="$t('pwa.completeTask', { task: activeTodo.toDo.text })"
           :aria-pressed="!!activeTodo.toDo.checked" @click.stop="checkTodoClickhandler">
@@ -14,22 +14,22 @@
         <span v-else class="cicle-icon"
           :class="{ 'bi-check-circle': activeTodo.toDo.checked, 'bi-circle': !activeTodo.toDo.checked, }"></span>
         </button>
+        <span class="desktop-task-card-content">
         <span class="task-title-ink" :title="activeTodo.toDo.text" :class="{ 'task-title-ink--done': activeTodo.toDo.checked, 'task-title-ink--sweeping': activeTodo.toDo.checked && isTaskStriking(activeTodo.toDo) }" v-html="todoText"></span>
-        <task-card-meta class="active-card-meta" :task="activeTodo.toDo" :show-alarm="notificationIndicator" />
+        <task-card-meta :task="activeTodo.toDo" :show-alarm="notificationIndicator" />
+        </span>
       </span>
       <button type="button" class="todo-item-menu" :aria-label="$t('pwa.taskDetails', { task: activeTodo.toDo.text })"
         @click="showToDoDetails"><i class="bi-three-dots" aria-hidden="true"></i></button>
-      <button type="button" class="todo-item-remove" :aria-label="$t('taskCard.delete', { task: activeTodo.toDo.text })"
-        @click="removeTodo"><i class="bi-x" aria-hidden="true"></i></button>
     </div>
 
-    <div v-if="activeTodo.toDo.subTaskList && activeTodo.toDo.subTaskList.length > 0" class="todo-item-sub-tasks">
+    <div v-if="activeTodo.toDo.subTaskList && activeTodo.toDo.subTaskList.length > 0" class="todo-item-sub-tasks" @wheel.stop>
       <ul class="sub-tasks">
-        <li v-for="(subTask, index) in activeTodo.toDo.subTaskList" :key="index" class="sub-task">
+        <li v-for="subTask in activeTodo.toDo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
           <div class="d-flex flex-row mt-1" :class="{ 'checked-sub-task': subTask.checked }">
-            <input class="form-check-input" type="checkbox" v-model="subTask.checked"
-              @change="checkSubTask(subTask, index, $event)" />
-            <label class="form-check-label" @click="checkSubTask(subTask, index, $event)">
+            <input class="form-check-input" type="checkbox" :id="subtaskKey(subTask)" :checked="subTask.checked"
+              :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="checkSubTask(subTask, $event)" />
+            <label class="form-check-label" :for="subtaskKey(subTask)">
               <span v-html="linkifyText(subTask.text)"></span>
             </label>
           </div>
@@ -47,10 +47,10 @@ import { toggleDesktopTask } from "../helpers/desktopTaskCompletion.js";
 import { Modal } from "bootstrap";
 import { canUseTaskPanel } from "../helpers/taskDetailsLayout.mjs";
 import { shouldCompleteParent } from "../helpers/subtaskCompletion.mjs";
-import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
 import taskCardMeta from "./taskCardMeta.vue";
-import notifications from "../helpers/notifications";
 import linkifyStr from 'linkify-string';
+
+let nextHoverSubtaskKey = 0;
 
 export default {
   components: { taskCardMeta },
@@ -63,21 +63,50 @@ export default {
       todoDragHover: false,
       todoDragging: false,
       options: { target: '_blank', defaultProtocol: 'https' },
-      scrollingTimeOut: null
+      scrollingTimeOut: null,
+      subtaskKeys: new WeakMap()
     };
+  },
+  mounted() {
+    document.addEventListener("pointermove", this.dismissOutsidePointer, true);
+    window.addEventListener("resize", this.hideToDoItem);
+    document.addEventListener("scroll", this.dismissOnPageScroll, true);
+    document.addEventListener("wheel", this.suppressHoverDuringWheel, { capture: true, passive: true });
+  },
+  beforeUnmount() {
+    document.removeEventListener("pointermove", this.dismissOutsidePointer, true);
+    window.removeEventListener("resize", this.hideToDoItem);
+    document.removeEventListener("scroll", this.dismissOnPageScroll, true);
+    document.removeEventListener("wheel", this.suppressHoverDuringWheel, true);
+    clearTimeout(this.scrollingTimeOut);
   },
   methods: {
     isTaskStriking,
-    removeTodo: function () {
-      const { toDoListId, index, toDo } = this.activeTodo;
-      const tasks = this.$store.getters.todoLists[toDoListId];
-      const before = taskPosition(tasks, index);
-      if (!before || before.task !== toDo) return;
-      this.$store.commit("removeTodo", { toDoListId, index });
-      notifications.refreshDayNotifications(this, toDoListId);
-      toDoListRepository.update(toDoListId, tasks);
-      offerTaskUndo(this, "deleted", before, toDoListId);
-      this.hideToDoItem();
+    subtaskKey(task) {
+      if (!this.subtaskKeys.has(task)) this.subtaskKeys.set(task, "hover-subtask-" + ++nextHoverSubtaskKey);
+      return this.subtaskKeys.get(task);
+    },
+    focusAfterSubtask(origin, target) {
+      this.$nextTick(() => {
+        // Keep keyboard focus on the next meaningful item after reordering.
+        // A later pointer or keyboard action takes precedence.
+        if (document.activeElement !== origin && document.activeElement !== document.body) return;
+        if (target?.isConnected && target.getClientRects().length) target.focus();
+      });
+    },
+    // A hover overlay is positioned independently of the inline card.
+    // If it moves underneath a stationary pointer or appears just after
+    // entry, the browser may never deliver a mouseleave event to it.
+    dismissOutsidePointer(event) {
+      const overlay = this.$refs.currentTodo;
+      if (overlay?.style.display !== "block" || this.todoDragging) return;
+      const rect = overlay.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) this.hideToDoItem();
+    },
+    dismissOnPageScroll(event) {
+      const overlay = this.$refs.currentTodo;
+      if (overlay?.style.display === "block" && !overlay.contains(event.target)) this.hideToDoItem();
     },
     activateTask(event) {
       if (event.target.closest("a")) return;
@@ -85,9 +114,11 @@ export default {
       else this.checkTodoClickhandler(event);
     },
     showToDoDetails: function () {
+      const index = this.liveTaskIndex;
+      if (index < 0) { this.hideToDoItem(); return; }
       this.$store.commit("actionsSelectedTodoIdUpdate", {
         toDo: this.activeTodo.toDo,
-        index: this.activeTodo.index,
+        index,
       });
 
       const modal = Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false });
@@ -95,11 +126,17 @@ export default {
     },
     checkTodoClickhandler(event) {
       if (event.target.closest("a")) return;
+      if (this.liveTaskIndex < 0) { this.hideToDoItem(); return; }
       const { toDoListId: id, toDo } = this.activeTodo;
       const origin = event.currentTarget?.querySelector(".cicle-icon") || event.currentTarget;
-      toggleDesktopTask(this, id, toDo, origin, event, this.hideToDoItem);
+      if (toggleDesktopTask(this, id, toDo, origin, event, this.hideToDoItem)) this.hideToDoItem();
     },
-    startDrag: function (event, item, index) {
+    startDrag: function (event) {
+      const index = this.liveTaskIndex;
+      if (index < 0 || !this.activeTodo.container?.isConnected) {
+        event.preventDefault(); this.hideToDoItem(); return;
+      }
+      const item = this.activeTodo.toDo;
       event.dataTransfer.dropEffect = "move";
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("item", JSON.stringify(item));
@@ -121,45 +158,76 @@ export default {
     onDragleave: function () {
       this.todoDragHover = false;
     },
-    checkSubTask: function (subTask, index, e) {
-      if (e.target.closest("a")) return;
-      if (e.type === "click") subTask.checked = !subTask.checked;
+    checkSubTask(subTask, event) {
+      const origin = event.currentTarget;
       const { toDoListId: id, toDo } = this.activeTodo;
+      const tasks = this.$store.getters.todoLists[id];
       const todoList = toDo.subTaskList;
+      const index = todoList?.indexOf(subTask) ?? -1;
+      if (this.liveTaskIndex < 0 || index < 0) {
+        origin.checked = !!subTask.checked;
+        this.hideToDoItem();
+        return;
+      }
+      const keyboard = document.activeElement === origin && origin.matches(":focus-visible");
+      subTask.checked = origin.checked;
+      let next = subTask;
       if (subTask.checked) {
-        completionCue(e.currentTarget?.closest(".d-flex")?.querySelector("input") || e.currentTarget);
-        if (this.moveSubtaskToBotttom) todoList.push(todoList.splice(index, 1)[0]);
+        completionCue(origin);
+        if (this.moveSubtaskToBotttom) {
+          next = todoList.slice(index + 1).find(task => !task.checked) ||
+            todoList.slice(0, index).reverse().find(task => !task.checked) || subTask;
+          todoList.push(todoList.splice(index, 1)[0]);
+        }
       }
       if (shouldCompleteParent(toDo, subTask) &&
-          toggleDesktopTask(this, id, toDo, this.$refs.currentTodo?.querySelector(".cicle-icon"), null, this.hideToDoItem)) return;
-      toDoListRepository.update(id, this.$store.getters.todoLists[id]);
+          toggleDesktopTask(this, id, toDo, this.$refs.currentTodo?.querySelector(".cicle-icon"), null, this.hideToDoItem)) {
+        this.hideToDoItem();
+        if (keyboard) this.focusAfterSubtask(origin, this.activeTodo.container?.querySelector(".inline-task-check"));
+        return;
+      }
+      toDoListRepository.update(id, tasks);
+      if (keyboard) {
+        const key = this.subtaskKey(next);
+        this.$nextTick(() => this.focusAfterSubtask(origin, document.getElementById(key)));
+      }
     },
     linkifyText: function (text) {
       return linkifyStr(text, this.options);
     },
     hideToDoItem: function () {
-      this.$refs.currentTodo.style.display = `none`;
+      if (this.$refs.currentTodo) this.$refs.currentTodo.style.display = `none`;
     },
-    movingWheel() {
-      this.$refs.currentTodo.style.display = `none`;
-      this.$refs.currentTodo.classList.add("scrolling");
-      document.getElementById("app-container").classList.add("scrolling");
-      if (this.scrollingTimeOut != null) return;
-
+    suppressHoverDuringWheel(event) {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest(".to-do-list-container, #todo-item-active") ||
+          target.closest("#todo-item-active .todo-item-sub-tasks")) return;
+      const overlay = this.$refs.currentTodo;
+      if (!overlay || this.todoDragging) return;
+      // Suppress only the floating preview while scrolling. The original task
+      // controls remain clickable and keyboard accessible, even if the pointer
+      // never moves again after a wheel gesture.
+      this.hideToDoItem();
+      overlay.classList.add("scrolling");
+      clearTimeout(this.scrollingTimeOut);
       this.scrollingTimeOut = setTimeout(() => {
         this.scrollingTimeOut = null;
-        document.onmousemove = function () {
-          document.onmousemove = null;
-          document.getElementById("todo-item-active").classList.remove("scrolling");
-          document.getElementById("app-container").classList.remove("scrolling");
-        }
-      }, 400);
+        overlay.classList.remove("scrolling");
+      }, 220);
     }
   },
+  watch: {
+    liveTaskIndex() { this.hideToDoItem(); },
+  },
   computed: {
+    liveTaskIndex() {
+      const { toDoListId, toDo } = this.activeTodo;
+      return this.$store.getters.todoLists[toDoListId]?.indexOf(toDo) ?? -1;
+    },
     todoText: function () {
       return linkifyStr(this.activeTodo.toDo.text, this.options);
     },
+    compactView() { return this.$store.getters.config.compactView; },
     notificationIndicator: function () {
       return this.$store.getters.config.notificationIndicator;
     },
@@ -196,40 +264,11 @@ export default {
     box-shadow: 0px 2px 5px 0px rgba(0, 0, 0, 0.1);
   }
 
-  .item-text {
-    display: flex;
-    flex: 1 1 0;
-    min-width: 0;
-    align-items: center;
-    height: auto;
-    z-index: 1;
-  }
-
-  .task-title-ink {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .task-completion-target, .todo-item-menu, .todo-item-remove { flex: none; }
-  .active-card-meta { flex: 0 1 auto; margin-inline-start: 5px; }
+  .task-completion-target, .todo-item-menu { flex: none; }
 }
 
 .todo-item.scrolling {
   display: none !important;
-}
-
-.item-text {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  width: 1rem;
-  height: 1.2rem;
-  line-height: 1.3rem;
-  font-size: 0.865rem;
-  margin: 2px 0px 2px 0px;
-  padding: 0 3px 0 7px;
 }
 
 .item-time {
@@ -265,11 +304,11 @@ export default {
 }
 
 .checked-sub-task {
-  color: #c4c4c4;
+  color: var(--week-muted, #526075);
   text-decoration: line-through;
 
   .dark-theme & {
-    color: #3a3a40;
+    color: var(--week-muted, #a7b6c8);
   }
 
   input {
@@ -277,44 +316,19 @@ export default {
   }
 }
 
-.todo-item-menu, .todo-item-remove { background: none; border: 0; padding: 0; align-self: center; min-width: 26px; min-height: 24px; border-radius: 8px; }
-.todo-item-menu:focus-visible, .todo-item-remove:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
-.todo-item-remove {
-  font-size: 1.3rem;
-  cursor: pointer;
-  margin-top: 1px;
-  margin-left: 5px;
-  margin-right: 5px;
-  color: grey;
-  height: 1.3rem;
-  flex-grow: 0;
-}
-
 .todo-item-menu {
-  font-size: 1rem;
-  cursor: pointer;
-  margin-top: 3px;
-  margin-left: 5px;
-  margin-right: 0px;
-  color: grey;
-  height: 1.1rem;
-  flex-grow: 0;
+  flex: none; align-self: center; min-width: 26px; min-height: 24px;
+  margin-inline-end: 4px; padding: 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--week-muted, currentColor); cursor: pointer;
 }
-
-.todo-item-remove:hover,
-.todo-item-menu:hover {
-  color: black;
+.todo-item-menu:hover { background: var(--week-petal, rgba(128,128,128,.16)); }
+.todo-item-menu:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
+.todo-item-sub-tasks {
+  max-height: var(--active-subtask-space, none);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-
-.dark-theme .todo-item-remove,
-.dark-theme .todo-item-menu {
-  color: #c9d1d9;
-}
-
-.dark-theme .todo-item-remove:hover,
-.dark-theme .todo-item-menu:hover {
-  color: white;
-}
+#todo-item-active > .d-flex { box-sizing: border-box; min-height: var(--active-anchor-height, 0px); }
 
 .drag-hover {
   color: rgba(157, 157, 157, 0.43);

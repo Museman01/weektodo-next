@@ -1,0 +1,210 @@
+const assert=require("node:assert/strict");
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+ try{
+  const ctx=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
+  const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+  const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
+  for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+  await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+  const desktop=page.locator(".desktop-planner"),today=desktop.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")}),entry=today.locator(".new-todo-input");
+  for(const title of ["Keep this task","Second task"]){await entry.fill(title);await entry.press("Enter");await today.getByText(title,{exact:true}).waitFor();}
+  const item=today.locator(".inline-todo-item").filter({hasText:"Keep this task"}),dots=item.locator(".inline-task-details"),modal=page.locator("#toDoModal"),active=page.locator("#todo-item-active");
+  const geometry=()=>desktop.evaluate(el=>{const box=s=>{const e=el.querySelector(s),r=e.getBoundingClientRect();return [r.x,r.width,e.scrollLeft]};return {planner:el.getBoundingClientRect().width,week:box(".dated-panel .todo-slider"),custom:box(".custom-panel .todo-slider"),columns:[...el.querySelectorAll(".dated-panel .to-do-list-container")].map(e=>e.getBoundingClientRect().width)}});
+  const before=await geometry();
+  await page.mouse.move(0,0);const b=await dots.boundingBox();
+  await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.click(b.x+b.width/2,b.y+b.height/2);
+  await modal.waitFor({state:"visible"});assert.ok(await modal.evaluate(el=>el.classList.contains("task-details-panel")));
+  assert.deepEqual(await geometry(),before,"drawer must not resize or scroll planner");
+  const panel=await modal.boundingBox();assert.ok(panel.x+panel.width>=1439&&panel.x<1440);
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.mouse.move(0,0);
+  // Enter from the title to reveal the hover overlay, then move to the
+  // original right-most three-dot coordinate. No destructive action may take over.
+  const title=await item.locator(".task-title-ink").boundingBox();await page.mouse.move(title.x+8,title.y+title.height/2);
+  await active.waitFor({state:"visible"});
+  assert.equal(await active.locator(".todo-item-remove").count(),0);
+  assert.ok(await page.evaluate(({x,y})=>Boolean(document.elementFromPoint(x,y)?.closest(".todo-item-menu,.inline-task-details")),{x:b.x+b.width/2,y:b.y+b.height/2}));
+  await page.mouse.click(b.x+b.width/2,b.y+b.height/2);await modal.waitFor({state:"visible"});assert.deepEqual(await geometry(),before);
+  // Delete remains intentionally available in the explicit details menu,
+  // not via hover. Do not invoke it here; verify both tasks remain.
+  await modal.locator("#btnTaskOptionMenu").click();
+  await modal.getByRole("menuitem",{name:"Delete",exact:true}).waitFor();
+  await modal.locator("#btnTaskOptionMenu").click();
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await today.getByText("Keep this task",{exact:true}).waitFor();await today.getByText("Second task",{exact:true}).waitFor();
+  assert.deepEqual(await geometry(),before);
+  // A wheel over a task header should dismiss only the transient hover
+  // overlay, not lock the original controls pending another mouse move.
+  await page.evaluate(()=>{window.__wheelSentinel=()=>{};document.onmousemove=window.__wheelSentinel});
+  await page.mouse.move(15,15);
+  const wheelTitle=await item.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(wheelTitle.x+8,wheelTitle.y+wheelTitle.height/2);
+  await active.waitFor({state:"visible"});
+  await page.mouse.wheel(0,90);await active.waitFor({state:"hidden"});
+  assert.ok(await active.evaluate(el=>el.classList.contains("scrolling")));
+  assert.equal(await page.locator("#app-container").evaluate(el=>el.classList.contains("scrolling")),false);
+  // Down/up does not move the pointer or retrigger hover.
+  await page.mouse.down();await page.mouse.up();
+  await modal.waitFor({state:"visible"});
+  assert.equal(await modal.locator("#task-title-field").inputValue(),"Keep this task");
+  await page.waitForFunction(()=>!document.querySelector("#todo-item-active").classList.contains("scrolling"));
+  assert.ok(await page.evaluate(()=>document.onmousemove===window.__wheelSentinel));
+  await page.evaluate(()=>{document.onmousemove=null;delete window.__wheelSentinel});
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.mouse.move(15,15);await page.mouse.move(wheelTitle.x+8,wheelTitle.y+wheelTitle.height/2);
+  await active.waitFor({state:"visible"});
+  await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
+  console.log("Wheel dismissal never locks inline clicks or replaces another mousemove handler.");
+  // Glass hover card must be translucent but strongly blurred over neighboring text,
+  // including after the user completes a child task.
+  const settings=page.locator("#configModal");
+  await desktop.locator('.side-bar [data-bs-target="#configModal"]').click();
+  await settings.locator("#config-display-tab").click();
+  const modern=settings.locator(".background-picker .theme-categories button").first();
+  if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
+  await settings.locator('.choice-card[data-week-background="glassJade"]').click();
+  await page.waitForFunction(()=>document.querySelector("#app-container")?.dataset.weekBackground==="glassJade");
+  await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+  await dots.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
+  const fullTitle="Keep this task — a deliberately long title for narrow columns";
+  await modal.locator("#task-title-field").fill(fullTitle);
+  await modal.locator("#task-title-field").press("Enter");
+  await modal.locator("#task-time-field-presets").getByRole("button",{name:"09:00",exact:true}).click();
+  await modal.locator(".task-alarm-button").click();
+  for(const child of ["Child one","Child two","Child three",...Array.from({length:18},(_,i)=>"Extra child "+i)]){
+   await modal.locator("#new-sub-task").fill(child);await modal.locator("#new-sub-task").press("Enter");
+   await modal.locator(".task-subtask-row").filter({hasText:child}).waitFor();
+  }
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.setViewportSize({width:1440,height:600});
+  await page.mouse.move(0,0);const anchor=await item.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(anchor.x+8,anchor.y+anchor.height/2);await active.waitFor({state:"visible"});
+  const alpha=()=>active.evaluate(el=>{
+    const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");
+    ctx.fillStyle=getComputedStyle(el).backgroundColor;ctx.fillRect(0,0,1,1);
+    return {alpha:ctx.getImageData(0,0,1,1).data[3],wash:getComputedStyle(el).backgroundImage,blur:getComputedStyle(el).backdropFilter};
+  });
+  let paint=await alpha();assert.ok(paint.alpha>=225&&paint.alpha<255,JSON.stringify(paint));assert.match(paint.blur,/blur\(24px\)/);assert.ok(paint.wash.includes("gradient"));
+  const child=active.locator(".sub-task").filter({hasText:"Child one"}).locator("input");
+  await child.click();assert.equal(await child.isChecked(),true);
+  paint=await alpha();assert.ok(paint.alpha>=225&&paint.alpha<255,JSON.stringify(paint));assert.match(paint.blur,/blur\(24px\)/);
+  // Native labels and stable object keys: a keyboard completion advances to
+  // the next unfinished task, not a reused index after completed rows move.
+  const second=active.locator(".sub-task").filter({hasText:"Child two"}).locator("input");
+  const third=active.locator(".sub-task").filter({hasText:"Child three"}).locator("input");
+  assert.ok(await second.evaluate(el=>el.labels.length===1&&el.labels[0].textContent.includes("Child two")&&!!el.getAttribute("aria-label")));
+  await page.keyboard.press("Tab");await second.focus();
+  assert.ok(await second.evaluate(el=>el.matches(":focus-visible")));
+  await page.keyboard.press("Space");
+  await page.waitForFunction(el=>document.activeElement===el,await third.elementHandle());
+  assert.equal(await second.isChecked(),true);
+  assert.equal(await third.isChecked(),false);
+  await active.locator(".sub-task").filter({hasText:"Child three"}).locator("label").click();
+  assert.equal(await third.isChecked(),true);
+  assert.equal(await second.isChecked(),true);
+  const checked=active.locator(".sub-task").filter({hasText:"Child one"}).locator(".checked-sub-task");
+  const contrast=await checked.evaluate(el=>({color:getComputedStyle(el).color,muted:getComputedStyle(document.querySelector("#app-container")).getPropertyValue("--week-muted").trim()}));
+  assert.notEqual(contrast.color,"rgb(196, 196, 196)");
+  const region=active.locator(".todo-item-sub-tasks");
+  const scroll=await region.evaluate(el=>({height:el.clientHeight,extent:el.scrollHeight}));assert.ok(scroll.extent>scroll.height,JSON.stringify(scroll));
+  const rr=await region.boundingBox();await page.mouse.move(rr.x+rr.width/2,rr.y+Math.min(35,rr.height/2));
+  await page.mouse.wheel(0,180);await page.waitForFunction(el=>el.scrollTop>0,await region.elementHandle());assert.equal(await active.isVisible(),true);
+  await page.mouse.move(0,0);
+  await active.waitFor({state:"hidden"});
+  // Verify inline and hover cards share identical title, metadata and button
+  // coordinates at desktop minimum-width columns, including compact mode.
+  const inspect=el=>{
+   const anchor=el.getBoundingClientRect(),rect=s=>{const r=el.querySelector(s).getBoundingClientRect();return {x:r.left-anchor.left,y:r.top-anchor.top,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};
+   const title=rect(".task-title-ink"),meta=rect(".task-card-meta");
+   const parts=[...el.querySelectorAll(".task-card-meta-part")].map(part=>{const r=part.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,text:part.textContent.trim()}});
+   const menu=rect(".inline-task-details,.todo-item-menu"),check=rect(".inline-task-check,.task-completion-target");
+   return {title,meta,parts,menu,check,edge:anchor.right,titleMode:getComputedStyle(el.querySelector(".task-title-ink")).whiteSpace};
+  };
+  for(const compact of [true,false]){
+   await desktop.locator('.side-bar [data-bs-target="#configModal"]').click();
+   await settings.locator("#config-display-tab").click();
+   await settings.locator("#setting-compactView").setChecked(compact);
+   await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+   for(const width of [1440,1100]){
+    await page.setViewportSize({width,height:900});await page.mouse.move(0,0);
+    // Responsive columns are measured by ResizeObserver. Wait for its real
+    // layout, not the transient width inherited from the previous viewport.
+    await page.waitForFunction(()=>{
+     const rail=document.querySelector("#desktop-week-rail"),col=rail?.querySelector(".to-do-list-container");
+     if(!col||!rail.clientWidth)return false;
+     const count=Math.min(7,Math.max(1,Math.floor(rail.clientWidth/200)));
+     return Math.abs(parseFloat(col.style.flexBasis)-100/count)<.1;
+    });
+    await item.scrollIntoViewIfNeeded();
+    const actualWidth=(await item.boundingBox()).width;
+    assert.ok(actualWidth<280,"expected an actual narrow calendar card: "+actualWidth+"px at viewport "+width);
+    const row=await item.evaluate(inspect),target=await item.locator(".task-title-ink").boundingBox();
+    assert.ok(row.title.w>=30,JSON.stringify(row));
+    assert.equal(row.titleMode,compact?"nowrap":"normal");
+    assert.equal(row.parts.length,3,JSON.stringify(row));
+    assert.ok(row.parts.every(p=>p.right<=row.menu.right-row.menu.w+1&&p.bottom<=row.meta.bottom+1),JSON.stringify(row));
+    await page.mouse.move(target.x+Math.min(8,target.width/2),target.y+Math.min(8,target.height/2));
+    await active.waitFor({state:"visible"});
+    const hover=await active.evaluate(inspect);
+    for(const key of ["title","meta","menu","check"]){
+     for(const prop of ["x","y","w","h"]) assert.ok(Math.abs(row[key][prop]-hover[key][prop])<=2,JSON.stringify({width,compact,key,prop,row:row[key],hover:hover[key]}));
+    }
+    assert.equal(hover.parts.length,3);
+    assert.ok(hover.parts.every(p=>p.right<=hover.menu.right-hover.menu.w+1&&p.bottom<=hover.meta.bottom+1),JSON.stringify(hover));
+    const sameTarget=await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest(".todo-item-menu"),{x:row.menu.right-row.menu.w/2,y:(await item.boundingBox()).y+row.menu.y+row.menu.h/2});
+    assert.ok(sameTarget);
+    await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
+    console.log("Matching inline/hover metadata",width,compact?"compact":"wrapped",Math.round(row.title.w),row.parts.map(p=>p.text));
+   }
+  }
+  // At narrower desktop widths the existing title action is completion,
+  // rather than opening the wide drawer. It must also work during suppression.
+  const secondRow=today.locator(".inline-todo-item").filter({hasText:"Second task"});
+  await secondRow.scrollIntoViewIfNeeded();
+  const secondTitle=await secondRow.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(secondTitle.x+8,secondTitle.y+secondTitle.height/2);
+  await active.waitFor({state:"visible"});
+  await page.mouse.wheel(0,60);await active.waitFor({state:"hidden"});
+  await page.mouse.down();await page.mouse.up();
+  await page.waitForFunction(el=>el.getAttribute("aria-pressed")==="true",await secondRow.locator(".inline-task-check").elementHandle());
+  assert.equal(await modal.isVisible(),false);
+  await page.waitForFunction(()=>!document.querySelector("#todo-item-active").classList.contains("scrolling"));
+  await page.mouse.move(15,15);
+  // Background insertion returns a replacement list. A previously rendered
+  // hover card must disappear or rebind to fresh subtask objects. Browsers
+  // may emit mouseenter on the new row underneath a stationary pointer.
+  await item.scrollIntoViewIfNeeded();
+  const oldTitle=await item.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(oldTitle.x+Math.min(8,oldTitle.width/2),oldTitle.y+Math.min(8,oldTitle.height/2));
+  await active.waitFor({state:"visible"});
+  const staleKey=await active.locator(".sub-task").filter({hasText:"Child one"}).locator("input").getAttribute("id");
+  await entry.fill("Background replacement");await entry.press("Enter");
+  await today.getByText("Background replacement",{exact:true}).waitFor();
+  await page.waitForFunction(key=>{
+   const overlay=document.querySelector("#todo-item-active");
+   return getComputedStyle(overlay).display==="none"||!overlay.querySelector("#"+key);
+  },staleKey);
+  await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
+  await page.waitForFunction(()=>!document.querySelector(".week-row-leave-active"));
+  await item.scrollIntoViewIfNeeded();
+  const freshTitle=await item.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(freshTitle.x+Math.min(8,freshTitle.width/2),freshTitle.y+Math.min(8,freshTitle.height/2));
+  await active.waitFor({state:"visible"});
+  const freshChild=active.locator(".sub-task").filter({has:page.getByText("Extra child 1",{exact:true})}).locator("input");
+  await freshChild.click();assert.equal(await freshChild.isChecked(),true);
+  await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
+  await page.reload();await item.waitFor({state:"visible"});
+  await item.locator(".inline-task-details").focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
+  for(const title of ["Child one","Child two","Child three","Extra child 1"]){
+   assert.equal(await modal.locator(".task-subtask-row").filter({has:page.getByText(title,{exact:true})}).locator("input").isChecked(),true);
+  }
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  assert.deepEqual(errors,[]);
+  console.log("Accessible hover child labels, keyboard completion focus, stale-list dismissal and persisted child state passed.");
+  console.log("Opaque glass hover card retains wash and prevents overlapping task text after child completion.");
+  console.log("Hover three dots retain the actual pointer target, deletion remains explicit, overlay drawer preserves desktop column dimensions and scroll.");
+  await ctx.close();
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

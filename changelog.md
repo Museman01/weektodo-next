@@ -1,3 +1,23 @@
+## 2.6.0
+
+### 更新内容
+
+- 更紧凑的手机周计划与底部导航，收起、展开更流畅；桌面任务详情改为覆盖式右侧栏，点击左侧空白处即可关闭。
+- 全新液态玻璃外观，包含十款材质；菜单、设置、日期选择、快捷添加、同步确认等窗口统一半透明风格，主题切换更自然。
+- 更清晰的任务卡片、今日标记、空清单和操作菜单，修复三点按钮与删除按钮冲突、子任务勾选重影及日历溢出。
+- 改善清单排序、快速重命名、搜索与复制；更便捷地添加、移动和批量改期任务。
+- 更准确的重复任务结束日期与月末规则，改进同步状态提示及离线使用体验。
+- 改善中英文界面、键盘操作、焦点反馈及减少动态效果设置。
+
+### What's new
+
+- A more compact mobile planner and smoothly collapsing navigation bar. Desktop task details slide over the workspace and close when clicking empty space.
+- Ten Liquid Glass finishes and consistent translucent panels, settings, date pickers, menus, Quick Add, and sync confirmations.
+- Clearer task cards and daily layout; corrected conflicting task controls, overlapping subtask text, and overflowing date pickers.
+- Easier list ordering, renaming, filtering, copying, quick capture, task moves, and batch rescheduling.
+- More accurate recurring end dates and month-end rules, clearer sync feedback, and improved offline usability.
+- Improved English and Chinese interfaces, keyboard access, focus behavior, and reduced-motion support.
+
 ## 2.6.0-beta.1 · Preview / 测试版
 
 基于 2.5.0 整合本轮界面与交互优化，供体验评估，尚非正式发布。

@@ -5,8 +5,7 @@
       <div v-if="!editing" class="inline-todo-item d-flex flex-column" @mouseenter="showToDoItem" tabindex="0" :aria-label="$t('pwa.taskDetails', { task: toDo.text })"
         @keydown.enter.self.prevent="openDetailsFromKeyboard">
         <div class="d-flex">
-          <span class="noselect item-text" :class="{ 'checked-todo': toDo.checked, 'compact-view': compactView }"
-            style="flex-grow: 1">
+          <span class="noselect item-text desktop-task-card-text" :class="{ 'checked-todo': toDo.checked, 'compact-view': compactView }">
             <button type="button" class="inline-task-check" :aria-label="$t('pwa.completeTask', { task: toDo.text })"
               :aria-pressed="!!toDo.checked" @click.stop="completeInline">
             <span v-if="toDo.color && toDo.color !== 'none'" class="cicle-icon" :style="'color: ' + toDo.color" :class="{
@@ -16,8 +15,8 @@
             <span v-else class="cicle-icon"
               :class="{ 'bi-check-circle': toDo.checked, 'bi-circle': !toDo.checked, }"></span>
             </button>
-            <span class="task-card-content">
-              <span class="task-title-ink" :class="{ 'task-title-ink--done': toDo.checked, 'task-title-ink--sweeping': toDo.checked && isTaskStriking(toDo) }" v-html="todoText"></span>
+            <span class="desktop-task-card-content" @click="activateInlineTitle">
+              <span class="task-title-ink" :title="toDo.text" :class="{ 'task-title-ink--done': toDo.checked, 'task-title-ink--sweeping': toDo.checked && isTaskStriking(toDo) }" v-html="todoText"></span>
               <task-card-meta :task="toDo" :show-alarm="notificationIndicator" />
             </span>
           </span>
@@ -33,6 +32,7 @@
 
 <script>
 import { Modal } from "bootstrap";
+import { canUseTaskPanel } from "../helpers/taskDetailsLayout.mjs";
 import toDoListRepository from "../repositories/toDoListRepository";
 import { toggleDesktopTask } from "../helpers/desktopTaskCompletion.js";
 import { isTaskStriking } from "../helpers/taskStrike.js";
@@ -56,8 +56,14 @@ export default {
   },
   methods: {
     isTaskStriking,
+    activateInlineTitle(event) {
+      if (event.target.closest("a")) return;
+      if (canUseTaskPanel(this.$store.getters.config.fullscreenToDoModal)) {
+        this.openDetailsFromKeyboard({ currentTarget: this.$refs.itemContainer?.querySelector(".inline-task-details") });
+      } else this.completeInline(event);
+    },
     completeInline(event) {
-      const origin = event.currentTarget.querySelector(".cicle-icon") || event.currentTarget;
+      const origin = this.$refs.itemContainer?.querySelector(".inline-task-check .cicle-icon") || event.currentTarget;
       toggleDesktopTask(this, this.toDoListId, this.toDo, origin, event, () => {
         const overlay = document.getElementById("todo-item-active");
         if (overlay) overlay.style.display = "none";
@@ -95,7 +101,17 @@ export default {
     onDragleave: function () {
       this.todoDragHover = false;
     },
-    showToDoItem: function () {
+    showToDoItem: function (event) {
+      const activeTodoItem = document.getElementById("todo-item-active");
+      if (!activeTodoItem || activeTodoItem.classList.contains("scrolling") ||
+          document.getElementById("app-container")?.classList.contains("scrolling")) return;
+      // Hovering the stable inline three-dot button must not swap its target.
+      const controls = this.$refs.itemContainer?.querySelectorAll(".inline-task-details,.inline-task-check");
+      if (event && [...(controls || [])].some(control => {
+        const rect = control.getBoundingClientRect();
+        return event.clientX >= rect.left && event.clientX <= rect.right &&
+          event.clientY >= rect.top && event.clientY <= rect.bottom;
+      })) return;
       var activeTodo = {
         toDo: this.toDo,
         index: this.index,
@@ -105,18 +121,19 @@ export default {
       };
       this.$store.commit('setActiveTodo', activeTodo);
 
-      const activeTodoItem = document.getElementById("todo-item-active");
       this.$nextTick(function () {
         const anchor = this.$refs.itemContainer;
-        if (!anchor?.isConnected || this.$store.getters.activeTodo.container !== anchor || !activeTodoItem) return;
+        if (!anchor?.isConnected || this.$store.getters.activeTodo.container !== anchor ||
+            activeTodoItem.classList.contains("scrolling")) return;
         const bounding = anchor.getBoundingClientRect();
         activeTodoItem.style.width = `${bounding.width}px`;
         activeTodoItem.style.top = `${bounding.y}px`;
         activeTodoItem.style.left = `${bounding.x}px`;
+        // Keep the overlay's first row anchored: a preview with subtasks
+        // scrolls its extra content rather than shifting every hit target.
+        activeTodoItem.style.setProperty("--active-anchor-height", `${bounding.height}px`);
+        activeTodoItem.style.setProperty("--active-subtask-space", `${Math.max(0, window.innerHeight - bounding.bottom - 10)}px`);
         activeTodoItem.style.display = `block`;
-        const margin_bottom = 10;
-        var offset = parseInt(window.innerHeight) - (parseInt(bounding.y) + parseInt(activeTodoItem.offsetHeight)) - margin_bottom;
-        if (offset < 0) activeTodoItem.style.top = `${bounding.y + offset}px`;
       });
     },
   },
@@ -158,23 +175,6 @@ export default {
   &:focus {
     outline: none;
   }
-}
-
-.item-text {
-  width: 1rem;
-  min-height: 1.2rem;
-  line-height: 1.3rem;
-  font-size: 0.865rem;
-  margin: 2px 0px 2px 0px;
-  padding: 0 3px 0 7px;
-}
-
-.item-text:not(.compact-view) { overflow-wrap: anywhere; }
-.item-text.compact-view {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  height: 1.2rem;
 }
 
 .item-time {
@@ -273,16 +273,9 @@ export default {
 .todo-item-container.compact-view {
   min-height: 26px;
 }
-.inline-todo-item .item-text { display: flex; align-items: center; min-width: 0; height: auto; }
-.task-card-content { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; min-width: 0; }
-.inline-todo-item .task-title-ink { flex: 1 1 5em; min-width: 0; }
-.inline-todo-item .compact-view .task-card-content { flex-wrap: nowrap; }
-.inline-todo-item .compact-view .task-title-ink { white-space: nowrap; }
-.inline-todo-item .compact-view .task-card-meta { flex: 0 1 auto; }
 .inline-task-details { flex: none; align-self: center; min-width: 26px; min-height: 24px; margin-inline-end: 4px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--week-muted, currentColor); }
 .inline-task-details:hover { background: var(--week-petal, rgba(128,128,128,.16)); }
 .inline-task-details:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
-.inline-todo-item .item-text.compact-view .task-title-ink { overflow: hidden; text-overflow: ellipsis; }
 .inline-task-check {
   display: inline-grid; place-items: center; vertical-align: middle; min-width: 36px;
   min-height: max(22px, calc(var(--task-row-height, 34px) - 2 * var(--task-row-pad, 3px) - 4px));

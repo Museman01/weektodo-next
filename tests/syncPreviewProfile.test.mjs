@@ -36,3 +36,31 @@ test("the WebDAV preview uses isolated storage without disabling WebDAV features
   regular.profileStorage.clear();
   assert.equal(values["weektodo-webdav-preview:config"], "new preview");
 });
+
+test("the compact visual preview cannot access the beta or regular storage profile", async () => {
+  const values = {
+    config: "regular config",
+    "weektodo-webdav-preview:config": "beta config",
+    "weektodo-demo:compact-preview:config": "compact config",
+    "weektodo-demo:task-preview:config": "other preview",
+  };
+  globalThis.window = { location: { pathname: "/mobile-compact-preview/", href: "https://test.example/mobile-compact-preview/" } };
+  globalThis.localStorage = Object.assign(values, {
+    getItem: key => values[key] ?? null, setItem: (key,value) => {values[key]=value;},
+    removeItem: key => {delete values[key];},
+  });
+  for(const key of ["getItem","setItem","removeItem"]) Object.defineProperty(values,key,{enumerable:false});
+  delete process.env.VUE_APP_WEBDAV_PREVIEW;
+  process.env.VUE_APP_COMPACT_PREVIEW = "1";
+  process.env.BASE_URL = "/mobile-compact-preview/";
+  const compact = await import("../src/platform/workspaceProfile.js?compact-profile");
+  assert.equal(compact.compactPreview,true);
+  assert.equal(compact.demoMode,true);
+  assert.equal(compact.syncPreview,false);
+  assert.equal(compact.profileStorage.getItem("config"),"compact config");
+  compact.profileStorage.clear();
+  assert.equal(values.config,"regular config");
+  assert.equal(values["weektodo-webdav-preview:config"],"beta config");
+  assert.equal(values["weektodo-demo:task-preview:config"],"other preview");
+  delete process.env.VUE_APP_COMPACT_PREVIEW;
+});

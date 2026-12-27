@@ -2,7 +2,7 @@
   <button
     v-if="!inline"
     id="reDropDown"
-    class="header-menu-icons"
+    class="task-repeat-trigger"
     type="button"
     data-bs-toggle="dropdown"
     data-bs-auto-close="outside"
@@ -54,13 +54,9 @@
           v-model="ocurrences"
           :disabled="repeatingEvent"
         />
-        <input
-          v-if="ocurrencesType == 'untilDate'"
-          type="date" :min="startDate" :aria-label="$t('todoDetails.untilDate')"
-          class="form-control re-input last-input"
-          v-model="untilDate"
-          :disabled="repeatingEvent"
-        />
+        <planner-date-field v-if="ocurrencesType === 'untilDate'" id="repeat-until-date"
+          class="re-input" v-model="untilDate" :min-date="startDate"
+          :label="$t('todoDetails.untilDate')" :disabled="!!repeatingEvent" />
       </div>
 
       <p v-if="!repeatingEvent && formError" class="repeat-error" role="alert">{{ $t("todoDetails." + formError) }}</p>
@@ -78,6 +74,7 @@
 
 <script>
 import plannerSelect from "../../components/plannerSelect.vue";
+import plannerDateField from "../../components/plannerDateField.vue";
 import { recurrenceFormError, monthDayValues, recurrenceUntilDate, recurrenceRuleFields } from "../../helpers/recurringForm.mjs";
 import { recurringOptions } from "../../helpers/recurringOptions.mjs";
 import { RRule, rrulestr } from "rrule";
@@ -89,7 +86,7 @@ import repeatingEventByDateRepository from "../../repositories/repeatingEventByD
 
 export default {
   name: "RepatingEvent",
-  components: { plannerSelect },
+  components: { plannerSelect, plannerDateField },
   emits: ["repeatingEventSelected"],
   data() {
     return {
@@ -255,6 +252,19 @@ export default {
 </script>
 
 <style scoped lang="scss">
+.task-repeat-trigger {
+  appearance: none; display: grid; place-items: center;
+  width: 36px; height: 36px; min-width: 36px; padding: 0;
+  border: 1px solid transparent; border-radius: 50%;
+  background: transparent; color: inherit; cursor: pointer;
+}
+.task-repeat-trigger i { font-size: 19px; line-height: 1; }
+.task-repeat-trigger:hover, .task-repeat-trigger[aria-expanded="true"] {
+  background: var(--week-petal, rgba(128,128,128,.16));
+}
+.task-repeat-trigger:focus-visible { outline: 2px solid var(--week-primary, #397899); outline-offset: 1px; }
+@media (pointer: coarse) { .task-repeat-trigger { min-width: 44px; width: 44px; height: 44px; } }
+
 @import "/src/assets/style/globalVars.scss";
 
 .header-menu-icons {
@@ -290,10 +300,6 @@ export default {
 .form-control:focus,
 .form-select:focus {
   box-shadow: unset;
-}
-
-[type="date"]::-webkit-inner-spin-button {
-  display: none;
 }
 
 .dark-theme input {

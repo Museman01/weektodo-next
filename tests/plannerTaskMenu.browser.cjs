@@ -59,12 +59,45 @@ async function focused(locator){
     const panel=modal.locator(".task-extra-panel");await panel.waitFor({state:"visible"});
     await panel.locator(".task-editor-action").first().click();await panel.waitFor({state:"hidden"});await focused(trigger);
    }
+   // Copy a full task through the real menu. A clipboard denial should still
+   // expose the exact same local text without closing the task editor.
+   if(mobile) await modal.locator(".task-add-subtask").click();
+   await modal.locator("#new-sub-task").fill("Clipboard subtask");
+   await modal.locator("#new-sub-task").press("Enter");
+   if(mobile) await modal.locator(".task-note-summary").click();
+   await modal.locator("#task-note-field").fill("Private note");
+   await trigger.click();await menu.waitFor({state:"visible"});
+   await context.grantPermissions(["clipboard-read","clipboard-write"]);
+   await menu.getByRole("menuitem",{name:"Copy",exact:true}).click();
+   await page.locator("#copiedTaskToClipboard.show").waitFor();
+   const copied=await page.evaluate(()=>navigator.clipboard.readText());
+   assert.match(copied,/Menu keyboard test/);
+   assert.match(copied,/Private note/);
+   assert.match(copied,/Clipboard subtask/);
+   await page.evaluate(()=>Object.defineProperty(navigator.clipboard,"writeText",{configurable:true,value:()=>Promise.reject(new DOMException("Denied","NotAllowedError"))}));
+   await trigger.click();await menu.waitFor({state:"visible"});
+   await menu.getByRole("menuitem",{name:"Copy",exact:true}).click();
+   const fallback=modal.locator(".list-clipboard-dialog"),area=fallback.locator("textarea");
+   await fallback.waitFor({state:"visible"});
+   assert.equal(await area.inputValue(),copied);
+   assert.ok(await area.evaluate(el=>el.readOnly&&el.selectionStart===0&&el.selectionEnd===el.value.length));
+   await focused(area);
+   const bounds=await fallback.boundingBox();
+   assert.ok(bounds.x>=-1&&bounds.x+bounds.width<=(mobile?321:1441),JSON.stringify(bounds));
+   await page.keyboard.press("Escape");await fallback.waitFor({state:"hidden"});await focused(trigger);
+   assert.equal(await modal.isVisible(),true);
+   await trigger.click();await menu.waitFor({state:"visible"});
+   await menu.getByRole("menuitem",{name:"Copy",exact:true}).click();
+   await fallback.waitFor({state:"visible"});
+   await fallback.getByRole("button",{name:"Close",exact:true}).click();
+   await fallback.waitFor({state:"hidden"});await focused(trigger);
+   await page.waitForFunction(el=>el.value==="",await area.elementHandle());
    await trigger.focus();await page.keyboard.press("Enter");await menu.waitFor({state:"visible"});
    await page.keyboard.press("End");await page.keyboard.press("ArrowUp");await focused(menu.getByRole("menuitem",{name:"Duplicate",exact:true}));
    await page.keyboard.press("Enter");await modal.waitFor({state:"hidden"});await page.waitForFunction(sel=>document.querySelectorAll(sel).length>0,mobile?".phone-task-detail":".inline-todo-item");
    assert.equal(await rows.count(),2);
    assert.deepEqual(errors,[]);
-   console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab and duplicate passed.");
+   console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, and duplicate passed.");
    await context.close();
   }
  }finally{await browser.close()}

@@ -1,7 +1,7 @@
 import moment from "moment";
 import configRepository from "../repositories/configRepository.js";
 import { withDb } from "../repositories/withDb.js";
-import { controlsDemo, profileStorage } from "./workspaceProfile.js";
+import { compactPreview, controlsDemo, profileStorage } from "./workspaceProfile.js";
 import { restoreBackup } from "../helpers/backupData.mjs";
 
 const zh = {
@@ -42,14 +42,17 @@ export async function seedDemo() {
     priority: 0, tags: [], time: i === 0 ? "09:30" : null, alarm: false, repeatingEvent: null,
   }));
   const ids = ["20000101T12000000", "20000101T12000100"];
-  const todayRows = rows(day(0), copy.today, [1]);
+  const extra = !compactPreview ? [] : config.language === "zh_cn"
+    ? ["查看日历安排", "确认报告格式", "整理参考资料", "安排午餐", "检查设备状态", "预约明天的会议", "写下今日总结"]
+    : ["Check the calendar", "Confirm report format", "Organize references", "Plan lunch", "Check device status", "Schedule tomorrow's meeting", "Write today's summary"];
+  const todayRows = rows(day(0), [...copy.today, ...extra], [1]);
   if (controlsDemo) {
     todayRows[0].desc = copy.note;
     todayRows[0].subTaskList = copy.parts.map((text, i) => ({ text, checked: i === 0, editing: false }));
     todayRows[0].color = "#557e9c";
   }
   await withDb((db) => restoreBackup(db, profileStorage, {
-    config: { ...config, firstTimeOpen: false, moveOldTasks: false, backgroundTheme: "lagoon" },
+    config: { ...config, firstTimeOpen: false, moveOldTasks: false, backgroundTheme: compactPreview ? "glassJade" : "lagoon" },
     lists: ids.map((listId, i) => ({ listId, listName: copy.labels[i] })),
     stores: {
       todoLists: Object.fromEntries([

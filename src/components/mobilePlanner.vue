@@ -14,7 +14,8 @@
     <div id="phone-sync-status-host"></div>
 
     <div class="phone-content" :key="view">
-      <p v-if="demoMode" class="phone-demo-note">{{ $t('sync.demoLabel') }} <a href="/mobile">{{ $t('sync.exitDemo') }}</a></p>
+      <p v-if="compactPreview" class="phone-demo-note phone-demo-note--compact">{{ $t('phone.compactPreviewLabel') }}</p>
+      <p v-else-if="demoMode" class="phone-demo-note">{{ $t('sync.demoLabel') }} <a href="/mobile">{{ $t('sync.exitDemo') }}</a></p>
       <div class="phone-title">
         <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today, { weekday: 'long', month: 'long', day: 'numeric' }) }}</div>
         <h1>{{ $t('phone.' + view) }}</h1>
@@ -67,7 +68,22 @@
       </section>
 
       <div v-if="view === 'lists' && !pickedList" class="phone-list-index phone-scene" :style="listIndexSceneStyle">
-        <button v-for="list in lists" :key="list.listId" type="button" class="phone-list-card" @click="selectList(list.listId)">
+        <button v-if="lists.length > 1" class="phone-reorder-lists" type="button" data-bs-toggle="modal" data-bs-target="#ReorderCustomListsModal"><i class="bi-arrow-down-up" aria-hidden="true"></i> {{ $t('ui.reorderCustomLists') }}</button>
+        <div v-if="lists.length >= 6 || listQuery" class="phone-list-filter">
+          <div class="phone-list-filter-field">
+            <i class="bi-search" aria-hidden="true"></i>
+            <input ref="listFilterInput" type="text" inputmode="search" v-model="listQuery"
+              :placeholder="$t('phone.filterLists')" :aria-label="$t('phone.filterLists')" autocomplete="off"
+              @keydown="listFilterKeys">
+            <button v-if="listQuery" class="phone-icon phone-list-filter-clear" type="button" :aria-label="$t('phone.clearListFilter')" @click="clearListFilter"><i class="bi-x-lg" aria-hidden="true"></i></button>
+          </div>
+          <p v-if="listQuery.trim()" role="status" class="phone-list-filter-count">{{ $t('phone.filteredListCount', { count: filteredLists.length, total: lists.length }) }}</p>
+        </div>
+        <div v-if="listQuery.trim() && !filteredLists.length" class="phone-empty phone-no-lists">
+          <i class="bi-search" aria-hidden="true"></i><strong>{{ $t('phone.noMatchingLists') }}</strong>
+          <button class="phone-reorder-lists" type="button" @click="clearListFilter">{{ $t('phone.clearListFilter') }}</button>
+        </div>
+        <button v-for="list in filteredLists" :key="list.listId" type="button" class="phone-list-card" @click="selectList(list.listId)">
           <span class="phone-list-icon"><i class="bi-list-check" aria-hidden="true"></i></span>
           <span><strong>{{ list.listName || $t('phone.untitled') }}</strong>
             <small>{{ $t('phone.progress', listProgress(tasksFor(list.listId))) }}</small></span>
@@ -85,9 +101,12 @@
               {{ $t("overview.dayWorkload", selectedDayWorkload) }}
             </p>
           </div>
+          <button v-if="view === 'lists' && selectedList && isLoaded && taskRows.length" class="phone-icon phone-copy-list" type="button"
+            :aria-label="$t('ui.copyTasks')" :title="$t('ui.copyTasks')" @click="copyList($event.currentTarget)"><i class="bi-clipboard" aria-hidden="true"></i></button>
           <button v-if="view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
             @click="openComposer('rename')"><i class="bi-pencil" aria-hidden="true"></i></button>
         </div>
+        <p v-if="listCopyFeedback" class="phone-copy-feedback" role="status">{{ $t('ui.tasksCopied') }}</p>
         <p v-if="!isLoaded" role="status" class="phone-empty d-flex align-items-center justify-content-center gap-2">
           <loading-indicator />{{ $t('phone.loading') }}
         </p>
@@ -144,35 +163,39 @@
       <nav ref="dock" class="phone-navigation" :class="{ 'phone-navigation--compact': dockCollapsed }"
         :aria-label="$t('pwa.plannerViews')" @pointerdown="startDockGesture" @pointerup="finishDockGesture"
         @pointercancel="dockPointer = null" @pointerleave="cancelDockWhenOutside" @click.capture="discardDockSwipeClick">
-        <div v-show="!dockCollapsed" class="phone-dock-destinations" id="phone-dock-pages"
+        <Transition name="phone-dock-pages">
+        <div v-show="!dockCollapsed" ref="dockPages" class="phone-dock-destinations" id="phone-dock-pages"
+          :inert="dockCollapsed ? '' : undefined" :aria-hidden="dockCollapsed ? 'true' : undefined"
           :style="{ '--dock-tab': Math.max(0, tabs.findIndex((tab) => tab.id === view)), '--dock-count': tabs.length }">
           <button v-for="tab in tabs" :key="tab.id" type="button" :aria-current="tab.id === view ? 'page' : undefined" @click="changeView(tab.id)">
             <span class="phone-nav-icon"><i :class="tab.icon" aria-hidden="true"></i></span><span>{{ $t('phone.' + tab.id) }}</span>
           </button>
         </div>
-        <button class="phone-dock-toggle" type="button" :aria-expanded="!dockCollapsed"
+        </Transition>
+        <button ref="dockToggle" class="phone-dock-toggle" type="button" :aria-expanded="!dockCollapsed"
           aria-controls="phone-dock-pages" :aria-label="dockCollapsed ? $t('phone.expandDock', { page: $t('phone.' + view) }) : $t('phone.collapseDock')"
           @click="setDock(!dockCollapsed, true)">
-          <template v-if="dockCollapsed">
+          <span class="phone-dock-compact-content" aria-hidden="true">
             <span class="phone-nav-icon"><i :class="activeTab?.icon" aria-hidden="true"></i></span>
             <span class="phone-dock-label">{{ $t('phone.' + view) }}</span>
-          </template>
-          <i :class="dockCollapsed ? 'bi-chevron-up' : 'bi-chevron-down'" class="phone-dock-chevron" aria-hidden="true"></i>
+          </span>
+          <i class="bi-chevron-down phone-dock-chevron" aria-hidden="true"></i>
         </button>
       </nav>
     </div>
 
-    <dialog ref="composer" class="phone-composer" @close="draft = ''" aria-labelledby="phone-composer-title">
+    <list-clipboard ref="listClipboard" />
+    <dialog ref="composer" class="phone-composer app-native-dialog" @close="draft = ''" aria-labelledby="phone-composer-title">
       <form @submit.prevent="saveDraft">
         <div class="phone-composer-heading">
           <h2 id="phone-composer-title">{{ $t(mode === 'rename' ? 'phone.renameList' : 'phone.newList') }}</h2>
           <button type="button" class="phone-icon" :aria-label="$t('phone.close')" @click="$refs.composer.close()"><i class="bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <label class="visually-hidden" for="phone-draft">{{ $t('phone.listName') }}</label>
-        <input id="phone-draft" ref="draftInput" v-model="draft" type="text" maxlength="120"
+        <input id="phone-draft" ref="draftInput" v-model="draft" type="text" :maxlength="maxListNameLength"
           :placeholder="$t('phone.listName')" enterkeyhint="done" autocomplete="off"
           :disabled="saving">
-        <button class="phone-save" type="submit" :disabled="!draft.trim() || saving">{{ $t('phone.save') }}</button>
+        <button class="phone-save" type="submit" :disabled="!validDraftName || saving">{{ $t('phone.save') }}</button>
         <p v-if="saveError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
       </form>
     </dialog>
@@ -181,13 +204,16 @@
 
 <script>
 import plannerCalendar from "./plannerCalendar.vue";
+import listClipboard from "./listClipboard.vue";
+import { normalizedListName, MAX_LIST_NAME_LENGTH } from "../helpers/customListName.mjs";
+import { filterListNames } from "../helpers/filterListNames.mjs";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import taskCardMeta from "./taskCardMeta.vue";
 import { taskCardPresentation } from "../helpers/taskCardPresentation.mjs";
 import moment from "moment";
 import loadingIndicator from "./loadingIndicator.vue";
 import { mobileStartup, visibleViews } from "../helpers/startupView.mjs";
-import { demoMode, profileStorage } from "../platform/workspaceProfile.js";
+import { compactPreview, demoMode, profileStorage } from "../platform/workspaceProfile.js";
 import { Modal } from "bootstrap";
 import { celebrateToday } from "../helpers/dailyConfetti.mjs";
 import { completionCue, microFeedback, allowsMotion } from "../helpers/uiMotion.mjs";
@@ -207,7 +233,7 @@ import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
 import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
 
 export default {
-  components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar },
+  components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar, listClipboard },
   emits: ["quick-add", "search"],
   props: { ready: Boolean },
   data() {
@@ -218,16 +244,17 @@ export default {
       this.$store.getters.cTodoListIds.map((list) => list.listId), today,
       (value) => typeof value === "string" && moment(value, "YYYYMMDD", true).isValid());
     return {
-      demoMode, today, ...initial, pendingDays: new Map(), loadedDays: new Set(),
+      compactPreview, demoMode, today, ...initial, pendingDays: new Map(), loadedDays: new Set(),
       draft: "", dayTimer: 0, mode: "list", saving: false, saveError: false, taskKeys: new WeakMap(),
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false,
-      weekSummary: {}, weekSummaryGeneration: 0,
+      weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
     };
   },
   computed: {
+    validDraftName() { return normalizedListName(this.draft); },
     languageTag() { return this.$i18n.locale === "zh_cn" ? "zh-CN" : "en"; },
     brandLogo() { return process.env.BASE_URL + "img/logo-color.svg"; },
     config() { return this.$store.getters.config; },
@@ -240,6 +267,7 @@ export default {
     },
     activeTab() { return this.tabs.find((tab) => tab.id === this.view); },
     lists() { return this.$store.getters.cTodoListIds; },
+    filteredLists() { return filterListNames(this.lists, this.listQuery, this.$t("phone.untitled")); },
     selectedList() { return this.lists.find((list) => list.listId === this.pickedList); },
     activeId() { return this.view === "today" ? this.today : this.view === "week" ? this.pickedDay : this.selectedList?.listId; },
     isLoaded() {
@@ -290,9 +318,9 @@ export default {
   },
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
-    activeId() { this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
+    activeId() { clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
     doneRows() { this.$nextTick(this.restoreCompletionFocus); },
-    view() { this.rememberView(); this.loadWeekOverview(); },
+    view() { if (this.view !== "lists") this.listQuery = ""; this.rememberView(); this.loadWeekOverview(); },
     weekKey() { this.loadWeekOverview(); },
     pickedDay() { this.rememberView(); },
     pickedList() { this.rememberView(); },
@@ -311,6 +339,7 @@ export default {
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
   },
   beforeUnmount() {
+    clearTimeout(this.listCopyTimer);
     clearTimeout(this.dayTimer);
     document.removeEventListener("visibilitychange", this.refreshToday);
     window.removeEventListener("focus", this.refreshToday);
@@ -383,8 +412,15 @@ export default {
       const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       return Math.max(0, Math.min(max, window.scrollY));
     },
-    setDock(collapsed, manual = false) {
+    updateDockState(collapsed) {
+      if (collapsed === this.dockCollapsed) return;
+      if (collapsed && this.$refs.dockPages?.contains(document.activeElement)) {
+        this.$refs.dockToggle?.focus({ preventScroll: true });
+      }
       this.dockCollapsed = collapsed;
+    },
+    setDock(collapsed, manual = false) {
+      this.updateDockState(collapsed);
       this.dockDirection = 0;
       this.dockDistance = 0;
       this.dockY = this.scrollPosition();
@@ -400,7 +436,7 @@ export default {
       const next = nextDockScroll(old, this.dockDirection, this.dockDistance, position, this.dockCollapsed);
       this.dockDirection = next.direction;
       this.dockDistance = next.distance;
-      this.dockCollapsed = next.collapsed;
+      this.updateDockState(next.collapsed);
     },
     startDockGesture(event) {
       if (!event.isPrimary || event.pointerType === "mouse" || event.button !== 0) return;
@@ -485,10 +521,37 @@ export default {
       this.view = id;
       this.setDock(false);
     },
+    async copyList(origin) {
+      const id = this.activeId;
+      if (this.view !== "lists" || !this.isLoaded) return;
+      const copied = await this.$refs.listClipboard.copy(this.tasksFor(id), origin);
+      if (!copied || id !== this.activeId) return;
+      this.listCopyFeedback = true;
+      clearTimeout(this.listCopyTimer);
+      this.listCopyTimer = setTimeout(() => { this.listCopyFeedback = false; }, 3000);
+    },
+    clearListFilter() {
+      this.listQuery = "";
+      this.$nextTick(() => this.$refs.listFilterInput?.focus());
+    },
+    listFilterKeys(event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.clearListFilter();
+      } else if (event.key === "Enter" && this.listQuery.trim() && this.filteredLists.length) {
+        event.preventDefault();
+        this.selectList(this.filteredLists[0].listId);
+        this.$nextTick(() => this.$refs.sectionHeading?.focus());
+      }
+    },
     selectList(id) {
+      const restoreFilter = !id && Boolean(this.pickedList) && Boolean(this.listQuery.trim());
       this.returningToLists = !id;
       this.taskSceneDirection = id ? 1 : 0;
       this.pickedList = id;
+      if (restoreFilter) this.$nextTick(() => this.$refs.listFilterInput?.focus());
     },
     shiftWeek(offset) {
       this.weekSceneDirection = offset;
@@ -535,22 +598,20 @@ export default {
       this.$nextTick(() => this.$refs.draftInput.focus());
     },
     async saveDraft() {
-      const text = this.draft.trim();
+      const text = this.validDraftName;
       if (!text || this.saving) return;
       this.saving = true;
       this.saveError = false;
       try {
         if (this.mode === "rename") {
-          const index = this.lists.findIndex((item) => item.listId === this.pickedList);
-          if (index < 0) return;
-          this.$store.commit("updateCustomTodoList", { index, name: text });
-          customListRepository.update(this.lists);
+          if (!customListRepository.rename(this.$store, this.pickedList, text)) throw new Error("Unable to rename list");
         } else if (this.mode === "list") {
           let listId = moment().format("YYYYMMDDTHHmmssSSS");
           while (this.lists.some((list) => list.listId === listId)) listId += "0";
           await this.persistTasks(listId, []);
           this.$store.commit("newCustomTodoList", { listId, listName: text });
           customListRepository.update(this.lists);
+          this.listQuery = "";
           this.selectList(listId);
         }
         this.$refs.composer.close();

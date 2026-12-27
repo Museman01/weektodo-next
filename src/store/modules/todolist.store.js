@@ -62,6 +62,9 @@ const mutations = {
   loadCustomTodoListsIds(state, obj) {
     state.cTodoListIds = obj;
   },
+  reorderCustomTodoLists(state, lists) {
+    state.cTodoListIds.splice(0, state.cTodoListIds.length, ...lists);
+  },
   newCustomTodoList(state, obj) {
     state.cTodoListIds.push(obj);
     this.commit("loadTodoLists", { todoListId: obj.listId, todoList: [] });

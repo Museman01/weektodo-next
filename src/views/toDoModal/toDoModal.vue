@@ -1,6 +1,6 @@
 <template>
-  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen }" @keydown.esc="pressEsc" id="toDoModal"
-    ref="taskDialog" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
+  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.esc="pressEsc" id="toDoModal"
+    ref="taskDialog" :inert="panelLeaving" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header task-details-header">
@@ -185,6 +185,7 @@
           </Transition>
           </section>
           <description-text-area :key="editorRevision" :compact="narrowTask" v-model="notesDraft" @commit="saveTextEdits" />
+          <list-clipboard ref="taskClipboard" label-key="donate.copy" />
         </div>
       </div>
     </div>
@@ -205,14 +206,16 @@
 import { celebrateToday } from "../../helpers/dailyConfetti.mjs";
 import { completionCue } from "../../helpers/uiMotion.mjs";
 import { markTaskStrike } from "../../helpers/taskStrike.js";
+import { findLiveTaskIndex } from "../../helpers/liveTaskSelection.mjs";
 import { canUseTaskPanel, taskPanelQuery } from "../../helpers/taskDetailsLayout.mjs";
 import { mobilePlannerQuery } from "../../helpers/plannerLayout.mjs";
 import plannerCalendar from "../../components/plannerCalendar.vue";
 import plannerSelect from "../../components/plannerSelect.vue";
+import listClipboard from "../../components/listClipboard.vue";
 import toDoListRepository from "../../repositories/toDoListRepository";
 import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
-import { offerTaskUndo, taskPosition, taskUndo } from "../../helpers/taskUndo.js";
+import { offerTaskUndo, taskPosition, taskUndo, taskUndoInProgress } from "../../helpers/taskUndo.js";
 import { Toast, Modal, Dropdown } from "bootstrap";
 import toastMessage from "../../components/toastMessage";
 import colorPicker from "./colorPicker";
@@ -233,6 +236,7 @@ export default {
     return {
       narrowTask: window.matchMedia(mobilePlannerQuery).matches,
       panelOpen: false,
+      panelLeaving: false,
       editingTitle: false,
       addingSubtask: false,
       scheduleOpen: false,
@@ -256,6 +260,7 @@ export default {
       movingTask: false,
       moveError: false,
       rebindingTask: false,
+      rebindingLiveList: false,
       tempSubTask: "",
       showingCalendar: true,
       loadingView: false,
@@ -270,6 +275,7 @@ export default {
     colorPicker,
     plannerCalendar,
     plannerSelect,
+    listClipboard,
     toastMessage,
     timePicker,
     repeatingEvent,
@@ -283,15 +289,18 @@ export default {
     this.taskViewport.addEventListener?.("change", this.updateTaskViewport);
     this.$refs.taskDialog.addEventListener("show.bs.modal", this.openWideDetails);
     document.addEventListener("keydown", this.panelEscape);
+    document.addEventListener("click", this.panelOutside);
     window.addEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog.addEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   beforeUnmount() {
+    clearTimeout(this.panelLeaveTimer);
     this.taskViewport?.removeEventListener?.("change", this.updateTaskViewport);
     this.panelViewport?.removeEventListener?.("change", this.updatePanelViewport);
     this.$refs.taskDialog?.removeEventListener("show.bs.modal", this.openWideDetails);
     document.removeEventListener("keydown", this.panelEscape);
+    document.removeEventListener("click", this.panelOutside);
     window.removeEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.onDetailsHidden);
@@ -300,7 +309,35 @@ export default {
     canShowPanel() {
       return canUseTaskPanel(this.fullscreenToDoModal);
     },
+    currentTaskList() {
+      const list = this.liveSelectedList;
+      if (!Array.isArray(list) || !list.includes(this.todo)) return null;
+      this.todoList = list;
+      this.index = list.indexOf(this.todo);
+      return list;
+    },
+    reconcileLiveTask() {
+      if (this.movingTask || this.rebindingTask || this.rebindingLiveList || taskUndoInProgress.value ||
+          (!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show"))) return;
+      if (this.currentTaskList()) return;
+      const list = this.liveSelectedList;
+      const index = findLiveTaskIndex(list, this.todoList, this.todo);
+      if (index < 0) {
+        // The list was cleared/deleted or task identity is ambiguous. Never
+        // save an obsolete list or hand a pending draft to a different task.
+        this.newSubTask.text = "";
+        this.closeDetails(false);
+        return;
+      }
+      this.todoList = list;
+      this.index = index;
+      this.todo = list[index];
+      this.rebindingLiveList = true;
+      this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.todo, index });
+    },
     openWideDetails(event) {
+      clearTimeout(this.panelLeaveTimer);
+      this.panelLeaving = false;
       const origin = event.relatedTarget || document.activeElement;
       if (origin instanceof HTMLElement && !event.currentTarget.contains(origin)) this.detailReturnFocus = origin;
       this.suppressDetailFocus = false;
@@ -344,10 +381,20 @@ export default {
       const origin = this.detailReturnFocus;
       this.detailReturnFocus = null;
       this.saveTaskEdits();
-      this.resetLayout();
+      const animate = restoreFocus && this.canShowPanel() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      this.panelLeaving = animate;
       this.panelOpen = false;
       if (dialog.contains(document.activeElement)) document.activeElement.blur();
       dialog.setAttribute("aria-hidden", "true");
+      if (animate) {
+        // Keep the existing content and blur in place throughout the exit.
+        clearTimeout(this.panelLeaveTimer);
+        this.panelLeaveTimer = setTimeout(() => {
+          if (!this.panelLeaving) return;
+          this.panelLeaving = false;
+          this.resetLayout();
+        }, 255);
+      } else this.resetLayout();
       if (restoreFocus) this.returnDetailFocus(origin);
     },
     updatePanelViewport() {
@@ -355,6 +402,17 @@ export default {
       const origin = this.detailReturnFocus;
       this.closeDetails(false);
       this.$nextTick(() => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(origin));
+    },
+    panelOutside(event) {
+      // Only a genuine click in the left workspace's empty area dismisses the
+      // inspector. Task cards, inputs, menus, the rail, and drag handles retain
+      // their existing behavior.
+      if (!this.panelOpen || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
+      const target = event.target;
+      if (!target.closest(".desktop-planner main") || this.$refs.taskDialog?.contains(target)) return;
+      if (target.closest("button,a,input,textarea,label,select,summary,[role=button],[role=menuitem],[contenteditable=true],.task-pill,.inline-todo-item,.item-drop-zone,.weekly-to-do-header,.main-horizontal-divider,.divider-icons-container,.dropdown-menu")) return;
+      if (document.querySelector(".modal.show, dialog[open]")) return;
+      this.closeDetails();
     },
     panelEscape(event) {
       if (!this.panelOpen || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
@@ -414,6 +472,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.$refs.taskClipboard?.dismiss();
       this.editingTitle = this.addingSubtask = this.scheduleOpen = false;
       this.extraTool = "";
       this.$refs.taskDialog?.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(
@@ -470,7 +529,7 @@ export default {
     },
     addSubTask() {
       const text = this.newSubTask.text.trim();
-      if (!text || !this.todoList?.includes(this.todo)) return;
+      if (!text || !this.currentTaskList()) return;
       this.todo.subTaskList.push({ text, checked: false, editing: false });
       this.newSubTask.text = "";
       this.updateTodo(false);
@@ -509,7 +568,7 @@ export default {
       event.currentTarget.blur();
     },
     saveTextEdits() {
-      if (!this.todoList?.includes(this.todo) || !this.todo?.listId) return;
+      if (!this.currentTaskList() || !this.todo?.listId) return;
       const name = this.titleDraft.replace(/[\r\n]+/g, " ").trim() || this.todo.text || "";
       const notes = this.notesDraft;
       if (this.todo.text !== name || this.todo.desc !== notes) {
@@ -594,23 +653,19 @@ export default {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: restored, index });
     },
     updateTodo: function (resetRepeatinEvent = true) {
-      if (resetRepeatinEvent) {
-        this.todo.repeatingEvent = null;
-      }
-      this.updateTodoList(this.todo.listId, this.todoList);
+      const list = this.currentTaskList();
+      if (!list) return;
+      if (resetRepeatinEvent) this.todo.repeatingEvent = null;
+      this.updateTodoList(this.todo.listId, list);
     },
     updateTodoWithReorder: function (resetRepeatinEvent = true) {
-      if (resetRepeatinEvent) {
-        this.todo.repeatingEvent = null;
-      }
-
-      if (this.$store.getters.config.autoReorderTasks) {
-        this.updateTodoList(this.todo.listId, tasksHelper.reorderTasksList(this.todoList));
-      } else {
-        this.updateTodoList(this.todo.listId, this.todoList);
-      }
+      const list = this.currentTaskList();
+      if (!list) return;
+      if (resetRepeatinEvent) this.todo.repeatingEvent = null;
+      this.updateTodoList(this.todo.listId, this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList(list) : list);
     },
     updateTodoList: function (todoListId, TodoList) {
+      if (!Array.isArray(TodoList) || this.$store.getters.todoLists[todoListId] !== TodoList) return;
       notifications.refreshDayNotifications(this, todoListId);
       toDoListRepository.update(todoListId, TodoList);
     },
@@ -708,6 +763,7 @@ export default {
         () => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(), { once: true });
     },
     duplicateTodo: function () {
+      if (!this.currentTaskList()) return;
       var newTodo = {
         text: this.todo.text,
         checked: this.todo.checked,
@@ -733,19 +789,25 @@ export default {
       toast.show();
     },
     async copyTodo() {
-      await navigator.clipboard.writeText(this.todoToString());
-      let toast = new Toast(document.getElementById("copiedTaskToClipboard"));
-      toast.show();
+      if (!this.currentTaskList()) return;
+      this.saveTextEdits();
+      const task = this.todo;
+      const trigger = this.$refs.taskMenu;
+      Dropdown.getInstance(trigger)?.hide();
+      trigger?.focus({ preventScroll: true });
+      const copied = await this.$refs.taskClipboard.copyText(this.todoToString(), trigger, () =>
+        this.todo === task && (this.panelOpen || this.$refs.taskDialog?.classList.contains("show")));
+      if (copied) new Toast(document.getElementById("copiedTaskToClipboard")).show();
     },
     todoToString() {
       var text = "";
       text += this.todo.text;
-      if (this.todo.desc != "") {
+      if (this.todo.desc) {
         text += "\n\n";
         text += this.$t("todoDetails.notes") + ":\n\n";
         text += this.todo.desc;
       }
-      if (this.todo.subTaskList.length > 0) {
+      if (this.todo.subTaskList?.length > 0) {
         text += "\n\n";
         text += this.$t("todoDetails.subtasks") + ":\n\n";
         this.todo.subTaskList.forEach(function (task) {
@@ -760,7 +822,7 @@ export default {
       this.updateTodo(false);
     },
     changeTime(time) {
-      if (!this.todoList?.includes(this.todo)) return;
+      if (!this.currentTaskList()) return;
       this.todo.time = time;
       if (!time) {
         this.todo.alarm = false;
@@ -798,9 +860,16 @@ export default {
     }
   },
   watch: {
+    undoPending(pending) { if (!pending) this.$nextTick(this.reconcileLiveTask); },
+    liveSelectedList() { this.$nextTick(this.reconcileLiveTask); },
+    liveTaskPresent(present) { if (!present) this.$nextTick(this.reconcileLiveTask); },
     fullscreenToDoModal() { this.updatePanelViewport(); },
     selectedTodo: function (newVal) {
       if (!newVal?.toDo) return;
+      if (this.rebindingLiveList) {
+        this.rebindingLiveList = false;
+        if (newVal.toDo === this.todo) return;
+      }
       if (!this.rebindingTask) {
         this.saveTaskEdits();
         this.resetLayout();
@@ -854,6 +923,9 @@ export default {
     }
   },
   computed: {
+    undoPending() { return taskUndoInProgress.value; },
+    liveSelectedList() { return this.$store.getters.todoLists[this.todo?.listId]; },
+    liveTaskPresent() { return this.liveSelectedList?.includes(this.todo) ?? false; },
     destinationValue() { return this.showingCalendar ? "date:" : "list:" + this.pickedCList; },
     destinationChoices() {
       const choices = [];
@@ -1289,10 +1361,10 @@ export default {
 <style lang="scss">
 #app-container .app-body:has(> #toDoModal.task-details-panel) {
   position: relative;
+  overflow-x: clip;
   --task-details-panel-width: clamp(345px, 29%, 420px);
 
-  > .desktop-planner { margin-inline-end: var(--task-details-panel-width); }
-
+  // The editor overlays the planner rather than reserving a new column.
   > #toDoModal.task-details-panel {
     display: block;
     position: absolute;
@@ -1302,6 +1374,8 @@ export default {
     opacity: 1;
     overflow: visible;
     z-index: 50;
+    animation: task-overlay-arrive 285ms cubic-bezier(.22,.8,.25,1);
+    &.task-details-leaving { pointer-events: none; animation: task-overlay-depart 245ms cubic-bezier(.45,0,.65,1) both; }
 
     .modal-dialog {
       height: 100%;
@@ -1321,5 +1395,13 @@ export default {
     }
     .modal-body { min-height: 0; max-height: none; overscroll-behavior: contain; }
   }
+}
+// The whole panel travels as an overlay. No opacity animation on the
+// wrapper: a translucent ancestor would interrupt glass backdrop sampling.
+@keyframes task-overlay-arrive { from { translate: 100% 0; } to { translate: 0 0; } }
+@keyframes task-overlay-depart { from { translate: 0 0; } to { translate: 100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #app-container .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel,
+  #app-container .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel.task-details-leaving { animation: none; }
 }
 </style>
