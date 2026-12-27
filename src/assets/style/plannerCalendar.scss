@@ -82,3 +82,13 @@
   #app-container .planner-date-periods button { min-height: 30px; }
   #app-container .planner-date-footer button { min-height: 30px; }
 }
+
+
+// The task inspector can place the destination and date triggers on the same
+// row. Anchor the complete calendar to the row, not its rightmost trigger.
+#app-container #toDoModal.task-details-panel .todo-list-selector { position: relative; }
+#app-container #toDoModal.task-details-panel .todo-list-selector .planner-date { position: static; }
+#app-container #toDoModal.task-details-panel #task-date-popup {
+  inset-inline-start: auto; inset-inline-end: 0;
+  max-inline-size: 100%; width: 304px;
+}

@@ -2,7 +2,7 @@
   <button
     v-if="!inline"
     id="reDropDown"
-    class="header-menu-icons"
+    class="task-repeat-trigger"
     type="button"
     data-bs-toggle="dropdown"
     data-bs-auto-close="outside"
@@ -255,6 +255,19 @@ export default {
 </script>
 
 <style scoped lang="scss">
+.task-repeat-trigger {
+  appearance: none; display: grid; place-items: center;
+  width: 36px; height: 36px; min-width: 36px; padding: 0;
+  border: 1px solid transparent; border-radius: 50%;
+  background: transparent; color: inherit; cursor: pointer;
+}
+.task-repeat-trigger i { font-size: 19px; line-height: 1; }
+.task-repeat-trigger:hover, .task-repeat-trigger[aria-expanded="true"] {
+  background: var(--week-petal, rgba(128,128,128,.16));
+}
+.task-repeat-trigger:focus-visible { outline: 2px solid var(--week-primary, #397899); outline-offset: 1px; }
+@media (pointer: coarse) { .task-repeat-trigger { min-width: 44px; width: 44px; height: 44px; } }
+
 @import "/src/assets/style/globalVars.scss";
 
 .header-menu-icons {
