@@ -78,7 +78,7 @@
 
 <script>
 import plannerSelect from "../../components/plannerSelect.vue";
-import { recurrenceFormError, monthDayValues } from "../../helpers/recurringForm.mjs";
+import { recurrenceFormError, monthDayValues, recurrenceUntilDate, recurrenceRuleFields } from "../../helpers/recurringForm.mjs";
 import { recurringOptions } from "../../helpers/recurringOptions.mjs";
 import { RRule, rrulestr } from "rrule";
 import repeatingEventRepository from "../../repositories/repeatingEventRepository";
@@ -174,7 +174,7 @@ export default {
       if (this.ocurrencesType == "ocurrences") {
         ruleOptions.count = Number(this.ocurrences);
       } else if (this.ocurrencesType == "untilDate") {
-        ruleOptions.until = moment(this.untilDate);
+        ruleOptions.until = recurrenceUntilDate(this.untilDate);
       }
       return new RRule(ruleOptions);
     },
@@ -194,7 +194,7 @@ export default {
       if (this.ocurrencesType == "ocurrences") {
         re_event.end_date = moment(rule2.all().slice(-1)[0]);
       } else if (this.ocurrencesType == "untilDate") {
-        re_event.end_date = moment(rule.options.until).toDate();
+        re_event.end_date = rule.options.until;
       } else {
         var date = new Date();
         date.setFullYear(date.getFullYear() + 15);
@@ -213,27 +213,14 @@ export default {
       this.weekdays = { mon: false, tue: false, wed: false, thu: false, fri: false, sat: false, sun: false };
       if (re) {
         const rule = rrulestr(re.repeating_rule);
-        this.repeatingType = String(rule.options.freq);
+        const fields = recurrenceRuleFields(rule, re.type);
+        this.repeatingType = fields.frequency;
         this.interval = rule.options.interval;
         this.ocurrences = rule.options.count;
         this.ocurrencesType = re.ocurrencesType;
-        this.untilDate = rule.options.until
-          ? rule.options.until.toLocaleDateString("en-GB").split("/").reverse().join("-")
-          : null;
-        if (rule.options.byweekday) {
-          rule.options.byweekday.includes(0) && (this.weekdays.mon = true);
-          rule.options.byweekday.includes(1) && (this.weekdays.tue = true);
-          rule.options.byweekday.includes(2) && (this.weekdays.wed = true);
-          rule.options.byweekday.includes(3) && (this.weekdays.thu = true);
-          rule.options.byweekday.includes(4) && (this.weekdays.fri = true);
-          rule.options.byweekday.includes(5) && (this.weekdays.sat = true);
-          rule.options.byweekday.includes(6) && (this.weekdays.sun = true);
-          this.repeatingType = "5";
-        }
-        if (rule.options.bymonthday.length > 0) {
-          this.repeatingType = "6";
-          this.daysOfMonth = rule.options.bymonthday.join(",");
-        }
+        this.untilDate = fields.untilDate;
+        this.weekdays = fields.weekdays;
+        this.daysOfMonth = fields.monthDays;
       } else {
         this.repeatingType = "";
         this.ocurrencesType = "";
@@ -306,10 +293,6 @@ export default {
 }
 
 [type="date"]::-webkit-inner-spin-button {
-  display: none;
-}
-
-[type="date"]::-webkit-calendar-picker-indicator {
   display: none;
 }
 
