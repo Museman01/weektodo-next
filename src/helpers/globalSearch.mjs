@@ -55,9 +55,12 @@ export function makeSearchIndex(stored, customLists) {
     tasks.forEach((task, index) => {
       if (typeof task?.text !== "string" || !task.text.trim()) return;
       const note = typeof task.desc === "string" ? task.desc : "";
+      const subtasks = (Array.isArray(task.subTaskList) ? task.subTaskList : [])
+        .filter(subtask => typeof subtask?.text === "string" && subtask.text.trim())
+        .map(subtask => ({ text: subtask.text, folded: fold(subtask.text), checked: !!subtask.checked }));
       records.push({
         kind: "task", id, index, signature: taskSignature(task),
-        title: task.text, note, context, dated, checked: !!task.checked, time: task.time || "",
+        title: task.text, note, subtasks, context, dated, checked: !!task.checked, time: task.time || "",
         foldedTitle: fold(task.text), foldedNote: fold(note), foldedContext: fold(context + (dated ? " " + id : "")),
       });
     });
@@ -80,22 +83,32 @@ export function searchWorkspace(index, text, limit = LIMIT, filter = "all") {
   if (!Object.hasOwn(counts, filter)) filter = "all";
   const terms = query.split(" ");
   let total = 0;
-  const ranked = Array.from({ length: 20 }, () => []);
+  const ranked = Array.from({ length: 24 }, () => []);
   for (const row of index) {
-    const { foldedTitle: title, foldedContext: context, foldedNote: note } = row;
-    if (!terms.every(term => title.includes(term) || context.includes(term) || note.includes(term))) continue;
+    const { foldedTitle: title, foldedContext: context, foldedNote: note, subtasks = [] } = row;
+    if (!terms.every(term => title.includes(term) || context.includes(term) || note.includes(term) || subtasks.some(subtask => subtask.folded.includes(term)))) continue;
     const kind = row.kind === "list" ? "lists" : row.checked ? "completed" : "pending";
     counts.all++;
     counts[kind]++;
     if (filter !== "all" && filter !== kind) continue;
     const rank = title === query ? 0 : title.startsWith(query) ? 1
-      : terms.every(term => title.includes(term)) ? 2 : note.includes(query) ? 3 : 4;
+      : terms.every(term => title.includes(term)) ? 2 : note.includes(query) ? 3 : subtasks.some(subtask => terms.every(term => subtask.folded.includes(term))) ? 4 : 5;
     total++;
     const bucket = ranked[rank * 4 + Number(!!row.checked) * 2 + Number(row.kind !== "list")];
     if (bucket.length < limit) bucket.push(row);
   }
   return { total, counts, results: ranked.flat().slice(0, limit).map(row =>
-    ({ ...row, teaser: row.note && terms.some(term => row.foldedNote.includes(term)) ? snippet(row.note, terms) : "" })) };
+    {
+      // Show the strongest matching child without creating duplicate parent results.
+      const matching = (row.subtasks || []).map(subtask => ({
+        subtask, score: terms.filter(term => subtask.folded.includes(term)).length + (subtask.folded.includes(query) ? terms.length : 0),
+      })).filter(match => match.score).sort((a, b) => b.score - a.score)[0]?.subtask;
+      return { ...row,
+        teaser: row.note && terms.some(term => row.foldedNote.includes(term)) ? snippet(row.note, terms) : "",
+        subtaskTeaser: matching ? snippet(matching.text, terms) : "",
+        subtaskChecked: matching?.checked ?? false,
+      };
+    }) };
 }
 
 export function plannerShortcut(event) {
