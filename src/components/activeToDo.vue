@@ -64,8 +64,33 @@ export default {
       scrollingTimeOut: null
     };
   },
+  mounted() {
+    document.addEventListener("pointermove", this.dismissOutsidePointer, true);
+    window.addEventListener("resize", this.hideToDoItem);
+    document.addEventListener("scroll", this.dismissOnPageScroll, true);
+  },
+  beforeUnmount() {
+    document.removeEventListener("pointermove", this.dismissOutsidePointer, true);
+    window.removeEventListener("resize", this.hideToDoItem);
+    document.removeEventListener("scroll", this.dismissOnPageScroll, true);
+    clearTimeout(this.scrollingTimeOut);
+  },
   methods: {
     isTaskStriking,
+    // A hover overlay is positioned independently of the inline card.
+    // If it moves underneath a stationary pointer or appears just after
+    // entry, the browser may never deliver a mouseleave event to it.
+    dismissOutsidePointer(event) {
+      const overlay = this.$refs.currentTodo;
+      if (overlay?.style.display !== "block" || this.todoDragging) return;
+      const rect = overlay.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) this.hideToDoItem();
+    },
+    dismissOnPageScroll(event) {
+      const overlay = this.$refs.currentTodo;
+      if (overlay?.style.display === "block" && !overlay.contains(event.target)) this.hideToDoItem();
+    },
     activateTask(event) {
       if (event.target.closest("a")) return;
       if (canUseTaskPanel(this.$store.getters.config.fullscreenToDoModal)) this.showToDoDetails();
@@ -128,7 +153,7 @@ export default {
       return linkifyStr(text, this.options);
     },
     hideToDoItem: function () {
-      this.$refs.currentTodo.style.display = `none`;
+      if (this.$refs.currentTodo) this.$refs.currentTodo.style.display = `none`;
     },
     movingWheel() {
       this.$refs.currentTodo.style.display = `none`;
