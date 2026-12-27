@@ -153,22 +153,13 @@
     -webkit-backdrop-filter: var(--liquid-floating-filter);
     backdrop-filter: var(--liquid-floating-filter);
   }
-  // Same exact paint as quick-add, but on a sibling glass layer rather than
-  // the modal's content container. A nested calendar/menu can then sample
-  // the editor's text behind it instead of inheriting a backdrop root.
+  // Paint on the real surface: browser composition reliably samples the
+  // scene behind it. Every window shares the quick-add tint, gradient and blur.
   .modal-content, #toDoModal.narrow-task .modal-content, #welcomeModal .modal-content,
   #configModal .week-settings-surface {
     @include liquid-panel;
-    position: relative; isolation: isolate;
-    background: transparent;
-    -webkit-backdrop-filter: none; backdrop-filter: none;
-    &::before {
-      content: ""; position: absolute; inset: 0; z-index: -1;
-      pointer-events: none; border-radius: inherit;
-      background: var(--liquid-window-paint);
-      -webkit-backdrop-filter: var(--liquid-floating-filter);
-      backdrop-filter: var(--liquid-floating-filter);
-    }
+    -webkit-backdrop-filter: var(--liquid-floating-filter);
+    backdrop-filter: var(--liquid-floating-filter);
   }
   .dropdown-menu, .modal-content .dropdown-menu,
   .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time, .toast {
@@ -233,6 +224,27 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
   // switching its backdrop filter off then on when an anchored menu closes.
   .weekly-to-do-header { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+// Nested menus can be limited by the outer sheet's backdrop root. Frost the
+// editor content beneath the popup independently; the menu itself retains
+// the same transparent paint and its foreground remains sharp. Keep the
+// underlying frost until the menu's exit finishes.
+#app-container[data-background-family="glass"] #toDoModal {
+  :is(.task-time-picker, .task-alarm-button, .task-subtasks-section, .task-notes-content),
+  .modal-body { transition: filter 180ms var(--motion-standard); }
+  &:has(.task-header-actions .dropdown-menu:is(.show,[data-week-placement])) .modal-body {
+    filter: blur(5px);
+  }
+  &:has(.todo-list-selector .planner-date-trigger[aria-expanded="true"],
+       .todo-list-selector .planner-select-trigger[aria-expanded="true"],
+       .todo-list-selector .anchored-menu-leave-active) {
+    :is(.task-time-picker, .task-alarm-button, .task-subtasks-section, .task-notes-content) { filter: blur(5px); }
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #app-container[data-background-family="glass"] #toDoModal :is(.modal-body,.task-time-picker,.task-alarm-button,.task-subtasks-section,.task-notes-content) {
+    filter: none !important;
+  }
+}
 // Without backdrop filtering, prioritize legibility over see-through text.
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   #app-container[data-background-family="glass"] {
@@ -259,10 +271,6 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
       background-image: none; background-color: var(--week-floor) !important;
       box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none;
       transition: none !important;
-    }
-    .modal-content::before, #toDoModal.narrow-task .modal-content::before,
-    #welcomeModal .modal-content::before, #configModal .week-settings-surface::before {
-      content: none; -webkit-backdrop-filter: none; backdrop-filter: none;
     }
     .quick-add::backdrop, .global-search::backdrop, .phone-composer::backdrop, .list-clipboard-dialog::backdrop {
       background: rgba(0,0,0,.4); backdrop-filter: none; -webkit-backdrop-filter: none;

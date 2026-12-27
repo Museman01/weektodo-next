@@ -403,9 +403,8 @@
   --settings-bg: color-mix(in srgb, var(--week-surface) 22%, transparent);
   --liquid-rim: inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 var(--glass-reflection);
   --liquid-gloss: var(--liquid-control-wash);
-  // The actual glass sheet uses the shared quick-add window paint in
-  // liquidGlass.scss. Keep this surface clear; only the rim and layout differ.
-  .week-settings-surface { background: transparent; }
+  // Reuse the shared quick-add glass paint without extra opaque coats.
+  .week-settings-surface { background: var(--liquid-window-paint); }
   .week-settings-header {
     background: var(--liquid-gloss), color-mix(in srgb, var(--week-raised) 14%, transparent);
     border-bottom: 1px solid var(--settings-stroke);
