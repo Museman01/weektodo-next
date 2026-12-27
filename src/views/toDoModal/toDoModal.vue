@@ -213,7 +213,7 @@ import plannerSelect from "../../components/plannerSelect.vue";
 import toDoListRepository from "../../repositories/toDoListRepository";
 import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
-import { offerTaskUndo, taskPosition, taskUndo } from "../../helpers/taskUndo.js";
+import { offerTaskUndo, taskPosition, taskUndo, taskUndoInProgress } from "../../helpers/taskUndo.js";
 import { Toast, Modal, Dropdown } from "bootstrap";
 import toastMessage from "../../components/toastMessage";
 import colorPicker from "./colorPicker";
@@ -310,7 +310,7 @@ export default {
       return list;
     },
     reconcileLiveTask() {
-      if (this.movingTask || this.rebindingTask || this.rebindingLiveList ||
+      if (this.movingTask || this.rebindingTask || this.rebindingLiveList || taskUndoInProgress.value ||
           (!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show"))) return;
       if (this.currentTaskList()) return;
       const list = this.liveSelectedList;
@@ -823,6 +823,7 @@ export default {
     }
   },
   watch: {
+    undoPending(pending) { if (!pending) this.$nextTick(this.reconcileLiveTask); },
     liveSelectedList() { this.$nextTick(this.reconcileLiveTask); },
     liveTaskPresent(present) { if (!present) this.$nextTick(this.reconcileLiveTask); },
     fullscreenToDoModal() { this.updatePanelViewport(); },
@@ -885,6 +886,7 @@ export default {
     }
   },
   computed: {
+    undoPending() { return taskUndoInProgress.value; },
     liveSelectedList() { return this.$store.getters.todoLists[this.todo?.listId]; },
     liveTaskPresent() { return this.liveSelectedList?.includes(this.todo) ?? false; },
     destinationValue() { return this.showingCalendar ? "date:" : "list:" + this.pickedCList; },
