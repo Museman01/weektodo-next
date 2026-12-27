@@ -1,0 +1,177 @@
+/* A calm glass material system. Only the enclosing sheets use backdrop blur:
+   controls and cards use a tinted, high-readability surface and a fine inset rim.
+   Never alter the shape, hit target or behavior of an existing control. */
+@mixin liquid-control {
+  background: var(--liquid-control-wash), var(--liquid-control-fill);
+  box-shadow: var(--liquid-control-rim);
+  border-color: var(--liquid-control-line);
+  color: var(--week-ink);
+}
+@mixin liquid-selected {
+  background: var(--liquid-control-wash), var(--liquid-selection);
+  box-shadow: var(--liquid-control-rim), inset 0 0 0 1px var(--liquid-selected-line);
+  color: var(--week-ink);
+}
+@mixin liquid-primary {
+  background: var(--liquid-control-wash), var(--liquid-primary);
+  box-shadow: var(--liquid-primary-rim);
+  border-color: transparent;
+  color: var(--week-onPrimary);
+}
+@mixin liquid-card {
+  background: var(--liquid-control-wash), var(--liquid-card);
+  box-shadow: var(--liquid-control-rim);
+  border-color: var(--liquid-control-line);
+}
+@mixin liquid-panel {
+  background: var(--glass-coat, none), var(--liquid-control-wash), var(--liquid-panel);
+  border-color: var(--liquid-control-line);
+  box-shadow: var(--liquid-control-rim), 0 14px 42px var(--glass-shadow);
+  color: var(--week-ink);
+}
+
+#app-container[data-background-family="glass"] {
+  --liquid-control-line: color-mix(in srgb, var(--week-line) 72%, var(--glass-edge));
+  --liquid-selected-line: color-mix(in srgb, var(--week-primary) 45%, var(--week-line));
+  --liquid-control-fill: color-mix(in srgb, var(--week-raised) 74%, transparent);
+  --liquid-card: color-mix(in srgb, var(--glass-content) 88%, transparent);
+  --liquid-input: color-mix(in srgb, var(--week-floor) 88%, transparent);
+  --liquid-selection: color-mix(in srgb, var(--week-petal) 88%, transparent);
+  --liquid-primary: color-mix(in srgb, var(--week-primary) 97%, var(--week-surface));
+  --liquid-panel: color-mix(in srgb, var(--week-floor) 90%, transparent);
+  --liquid-control-wash: linear-gradient(153deg, color-mix(in srgb, var(--glass-reflection) 43%, transparent), transparent 58%);
+  --liquid-control-rim: inset 0 0 0 1px var(--liquid-control-line), inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 55%, transparent);
+  --liquid-primary-rim: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px color-mix(in srgb, var(--week-primary) 80%, var(--glass-edge));
+  /* Desktop primary and secondary controls, including the small rail buttons. */
+  .desktop-planner > .side-bar > .rail-control,
+  .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger,
+  .workspace-today-button, .batch-button, .inline-task-details,
+  .phone-icon, .phone-new-list, .phone-week-today,
+  .quick-add-close, .search-close, .search-filters button, .search-page-controls button,
+  .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
+  .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
+  .quick-time .time-footer button, .weekday-grid label {
+    @include liquid-control;
+    &:hover:not(:disabled), &:focus-visible:not(:disabled) { @include liquid-selected; }
+  }
+  .desktop-planner > .side-bar > :is(.rail-today, .rail-new-list),
+  .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger[aria-expanded="true"],
+  .planner-select-trigger[aria-expanded="true"], .planner-date-trigger[aria-expanded="true"],
+  .search-filters button[aria-pressed="true"], .quick-add-chip.has-value,
+  .task-time-presets button[aria-pressed="true"], .weekday-grid input:checked + label,
+  .task-undo-notice .task-undo-apply {
+    @include liquid-selected;
+  }
+  .desktop-quick-add, .phone-planner .phone-add, .phone-composer .phone-save,
+  .quick-add .quick-add-submit, .batch-form button[type="submit"],
+  .quick-add-chip.is-active {
+    @include liquid-primary;
+  }
+  .desktop-quick-add:hover:not(:disabled), .phone-planner .phone-add:hover:not(:disabled),
+  .phone-composer .phone-save:hover:not(:disabled), .quick-add .quick-add-submit:hover:not(:disabled),
+  .batch-form button[type="submit"]:hover:not(:disabled) {
+    background: var(--liquid-control-wash), var(--week-primary);
+  }
+  /* Cards use translucent tints, not individual blurs or shiny borders. */
+  .desktop-planner .task-pill:not(.task-pill--entry),
+  #todo-item-active.task-pill, .phone-task, .phone-list-card, .phone-week, .phone-empty,
+  .workspace-empty-list {
+    @include liquid-card;
+  }
+  .desktop-planner .task-pill--entry {
+    background: var(--liquid-control-wash), color-mix(in srgb, var(--week-floor) 48%, transparent);
+    border-color: var(--liquid-control-line);
+  }
+  .desktop-planner .task-pill--entry:focus-within {
+    background: var(--liquid-input); border-color: var(--week-primary);
+  }
+  .item-drop-zone:hover .task-pill:not(.task-pill--entry), #todo-item-active.task-pill,
+  .phone-list-card:hover { @include liquid-selected; }
+  .desktop-planner .task-pill--completed, .phone-task-done {
+    background: var(--liquid-control-wash), color-mix(in srgb, var(--week-floor) 83%, transparent);
+    box-shadow: var(--liquid-control-rim);
+  }
+  .phone-summary {
+    background: var(--liquid-control-wash), var(--liquid-selection);
+    box-shadow: var(--liquid-control-rim); color: var(--week-ink);
+  }
+  .phone-week-grid button[aria-pressed="true"], .phone-week-grid button:hover:not(:disabled) {
+    @include liquid-selected;
+  }
+  .phone-week-grid button[aria-pressed="true"] .phone-day-badge { color: var(--week-ink); }
+  .phone-week-grid button[aria-pressed="true"] .phone-day-badge--pending {
+    background: color-mix(in srgb, var(--week-primary) 14%, transparent);
+  }
+  /* Real floating panels: one backdrop filter, with quieter interior controls. */
+  .quick-add, .global-search, .phone-composer {
+    @include liquid-panel;
+    -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+  }
+  #toDoModal .modal-content, #toDoModal.narrow-task .modal-content {
+    @include liquid-panel;
+    -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+  }
+  .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time {
+    @include liquid-panel;
+    // Menus may be rendered inside a panel; avoid repeated blurring.
+    background-color: color-mix(in srgb, var(--week-floor) 97%, transparent);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .modal-content .dropdown-menu {
+    background: var(--liquid-control-wash), var(--week-raised);
+    box-shadow: var(--liquid-control-rim), 0 6px 18px var(--glass-shadow);
+    border-color: var(--liquid-control-line);
+  }
+  .planner-date-popover button, .planner-select-list button, .search-result, .quick-time .time-options button {
+    &:hover:not(:disabled), &[aria-selected="true"], &[aria-pressed="true"] { @include liquid-selected; }
+  }
+  .quick-add-title, .quick-add-destination select, .search-field,
+  .phone-composer #phone-draft, .batch-form input[type="date"], .quick-time .time-fields input,
+  #toDoModal .task-title-editor, #toDoModal #new-sub-task, #toDoModal .todo-description-textarea {
+    background: var(--liquid-control-wash), var(--liquid-input);
+    border-color: var(--liquid-control-line);
+  }
+  #toDoModal :is(.task-editor-action, .task-details-close, .task-section-trigger) {
+    @include liquid-control;
+    &:hover:not(:disabled), &:focus-visible:not(:disabled), &[aria-expanded="true"] { @include liquid-selected; }
+  }
+  #toDoModal .task-menu-trigger[aria-expanded="true"] { @include liquid-selected; }
+  #configModal .settings-icon-button, #configModal .settings-startup-picker .planner-select-trigger {
+    @include liquid-control;
+    &:hover:not(:disabled), &:focus-visible:not(:disabled) { @include liquid-selected; }
+  }
+  #configModal .settings-action-row:hover:not(:disabled) { @include liquid-selected; }
+  #configModal .settings-switch-track {
+    background: var(--liquid-control-wash), var(--liquid-input);
+    border-color: var(--liquid-control-line); box-shadow: var(--liquid-control-rim);
+  }
+  #configModal .settings-switch .form-check-input:checked + .settings-switch-track {
+    background: var(--liquid-control-wash), var(--liquid-primary); border-color: var(--week-primary);
+    box-shadow: var(--liquid-primary-rim);
+  }
+  // Keep the switch thumb and keyboard-visible marks distinct from the glass.
+  #configModal .settings-switch-thumb { box-shadow: inset 0 1px 0 var(--glass-reflection); }
+  #configModal .theme-categories, #configModal .task-density-options {
+    @include liquid-control;
+  }
+  #configModal .theme-categories::before {
+    background: var(--liquid-control-wash), var(--liquid-selection);
+    box-shadow: var(--liquid-control-rim);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #app-container[data-background-family="glass"] {
+    --liquid-control-fill: var(--week-raised); --liquid-card: var(--week-surface);
+    --liquid-input: var(--week-floor); --liquid-panel: var(--week-floor);
+    --liquid-selection: var(--week-petal); --liquid-primary: var(--week-primary);
+    --liquid-control-wash: none; --liquid-control-rim: none; --liquid-primary-rim: none;
+    --liquid-control-line: var(--week-line); --glass-coat: none !important;
+    .quick-add, .global-search, .phone-composer, #toDoModal .modal-content {
+      background: var(--week-floor); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+    }
+    .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time { background: var(--week-floor); box-shadow: none; }
+  }
+}
+@media print {
+  #app-container[data-background-family="glass"] .desktop-planner .task-pill { background: transparent; box-shadow: none; }
+}

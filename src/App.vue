@@ -958,6 +958,7 @@ export default {
 @import "/src/assets/style/materialMotionTokens.scss";
 @import "/src/assets/style/plannerCalendar.scss";
 @import "/src/assets/style/menuMotion.scss";
+@import "/src/assets/style/liquidGlass.scss";
 
 body {
   line-height: unset !important;
