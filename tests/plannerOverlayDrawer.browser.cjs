@@ -93,7 +93,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
    for(const width of [1440,1100]){
     await page.setViewportSize({width,height:900});await page.mouse.move(0,0);
+    // Responsive columns are measured by ResizeObserver. Wait for its real
+    // layout, not the transient width inherited from the previous viewport.
+    await page.waitForFunction(()=>{
+     const rail=document.querySelector("#desktop-week-rail"),col=rail?.querySelector(".to-do-list-container");
+     if(!col||!rail.clientWidth)return false;
+     const count=Math.min(7,Math.max(1,Math.floor(rail.clientWidth/200)));
+     return Math.abs(parseFloat(col.style.flexBasis)-100/count)<.1;
+    });
     await item.scrollIntoViewIfNeeded();
+    assert.ok((await item.boundingBox()).width<280,"expected an actual narrow calendar card");
     const row=await item.evaluate(inspect),target=await item.locator(".task-title-ink").boundingBox();
     assert.ok(row.title.w>=30,JSON.stringify(row));
     assert.equal(row.titleMode,compact?"nowrap":"normal");
