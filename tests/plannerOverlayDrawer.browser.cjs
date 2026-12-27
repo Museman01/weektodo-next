@@ -57,7 +57,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await active.waitFor({state:"visible"});
   await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
   console.log("Wheel dismissal never locks inline clicks or replaces another mousemove handler.");
-  // Glass hover card must be opaque over the original row and neighboring text,
+  // Glass hover card must be translucent but strongly blurred over neighboring text,
   // including after the user completes a child task.
   const settings=page.locator("#configModal");
   await desktop.locator('.side-bar [data-bs-target="#configModal"]').click();
@@ -84,12 +84,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const alpha=()=>active.evaluate(el=>{
     const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");
     ctx.fillStyle=getComputedStyle(el).backgroundColor;ctx.fillRect(0,0,1,1);
-    return {alpha:ctx.getImageData(0,0,1,1).data[3],wash:getComputedStyle(el).backgroundImage};
+    return {alpha:ctx.getImageData(0,0,1,1).data[3],wash:getComputedStyle(el).backgroundImage,blur:getComputedStyle(el).backdropFilter};
   });
-  let paint=await alpha();assert.equal(paint.alpha,255);assert.ok(paint.wash.includes("gradient"));
+  let paint=await alpha();assert.ok(paint.alpha>=225&&paint.alpha<255,JSON.stringify(paint));assert.match(paint.blur,/blur\(24px\)/);assert.ok(paint.wash.includes("gradient"));
   const child=active.locator(".sub-task").filter({hasText:"Child one"}).locator("input");
   await child.click();assert.equal(await child.isChecked(),true);
-  paint=await alpha();assert.equal(paint.alpha,255);
+  paint=await alpha();assert.ok(paint.alpha>=225&&paint.alpha<255,JSON.stringify(paint));assert.match(paint.blur,/blur\(24px\)/);
   // Native labels and stable object keys: a keyboard completion advances to
   // the next unfinished task, not a reused index after completed rows move.
   const second=active.locator(".sub-task").filter({hasText:"Child two"}).locator("input");
