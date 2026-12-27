@@ -81,6 +81,32 @@
     outline-offset: -2px;
   }
 
+  // The inline row and its hover overlay must lay out the same content at
+  // the same coordinates. Compact mode truncates only the title; metadata
+  // may wrap to a second row rather than clipping the time/progress icons.
+  .desktop-task-card-text {
+    display: flex; flex: 1 1 0; min-width: 0; align-items: center;
+    min-height: 1.2rem; height: auto; line-height: 1.3rem;
+    font-size: .865rem; margin: 2px 0; padding: 0 3px 0 7px;
+  }
+
+  .desktop-task-card-content {
+    display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline;
+    gap: 3px 7px; min-width: 0;
+  }
+
+  .desktop-task-card-content .task-title-ink {
+    flex: 1 1 5em; min-width: 0; overflow-wrap: anywhere;
+  }
+
+  .desktop-task-card-content .task-card-meta {
+    flex: 0 1 auto; max-width: 100%;
+  }
+
+  .desktop-task-card-text.compact-view .task-title-ink {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
   .task-pill .item-time {
     margin-inline-end: 5px;
     white-space: nowrap;

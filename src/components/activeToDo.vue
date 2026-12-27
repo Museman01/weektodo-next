@@ -3,7 +3,7 @@
     @dragstart="startDrag($event, activeTodo.toDo, activeTodo.index)" @dragend="endDrag()" @wheel="movingWheel"
     :class="{ 'dragging': todoDragging, 'task-pill--completed': activeTodo.toDo.checked }" @mouseleave="hideToDoItem">
     <div class="d-flex">
-      <span class="noselect item-text" :class="{ 'checked-todo': activeTodo.toDo.checked }"
+      <span class="noselect item-text desktop-task-card-text" :class="{ 'checked-todo': activeTodo.toDo.checked, 'compact-view': compactView }"
         @click="activateTask" @click.middle="showToDoDetails">
         <button type="button" class="task-completion-target" :aria-label="$t('pwa.completeTask', { task: activeTodo.toDo.text })"
           :aria-pressed="!!activeTodo.toDo.checked" @click.stop="checkTodoClickhandler">
@@ -14,8 +14,10 @@
         <span v-else class="cicle-icon"
           :class="{ 'bi-check-circle': activeTodo.toDo.checked, 'bi-circle': !activeTodo.toDo.checked, }"></span>
         </button>
+        <span class="desktop-task-card-content">
         <span class="task-title-ink" :title="activeTodo.toDo.text" :class="{ 'task-title-ink--done': activeTodo.toDo.checked, 'task-title-ink--sweeping': activeTodo.toDo.checked && isTaskStriking(activeTodo.toDo) }" v-html="todoText"></span>
-        <task-card-meta class="active-card-meta" :task="activeTodo.toDo" :show-alarm="notificationIndicator" />
+        <task-card-meta :task="activeTodo.toDo" :show-alarm="notificationIndicator" />
+        </span>
       </span>
       <button type="button" class="todo-item-menu" :aria-label="$t('pwa.taskDetails', { task: activeTodo.toDo.text })"
         @click="showToDoDetails"><i class="bi-three-dots" aria-hidden="true"></i></button>
@@ -148,6 +150,7 @@ export default {
     todoText: function () {
       return linkifyStr(this.activeTodo.toDo.text, this.options);
     },
+    compactView() { return this.$store.getters.config.compactView; },
     notificationIndicator: function () {
       return this.$store.getters.config.notificationIndicator;
     },
@@ -184,40 +187,11 @@ export default {
     box-shadow: 0px 2px 5px 0px rgba(0, 0, 0, 0.1);
   }
 
-  .item-text {
-    display: flex;
-    flex: 1 1 0;
-    min-width: 0;
-    align-items: center;
-    height: auto;
-    z-index: 1;
-  }
-
-  .task-title-ink {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .task-completion-target, .todo-item-menu { flex: none; }
-  .active-card-meta { flex: 0 1 auto; margin-inline-start: 5px; }
 }
 
 .todo-item.scrolling {
   display: none !important;
-}
-
-.item-text {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  width: 1rem;
-  height: 1.2rem;
-  line-height: 1.3rem;
-  font-size: 0.865rem;
-  margin: 2px 0px 2px 0px;
-  padding: 0 3px 0 7px;
 }
 
 .item-time {
