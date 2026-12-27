@@ -97,10 +97,12 @@ export default {
     },
     showToDoItem: function (event) {
       // Hovering the stable inline three-dot button must not swap its target.
-      const details = this.$refs.itemContainer?.querySelector(".inline-task-details");
-      const rect = details?.getBoundingClientRect();
-      if (rect && event && event.clientX >= rect.left && event.clientX <= rect.right &&
-          event.clientY >= rect.top && event.clientY <= rect.bottom) return;
+      const controls = this.$refs.itemContainer?.querySelectorAll(".inline-task-details,.inline-task-check");
+      if (event && [...(controls || [])].some(control => {
+        const rect = control.getBoundingClientRect();
+        return event.clientX >= rect.left && event.clientX <= rect.right &&
+          event.clientY >= rect.top && event.clientY <= rect.bottom;
+      })) return;
       var activeTodo = {
         toDo: this.toDo,
         index: this.index,

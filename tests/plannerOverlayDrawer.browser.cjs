@@ -34,7 +34,38 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await modal.locator("#btnTaskOptionMenu").click();
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   await today.getByText("Keep this task",{exact:true}).waitFor();await today.getByText("Second task",{exact:true}).waitFor();
-  assert.deepEqual(await geometry(),before);assert.deepEqual(errors,[]);
+  assert.deepEqual(await geometry(),before);
+  // Glass hover card must be opaque over the original row and neighboring text,
+  // including after the user completes a child task.
+  const settings=page.locator("#configModal");
+  await desktop.locator('.side-bar [data-bs-target="#configModal"]').click();
+  await settings.locator("#config-display-tab").click();
+  const modern=settings.locator(".background-picker .theme-categories button").first();
+  if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
+  await settings.locator('.choice-card[data-week-background="glassJade"]').click();
+  await page.waitForFunction(()=>document.querySelector("#app-container")?.dataset.weekBackground==="glassJade");
+  await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+  await dots.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
+  for(const child of ["Child one","Child two","Child three"]){
+   await modal.locator("#new-sub-task").fill(child);await modal.locator("#new-sub-task").press("Enter");
+   await modal.locator(".task-subtask-row").filter({hasText:child}).waitFor();
+  }
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.mouse.move(0,0);const anchor=await item.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(anchor.x+8,anchor.y+anchor.height/2);await active.waitFor({state:"visible"});
+  const alpha=()=>active.evaluate(el=>{
+    const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");
+    ctx.fillStyle=getComputedStyle(el).backgroundColor;ctx.fillRect(0,0,1,1);
+    return {alpha:ctx.getImageData(0,0,1,1).data[3],wash:getComputedStyle(el).backgroundImage};
+  });
+  let paint=await alpha();assert.equal(paint.alpha,255);assert.ok(paint.wash.includes("gradient"));
+  const child=active.locator(".sub-task").filter({hasText:"Child one"}).locator("input");
+  await child.click();assert.equal(await child.isChecked(),true);
+  paint=await alpha();assert.equal(paint.alpha,255);
+  await page.mouse.move(0,0);
+  await active.waitFor({state:"hidden"});
+  assert.deepEqual(errors,[]);
+  console.log("Opaque glass hover card retains wash and prevents overlapping task text after child completion.");
   console.log("Hover three dots retain the actual pointer target, deletion remains explicit, overlay drawer preserves desktop column dimensions and scroll.");
   await ctx.close();
  }finally{await browser.close()}

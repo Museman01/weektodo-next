@@ -87,6 +87,11 @@
   }
   .item-drop-zone:hover .task-pill:not(.task-pill--entry), #todo-item-active.task-pill,
   .phone-list-card:hover { @include liquid-selected; }
+  // Unlike the grid cards, the hover card overlaps other rendered text.
+  // A solid tinted base keeps the liquid rim/wash but masks every row beneath it.
+  #todo-item-active.task-pill {
+    background: var(--liquid-control-wash), color-mix(in srgb, var(--week-raised) 72%, var(--week-petal));
+  }
   .desktop-planner .task-pill--completed, .phone-task-done {
     background: var(--liquid-control-wash), color-mix(in srgb, var(--week-floor) 83%, transparent);
     box-shadow: var(--liquid-control-rim);

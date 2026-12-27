@@ -82,7 +82,7 @@ export default {
       if (event.target.closest("a")) return;
       const { toDoListId: id, toDo } = this.activeTodo;
       const origin = event.currentTarget?.querySelector(".cicle-icon") || event.currentTarget;
-      toggleDesktopTask(this, id, toDo, origin, event, this.hideToDoItem);
+      if (toggleDesktopTask(this, id, toDo, origin, event, this.hideToDoItem)) this.hideToDoItem();
     },
     startDrag: function (event, item, index) {
       event.dataTransfer.dropEffect = "move";
@@ -116,7 +116,10 @@ export default {
         if (this.moveSubtaskToBotttom) todoList.push(todoList.splice(index, 1)[0]);
       }
       if (shouldCompleteParent(toDo, subTask) &&
-          toggleDesktopTask(this, id, toDo, this.$refs.currentTodo?.querySelector(".cicle-icon"), null, this.hideToDoItem)) return;
+          toggleDesktopTask(this, id, toDo, this.$refs.currentTodo?.querySelector(".cicle-icon"), null, this.hideToDoItem)) {
+        this.hideToDoItem();
+        return;
+      }
       toDoListRepository.update(id, this.$store.getters.todoLists[id]);
     },
     linkifyText: function (text) {
