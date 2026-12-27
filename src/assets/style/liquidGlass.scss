@@ -46,7 +46,7 @@
   .desktop-planner > .side-bar > .rail-control,
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger,
   .workspace-today-button, .batch-button, .inline-task-details,
-  .phone-icon, .phone-new-list, .phone-week-today,
+  .phone-icon, .phone-new-list, .phone-reorder-lists, .phone-week-today, .list-order-control,
   .quick-add-close, .search-close, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
   .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
@@ -107,7 +107,7 @@
     @include liquid-panel;
     -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
   }
-  #toDoModal .modal-content, #toDoModal.narrow-task .modal-content {
+  #ReorderCustomListsModal .modal-content, #toDoModal .modal-content, #toDoModal.narrow-task .modal-content {
     @include liquid-panel;
     -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
   }

@@ -1,25 +1,29 @@
 <template>
-  <div class="modal fade" id="ReorderCustomListsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+  <div class="modal fade" id="ReorderCustomListsModal" tabindex="-1" aria-labelledby="reorder-lists-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title">{{ $t('ui.reorderCustomLists') }}</h5>
-          <i class="bi-x close-modal" data-bs-dismiss="modal"></i>
+          <h5 id="reorder-lists-title" class="modal-title">{{ $t('ui.reorderCustomLists') }}</h5>
+          <button type="button" class="list-order-control" data-bs-dismiss="modal" :aria-label="$t('ui.close')"><i class="bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
-          <ul class="custom-lists">
-            <li v-for="(list, index) in customTodoLists" :key="index" class="custom-list">
-              <div draggable="true" @dragstart="startDrag($event, index)" @dragover.prevent>
-                <div class="d-flex flex-row align-items-center">
-                  <label class="form-check-label mx-3" @dragenter.self="onDragenter($event)"
-                    @dragleave.self="onDragleave($event)" @drop="onDrop($event, index)" @dragover.prevent>{{
-                        list.listName
-                    }}</label>
-                     <i class="bi-grip-horizontal mx-3" :title="$t('ui.remove')"></i>
-                </div>
-              </div>
+          <p class="order-hint">{{ $t('ui.reorderListHint') }}</p>
+          <ol ref="rows" class="custom-lists">
+            <li v-for="(list, index) in customTodoLists" :key="list.listId" :data-list-id="list.listId" class="custom-list"
+              :class="{ 'drag-hover': dragTarget === list.listId }"
+              @dragover.prevent="dragTarget = list.listId" @dragleave="leaveDrag($event, list.listId)" @drop.prevent="dropList(list.listId)">
+              <span class="list-drag-handle" draggable="true" @dragstart="startDrag($event, list.listId)" @dragend="clearDrag"><i class="bi-grip-vertical" aria-hidden="true"></i></span>
+              <span class="list-order-name">{{ list.listName || $t('phone.untitled') }}</span>
+              <button type="button" class="list-order-control" data-direction="-1" :disabled="index === 0"
+                :aria-label="$t('ui.moveListUp', { list: list.listName || $t('phone.untitled') })"
+                @click="moveList(list.listId, index - 1, -1)"><i class="bi-chevron-up" aria-hidden="true"></i></button>
+              <button type="button" class="list-order-control" data-direction="1" :disabled="index === customTodoLists.length - 1"
+                :aria-label="$t('ui.moveListDown', { list: list.listName || $t('phone.untitled') })"
+                @click="moveList(list.listId, index + 1, 1)"><i class="bi-chevron-down" aria-hidden="true"></i></button>
             </li>
-          </ul>
+          </ol>
+          <p v-if="error" role="alert">{{ $t('phone.saveError') }}</p>
+          <p class="visually-hidden" role="status">{{ announcement }}</p>
         </div>
       </div>
     </div>
@@ -30,168 +34,64 @@
 import customToDoListIdsRepository from "../repositories/customToDoListIdsRepository";
 
 export default {
-  name: "RecurrentEventsModal",
+  name: "ReorderCustomListsModal",
+  emits: ["resetCustomList"],
   data() {
-    return {
-      index: 0,
-
-    };
-  },
-  methods: {
-    startDrag: function (event, index) {
-      event.dataTransfer.setData("index", index);
-    },
-    onDragenter: function (event) {
-      event.target.parentElement.classList.add("drag-hover");
-    },
-    onDragleave: function (event) {
-      event.target.parentElement.classList.remove("drag-hover");
-    },
-    onDrop: function (event, to_index) {
-      let from_index = event.dataTransfer.getData("index");
-      let customLists = this.$store.getters.cTodoListIds;
-      let list = customLists.splice(parseInt(from_index), 1)[0];
-      customLists.splice(to_index, 0, list);
-      event.target.parentElement.classList.remove("drag-hover");
-      customToDoListIdsRepository.update(customLists);
-      this.$emit('resetCustomList');
-    },
-
+    return { dragId: null, dragTarget: null, announcement: "", error: false };
   },
   computed: {
-    customTodoLists: function () {
-      return this.$store.getters.cTodoListIds;
-    }
+    customTodoLists() { return this.$store.getters.cTodoListIds; },
+  },
+  methods: {
+    startDrag(event, id) {
+      this.dragId = id;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", id);
+    },
+    clearDrag() { this.dragId = null; this.dragTarget = null; },
+    leaveDrag(event, id) {
+      if (this.dragTarget === id && !event.currentTarget.contains(event.relatedTarget)) this.dragTarget = null;
+    },
+    dropList(id) {
+      const from = this.dragId;
+      this.clearDrag();
+      if (from !== null) this.moveList(from, this.customTodoLists.findIndex(list => list.listId === id));
+    },
+    moveList(id, to, direction) {
+      const lists = this.customTodoLists;
+      const from = lists.findIndex(list => list.listId === id);
+      if (from < 0 || to < 0 || to >= lists.length || from === to) return;
+      const reordered = [...lists];
+      const [list] = reordered.splice(from, 1);
+      reordered.splice(to, 0, list);
+      this.error = false;
+      try { customToDoListIdsRepository.update(reordered); }
+      catch { this.error = true; return; }
+      // Keep the array reference held by the desktop planner.
+      this.$store.commit("reorderCustomTodoLists", reordered);
+      this.announcement = this.$t('ui.listPosition', { list: list.listName || this.$t('phone.untitled'), position: to + 1, total: lists.length });
+      this.$emit("resetCustomList");
+      if (direction) this.$nextTick(() => {
+        const row = [...this.$refs.rows.children].find(el => el.dataset.listId === String(id));
+        (row?.querySelector(`button[data-direction="${direction}"]:not(:disabled)`) || row?.querySelector("button:not(:disabled)"))?.focus();
+      });
+    },
   },
 };
 </script>
 
 <style scoped lang="scss">
-@import "/src/assets/style/globalVars.scss";
-
-.modal-dialog {
-  max-width: 370px;
-}
-
-.modal-body {
-  height: 380px;
-  overflow: auto;
-  margin-bottom: 20px;
-}
-
-.table {
-  --bs-table-hover-bg: #f4f4f4;
-  color: #212529;
-}
-
-.dark-theme .table {
-  --bs-table-bg: #21262d;
-  --bs-table-striped-bg: #2c3034;
-  --bs-table-striped-color: #fff;
-  --bs-table-active-bg: #373b3e;
-  --bs-table-active-color: #fff;
-  --bs-table-hover-bg: #323539;
-  --bs-table-hover-color: #fff;
-  color: #fff;
-  border-color: #373b3e;
-}
-
-.grip-horizontal {
-  cursor: grabbing;
-
-  &:hover {
-    color: black;
-  }
-
-  .dark-theme & {
-    color: #babbbe;
-
-    &:hover {
-      color: white;
-    }
-  }
-}
-
-.custom-lists {
-  list-style: none;
-  padding: 0px 10px 10px 10px;
-  margin-top: 10px;
-  max-height: 320px;
-  overflow-y: auto;
-
-  li>div {
-    -webkit-user-drag: element;
-  }
-
-  .custom-list {
-    border-bottom: 1px solid #eaecef;
-
-    .dark-theme & {
-      border-bottom: 1px solid #464647;
-    }
-
-    label {
-      width: 100%;
-      padding: 10px 5px 10px 0px;
-      min-height: 38px;
-      height: auto;
-
-      * {
-        pointer-events: none;
-      }
-    }
-
-    .form-check-input {
-      width: 16px !important;
-      height: 16px !important;
-      min-width: 16px;
-      min-height: 16px;
-    }
-
-    i {
-      color: #87888a;
-      display: none;
-      cursor: pointer;
-
-      &:hover {
-        color: black;
-      }
-
-      .checked & {
-        opacity: 1 !important;
-      }
-
-      .dark-theme & {
-        color: #babbbe;
-
-        &:hover {
-          color: white;
-        }
-      }
-    }
-
-    .drag-hover {
-      color: rgba(157, 157, 157, 0.43);
-      background-color: rgb(250, 249, 249);
-
-      .dark-theme & {
-        color: rgb(87, 87, 87);
-        background-color: #1f1e20;
-      }
-    }
-
-    &:hover {
-      background-color: $btn-hover-bg-color;
-
-      .dark-theme & {
-        background-color: $dt-btn-hover-bg-color;
-      }
-
-      i {
-        display: block;
-      }
-    }
-  }
-
-}
+.modal-dialog { max-width: 420px; }
+.modal-content { background: var(--week-floor, #fff); color: var(--week-ink, #212529); }
+.modal-body { padding: 12px 16px 20px; }
+.order-hint { font-size: .85rem; color: var(--week-muted, #666); margin: 0 0 10px; }
+.custom-lists { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.custom-list { display: flex; align-items: center; gap: 4px; min-height: 58px; border: 1px solid var(--week-line, #dedee2); border-radius: 12px; padding: 5px; }
+.list-order-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.list-drag-handle { cursor: grab; padding: 6px; color: var(--week-muted, #666); }
+.list-order-control { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; background: var(--week-raised, #eee); color: inherit; border: 1px solid var(--week-line, #ddd); }
+.list-order-control:disabled { opacity: .35; cursor: default; }
+.list-order-control:focus-visible { outline: 2px solid var(--week-primary, #5275ac); outline-offset: 1px; }
+.drag-hover { background: var(--week-petal, #eaf0fa); border-color: var(--week-primary, #5275ac); }
+@media (pointer: coarse) { .list-drag-handle { display: none; } }
 </style>

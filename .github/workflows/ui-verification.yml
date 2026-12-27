@@ -57,4 +57,5 @@ jobs:
           node tests/plannerGlassChrome.browser.cjs || failed=1
           node tests/plannerGlassFinishes.browser.cjs || failed=1
           node tests/plannerGlassComponents.browser.cjs || failed=1
+          node tests/plannerListOrder.browser.cjs || failed=1
           exit "$failed"
