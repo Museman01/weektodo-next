@@ -242,15 +242,11 @@ body:has(.modal.fade[aria-modal="true"]:not(.show)) .modal-backdrop.fade.show::b
   }
 
   button:active:not(:disabled), .sidebar-icon:active, .side-bar > i:active,
-  .slider-btn:active, .background-choice:active .choice-card,
+  .slider-btn:active,
   .phone-completed summary:active { scale: .978; }
 
   .form-check-input:checked, .phone-check input:checked {
     animation: week-check-tap 245ms var(--motion-settle) both;
-  }
-
-  .background-choice input:checked + .choice-card {
-    animation: week-check-tap 200ms var(--motion-settle) both;
   }
 
   .phone-week-grid button {
