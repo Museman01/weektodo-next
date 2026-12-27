@@ -163,20 +163,23 @@
       <nav ref="dock" class="phone-navigation" :class="{ 'phone-navigation--compact': dockCollapsed }"
         :aria-label="$t('pwa.plannerViews')" @pointerdown="startDockGesture" @pointerup="finishDockGesture"
         @pointercancel="dockPointer = null" @pointerleave="cancelDockWhenOutside" @click.capture="discardDockSwipeClick">
-        <div v-show="!dockCollapsed" class="phone-dock-destinations" id="phone-dock-pages"
+        <Transition name="phone-dock-pages">
+        <div v-show="!dockCollapsed" ref="dockPages" class="phone-dock-destinations" id="phone-dock-pages"
+          :inert="dockCollapsed ? '' : undefined" :aria-hidden="dockCollapsed ? 'true' : undefined"
           :style="{ '--dock-tab': Math.max(0, tabs.findIndex((tab) => tab.id === view)), '--dock-count': tabs.length }">
           <button v-for="tab in tabs" :key="tab.id" type="button" :aria-current="tab.id === view ? 'page' : undefined" @click="changeView(tab.id)">
             <span class="phone-nav-icon"><i :class="tab.icon" aria-hidden="true"></i></span><span>{{ $t('phone.' + tab.id) }}</span>
           </button>
         </div>
-        <button class="phone-dock-toggle" type="button" :aria-expanded="!dockCollapsed"
+        </Transition>
+        <button ref="dockToggle" class="phone-dock-toggle" type="button" :aria-expanded="!dockCollapsed"
           aria-controls="phone-dock-pages" :aria-label="dockCollapsed ? $t('phone.expandDock', { page: $t('phone.' + view) }) : $t('phone.collapseDock')"
           @click="setDock(!dockCollapsed, true)">
-          <template v-if="dockCollapsed">
+          <span class="phone-dock-compact-content" aria-hidden="true">
             <span class="phone-nav-icon"><i :class="activeTab?.icon" aria-hidden="true"></i></span>
             <span class="phone-dock-label">{{ $t('phone.' + view) }}</span>
-          </template>
-          <i :class="dockCollapsed ? 'bi-chevron-up' : 'bi-chevron-down'" class="phone-dock-chevron" aria-hidden="true"></i>
+          </span>
+          <i class="bi-chevron-down phone-dock-chevron" aria-hidden="true"></i>
         </button>
       </nav>
     </div>
@@ -409,8 +412,15 @@ export default {
       const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       return Math.max(0, Math.min(max, window.scrollY));
     },
-    setDock(collapsed, manual = false) {
+    updateDockState(collapsed) {
+      if (collapsed === this.dockCollapsed) return;
+      if (collapsed && this.$refs.dockPages?.contains(document.activeElement)) {
+        this.$refs.dockToggle?.focus({ preventScroll: true });
+      }
       this.dockCollapsed = collapsed;
+    },
+    setDock(collapsed, manual = false) {
+      this.updateDockState(collapsed);
       this.dockDirection = 0;
       this.dockDistance = 0;
       this.dockY = this.scrollPosition();
@@ -426,7 +436,7 @@ export default {
       const next = nextDockScroll(old, this.dockDirection, this.dockDistance, position, this.dockCollapsed);
       this.dockDirection = next.direction;
       this.dockDistance = next.distance;
-      this.dockCollapsed = next.collapsed;
+      this.updateDockState(next.collapsed);
     },
     startDockGesture(event) {
       if (!event.isPrimary || event.pointerType === "mouse" || event.button !== 0) return;

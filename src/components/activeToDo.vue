@@ -19,8 +19,6 @@
       </span>
       <button type="button" class="todo-item-menu" :aria-label="$t('pwa.taskDetails', { task: activeTodo.toDo.text })"
         @click="showToDoDetails"><i class="bi-three-dots" aria-hidden="true"></i></button>
-      <button type="button" class="todo-item-remove" :aria-label="$t('taskCard.delete', { task: activeTodo.toDo.text })"
-        @click="removeTodo"><i class="bi-x" aria-hidden="true"></i></button>
     </div>
 
     <div v-if="activeTodo.toDo.subTaskList && activeTodo.toDo.subTaskList.length > 0" class="todo-item-sub-tasks">
@@ -47,9 +45,7 @@ import { toggleDesktopTask } from "../helpers/desktopTaskCompletion.js";
 import { Modal } from "bootstrap";
 import { canUseTaskPanel } from "../helpers/taskDetailsLayout.mjs";
 import { shouldCompleteParent } from "../helpers/subtaskCompletion.mjs";
-import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
 import taskCardMeta from "./taskCardMeta.vue";
-import notifications from "../helpers/notifications";
 import linkifyStr from 'linkify-string';
 
 export default {
@@ -68,17 +64,6 @@ export default {
   },
   methods: {
     isTaskStriking,
-    removeTodo: function () {
-      const { toDoListId, index, toDo } = this.activeTodo;
-      const tasks = this.$store.getters.todoLists[toDoListId];
-      const before = taskPosition(tasks, index);
-      if (!before || before.task !== toDo) return;
-      this.$store.commit("removeTodo", { toDoListId, index });
-      notifications.refreshDayNotifications(this, toDoListId);
-      toDoListRepository.update(toDoListId, tasks);
-      offerTaskUndo(this, "deleted", before, toDoListId);
-      this.hideToDoItem();
-    },
     activateTask(event) {
       if (event.target.closest("a")) return;
       if (canUseTaskPanel(this.$store.getters.config.fullscreenToDoModal)) this.showToDoDetails();
@@ -212,7 +197,7 @@ export default {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .task-completion-target, .todo-item-menu, .todo-item-remove { flex: none; }
+  .task-completion-target, .todo-item-menu { flex: none; }
   .active-card-meta { flex: 0 1 auto; margin-inline-start: 5px; }
 }
 
@@ -277,44 +262,19 @@ export default {
   }
 }
 
-.todo-item-menu, .todo-item-remove { background: none; border: 0; padding: 0; align-self: center; min-width: 26px; min-height: 24px; border-radius: 8px; }
-.todo-item-menu:focus-visible, .todo-item-remove:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
-.todo-item-remove {
-  font-size: 1.3rem;
-  cursor: pointer;
-  margin-top: 1px;
-  margin-left: 5px;
-  margin-right: 5px;
-  color: grey;
-  height: 1.3rem;
-  flex-grow: 0;
-}
-
 .todo-item-menu {
-  font-size: 1rem;
-  cursor: pointer;
-  margin-top: 3px;
-  margin-left: 5px;
-  margin-right: 0px;
-  color: grey;
-  height: 1.1rem;
-  flex-grow: 0;
+  flex: none; align-self: center; min-width: 26px; min-height: 24px;
+  margin-inline-end: 4px; padding: 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--week-muted, currentColor); cursor: pointer;
 }
-
-.todo-item-remove:hover,
-.todo-item-menu:hover {
-  color: black;
+.todo-item-menu:hover { background: var(--week-petal, rgba(128,128,128,.16)); }
+.todo-item-menu:focus-visible { outline: 2px solid var(--week-primary, #377295); outline-offset: -2px; }
+.todo-item-sub-tasks {
+  max-height: var(--active-subtask-space, none);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-
-.dark-theme .todo-item-remove,
-.dark-theme .todo-item-menu {
-  color: #c9d1d9;
-}
-
-.dark-theme .todo-item-remove:hover,
-.dark-theme .todo-item-menu:hover {
-  color: white;
-}
+#todo-item-active > .d-flex { box-sizing: border-box; min-height: var(--active-anchor-height, 0px); }
 
 .drag-hover {
   color: rgba(157, 157, 157, 0.43);

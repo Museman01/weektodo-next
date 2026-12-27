@@ -1291,8 +1291,7 @@ export default {
   position: relative;
   --task-details-panel-width: clamp(345px, 29%, 420px);
 
-  > .desktop-planner { margin-inline-end: var(--task-details-panel-width); }
-
+  // The editor overlays the planner rather than reserving a new column.
   > #toDoModal.task-details-panel {
     display: block;
     position: absolute;
@@ -1302,6 +1301,7 @@ export default {
     opacity: 1;
     overflow: visible;
     z-index: 50;
+    animation: task-overlay-arrive 220ms cubic-bezier(.22,.72,.24,1);
 
     .modal-dialog {
       height: 100%;
@@ -1321,5 +1321,9 @@ export default {
     }
     .modal-body { min-height: 0; max-height: none; overscroll-behavior: contain; }
   }
+}
+@keyframes task-overlay-arrive { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #app-container .app-body > #toDoModal.task-details-panel { animation: none; }
 }
 </style>

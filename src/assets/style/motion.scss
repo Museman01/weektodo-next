@@ -47,7 +47,7 @@
       color var(--motion-feedback) var(--motion-standard);
   }
 
-  #todo-item-active .todo-item-remove, #todo-item-active .todo-item-menu {
+  #todo-item-active .todo-item-menu {
     transition: color var(--motion-feedback) var(--motion-standard);
   }
 
