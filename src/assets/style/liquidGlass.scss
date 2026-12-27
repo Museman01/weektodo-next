@@ -38,10 +38,11 @@
   --liquid-input: color-mix(in srgb, var(--week-floor) 88%, transparent);
   --liquid-selection: color-mix(in srgb, var(--week-petal) 88%, transparent);
   --liquid-primary: color-mix(in srgb, var(--week-primary) 97%, var(--week-surface));
-  --liquid-panel: color-mix(in srgb, var(--week-floor) 74%, transparent);
-  --liquid-popover: color-mix(in srgb, var(--week-floor) 84%, transparent);
+  --liquid-panel: color-mix(in srgb, var(--week-floor) 43%, transparent);
+  --liquid-popover: color-mix(in srgb, var(--week-floor) 52%, transparent);
   --liquid-hover: color-mix(in srgb, color-mix(in srgb, var(--week-raised) 72%, var(--week-petal)) 90%, transparent);
-  --liquid-floating-filter: blur(24px) saturate(.94);
+  --liquid-floating-filter: blur(10px) saturate(1.12);
+  --liquid-hover-filter: blur(24px) saturate(.94);
   --liquid-control-wash: linear-gradient(153deg, color-mix(in srgb, var(--glass-reflection) 43%, transparent), transparent 58%);
   --liquid-control-rim: inset 0 0 0 1px var(--liquid-control-line), inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 55%, transparent);
   --liquid-primary-rim: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px color-mix(in srgb, var(--week-primary) 80%, var(--glass-edge));
@@ -114,7 +115,7 @@
     background: var(--liquid-control-wash), var(--liquid-input);
     border-color: var(--liquid-control-line);
   }
-  #toDoModal :is(.task-editor-action, .task-details-close, .task-section-trigger) {
+  #toDoModal :is(.task-repeat-trigger, .task-editor-action, .task-details-close, .task-section-trigger) {
     @include liquid-control;
     &:hover:not(:disabled), &:focus-visible:not(:disabled), &[aria-expanded="true"] { @include liquid-selected; }
   }
@@ -171,13 +172,14 @@
   // Overlapping task text needs much stronger blur and tint than the main panel.
   #todo-item-active.task-pill {
     background: var(--liquid-control-wash), var(--liquid-hover);
-    -webkit-backdrop-filter: var(--liquid-floating-filter);
-    backdrop-filter: var(--liquid-floating-filter);
+    -webkit-backdrop-filter: var(--liquid-hover-filter);
+    backdrop-filter: var(--liquid-hover-filter);
   }
   .quick-add::backdrop, .global-search::backdrop, .phone-composer::backdrop, .list-clipboard-dialog::backdrop {
-    background: color-mix(in srgb, var(--week-ink) 14%, transparent);
-    -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+    background: color-mix(in srgb, var(--week-ink) 8%, transparent);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
   }
+  .app-native-dialog:not([open])::backdrop { background-color: transparent; }
   .modal-footer .btn, .recurring-close, .about-close, .tips-categories button,
   .help-modes button, .about-credits, .tips-content, .guide-step {
     @include liquid-control;
@@ -186,9 +188,31 @@
     @include liquid-selected;
   }
 }
+// The legacy animated Bootstrap scrim paints a second 42% black layer on
+// ::before. Make that layer light in glass, not just the wrapper background.
 body:has(#app-container[data-background-family="glass"]) .modal-backdrop.show {
-  background-color: color-mix(in srgb, var(--week-ink, #203040) 14%, transparent);
-  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  background: transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+body:has(#app-container[data-background-family="glass"]) .modal-backdrop.fade::before {
+  background: rgba(21, 36, 46, .09);
+}
+// A fractional-opacity ancestor becomes a backdrop root. Fade the glass
+// surface instead of the entire Bootstrap wrapper, so background blur does
+// not suddenly vanish at the first/last frame.
+#app-container[data-week-background][data-background-family="glass"] {
+  .modal.fade:not(.task-details-panel), .modal.fade.show:not(.task-details-panel) { opacity: 1; }
+  .modal.fade:not(.task-details-panel) .modal-content {
+    opacity: 0;
+    transition: opacity var(--dialog-leave) var(--dialog-leave-curve);
+  }
+  .modal.fade.show:not(.task-details-panel) .modal-content {
+    opacity: 1;
+    transition: opacity var(--dialog-arrive) var(--dialog-fade-curve);
+  }
+  // The calendar header is above a decorative canvas, not task text. Avoid
+  // switching its backdrop filter off then on when an anchored menu closes.
+  .weekly-to-do-header { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 // Without backdrop filtering, prioritize legibility over see-through text.
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -221,7 +245,10 @@ body:has(#app-container[data-background-family="glass"]) .modal-backdrop.show {
     }
   }
   body:has(#app-container[data-background-family="glass"]) .modal-backdrop.show {
-    background-color: rgba(0,0,0,.4); backdrop-filter: none; -webkit-backdrop-filter: none;
+    background-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  body:has(#app-container[data-background-family="glass"]) .modal-backdrop.fade::before {
+    background: rgba(0,0,0,.4);
   }
 }
 @media print {

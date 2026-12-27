@@ -9,7 +9,7 @@ async function glass(locator,layer=false){
  assert.ok(s.image.includes("gradient"),JSON.stringify(s));
  assert.ok(s.shadow.includes("inset"),JSON.stringify(s));
  assert.ok(s.left>=-1&&s.right<=s.width+1,JSON.stringify(s));
- if(layer){assert.ok(s.blur.includes("blur"),JSON.stringify(s));assert.ok(s.alpha>0&&s.alpha<255,JSON.stringify(s));}
+ if(layer){assert.ok(s.blur.includes("blur"),JSON.stringify(s));assert.ok(s.alpha>=90&&s.alpha<=145,JSON.stringify(s));}
  else assert.equal(s.blur,"none",JSON.stringify(s));
 }
 (async()=>{
@@ -38,6 +38,9 @@ async function glass(locator,layer=false){
     await page.waitForFunction(v=>document.querySelector("#app-container")?.dataset.weekBackground===v,value);
    }
    await openSettings();await theme("glassPrism");
+   await glass(settings.locator(".week-settings-surface"),true);
+   const scrim=await page.locator(".modal-backdrop.show").evaluate(el=>{const s=getComputedStyle(el,"::before");return s.backgroundColor});
+   assert.match(scrim,/0\.09\)/,scrim);
    await glass(settings.locator(".settings-close"));await glass(settings.locator("#setting-darkTheme + .settings-switch-track"));
    // The brightest legacy finish is now capped to a subtle highlight.
    const shine=await page.locator("#app-container").evaluate(el=>getComputedStyle(el).getPropertyValue("--glass-reflection"));
@@ -58,6 +61,9 @@ async function glass(locator,layer=false){
     await planner.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
    }else{
     const rail=planner.locator(".side-bar");await glass(rail.locator(".rail-search"));
+    await rail.locator(".rail-new-list").click();
+    const listEditor=planner.locator(".custom-todo-input:visible");
+    await listEditor.fill("Sample custom projects");await listEditor.press("Enter");await listEditor.waitFor({state:"hidden"});
     await add.click();await glass(quick,true);await glass(quick.locator(".quick-add-submit"));
     await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
     const today=page.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
@@ -78,20 +84,53 @@ async function glass(locator,layer=false){
    const details=page.locator("#toDoModal");await details.waitFor({state:"visible"});
    await glass(details.locator(".modal-content"),true);await glass(details.locator("#btnTaskOptionMenu"));
    if(mobile)await details.locator(".task-schedule-summary .task-section-trigger").click();
-   // The destination select is intentionally absent when the workspace has only the calendar.
+   if(!mobile){
+    const repeat=details.locator("#reDropDown");await glass(repeat);
+    const shape=await repeat.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {radius:s.borderRadius,width:r.width,height:r.height,style:s.borderStyle}});
+    assert.equal(shape.radius,"50%");assert.ok(Math.abs(shape.width-shape.height)<1,JSON.stringify(shape));
+    await repeat.click();await glass(details.locator(".repeating-event-dropdown"),true);
+    await repeat.click();await details.locator(".repeating-event-dropdown").waitFor({state:"hidden"});
+    await details.locator("#task-destination").click();
+    await glass(details.locator("#task-destination-options"),true);
+    await page.keyboard.press("Escape");await details.locator("#task-destination-options").waitFor({state:"hidden"});
+   }
    const date=details.locator(".todo-list-selector .planner-date-trigger");
    await glass(date);await glass(details.locator("#task-time-field"));
    await date.click();await glass(details.locator("#task-date-popup"),true);
+   const calendar=details.locator("#task-date-popup");
+   const checkCalendar=async()=>{const bounds=await calendar.evaluate(el=>{
+    const p=el.getBoundingClientRect(),drawer=el.closest(".modal-content").getBoundingClientRect();
+    const cols=[...el.querySelectorAll(".planner-date-weekdays span")].map(e=>e.getBoundingClientRect());
+    return {left:p.left,right:p.right,drawerLeft:drawer.left,drawerRight:drawer.right,cols:cols.length,minCell:Math.min(...cols.map(r=>r.left)),maxCell:Math.max(...cols.map(r=>r.right)),viewport:innerWidth};
+   });assert.ok(bounds.cols===7&&bounds.left>=bounds.drawerLeft-1&&bounds.right<=bounds.drawerRight+1&&bounds.right<=bounds.viewport+1&&bounds.minCell>=bounds.left&&bounds.maxCell<=bounds.right,JSON.stringify(bounds))};
+   await checkCalendar();
+   if(!mobile){await page.setViewportSize({width:1240,height:840});await checkCalendar();await page.setViewportSize({width:1440,height:840});}
    await page.keyboard.press("Escape");await details.locator("#task-date-popup").waitFor({state:"hidden"});
    await details.locator("#btnTaskOptionMenu").click();await glass(details.locator("#task-actions-menu"),true);
    await details.locator("#btnTaskOptionMenu").click();
-   await details.locator(".task-details-close").click();await details.waitFor({state:"hidden"});
+   if(!mobile){
+    await page.emulateMedia({reducedMotion:"no-preference",contrast:"no-preference"});
+    await details.locator("#btnTaskOptionMenu").click();
+    const menu=details.locator("#task-actions-menu");
+    await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector("#task-actions-menu")).opacity)>.99);
+    await details.locator("#btnTaskOptionMenu").click();
+    const samples=await menu.evaluate(el=>new Promise(resolve=>{const a=[];const start=performance.now();function frame(){const s=getComputedStyle(el);a.push({op:Number(s.opacity),display:s.display,left:el.getBoundingClientRect().left});if(performance.now()-start<285)requestAnimationFrame(frame);else resolve(a)}requestAnimationFrame(frame)}));
+    assert.ok(samples.some(v=>v.op>.05&&v.op<.95&&v.display!=="none"),JSON.stringify(samples));
+    assert.equal(samples.at(-1).display,"none");
+    await details.locator(".task-details-close").click();
+    await page.waitForFunction(()=>document.querySelector("#toDoModal").classList.contains("task-details-leaving"));
+    assert.equal(await details.evaluate(el=>getComputedStyle(el).opacity),"1");
+    await details.waitFor({state:"hidden"});
+    await page.emulateMedia({reducedMotion:"reduce",contrast:"no-preference"});
+   }else{
+    await details.locator(".task-details-close").click();await details.waitFor({state:"hidden"});
+   }
    // Verify all Bootstrap windows, including less frequently opened ones.
    const sheets=await page.locator("#app-container .modal-content:not(.week-settings-surface)").evaluateAll(els=>els.map(el=>{
     const s=getComputedStyle(el),c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);
     return {id:el.closest(".modal").id,alpha:ctx.getImageData(0,0,1,1).data[3],blur:s.backdropFilter};
    }));
-   for(const sheet of sheets){assert.ok(sheet.alpha>0&&sheet.alpha<255&&sheet.blur.includes("blur"),JSON.stringify(sheet));}
+   for(const sheet of sheets){assert.ok(sheet.alpha>=90&&sheet.alpha<=145&&sheet.blur.includes("blur"),JSON.stringify(sheet));}
    if(mobile)await planner.locator(".phone-dock-destinations button").nth(1).click();
    await planner.locator('[data-bs-target="#RecurrentEventsModal"]').click();
    const recurring=page.locator("#RecurrentEventsModal");await glass(recurring.locator(".modal-content"),true);
@@ -105,8 +144,25 @@ async function glass(locator,layer=false){
    await page.emulateMedia({contrast:"no-preference",reducedMotion:"reduce"});
    await recurring.locator(".recurring-close").click();await recurring.waitFor({state:"hidden"});
    // Leaving liquid glass must restore the original non-glass control styling.
-   await openSettings();await theme("lagoon");await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
-   assert.equal((await style(add)).image,"none");assert.deepEqual(errors,[]);
+   await openSettings();await theme("lagoon");
+   if(!mobile){
+    await settings.locator("#config-language-tab").click();
+    await settings.locator('input[name="settings-language"][value="zh_cn"]').check();
+   }
+   await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+   assert.equal((await style(add)).image,"none");
+   if(!mobile){
+    // Reproduce the screenshot: a localized date next to custom-list
+    // destination in a right-edge drawer, using a non-glass theme.
+    const origin=page.locator(".inline-todo-item").filter({hasText:"Glassy task"}).locator(".inline-task-details");
+    await origin.focus();await page.keyboard.press("Enter");await details.waitFor({state:"visible"});
+    const repeat=details.locator("#reDropDown");
+    assert.equal(await repeat.evaluate(e=>getComputedStyle(e).borderRadius),"50%");
+    await date.click();await calendar.waitFor({state:"visible"});await checkCalendar();
+    await page.keyboard.press("Escape");await calendar.waitFor({state:"hidden"});
+    await details.locator(".task-details-close").click();await details.waitFor({state:"hidden"});
+   }
+   assert.deepEqual(errors,[]);
    console.log(width+"px softer glass controls/cards/search/quick-add/details/calendar preserve behavior and non-glass style.");
    await ctx.close();
   }

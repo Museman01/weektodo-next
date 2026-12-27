@@ -70,7 +70,7 @@ export function bindMenuMotion(root) {
     record.clean = read(menu.style);
     if (record.placement) menu.setAttribute("data-week-placement", record.placement);
     restore(menu.style, record.box);
-    const duration = Number.parseFloat(getComputedStyle(menu).getPropertyValue("--menu-depart-ms")) || 255;
+    const duration = Number.parseFloat(getComputedStyle(menu).getPropertyValue("--menu-depart-ms")) || 220;
     record.timeout = window.setTimeout(() => clear(menu), duration + 24);
   });
 }
