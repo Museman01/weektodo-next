@@ -138,18 +138,31 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    }
   }
   // Background insertion returns a replacement list. A previously rendered
-  // hover card must disappear rather than edit an obsolete task object.
+  // hover card must disappear or rebind to fresh subtask objects. Browsers
+  // may emit mouseenter on the new row underneath a stationary pointer.
   await item.scrollIntoViewIfNeeded();
   const oldTitle=await item.locator(".task-title-ink").boundingBox();
   await page.mouse.move(oldTitle.x+Math.min(8,oldTitle.width/2),oldTitle.y+Math.min(8,oldTitle.height/2));
   await active.waitFor({state:"visible"});
+  const staleKey=await active.locator(".sub-task").filter({hasText:"Child one"}).locator("input").getAttribute("id");
   await entry.fill("Background replacement");await entry.press("Enter");
   await today.getByText("Background replacement",{exact:true}).waitFor();
-  await active.waitFor({state:"hidden"});
+  await page.waitForFunction(key=>{
+   const overlay=document.querySelector("#todo-item-active");
+   return getComputedStyle(overlay).display==="none"||!overlay.querySelector("#"+key);
+  },staleKey);
+  await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
+  await item.scrollIntoViewIfNeeded();
+  const freshTitle=await item.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(freshTitle.x+Math.min(8,freshTitle.width/2),freshTitle.y+Math.min(8,freshTitle.height/2));
+  await active.waitFor({state:"visible"});
+  const freshChild=active.locator(".sub-task").filter({has:page.getByText("Extra child 1",{exact:true})}).locator("input");
+  await freshChild.click();assert.equal(await freshChild.isChecked(),true);
+  await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
   await page.reload();await item.waitFor({state:"visible"});
   await item.locator(".inline-task-details").focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
-  for(const title of ["Child one","Child two","Child three"]){
-   assert.equal(await modal.locator(".task-subtask-row").filter({hasText:title}).locator("input").isChecked(),true);
+  for(const title of ["Child one","Child two","Child three","Extra child 1"]){
+   assert.equal(await modal.locator(".task-subtask-row").filter({has:page.getByText(title,{exact:true})}).locator("input").isChecked(),true);
   }
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   assert.deepEqual(errors,[]);
