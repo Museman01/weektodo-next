@@ -51,4 +51,5 @@ jobs:
           node tests/plannerSubtaskSearch.browser.cjs || failed=1
           node tests/plannerLandscape.browser.cjs || failed=1
           node tests/plannerSearchPagination.browser.cjs || failed=1
+          node tests/plannerTaskMenu.browser.cjs || failed=1
           exit "$failed"

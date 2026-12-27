@@ -10,43 +10,44 @@
             <color-picker v-if="!narrowTask" :color="todo.color" @color-selected="changeColor"></color-picker>
 
             <button id="btnTaskOptionMenu" ref="taskMenu" class="task-menu-trigger task-editor-action" type="button"
-              data-bs-toggle="dropdown" :aria-label="$t('todoDetails.actions')">
+              data-bs-toggle="dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="task-actions-menu"
+              @click="focusTaskMenuOnKeyboard" :aria-label="$t('todoDetails.actions')">
               <i class="bi-three-dots-vertical" aria-hidden="true"></i>
             </button>
-            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="btnTaskOptionMenu">
-              <li v-if="narrowTask && showingCalendar">
-                <button class="dropdown-item" type="button" @click="openExtraTool('repeat')">
-                  <i class="bi-arrow-repeat"></i><span>{{ $t("ui.recurringTasks") }}</span>
+            <ul id="task-actions-menu" ref="taskActions" class="dropdown-menu dropdown-menu-end task-action-menu" role="menu" aria-labelledby="btnTaskOptionMenu" @keydown="onTaskMenuKey">
+              <li role="none" v-if="narrowTask && showingCalendar">
+                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="openExtraTool('repeat')">
+                  <i class="bi-arrow-repeat" aria-hidden="true"></i><span>{{ $t("ui.recurringTasks") }}</span>
                 </button>
               </li>
-              <li v-if="narrowTask">
-                <button class="dropdown-item" type="button" @click="openExtraTool('color')">
-                  <i class="bi-palette"></i><span>{{ $t("todoDetails.color") }}</span>
+              <li role="none" v-if="narrowTask">
+                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="openExtraTool('color')">
+                  <i class="bi-palette" aria-hidden="true"></i><span>{{ $t("todoDetails.color") }}</span>
                 </button>
               </li>
-              <li>
-                <button class="dropdown-item" type="button" @click="copyTodo">
-                  <i class="bi-clipboard"></i>
+              <li role="none">
+                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="copyTodo">
+                  <i class="bi-clipboard" aria-hidden="true"></i>
                   <span>{{ $t("donate.copy") }}</span>
                 </button>
               </li>
-              <li>
-                <button class="dropdown-item" type="button" @click="duplicateAndClose">
-                  <i class="bi-back"></i>
+              <li role="none">
+                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="duplicateAndClose">
+                  <i class="bi-back" aria-hidden="true"></i>
                   <span>{{ $t("todoDetails.duplicate") }}</span>
                 </button>
               </li>
-              <li>
-                <hr class="dropdown-divider" />
+              <li role="none">
+                <hr class="dropdown-divider" role="separator" />
               </li>
-              <li>
-                <button class="dropdown-item" type="button" @click="removeAndClose">
-                  <i class="bi-trash"></i> <span>{{ $t("ui.remove") }}</span>
+              <li role="none">
+                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="removeAndClose">
+                  <i class="bi-trash" aria-hidden="true"></i> <span>{{ $t("ui.remove") }}</span>
                 </button>
               </li>
-              <li v-if="todo.repeatingEvent">
-                <button class="dropdown-item" type="button" @click="removeAll">
-                  <i class="bi-trash"></i> <span>{{ $t("ui.removeAll") }}</span>
+              <li role="none" v-if="todo.repeatingEvent">
+                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="removeAll">
+                  <i class="bi-trash" aria-hidden="true"></i> <span>{{ $t("ui.removeAll") }}</span>
                 </button>
               </li>
             </ul>
@@ -387,6 +388,36 @@ export default {
       if (!this.panelOpen || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       if (document.querySelector(".modal.show, dialog[open], .dropdown-menu.show")) return;
       this.closeDetails();
+    },
+    taskMenuItems() {
+      return [...(this.$refs.taskActions?.querySelectorAll('button[role="menuitem"]:not(:disabled)') || [])];
+    },
+    focusTaskMenuItem(index) {
+      const items = this.taskMenuItems();
+      if (!items.length || !this.$refs.taskActions?.classList.contains("show")) return;
+      const item = items[(index + items.length) % items.length];
+      item.focus({ preventScroll: true });
+      item.scrollIntoView({ block: "nearest", inline: "nearest" });
+    },
+    focusTaskMenuOnKeyboard(event) {
+      // Bootstrap handles the actual toggle; focus after it updates the menu.
+      if (event.detail === 0) this.$nextTick(() => this.focusTaskMenuItem(0));
+    },
+    onTaskMenuKey(event) {
+      if (event.isComposing || !this.$refs.taskActions?.classList.contains("show")) return;
+      const items = this.taskMenuItems();
+      const current = items.indexOf(document.activeElement);
+      const index = { ArrowDown: current + 1, ArrowUp: current - 1, Home: 0, End: items.length - 1 }[event.key];
+      if (index !== undefined) {
+        event.preventDefault(); event.stopPropagation();
+        this.focusTaskMenuItem(index);
+      } else if (event.key === "Escape" || event.key === "Tab") {
+        // Tab continues from the original menu button; Escape closes only this layer.
+        event.stopPropagation();
+        if (event.key === "Escape") event.preventDefault();
+        Dropdown.getInstance(this.$refs.taskMenu)?.hide();
+        this.$refs.taskMenu?.focus({ preventScroll: true });
+      }
     },
     duplicateAndClose() { this.duplicateTodo(); this.closeDetails(); },
     removeAndClose() { this.removeTodo(); this.closeDetails(); },
@@ -1159,6 +1190,21 @@ export default {
 #toDoModal .task-alarm-button { border-color: var(--week-line, #9aa7b5); font-size: 13px; margin-bottom: 3px; }
 #toDoModal .task-alarm-button[aria-pressed="true"] { background: var(--week-primary, #315e79); color: var(--week-onPrimary, white); }
 #toDoModal .task-details-header { gap: 6px; }
+#toDoModal .task-action-menu {
+  max-width: calc(100dvw - 24px);
+  max-height: min(340px, calc(100dvh - 84px));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+#toDoModal .task-action-menu .dropdown-item {
+  display: flex; align-items: center; white-space: normal; overflow-wrap: anywhere;
+}
+#toDoModal .task-action-menu .dropdown-item i { flex: none; }
+#toDoModal .task-action-menu .dropdown-item:focus-visible {
+  outline: 2px solid var(--week-primary, #315e79); outline-offset: -3px;
+}
+@media (pointer: coarse) {
+  #toDoModal .task-action-menu .dropdown-item { min-height: 44px; }
+}
 #toDoModal .task-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-inline-start: auto; }
 #toDoModal .task-details-close {
   display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border: 0; border-radius: 14px;
