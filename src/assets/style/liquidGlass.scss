@@ -214,6 +214,7 @@ body:has(#app-container[data-background-family="glass"]) .modal-backdrop.show {
     .planner-select-list, .task-undo-notice, .quick-time, .toast, #todo-item-active.task-pill {
       background-image: none; background-color: var(--week-floor) !important;
       box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none;
+      transition: none !important;
     }
     .quick-add::backdrop, .global-search::backdrop, .phone-composer::backdrop, .list-clipboard-dialog::backdrop {
       background: rgba(0,0,0,.4); backdrop-filter: none; -webkit-backdrop-filter: none;
