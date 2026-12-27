@@ -1,0 +1,56 @@
+const assert=require("node:assert/strict");
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function stationary(locator){
+ const result=await locator.evaluate(el=>({scale:getComputedStyle(el).scale,animation:getComputedStyle(el).animationName,keyframes:el.getAnimations().flatMap(a=>a.effect?.getKeyframes()||[]).filter(f=>f.scale&&f.scale!=="1"&&f.scale!=="none")}));
+ assert.ok(["none","1"].includes(result.scale),JSON.stringify(result));assert.equal(result.keyframes.length,0,JSON.stringify(result));
+ assert.ok(!result.animation.includes("week-check-tap"),JSON.stringify(result));
+}
+async function press(page,locator,check=locator){
+ await locator.scrollIntoViewIfNeeded();const b=await locator.boundingBox();
+ await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
+ await pause(130);await stationary(check);await page.mouse.up();
+}
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+ try{
+  for(const width of [390,1440]){
+   const mobile=width===390;
+   const ctx=await browser.newContext({viewport:{width,height:840},isMobile:mobile,hasTouch:mobile,locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
+   const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+   const welcome=page.locator("#welcomeModal");
+   await welcome.getByRole("button",{name:/Next/}).waitFor();
+   for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+   await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+   if(mobile)await page.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).click();
+   else await page.locator('[data-bs-target="#configModal"]').filter({visible:true}).first().click();
+   const settings=page.locator("#configModal");await settings.locator("#config-display-tab").click();
+   const category=settings.locator(".background-picker .theme-categories button[aria-pressed=false]").first();
+   await press(page,category);await stationary(category);
+   await page.waitForFunction(()=>!document.querySelector(".background-group--animated")?.getAnimations().some(a=>a.playState==="running"));
+   await page.evaluate(()=>{
+    window.themeTransitionSeen=[];
+    new MutationObserver(()=>{for(const value of ["week-theme-revealing","week-color-mode-fading"])if(document.documentElement.classList.contains(value))window.themeTransitionSeen.push(value)}).observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
+   });
+   const label=settings.locator(".background-choice").filter({has:page.locator("input:not(:checked)")}).first();
+   const card=label.locator(".choice-card"),radio=label.locator("input");
+   await press(page,card);
+   await page.waitForFunction(el=>el.checked,await radio.elementHandle());
+   for(let i=0;i<8;i++){await stationary(card);await pause(30);}
+   await page.waitForFunction(()=>!document.documentElement.classList.contains("week-theme-revealing"));
+   const mode=settings.locator("#setting-darkTheme"),thumb=mode.locator("xpath=following-sibling::*").locator(".settings-switch-thumb");
+   const was=await mode.isChecked();await press(page,mode,thumb);
+   await page.waitForFunction(({el,was})=>el.checked!==was,{el:await mode.elementHandle(),was});
+   for(let i=0;i<8;i++){await stationary(thumb);await pause(30);}
+   const transitions=await page.evaluate(()=>({supported:typeof document.startViewTransition==="function",seen:window.themeTransitionSeen}));
+   if(transitions.supported){
+    assert.ok(transitions.seen.includes("week-theme-revealing"),JSON.stringify(transitions));
+    assert.ok(transitions.seen.includes("week-color-mode-fading"),JSON.stringify(transitions));
+   }
+   assert.deepEqual(errors,[]);
+   console.log(width+"px theme cards/category/dark-mode thumb remain stationary when pressed and selected; palette reveal/fade preserved.");
+   await ctx.close();
+  }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
