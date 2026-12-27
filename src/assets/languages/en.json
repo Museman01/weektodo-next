@@ -61,6 +61,11 @@
     "currentTheme": "Current theme:",
     "backgroundPick": "Background",
     "backgroundNames": {
+      "glassPearl": "Moon Pearl",
+      "glassJade": "Jade",
+      "glassAmber": "Amber",
+      "glassSmoke": "Smoked Quartz",
+      "glassRose": "Rose Satin",
       "limeSlate": "Lime Slate",
       "amberNight": "Amber Blue",
       "coralAsh": "Coral Ash",
@@ -93,6 +98,11 @@
       "walnut": "Walnut"
     },
     "glassDescriptions": {
+      "glassPearl": "Opal sheen",
+      "glassJade": "Clear green glass",
+      "glassAmber": "Warm golden glow",
+      "glassSmoke": "Dense, subdued glass",
+      "glassRose": "Soft rose haze",
       "glassClear": "Light and translucent",
       "glassSilk": "Soft and diffused",
       "glassPrism": "Luminous edges",

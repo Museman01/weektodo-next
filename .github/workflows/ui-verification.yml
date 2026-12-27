@@ -57,4 +57,5 @@ jobs:
           node tests/plannerDestination.browser.cjs || failed=1
           node tests/plannerThemeNoBounce.browser.cjs || failed=1
           node tests/plannerGlassChrome.browser.cjs || failed=1
+          node tests/plannerGlassFinishes.browser.cjs || failed=1
           exit "$failed"

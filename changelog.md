@@ -10,6 +10,7 @@
 - 任务移动统一日历与清单选择，支持键盘操作、长名称换行和撤销。
 - 重复任务自定义星期、结束日期和月末规则更准确，修复部分时区结束日期问题。
 - 同步状态更清楚，保留离线使用；改善加载体积与中英文界面一致性。
+- 主题按钮不再弹跳；液态玻璃拥有独立边栏、设置菜单与手机导航，新增月光、翡翠、琥珀、烟晶、蔷薇五款玻璃材质。
 
 This preview brings together the latest UI and interaction improvements on top of 2.5.0. It is not a stable release.
 
@@ -21,6 +22,7 @@ This preview brings together the latest UI and interaction improvements on top o
 - Unified calendar/list destination picker with long-name wrapping and undo.
 - More accurate recurring task weekdays, inclusive end dates, and month-end rules.
 - Clear sync status, offline support, smaller loading footprint, and consistent bilingual UI.
+- Stationary theme controls and dedicated liquid-glass navigation and settings; five new glass finishes: Moon Pearl, Jade, Amber, Smoked Quartz, and Rose Satin.
 
 ## 2.5.0
 
