@@ -27,6 +27,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const confirm=page.locator("#clearListModal");await confirm.waitFor({state:"visible"});
   await confirm.getByRole("button",{name:"Clear",exact:true}).click();await confirm.waitFor({state:"hidden"});
   await modal.waitFor({state:"hidden"});
+  await today.locator(".inline-todo-item").first().waitFor({state:"detached"});
   assert.equal(await today.locator(".inline-todo-item").count(),0);
   await page.reload();await entry.waitFor({state:"visible"});
   await page.waitForFunction(()=>!document.querySelector(".day-header[aria-current=date]")?.closest(".to-do-list-container")?.querySelector(".loading-spinner"));
