@@ -9,10 +9,10 @@
     <Transition name="anchored-menu" @before-enter="prepareMenu" @before-leave="retireMenu">
     <div v-if="hasOpened" v-show="open" :id="id" class="planner-date-popover" :class="{ 'planner-date-popover--inline': inline }" role="dialog" :aria-label="$t('calendarPicker.choose')">
       <header class="planner-date-header">
-        <button type="button" :aria-label="$t('calendarPicker.previous')" @click="shift(-1)"><i class="bi-chevron-left" aria-hidden="true"></i></button>
+        <button type="button" :aria-label="$t('calendarPicker.previous')" :disabled="!canShift(-1)" @click="shift(-1)"><i class="bi-chevron-left" aria-hidden="true"></i></button>
         <button type="button" class="planner-date-heading" :aria-label="$t('calendarPicker.changeView', { period: heading })"
           @click="stepView">{{ heading }}</button>
-        <button type="button" :aria-label="$t('calendarPicker.next')" @click="shift(1)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
+        <button type="button" :aria-label="$t('calendarPicker.next')" :disabled="!canShift(1)" @click="shift(1)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
       </header>
       <div ref="page" class="planner-date-page">
       <template v-if="mode === 'days'">
@@ -23,12 +23,14 @@
           <button v-for="day in days" :key="day.key" type="button" :data-day="day.key"
              :disabled="day.outside || !allowed(day.date)" :aria-label="dateLabel(day.date)"
             :aria-pressed="day.key === selectedKey" :aria-current="day.key === todayKey ? 'date' : undefined"
+            :tabindex="day.key === activeDayKey ? 0 : -1" @focus="focusedDayKey = day.key"
             @click="choose(day.date)">{{ day.date.getDate() }}</button>
         </div>
       </template>
-      <div v-else class="planner-date-periods">
-        <button v-for="option in periods" :key="option.value" type="button"
-          :aria-pressed="option.selected" @click="choosePeriod(option.value)">{{ option.label }}</button>
+      <div v-else class="planner-date-periods" @keydown="keyPeriods">
+        <button v-for="option in periods" :key="option.value" type="button" :data-period="option.value"
+          :aria-pressed="option.selected" :disabled="option.disabled" :tabindex="option.value === activePeriod ? 0 : -1"
+          @focus="focusedPeriod = option.value" @click="choosePeriod(option.value)">{{ option.label }}</button>
       </div>
       </div>
       <footer class="planner-date-footer">
@@ -44,6 +46,10 @@
 import { dayAt, plusDay, keyOf, calendarGrid, loadCalendarKernel } from "../helpers/calendarGrid.mjs";
 
 const localDate = (key) => dayAt(Number(key[0]), Number(key[1]) - 1, Number(key[2]));
+const dayInMonth = (year, month, day) => {
+  const end = dayAt(year, month + 1, 0);
+  return dayAt(year, month, Math.min(day, end.getDate()));
+};
 // Keep CSS animation handles out of Vue’s reactive data.
 const pageMotion = new WeakMap();
 
@@ -59,7 +65,7 @@ export default {
   emits: ["update:modelValue", "open-change", "dismiss"],
   data() {
     const now = new Date();
-    return { open: false, hasOpened: false, pointerX: null, mode: "days", year: now.getFullYear(), month: now.getMonth(), todayKey: keyOf(now), calendarKernel: null };
+    return { open: false, hasOpened: false, pointerX: null, mode: "days", year: now.getFullYear(), month: now.getMonth(), todayKey: keyOf(now), focusedDayKey: "", focusedPeriod: null, calendarKernel: null };
   },
   computed: {
     locale() { return this.$i18n.locale === "zh_cn" ? "zh-CN" : "en"; },
@@ -78,12 +84,34 @@ export default {
     days() {
       return calendarGrid(this.year, this.month, this.weekStartsOn, this.calendarKernel);
     },
+    activeDayKey() {
+      const enabled = this.days.filter(day => !day.outside && this.allowed(day.date));
+      return [this.focusedDayKey, this.selectedKey, this.todayKey].find(key => enabled.some(day => day.key === key)) || enabled[0]?.key || "";
+    },
     yearStart() { return Math.floor(this.year / 12) * 12; },
     periods() {
       const fmt = new Intl.DateTimeFormat(this.locale, { month: "short" });
       return Array.from({ length: 12 }, (_, index) => this.mode === "years"
-        ? { value: this.yearStart + index, label: this.yearStart + index, selected: this.year === this.yearStart + index }
-        : { value: index, label: fmt.format(dayAt(this.year, index)), selected: this.month === index });
+        ? { value: this.yearStart + index, label: this.yearStart + index, selected: this.year === this.yearStart + index,
+          disabled: !this.allowed(dayAt(this.yearStart + index, 11, 31)) }
+        : { value: index, label: fmt.format(dayAt(this.year, index)), selected: this.month === index,
+          disabled: !this.allowed(dayAt(this.year, index + 1, 0)) });
+    },
+    activePeriod() {
+      const enabled = this.periods.filter(option => !option.disabled);
+      return enabled.find(option => option.value === this.focusedPeriod)?.value ??
+        enabled.find(option => option.selected)?.value ?? enabled[0]?.value;
+    },
+  },
+  watch: {
+    selectedKey(key) {
+      // A valid ISO date typed into the themed inline field should also
+      // update the visible calendar, without taking focus from the input.
+      if (!this.inline || !this.open || !key || !this.allowed(this.modelValue)) return;
+      this.stopPageMotion();
+      this.setPage(this.modelValue);
+      this.mode = "days";
+      this.focusedDayKey = key;
     },
   },
   mounted() { if (this.inline) this.toggle(); },
@@ -150,6 +178,8 @@ export default {
       const initial = this.allowed(preferred) ? preferred : this.minDate;
       this.setPage(initial);
       this.mode = "days";
+      this.focusedDayKey = keyOf(initial);
+      this.focusedPeriod = null;
       this.pointerX = event?.detail > 0 ? event.clientX : null;
       this.hasOpened = true;
       this.open = true;
@@ -178,46 +208,96 @@ export default {
       else this.close(true);
     },
     outside(event) { if (!this.$refs.root?.contains(event.target)) this.close(); },
+    canShift(delta) {
+      if (this.mode === "years") return this.allowed(dayAt(this.yearStart + 12 * delta + 11, 11, 31));
+      if (this.mode === "months") return this.allowed(dayAt(this.year + delta, 11, 31));
+      return this.allowed(dayAt(this.year, this.month + delta + 1, 0));
+    },
+    pageDay(date) {
+      // A partially available month must land on its first allowed day.
+      const first = this.minDate && !this.allowed(date)
+        ? dayAt(this.minDate.getFullYear(), this.minDate.getMonth(), this.minDate.getDate()) : date;
+      this.setPage(first);
+      this.focusedDayKey = keyOf(first);
+    },
     shift(delta) {
+      if (!this.canShift(delta)) return;
       this.animatePage(() => {
         if (this.mode === "years") this.year += 12 * delta;
         else if (this.mode === "months") this.year += delta;
-        else this.setPage(dayAt(this.year, this.month + delta));
+        else {
+          const date = this.activeDayKey ? localDate(this.activeDayKey.split("-")) : dayAt(this.year, this.month);
+          this.pageDay(dayInMonth(this.year, this.month + delta, date.getDate()));
+        }
+        this.focusedPeriod = null;
       }, delta);
     },
     stepView() {
       const next = this.mode === "days" ? "months" : this.mode === "months" ? "years" : "days";
-      this.animatePage(() => { this.mode = next; }, next === "days" ? "drill" : "expand");
+      this.animatePage(() => {
+        this.mode = next;
+        this.focusedPeriod = null;
+        if (next === "days" && this.minDate && !this.allowed(dayAt(this.year, this.month + 1, 0))) this.pageDay(this.minDate);
+      }, next === "days" ? "drill" : "expand");
     },
     choosePeriod(value) {
       const pickingYear = this.mode === "years";
+      if (this.periods.find(option => option.value === value)?.disabled) return;
       this.animatePage(() => {
+        this.focusedPeriod = null;
         if (pickingYear) { this.year = value; this.mode = "months"; }
-        else { this.month = value; this.mode = "days"; }
-      }, "drill", () => {
-        if (pickingYear) this.$refs.page?.querySelector('.planner-date-periods button[aria-pressed="true"]')?.focus({ preventScroll: true });
         else {
-          const date = this.modelValue;
-          const chosenDay = date?.getFullYear() === this.year && date?.getMonth() === this.month ? date : dayAt(this.year, this.month);
-          this.focusDay(keyOf(chosenDay));
+          const day = this.modelValue?.getDate() || 1;
+          this.pageDay(dayInMonth(this.year, value, day));
+          this.mode = "days";
         }
+      }, "drill", () => {
+        if (pickingYear) this.focusPeriod(this.activePeriod);
+        else this.focusDay(this.activeDayKey);
       });
+    },
+    focusPeriod(value) {
+      const button = this.$refs.page?.querySelector(`[data-period="${value}"]:not(:disabled)`);
+      if (button) { this.focusedPeriod = value; button.focus({ preventScroll: true }); }
+    },
+    keyPeriods(event) {
+      const value = event.target?.dataset.period;
+      if (value === undefined || event.isComposing) return;
+      const enabled = this.periods.filter(option => !option.disabled);
+      const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[event.key];
+      const current = Number(value);
+      const target = event.key === "Home" ? enabled[0] : event.key === "End" ? enabled.at(-1) :
+        delta ? enabled.find(option => option.value === current + delta) : undefined;
+      if (delta || ["Home", "End"].includes(event.key)) event.preventDefault();
+      if (target) this.focusPeriod(target.value);
     },
     choose(date) {
       if (date && !this.allowed(date)) return;
       this.$emit("update:modelValue", date);
       if (!this.inline) this.close(true);
     },
-    focusDay(key) { this.$refs.root?.querySelector(`[data-day="${key}"]:not(:disabled)`)?.focus({ preventScroll: true }); },
+    focusDay(key) {
+      const button = this.$refs.root?.querySelector(`[data-day="${key}"]:not(:disabled)`);
+      if (button) { this.focusedDayKey = key; button.focus({ preventScroll: true }); }
+    },
     keyDays(event) {
-      const date = event.target?.dataset.day;
+      const key = event.target?.dataset.day;
+      if (!key || event.isComposing) return;
+      const date = localDate(key.split("-"));
       const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
-      if (!date || !delta) return;
+      const weekday = (date.getDay() - this.weekStartsOn + 7) % 7;
+      const monthDelta = event.key === "PageDown" ? 1 : event.key === "PageUp" ? -1 : 0;
+      let target = delta ? plusDay(date, delta) : event.key === "Home" ? plusDay(date, -weekday) :
+        event.key === "End" ? plusDay(date, 6 - weekday) : monthDelta
+          ? dayInMonth(date.getFullYear(), date.getMonth() + monthDelta * (event.shiftKey ? 12 : 1), date.getDate()) : null;
+      if (!target) return;
       event.preventDefault();
-      const target = plusDay(localDate(date.split("-")), delta);
-      if (!this.allowed(target)) return;
+      if (!this.allowed(target)) {
+        if (!this.minDate) return;
+        target = dayAt(this.minDate.getFullYear(), this.minDate.getMonth(), this.minDate.getDate());
+      }
       if (target.getFullYear() !== this.year || target.getMonth() !== this.month) {
-        this.animatePage(() => this.setPage(target), Math.sign(delta), () => this.focusDay(keyOf(target)));
+        this.animatePage(() => this.pageDay(target), target < date ? -1 : 1, () => this.focusDay(keyOf(target)));
       } else this.focusDay(keyOf(target));
     },
   },
