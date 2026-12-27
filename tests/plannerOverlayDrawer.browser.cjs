@@ -68,6 +68,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const child=active.locator(".sub-task").filter({hasText:"Child one"}).locator("input");
   await child.click();assert.equal(await child.isChecked(),true);
   paint=await alpha();assert.equal(paint.alpha,255);
+  // Native labels and stable object keys: a keyboard completion advances to
+  // the next unfinished task, not a reused index after completed rows move.
+  const second=active.locator(".sub-task").filter({hasText:"Child two"}).locator("input");
+  const third=active.locator(".sub-task").filter({hasText:"Child three"}).locator("input");
+  assert.ok(await second.evaluate(el=>el.labels.length===1&&el.labels[0].textContent.includes("Child two")&&!!el.getAttribute("aria-label")));
+  await page.keyboard.press("Tab");await second.focus();
+  assert.ok(await second.evaluate(el=>el.matches(":focus-visible")));
+  await page.keyboard.press("Space");
+  await page.waitForFunction(el=>document.activeElement===el,await third.elementHandle());
+  assert.equal(await second.isChecked(),true);
+  assert.equal(await third.isChecked(),false);
+  await active.locator(".sub-task").filter({hasText:"Child three"}).locator("label").click();
+  assert.equal(await third.isChecked(),true);
+  assert.equal(await second.isChecked(),true);
   const checked=active.locator(".sub-task").filter({hasText:"Child one"}).locator(".checked-sub-task");
   const contrast=await checked.evaluate(el=>({color:getComputedStyle(el).color,muted:getComputedStyle(document.querySelector("#app-container")).getPropertyValue("--week-muted").trim()}));
   assert.notEqual(contrast.color,"rgb(196, 196, 196)");
@@ -123,7 +137,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     console.log("Matching inline/hover metadata",width,compact?"compact":"wrapped",Math.round(row.title.w),row.parts.map(p=>p.text));
    }
   }
+  // Background insertion returns a replacement list. A previously rendered
+  // hover card must disappear rather than edit an obsolete task object.
+  await item.scrollIntoViewIfNeeded();
+  const oldTitle=await item.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(oldTitle.x+Math.min(8,oldTitle.width/2),oldTitle.y+Math.min(8,oldTitle.height/2));
+  await active.waitFor({state:"visible"});
+  await entry.fill("Background replacement");await entry.press("Enter");
+  await today.getByText("Background replacement",{exact:true}).waitFor();
+  await active.waitFor({state:"hidden"});
+  await page.reload();await item.waitFor({state:"visible"});
+  await item.locator(".inline-task-details").focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
+  for(const title of ["Child one","Child two","Child three"]){
+   assert.equal(await modal.locator(".task-subtask-row").filter({hasText:title}).locator("input").isChecked(),true);
+  }
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   assert.deepEqual(errors,[]);
+  console.log("Accessible hover child labels, keyboard completion focus, stale-list dismissal and persisted child state passed.");
   console.log("Opaque glass hover card retains wash and prevents overlapping task text after child completion.");
   console.log("Hover three dots retain the actual pointer target, deletion remains explicit, overlay drawer preserves desktop column dimensions and scroll.");
   await ctx.close();

@@ -1,6 +1,6 @@
 <template>
   <div id="todo-item-active" class="todo-item task-pill" ref="currentTodo" draggable="true"
-    @dragstart="startDrag($event, activeTodo.toDo, activeTodo.index)" @dragend="endDrag()" @wheel="movingWheel"
+    @dragstart="startDrag($event)" @dragend="endDrag()" @wheel="movingWheel"
     :class="{ 'dragging': todoDragging, 'task-pill--completed': activeTodo.toDo.checked }" @mouseleave="hideToDoItem">
     <div class="d-flex">
       <span class="noselect item-text desktop-task-card-text" :class="{ 'checked-todo': activeTodo.toDo.checked, 'compact-view': compactView }"
@@ -25,11 +25,11 @@
 
     <div v-if="activeTodo.toDo.subTaskList && activeTodo.toDo.subTaskList.length > 0" class="todo-item-sub-tasks" @wheel.stop>
       <ul class="sub-tasks">
-        <li v-for="(subTask, index) in activeTodo.toDo.subTaskList" :key="index" class="sub-task">
+        <li v-for="subTask in activeTodo.toDo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
           <div class="d-flex flex-row mt-1" :class="{ 'checked-sub-task': subTask.checked }">
-            <input class="form-check-input" type="checkbox" v-model="subTask.checked"
-              @change="checkSubTask(subTask, index, $event)" />
-            <label class="form-check-label" @click="checkSubTask(subTask, index, $event)">
+            <input class="form-check-input" type="checkbox" :id="subtaskKey(subTask)" :checked="subTask.checked"
+              :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="checkSubTask(subTask, $event)" />
+            <label class="form-check-label" :for="subtaskKey(subTask)">
               <span v-html="linkifyText(subTask.text)"></span>
             </label>
           </div>
@@ -50,6 +50,8 @@ import { shouldCompleteParent } from "../helpers/subtaskCompletion.mjs";
 import taskCardMeta from "./taskCardMeta.vue";
 import linkifyStr from 'linkify-string';
 
+let nextHoverSubtaskKey = 0;
+
 export default {
   components: { taskCardMeta },
   props: {
@@ -61,7 +63,8 @@ export default {
       todoDragHover: false,
       todoDragging: false,
       options: { target: '_blank', defaultProtocol: 'https' },
-      scrollingTimeOut: null
+      scrollingTimeOut: null,
+      subtaskKeys: new WeakMap()
     };
   },
   mounted() {
@@ -77,6 +80,18 @@ export default {
   },
   methods: {
     isTaskStriking,
+    subtaskKey(task) {
+      if (!this.subtaskKeys.has(task)) this.subtaskKeys.set(task, "hover-subtask-" + ++nextHoverSubtaskKey);
+      return this.subtaskKeys.get(task);
+    },
+    focusAfterSubtask(origin, target) {
+      this.$nextTick(() => {
+        // Keep keyboard focus on the next meaningful item after reordering.
+        // A later pointer or keyboard action takes precedence.
+        if (document.activeElement !== origin && document.activeElement !== document.body) return;
+        if (target?.isConnected && target.getClientRects().length) target.focus();
+      });
+    },
     // A hover overlay is positioned independently of the inline card.
     // If it moves underneath a stationary pointer or appears just after
     // entry, the browser may never deliver a mouseleave event to it.
@@ -97,9 +112,11 @@ export default {
       else this.checkTodoClickhandler(event);
     },
     showToDoDetails: function () {
+      const index = this.liveTaskIndex;
+      if (index < 0) { this.hideToDoItem(); return; }
       this.$store.commit("actionsSelectedTodoIdUpdate", {
         toDo: this.activeTodo.toDo,
-        index: this.activeTodo.index,
+        index,
       });
 
       const modal = Modal.getOrCreateInstance(document.getElementById("toDoModal"), { keyboard: false });
@@ -107,11 +124,17 @@ export default {
     },
     checkTodoClickhandler(event) {
       if (event.target.closest("a")) return;
+      if (this.liveTaskIndex < 0) { this.hideToDoItem(); return; }
       const { toDoListId: id, toDo } = this.activeTodo;
       const origin = event.currentTarget?.querySelector(".cicle-icon") || event.currentTarget;
       if (toggleDesktopTask(this, id, toDo, origin, event, this.hideToDoItem)) this.hideToDoItem();
     },
-    startDrag: function (event, item, index) {
+    startDrag: function (event) {
+      const index = this.liveTaskIndex;
+      if (index < 0 || !this.activeTodo.container?.isConnected) {
+        event.preventDefault(); this.hideToDoItem(); return;
+      }
+      const item = this.activeTodo.toDo;
       event.dataTransfer.dropEffect = "move";
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("item", JSON.stringify(item));
@@ -133,21 +156,39 @@ export default {
     onDragleave: function () {
       this.todoDragHover = false;
     },
-    checkSubTask: function (subTask, index, e) {
-      if (e.target.closest("a")) return;
-      if (e.type === "click") subTask.checked = !subTask.checked;
+    checkSubTask(subTask, event) {
+      const origin = event.currentTarget;
       const { toDoListId: id, toDo } = this.activeTodo;
+      const tasks = this.$store.getters.todoLists[id];
       const todoList = toDo.subTaskList;
+      const index = todoList?.indexOf(subTask) ?? -1;
+      if (this.liveTaskIndex < 0 || index < 0) {
+        origin.checked = !!subTask.checked;
+        this.hideToDoItem();
+        return;
+      }
+      const keyboard = document.activeElement === origin && origin.matches(":focus-visible");
+      subTask.checked = origin.checked;
+      let next = subTask;
       if (subTask.checked) {
-        completionCue(e.currentTarget?.closest(".d-flex")?.querySelector("input") || e.currentTarget);
-        if (this.moveSubtaskToBotttom) todoList.push(todoList.splice(index, 1)[0]);
+        completionCue(origin);
+        if (this.moveSubtaskToBotttom) {
+          next = todoList.slice(index + 1).find(task => !task.checked) ||
+            todoList.slice(0, index).reverse().find(task => !task.checked) || subTask;
+          todoList.push(todoList.splice(index, 1)[0]);
+        }
       }
       if (shouldCompleteParent(toDo, subTask) &&
           toggleDesktopTask(this, id, toDo, this.$refs.currentTodo?.querySelector(".cicle-icon"), null, this.hideToDoItem)) {
         this.hideToDoItem();
+        if (keyboard) this.focusAfterSubtask(origin, this.activeTodo.container?.querySelector(".inline-task-check"));
         return;
       }
-      toDoListRepository.update(id, this.$store.getters.todoLists[id]);
+      toDoListRepository.update(id, tasks);
+      if (keyboard) {
+        const key = this.subtaskKey(next);
+        this.$nextTick(() => this.focusAfterSubtask(origin, document.getElementById(key)));
+      }
     },
     linkifyText: function (text) {
       return linkifyStr(text, this.options);
@@ -171,7 +212,14 @@ export default {
       }, 400);
     }
   },
+  watch: {
+    liveTaskIndex() { this.hideToDoItem(); },
+  },
   computed: {
+    liveTaskIndex() {
+      const { toDoListId, toDo } = this.activeTodo;
+      return this.$store.getters.todoLists[toDoListId]?.indexOf(toDo) ?? -1;
+    },
     todoText: function () {
       return linkifyStr(this.activeTodo.toDo.text, this.options);
     },
