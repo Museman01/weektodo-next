@@ -43,4 +43,5 @@ jobs:
           node tests/plannerOffline.browser.cjs || failed=1
           node tests/plannerCompletion.browser.cjs || failed=1
           node tests/plannerRecurring.browser.cjs || failed=1
+          node tests/plannerRecurrenceDates.browser.cjs || failed=1
           exit "$failed"

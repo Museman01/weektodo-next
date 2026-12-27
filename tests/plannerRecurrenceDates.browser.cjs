@@ -1,0 +1,109 @@
+const assert=require("node:assert/strict");
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+ try {
+  for(const timezoneId of ["Asia/Shanghai","UTC"]) {
+   const context=await browser.newContext({viewport:{width:390,height:840},locale:"en-US",timezoneId,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+   await page.clock.install({time:new Date("2026-12-31T04:00:00Z")});
+   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+   const welcome=page.locator("#welcomeModal");
+   await welcome.getByRole("button",{name:/Next/}).waitFor();
+   for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+   await welcome.getByRole("button",{name:"Start planning"}).click();
+   await welcome.waitFor({state:"hidden"});
+   const mobile=page.locator(".phone-planner"),quick=page.locator(".quick-add"),modal=page.locator("#toDoModal");
+   const week=mobile.locator(".phone-week"),grid=week.locator(".phone-week-grid");
+   const active=grid.locator("[aria-pressed=true]"),picker=week.locator(".planner-date-trigger"),popup=week.locator(".planner-date-popover");
+   async function selectWeek() {
+     await mobile.locator(".phone-add").waitFor();
+     await mobile.locator(".phone-dock-destinations button").filter({hasText:"Week"}).click();
+     await active.waitFor();
+   }
+   async function gotoDay(date) {
+     const current=await active.getAttribute("data-week-day");
+     const key=date.replaceAll("-","");
+     if(current!==key) {
+       const button=grid.locator('[data-week-day="'+key+'"]');
+       if(await button.count()) await button.click();
+       else {
+         await picker.click();await popup.waitFor({state:"visible"});
+         const delta=(Number(key.slice(0,4))-Number(current.slice(0,4)))*12+Number(key.slice(4,6))-Number(current.slice(4,6));
+         for(let i=0;i<Math.abs(delta);i++)await popup.getByRole("button",{name:delta>0?"Next period":"Previous period"}).click();
+         const raw=date.split("-").map(Number).join("-");
+         await popup.locator('[data-day="'+raw+'"]:not(:disabled)').click();
+         await popup.waitFor({state:"hidden"});
+       }
+     }
+     assert.equal(await active.getAttribute("data-week-day"),key);
+     await mobile.locator(".phone-tasks").locator(".phone-task-list,.phone-empty strong").first().waitFor({state:"visible"});
+   }
+   async function add(title) {
+     await mobile.locator(".phone-add").click();await quick.locator("#quick-add-title").fill(title);
+     assert.equal(await quick.locator(".quick-add-destination select").inputValue(),"date:");
+     await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
+     await mobile.getByText(title,{exact:true}).waitFor();
+   }
+   async function open(title) {
+     await mobile.getByRole("button",{name:new RegExp(title)}).click();
+     await modal.locator(".task-title-display").getByText(title,{exact:true}).waitFor();
+     await page.waitForFunction(()=>document.querySelector("#toDoModal")?.contains(document.activeElement));
+     await modal.locator("#btnTaskOptionMenu").click();
+     await modal.locator(".dropdown-menu.show").getByText("Recurring tasks",{exact:true}).click();
+     const panel=modal.locator(".task-extra-panel");await panel.waitFor();return panel;
+   }
+   async function choose(panel,id,label) {
+     await panel.locator("#"+id).click();await panel.getByRole("option",{name:label,exact:true}).click();
+   }
+   async function save(panel) {
+     await panel.getByRole("button",{name:"Done",exact:true}).click();await panel.waitFor({state:"hidden"});
+     await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   }
+   async function close(panel) {
+     await panel.getByRole("button",{name:"Close",exact:true}).click();await panel.waitFor({state:"hidden"});
+     await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   }
+   await selectWeek();await gotoDay("2026-12-31");
+   await add("DailyUntilTest");let panel=await open("DailyUntilTest");
+   await choose(panel,"task-repeat-frequency","Daily");
+   await choose(panel,"task-repeat-end","Until Date");
+   await panel.locator('input[type=date]').fill("2027-01-02");
+   await save(panel);
+   for(const date of ["2026-12-31","2027-01-01","2027-01-02"]) {
+     await gotoDay(date);await mobile.getByText("DailyUntilTest",{exact:true}).waitFor();
+   }
+   await gotoDay("2027-01-03");assert.equal(await mobile.getByText("DailyUntilTest",{exact:true}).count(),0);
+   if(timezoneId==="Asia/Shanghai") {
+     await gotoDay("2027-01-15");
+     for(const [title,days] of [["MonthMixedTest","15,-1"],["MonthLastTest","-1"]]) {
+       await add(title);panel=await open(title);
+       await choose(panel,"task-repeat-frequency","Days of Month");
+       await panel.locator(".day-of-month").fill(days);
+       await save(panel);
+     }
+     for(const [date,mixed,last] of [["2027-01-31",true,true],["2027-02-15",true,false],["2027-02-28",true,true],["2027-03-01",false,false]]) {
+       await gotoDay(date);
+       for(const [title,present] of [["MonthMixedTest",mixed],["MonthLastTest",last]]) {
+         const task=mobile.getByText(title,{exact:true});if(present)await task.waitFor();else assert.equal(await task.count(),0);
+       }
+     }
+   }
+   await page.reload();await selectWeek();await gotoDay("2027-01-02");
+   panel=await open("DailyUntilTest");assert.equal(await panel.locator("input[type=date]").inputValue(),"2027-01-02");await close(panel);
+   await gotoDay("2027-01-03");assert.equal(await mobile.getByText("DailyUntilTest",{exact:true}).count(),0);
+   if(timezoneId==="Asia/Shanghai") {
+     await gotoDay("2027-02-28");
+     for(const [title,days] of [["MonthMixedTest","15,-1"],["MonthLastTest","-1"]]) {
+       panel=await open(title);
+       assert.equal(await panel.locator("#task-repeat-frequency span").innerText(),"Days of Month");
+       assert.equal(await panel.locator(".day-of-month").inputValue(),days);
+       await close(panel);
+     }
+   }
+   assert.deepEqual(errors,[]);
+   console.log("Recurring final day inclusive, saved dates survive reload"+(timezoneId==="Asia/Shanghai"?", mixed and negative month-end occurrences verified":"")+" ("+timezoneId+").");
+   await context.close();
+  }
+ } finally {await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
