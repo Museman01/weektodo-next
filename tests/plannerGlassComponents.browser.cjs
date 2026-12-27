@@ -23,6 +23,10 @@ async function glass(locator,layer=false){
    await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
    const welcome=page.locator("#welcomeModal");
    await welcome.getByRole("button",{name:/Next/}).waitFor();
+   await welcome.locator("#wizard-language").click();
+   await welcome.locator("#wizard-language-options").getByRole("option",{name:"English",exact:true}).click();
+   await welcome.locator("#wizard-language-options").waitFor({state:"hidden"});
+   assert.equal(await welcome.locator("#wizard-language").getAttribute("data-selected-value"),"en");
    for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
    await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
    const planner=page.locator(mobile?".phone-planner":".desktop-planner"),settings=page.locator("#configModal");
@@ -54,6 +58,16 @@ async function glass(locator,layer=false){
    await glass(settings.locator(".settings-close"));await glass(settings.locator("#setting-darkTheme + .settings-switch-track"));
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
    await glass(add);
+   await add.click();await sameMaterial(quick);
+   const destination=quick.locator("#quick-add-destination"),destMenu=quick.locator("#quick-add-destination-options");
+   const oldDestination=await destination.getAttribute("data-selected-value");
+   await destination.click();await sameMaterial(destMenu);
+   await page.keyboard.press("Escape");await destMenu.waitFor({state:"hidden"});
+   assert.equal(await destination.getAttribute("data-selected-value"),oldDestination);
+   assert.ok(await quick.isVisible());
+   await destination.click();await destMenu.getByRole("option",{name:"Inbox",exact:true}).click();await destMenu.waitFor({state:"hidden"});
+   assert.equal(await destination.getAttribute("data-selected-value"),"list:weektodo-inbox");
+   await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
    if(mobile){
     const tabs=planner.locator(".phone-dock-destinations button");
     await tabs.nth(0).click();
@@ -129,6 +143,22 @@ async function glass(locator,layer=false){
     await details.locator(".task-details-close").click();
     await page.waitForFunction(()=>document.querySelector("#toDoModal").classList.contains("task-details-leaving"));
     assert.equal(await details.evaluate(el=>getComputedStyle(el).opacity),"1");
+    await details.waitFor({state:"hidden"});
+    const origin=page.locator(".inline-todo-item").filter({hasText:"Glassy task"}).locator(".inline-task-details");
+    await origin.focus();await page.keyboard.press("Enter");
+    const slide=await details.evaluate(el=>new Promise(resolve=>{
+      const a=[],start=performance.now();function sample(){const r=el.getBoundingClientRect();
+       a.push({x:r.left,w:r.width,view:innerWidth,scroll:document.documentElement.scrollWidth,opacity:Number(getComputedStyle(el).opacity)});
+       if(performance.now()-start<330)requestAnimationFrame(sample);else resolve(a)}requestAnimationFrame(sample)
+    }));
+    assert.ok(slide.some(v=>v.w>0&&v.x>v.view-v.w+12)&&slide.at(-1).x<=slide.at(-1).view-slide.at(-1).w+1,JSON.stringify(slide));
+    assert.ok(slide.every(v=>v.scroll<=v.view+1&&v.opacity===1),JSON.stringify(slide));
+    // Clicking a true blank point in the left planner dismisses the drawer.
+    const blank=await page.evaluate(()=>{for(let y=100;y<innerHeight-20;y+=25)for(let x=90;x<innerWidth/2;x+=25){
+      const e=document.elementFromPoint(x,y);if(e?.closest(".desktop-planner main")&&!e.closest("button,a,input,textarea,label,select,summary,[role=button],[role=menuitem],[contenteditable=true],.task-pill,.inline-todo-item,.item-drop-zone,.weekly-to-do-header,.main-horizontal-divider,.divider-icons-container,.dropdown-menu"))return {x,y};
+    }return null});
+    assert.ok(blank,"no blank workspace point found");await page.mouse.click(blank.x,blank.y);
+    await page.waitForFunction(()=>document.querySelector("#toDoModal").classList.contains("task-details-leaving"));
     await details.waitFor({state:"hidden"});
     await page.emulateMedia({reducedMotion:"reduce",contrast:"no-preference"});
    }else{

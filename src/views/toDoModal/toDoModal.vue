@@ -289,6 +289,7 @@ export default {
     this.taskViewport.addEventListener?.("change", this.updateTaskViewport);
     this.$refs.taskDialog.addEventListener("show.bs.modal", this.openWideDetails);
     document.addEventListener("keydown", this.panelEscape);
+    document.addEventListener("click", this.panelOutside);
     window.addEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog.addEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
@@ -299,6 +300,7 @@ export default {
     this.panelViewport?.removeEventListener?.("change", this.updatePanelViewport);
     this.$refs.taskDialog?.removeEventListener("show.bs.modal", this.openWideDetails);
     document.removeEventListener("keydown", this.panelEscape);
+    document.removeEventListener("click", this.panelOutside);
     window.removeEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.onDetailsHidden);
@@ -391,7 +393,7 @@ export default {
           if (!this.panelLeaving) return;
           this.panelLeaving = false;
           this.resetLayout();
-        }, 230);
+        }, 255);
       } else this.resetLayout();
       if (restoreFocus) this.returnDetailFocus(origin);
     },
@@ -400,6 +402,17 @@ export default {
       const origin = this.detailReturnFocus;
       this.closeDetails(false);
       this.$nextTick(() => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(origin));
+    },
+    panelOutside(event) {
+      // Only a genuine click in the left workspace's empty area dismisses the
+      // inspector. Task cards, inputs, menus, the rail, and drag handles retain
+      // their existing behavior.
+      if (!this.panelOpen || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
+      const target = event.target;
+      if (!target.closest(".desktop-planner main") || this.$refs.taskDialog?.contains(target)) return;
+      if (target.closest("button,a,input,textarea,label,select,summary,[role=button],[role=menuitem],[contenteditable=true],.task-pill,.inline-todo-item,.item-drop-zone,.weekly-to-do-header,.main-horizontal-divider,.divider-icons-container,.dropdown-menu")) return;
+      if (document.querySelector(".modal.show, dialog[open]")) return;
+      this.closeDetails();
     },
     panelEscape(event) {
       if (!this.panelOpen || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
@@ -1348,6 +1361,7 @@ export default {
 <style lang="scss">
 #app-container .app-body:has(> #toDoModal.task-details-panel) {
   position: relative;
+  overflow-x: clip;
   --task-details-panel-width: clamp(345px, 29%, 420px);
 
   // The editor overlays the planner rather than reserving a new column.
@@ -1360,8 +1374,8 @@ export default {
     opacity: 1;
     overflow: visible;
     z-index: 50;
-    animation: task-overlay-arrive 220ms cubic-bezier(.22,.72,.24,1);
-    &.task-details-leaving { pointer-events: none; animation: task-overlay-depart 220ms cubic-bezier(.25,.65,.35,1) both; }
+    animation: task-overlay-arrive 285ms cubic-bezier(.22,.8,.25,1);
+    &.task-details-leaving { pointer-events: none; animation: task-overlay-depart 245ms cubic-bezier(.45,0,.65,1) both; }
 
     .modal-dialog {
       height: 100%;
@@ -1382,16 +1396,11 @@ export default {
     .modal-body { min-height: 0; max-height: none; overscroll-behavior: contain; }
   }
 }
-@keyframes task-overlay-arrive { from { opacity: 0; } to { opacity: 1; } }
-@keyframes task-overlay-depart { from { opacity: 1; } to { opacity: 0; } }
-// Opacity on the inspector wrapper disables the child's backdrop blur.
-#app-container[data-background-family="glass"] .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel {
-  animation: none;
-  .modal-content { animation: task-overlay-arrive 220ms cubic-bezier(.22,.72,.24,1) both; }
-  &.task-details-leaving .modal-content { animation: task-overlay-depart 220ms cubic-bezier(.25,.65,.35,1) both; }
-}
+// The whole panel travels as an overlay. No opacity animation on the
+// wrapper: a translucent ancestor would interrupt glass backdrop sampling.
+@keyframes task-overlay-arrive { from { translate: 100% 0; } to { translate: 0 0; } }
+@keyframes task-overlay-depart { from { translate: 0 0; } to { translate: 100% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  #app-container .app-body > #toDoModal.task-details-panel,
-  #app-container[data-background-family="glass"] .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel .modal-content { animation: none; }
+  #app-container .app-body > #toDoModal.task-details-panel { animation: none; }
 }
 </style>

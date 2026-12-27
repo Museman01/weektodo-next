@@ -52,7 +52,7 @@
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger,
   .workspace-today-button, .batch-button, .inline-task-details, .todo-item-menu,
   .phone-icon, .phone-new-list, .phone-reorder-lists, .phone-list-filter-field, .custom-todo-input, .phone-week-today, .list-order-control, .list-clipboard-select,
-  .quick-add-close, .search-close, .search-filters button, .search-page-controls button,
+  .date-field-close, .sync-confirm-cancel, .quick-add-close, .search-close, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
   .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
   .quick-time .time-footer button, .weekday-grid label {
@@ -67,7 +67,7 @@
   .task-undo-notice .task-undo-apply {
     @include liquid-selected;
   }
-  .desktop-quick-add, .phone-planner .phone-add, .phone-composer .phone-save,
+  .date-field-done, .sync-confirm-approve, .desktop-quick-add, .phone-planner .phone-add, .phone-composer .phone-save,
   .quick-add .quick-add-submit, .batch-form button[type="submit"],
   .quick-add-chip.is-active {
     @include liquid-primary;
@@ -110,8 +110,8 @@
   .planner-date-popover button, .planner-select-list button, .search-result, .quick-time .time-options button {
     &:hover:not(:disabled), &[aria-selected="true"], &[aria-pressed="true"] { @include liquid-selected; }
   }
-  .quick-add-title, .quick-add-destination select, .search-field,
-  .phone-composer #phone-draft, .batch-form input[type="date"], .quick-time .time-fields input,
+  .quick-add-title, .quick-add-destination .planner-select-trigger, .search-field,
+  .phone-composer #phone-draft, .date-field-entry input, .quick-time .time-fields input,
   #toDoModal .task-title-editor, #toDoModal #new-sub-task, #toDoModal .todo-description-textarea {
     background: var(--liquid-control-wash), var(--liquid-input);
     border-color: var(--liquid-control-line);
@@ -148,7 +148,7 @@
    sheet shape/design. Use backdrop blur, not element opacity, so foreground
    text and icons remain sharp even when task rows are visible behind a sheet. */
 #app-container[data-week-background][data-background-family="glass"] {
-  .quick-add, .global-search, .phone-composer, .list-clipboard-dialog {
+  .quick-add, .global-search, .phone-composer, .list-clipboard-dialog, .app-date-dialog, .sync-confirm-dialog {
     @include liquid-panel;
     -webkit-backdrop-filter: var(--liquid-floating-filter);
     backdrop-filter: var(--liquid-floating-filter);
@@ -182,7 +182,7 @@
     -webkit-backdrop-filter: var(--liquid-hover-filter);
     backdrop-filter: var(--liquid-hover-filter);
   }
-  .quick-add::backdrop, .global-search::backdrop, .phone-composer::backdrop, .list-clipboard-dialog::backdrop {
+  .app-native-dialog::backdrop {
     background: color-mix(in srgb, var(--week-ink) 8%, transparent);
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
@@ -245,6 +245,20 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
     filter: none !important;
   }
 }
+// Same frosted underlay for the custom destination menu in quick add.
+#app-container[data-background-family="glass"] .quick-add {
+  :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-submit) {
+    transition: filter 180ms var(--motion-standard);
+  }
+  &:has(.quick-add-destination .planner-select[data-picker-open], .quick-add-destination .anchored-menu-leave-active) {
+    :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-submit) { filter: blur(5px); }
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  #app-container[data-background-family="glass"] .quick-add :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-submit) {
+    filter: none !important;
+  }
+}
 // Without backdrop filtering, prioritize legibility over see-through text.
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   #app-container[data-background-family="glass"] {
@@ -266,13 +280,13 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
   #app-container[data-week-background][data-background-family="glass"] {
     .modal-content, #toDoModal.narrow-task .modal-content, #welcomeModal .modal-content,
     #configModal .week-settings-surface, .quick-add, .global-search, .phone-composer,
-    .list-clipboard-dialog, .dropdown-menu, .modal-content .dropdown-menu, .planner-date-popover,
+    .list-clipboard-dialog, .app-date-dialog, .sync-confirm-dialog, .dropdown-menu, .modal-content .dropdown-menu, .planner-date-popover,
     .planner-select-list, .task-undo-notice, .quick-time, .toast, #todo-item-active.task-pill {
       background-image: none; background-color: var(--week-floor) !important;
       box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none;
       transition: none !important;
     }
-    .quick-add::backdrop, .global-search::backdrop, .phone-composer::backdrop, .list-clipboard-dialog::backdrop {
+    .app-native-dialog::backdrop {
       background: rgba(0,0,0,.4); backdrop-filter: none; -webkit-backdrop-filter: none;
     }
   }

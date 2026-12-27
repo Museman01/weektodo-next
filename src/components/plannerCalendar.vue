@@ -21,7 +21,7 @@
         </div>
         <div class="planner-date-grid" @keydown="keyDays">
           <button v-for="day in days" :key="day.key" type="button" :data-day="day.key"
-            :disabled="day.outside" :aria-label="dateLabel(day.date)"
+             :disabled="day.outside || !allowed(day.date)" :aria-label="dateLabel(day.date)"
             :aria-pressed="day.key === selectedKey" :aria-current="day.key === todayKey ? 'date' : undefined"
             @click="choose(day.date)">{{ day.date.getDate() }}</button>
         </div>
@@ -33,7 +33,7 @@
       </div>
       <footer class="planner-date-footer">
         <button v-if="inline && selectedKey" type="button" @click="choose(null)">{{ $t("ui.clear") }}</button>
-        <button type="button" @click="choose(now())">{{ $t("ui.today") }}</button>
+        <button type="button" :disabled="!allowed(now())" @click="choose(now())">{{ $t("ui.today") }}</button>
       </footer>
     </div>
     </Transition>
@@ -51,6 +51,7 @@ export default {
   props: {
     id: { type: String, required: true },
     modelValue: { type: Date, default: null },
+    minDate: { type: Date, default: null },
     iconOnly: Boolean,
     inline: Boolean,
     weekStartsOn: { type: Number, default: 1 },
@@ -135,13 +136,19 @@ export default {
     },
     retireMenu(menu) { menu.inert = true; menu.setAttribute("aria-hidden", "true"); },
     now() { return new Date(); },
+    allowed(date) {
+      if (!date || !this.minDate) return true;
+      return dayAt(date.getFullYear(),date.getMonth(),date.getDate()) >= dayAt(this.minDate.getFullYear(),this.minDate.getMonth(),this.minDate.getDate());
+    },
     dateLabel(date) { return this.format.format(date); },
     setPage(date) { this.year = date.getFullYear(); this.month = date.getMonth(); },
     toggle(event) {
       if (this.open) { this.close(true); return; }
       const today = this.now();
       this.todayKey = keyOf(today);
-      this.setPage(this.selectedKey ? this.modelValue : today);
+      const preferred = this.selectedKey ? this.modelValue : today;
+      const initial = this.allowed(preferred) ? preferred : this.minDate;
+      this.setPage(initial);
       this.mode = "days";
       this.pointerX = event?.detail > 0 ? event.clientX : null;
       this.hasOpened = true;
@@ -153,7 +160,7 @@ export default {
       }
       this.$emit("open-change", true);
       if (!this.inline) document.addEventListener("pointerdown", this.outside);
-      this.$nextTick(() => this.focusDay(this.selectedKey || this.todayKey));
+      this.$nextTick(() => this.focusDay(keyOf(initial)));
     },
     close(restore = false) {
       if (!this.open) return;
@@ -197,6 +204,7 @@ export default {
       });
     },
     choose(date) {
+      if (date && !this.allowed(date)) return;
       this.$emit("update:modelValue", date);
       if (!this.inline) this.close(true);
     },
@@ -207,6 +215,7 @@ export default {
       if (!date || !delta) return;
       event.preventDefault();
       const target = plusDay(localDate(date.split("-")), delta);
+      if (!this.allowed(target)) return;
       if (target.getFullYear() !== this.year || target.getMonth() !== this.month) {
         this.animatePage(() => this.setPage(target), Math.sign(delta), () => this.focusDay(keyOf(target)));
       } else this.focusDay(keyOf(target));

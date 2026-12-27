@@ -23,7 +23,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       await welcome.waitFor({ state: "hidden" });
     }
     const form = page.locator(".quick-add");
-    const destination = form.locator(".quick-add-destination select");
+    const destination = form.locator("#quick-add-destination");
     async function begin(title) {
       await mobile.locator(".phone-add").click();
       await form.waitFor({ state: "visible" });
@@ -43,7 +43,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     }
     await tabs.nth(0).click();
     await begin("ContextTodayUnique");
-    assert.equal(await destination.inputValue(), "date:");
+    assert.equal(await destination.getAttribute("data-selected-value"), "date:");
     await save();
     await mobile.getByText("ContextTodayUnique", { exact: true }).waitFor();
     await mobile.getByRole("button", { name: /Select tasks/i }).click();
@@ -54,8 +54,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     // Select a different date via next week, capture, then reopen that task through global search from Today.
     await mobile.locator(".phone-week-heading button").last().click();
     await begin("ContextWeekUnique");
-    assert.equal(await destination.inputValue(), "date:");
-    const pickedLabel = await destination.locator("option:checked").textContent();
+    assert.equal(await destination.getAttribute("data-selected-value"), "date:");
+    const pickedLabel = await destination.locator("span").textContent();
     await save();
     await mobile.getByText("ContextWeekUnique", { exact: true }).waitFor();
     await tabs.nth(0).click();
@@ -73,13 +73,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await mobile.locator(".phone-save").click();
     await mobile.locator(".phone-composer").waitFor({ state: "hidden" });
     await begin("ContextListTaskUnique");
-    assert.match(await destination.inputValue(), /^list:/);
-    assert.equal(await destination.locator("option:checked").textContent(), "ContextListUnique");
+    assert.match(await destination.getAttribute("data-selected-value"), /^list:/);
+    assert.equal(await destination.locator("span").textContent(), "ContextListUnique");
     await save();
     await mobile.getByText("ContextListTaskUnique", { exact: true }).waitFor();
     await begin("ContextInboxUnique tomorrow");
-    assert.equal(await destination.inputValue(), "date:");
-    await destination.selectOption("list:weektodo-inbox");
+    assert.equal(await destination.getAttribute("data-selected-value"), "date:");
+    await destination.click();await form.locator("#quick-add-destination-options").getByRole("option",{name:"Inbox",exact:true}).click();
+    assert.equal(await destination.getAttribute("data-selected-value"),"list:weektodo-inbox");
     await save();
     await search("ContextInboxUnique");
     await page.locator("#toDoModal.show").waitFor();

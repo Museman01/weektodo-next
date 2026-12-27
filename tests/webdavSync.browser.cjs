@@ -133,6 +133,28 @@ async function profile(browser) {
     assert.equal(await b.page.locator("#sync-token").inputValue(), "");
     assert.equal(await b.page.locator("#sync-auto").isChecked(), false);
     assert.equal(await b.page.evaluate(secret => Object.values(localStorage).some(value => value.includes(secret)), password), false);
+    // A real conflict must use the app confirmation, not the browser's
+    // generic dialog. Cancel leaves both snapshots intact.
+    await a.page.locator("#sync-auto").uncheck();
+    await setTask(a.page, "new server revision");
+    await a.page.getByRole("button", {name:"Sync now"}).click();
+    await status(a.page,"Tasks saved to the server.");
+    await b.page.locator("#sync-token").fill(password);
+    await setTask(b.page, "conflicting device draft");
+    await b.page.getByRole("button",{name:"Sync now"}).click();
+    await status(b.page,"The device and server copies differ.");
+    const use=b.page.getByRole("button",{name:"Use server tasks",exact:true});
+    assert.ok(await use.isDisabled());
+    await Promise.all([b.page.waitForEvent("download"),b.page.getByRole("button",{name:"Download device backup",exact:true}).click()]);
+    assert.ok(await use.isEnabled());await use.click();
+    const confirm=b.page.locator(".sync-confirm-dialog");await confirm.waitFor({state:"visible"});
+    await confirm.getByRole("button",{name:"Cancel",exact:true}).click();await confirm.waitFor({state:"hidden"});
+    assert.equal(await readTask(b.page),"conflicting device draft");
+    assert.equal(remote.tasks["sync-test"][0].text,"new server revision");
+    await b.page.locator(".sync-settings .sync-actions").last().getByRole("button",{name:"Use server tasks",exact:true}).click();
+    await confirm.waitFor({state:"visible"});
+    await Promise.all([b.page.waitForNavigation({waitUntil:"domcontentloaded"}),confirm.getByRole("button",{name:"Use server tasks",exact:true}).click()]);
+    assert.equal(await readTask(b.page),"new server revision");
     assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
     console.log("WebDAV UI: two profiles, automatic upload, incoming review, manual download, session-only credentials", { reads, writes });
   } finally { await browser.close(); }

@@ -1,7 +1,7 @@
 <template>
   <div ref="root" class="planner-select" :data-picker-open="open ? '' : undefined" @keydown="onKey">
     <button ref="trigger" :id="id" class="planner-select-trigger" type="button"
-      :aria-label="label + ': ' + selectedLabel" :aria-expanded="open" aria-haspopup="listbox"
+      :aria-label="label + ': ' + selectedLabel" :aria-expanded="open" aria-haspopup="listbox" :data-selected-value="modelValue"
       :aria-controls="open ? id + '-options' : undefined" :disabled="disabled" @click="toggle">
       <span>{{ selectedLabel }}</span><i class="bi-chevron-down" aria-hidden="true"></i>
     </button>
@@ -9,7 +9,7 @@
     <div v-if="hasOpened" v-show="open" ref="list" :id="id + '-options'" class="planner-select-list" :class="{ 'opens-up': above }"
       :style="{ '--picker-cap': maxHeight + 'px' }" role="listbox" :aria-label="label">
       <button v-for="(option,index) in options" :key="option.value" type="button" role="option"
-        :aria-selected="option.value === modelValue" tabindex="-1" @focus="active = index" @click="select(option)">
+        :aria-selected="option.value === modelValue" :data-value="option.value" tabindex="-1" @focus="active = index" @click="select(option)">
         <i class="bi-check2" aria-hidden="true"></i><span>{{ option.label }}</span>
       </button>
     </div>
@@ -31,17 +31,21 @@ export default {
   computed: {
     selectedLabel() { return this.options.find(o => o.value === this.modelValue)?.label || this.options[0]?.label || ""; },
   },
+  watch: { disabled(value) { if (value) this.close(false); } },
   mounted() {
     document.addEventListener("pointerdown", this.outside, true);
     document.addEventListener("hide.bs.modal", this.hideAncestor, true);
     document.addEventListener("hide.bs.dropdown", this.hideDropdown, true);
     window.addEventListener("resize", this.position);
+    this.nativeDialog = this.$refs.root.closest("dialog");
+    this.nativeDialog?.addEventListener("close", this.closeWithoutFocus);
   },
   beforeUnmount() {
     document.removeEventListener("pointerdown", this.outside, true);
     document.removeEventListener("hide.bs.modal", this.hideAncestor, true);
     document.removeEventListener("hide.bs.dropdown", this.hideDropdown, true);
     window.removeEventListener("resize", this.position);
+    this.nativeDialog?.removeEventListener("close", this.closeWithoutFocus);
   },
   methods: {
     prepareMenu(menu) {
@@ -61,10 +65,11 @@ export default {
     hideDropdown(event) {
       if (this.open && event.target.parentElement?.contains(this.$refs.root)) this.close(false);
     },
+    closeWithoutFocus() { this.close(false); },
     position() {
       if (!this.open) return;
       const r = this.$refs.root.getBoundingClientRect();
-      const scroll = this.$refs.root.closest(".settings-content, .modal-body");
+      const scroll = this.$refs.root.closest(".settings-content, .welcome-step-content, .modal-body, dialog");
       const viewport = scroll?.getBoundingClientRect();
       const above = r.top - Math.max(0, viewport?.top ?? 0) - 9;
       const below = Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight) - r.bottom - 9;
@@ -84,7 +89,7 @@ export default {
     close(restore) {
       this.open = false;
       this.prefix = "";
-      if (restore) this.$refs.trigger.focus({ preventScroll: true });
+      if (restore) this.$refs.trigger?.focus({ preventScroll: true });
     },
     focusOption(index) {
       if (!this.open || !this.options.length) return;

@@ -3,16 +3,8 @@
     <h4>{{ $t("welcome.welcome") }}</h4>
     <div class="settings-card">
           <label for="wizard-language" class="form-label">{{ $t("settings.language") }}</label>
-          <select
-            id="wizard-language"
-            class="form-select"
-            v-model="language"
-            @change="changeLanguage"
-          >
-            <option v-for="option in interfaceLanguages" :key="option.id" :value="option.id">
-              {{ option.name }}
-            </option>
-          </select>
+          <planner-select id="wizard-language" :label="$t('settings.language')" :model-value="language"
+            :options="languageOptions" @update:model-value="changeLanguage" />
     </div>
   </div>
   <div class="d-flex btn-footer mt-3">
@@ -27,11 +19,14 @@
 </template>
 
 <script>
+import plannerSelect from "../../components/plannerSelect.vue";
 import { interfaceLanguages } from "../../helpers/interfaceLanguage.mjs";
 import configRepository from "../../repositories/configRepository";
 
 export default {
   name: "languageView",
+  components: { plannerSelect },
+  computed: { languageOptions() { return this.interfaceLanguages.map(option => ({ value: option.id, label: option.name })); } },
   data() {
     return {
       interfaceLanguages,
@@ -40,7 +35,8 @@ export default {
     };
   },
   methods: {
-    changeLanguage: function () {
+    changeLanguage: function (value) {
+      this.language = value;
       this.$nextTick(function () {
         this.$store.commit("updateConfig", { val: this.language, key: "language" });
         configRepository.update(this.$store.getters.config);
