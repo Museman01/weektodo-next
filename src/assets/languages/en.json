@@ -477,6 +477,12 @@
     "addNotes": "Add notes",
     "editSubTask": "Edit subtask",
     "addWithDetails": "Add task and edit details",
+    "repeatOn": "Repeat on",
+    "repeatIntervalError": "Enter a positive whole-number interval.",
+    "repeatWeekdayError": "Choose at least one weekday.",
+    "repeatMonthDayError": "Enter comma-separated days from 1 to 31 (negative days count from month end).",
+    "repeatCountError": "Enter a positive whole-number count.",
+    "repeatEndDateError": "Choose an end date on or after the task date.",
     "repeatFrequency": "Repeat frequency",
     "repeatEnd": "End repetition",
     "emptyRecurring": "No repeating tasks match this filter."

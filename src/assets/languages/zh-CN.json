@@ -477,6 +477,12 @@
     "addNotes": "添加备注",
     "editSubTask": "编辑子任务",
     "addWithDetails": "添加任务并填写详情",
+    "repeatOn": "重复日期",
+    "repeatIntervalError": "请输入大于零的整数间隔。",
+    "repeatWeekdayError": "请至少选择一个星期。",
+    "repeatMonthDayError": "请输入逗号分隔的 1 至 31 日（负数表示从月末倒数）。",
+    "repeatCountError": "请输入大于零的整数次数。",
+    "repeatEndDateError": "请选择不早于任务日期的结束日期。",
     "repeatFrequency": "重复周期",
     "repeatEnd": "结束重复",
     "emptyRecurring": "没有符合条件的重复任务。"
