@@ -34,15 +34,14 @@ mkdir -p ~/weektodo-next
 cd ~/weektodo-next
 curl -fLO "$BASE/$PACKAGE"
 curl -fLO "$BASE/$PACKAGE.sha256"
-sha256sum -c "$PACKAGE.sha256"
-unzip -q "$PACKAGE" -d "$VERSION"
+sha256sum -c "$PACKAGE.sha256" && unzip -q "$PACKAGE" -d "$VERSION"
 ```
 
 ### 2. Choose a hosting method
 
 **Option A — Docker**
 
-With Docker installed, run the web package in an Nginx container:
+With [Docker](https://docs.docker.com/engine/install/) installed, run the web package in an Nginx container:
 
 ```sh
 docker run -d \
@@ -80,7 +79,7 @@ tasks.example.com {
 }
 ```
 
-For either option, replace `tasks.example.com` with your own domain, point its DNS records at your server, and enable HTTPS. Caddy can handle certificates automatically when ports 80 and 443 are reachable. Open your domain in a browser to start planning; HTTPS also enables installation and offline use in supported browsers.
+For either option, replace `tasks.example.com` with your own domain, point its DNS records at your server, and enable HTTPS. If using Caddy as a system service, add the corresponding block to `/etc/caddy/Caddyfile`, then run `sudo systemctl reload caddy`. Caddy can handle certificates automatically when ports 80 and 443 are reachable. Open your domain in a browser to start planning; HTTPS also enables installation and offline use in supported browsers.
 
 ### Updates and data
 
