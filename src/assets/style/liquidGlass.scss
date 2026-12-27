@@ -179,6 +179,7 @@
     background: color-mix(in srgb, var(--week-ink) 8%, transparent);
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
+  .app-native-dialog:not([open])::backdrop { background-color: transparent; }
   .modal-footer .btn, .recurring-close, .about-close, .tips-categories button,
   .help-modes button, .about-credits, .tips-content, .guide-step {
     @include liquid-control;
@@ -195,6 +196,23 @@ body:has(#app-container[data-background-family="glass"]) .modal-backdrop.show {
 }
 body:has(#app-container[data-background-family="glass"]) .modal-backdrop.fade::before {
   background: rgba(21, 36, 46, .09);
+}
+// A fractional-opacity ancestor becomes a backdrop root. Fade the glass
+// surface instead of the entire Bootstrap wrapper, so background blur does
+// not suddenly vanish at the first/last frame.
+#app-container[data-week-background][data-background-family="glass"] {
+  .modal.fade:not(.task-details-panel), .modal.fade.show:not(.task-details-panel) { opacity: 1; }
+  .modal.fade:not(.task-details-panel) .modal-content {
+    opacity: 0;
+    transition: opacity var(--dialog-leave) var(--dialog-leave-curve);
+  }
+  .modal.fade.show:not(.task-details-panel) .modal-content {
+    opacity: 1;
+    transition: opacity var(--dialog-arrive) var(--dialog-fade-curve);
+  }
+  // The calendar header is above a decorative canvas, not task text. Avoid
+  // switching its backdrop filter off then on when an anchored menu closes.
+  .weekly-to-do-header { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 // Without backdrop filtering, prioritize legibility over see-through text.
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

@@ -185,7 +185,7 @@
     </div>
 
     <list-clipboard ref="listClipboard" />
-    <dialog ref="composer" class="phone-composer" @close="draft = ''" aria-labelledby="phone-composer-title">
+    <dialog ref="composer" class="phone-composer app-native-dialog" @close="draft = ''" aria-labelledby="phone-composer-title">
       <form @submit.prevent="saveDraft">
         <div class="phone-composer-heading">
           <h2 id="phone-composer-title">{{ $t(mode === 'rename' ? 'phone.renameList' : 'phone.newList') }}</h2>
