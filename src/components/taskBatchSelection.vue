@@ -3,7 +3,11 @@
   <div v-if="enabled && (active || (!menuEntry && tasks.some(eligible)))" class="batch-controls" @keydown.esc.stop="cancel">
     <button v-if="!active" ref="start" type="button" class="batch-button batch-start" @click="begin"><i class="bi-check2-square" aria-hidden="true"></i>{{ $t("batch.select") }}</button>
     <form v-else class="batch-form app-state-in" @submit.prevent="move">
-      <span role="status">{{ $t("batch.count", { count: indexes.length }) }}</span>
+      <div class="batch-selection-tools">
+        <span role="status" aria-atomic="true">{{ $t("batch.count", { count: indexes.length }) }}</span>
+        <button ref="selectPending" type="button" class="batch-button" :aria-disabled="!canSelectPending || pending ? 'true' : undefined" @click="selectAllPending">{{ $t("batch.selectPending") }}</button>
+        <button type="button" class="batch-button" :aria-disabled="!indexes.length || pending ? 'true' : undefined" @click="clearSelection">{{ $t("batch.clear") }}</button>
+      </div>
       <label>
         <span class="visually-hidden">{{ $t("batch.destination") }}</span>
         <input ref="dateInput" v-model="date" type="date" required :disabled="pending" />
@@ -30,6 +34,7 @@ export default {
   data: () => ({ active: false, selected: [], date: "", pending: false, error: false, press: null, suppressClick: false }),
   computed: {
     indexes() { return this.tasks.flatMap((task, i) => this.eligible(task) && this.selected.includes(task) ? [i] : []); },
+    canSelectPending() { return this.tasks.some(task => this.eligible(task) && !task.checked && !this.selected.includes(task)); },
     validDate() {
       return moment(this.date, "YYYY-MM-DD", true).isValid() && this.date.replaceAll("-", "") !== this.id;
     },
@@ -81,7 +86,10 @@ export default {
     begin() {
       this.active = true;
       this.date = moment(this.id, "YYYYMMDD").add(1, "day").format("YYYY-MM-DD");
-      if (this.menuEntry) this.$nextTick(() => this.$refs.dateInput?.focus());
+      this.$nextTick(() => {
+        if (this.canSelectPending) this.$refs.selectPending?.focus();
+        else this.$refs.dateInput?.focus();
+      });
     },
     returnFocus() {
       this.$nextTick(() => {
@@ -94,6 +102,13 @@ export default {
       if (this.pending) return;
       this.reset();
       this.returnFocus();
+    },
+    selectAllPending() {
+      if (this.pending || !this.canSelectPending) return;
+      this.selected = this.tasks.filter(task => this.eligible(task) && (!task.checked || this.selected.includes(task)));
+    },
+    clearSelection() {
+      if (!this.pending) this.selected = [];
     },
     toggle(task) {
       if (this.pending || !this.eligible(task)) return;
@@ -133,6 +148,9 @@ export default {
 .batch-controls { margin-block: 4px 8px; color: inherit; }
 .batch-button.batch-start { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding-inline: 13px; color: var(--week-primary, #377295); font-weight: 600; }
 .batch-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.batch-selection-tools { display: flex; flex: 1 0 100%; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.batch-selection-tools [role="status"] { font-weight: 600; }
+.batch-button[aria-disabled="true"] { opacity: .52; cursor: default; }
 .batch-form p { margin: 0; width: 100%; }
 .batch-button, input {
   border: 1px solid var(--week-line, #8796a3); border-radius: 8px;

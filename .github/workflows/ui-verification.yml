@@ -38,4 +38,5 @@ jobs:
           node tests/plannerResponsive.browser.cjs || failed=1
           node tests/plannerWorkload.browser.cjs || failed=1
           node tests/plannerFocus.browser.cjs || failed=1
+          node tests/plannerBatch.browser.cjs || failed=1
           exit "$failed"
