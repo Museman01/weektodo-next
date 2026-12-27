@@ -57,6 +57,25 @@ const zh=["月光","翡翠","琥珀","烟晶","蔷薇"];
      signature.push(ui);
     }
     for(const prop of ["coat","filter","rail","surface"])assert.equal(new Set(signature.map(s=>s[prop])).size,5,prop);
+    if(!mobile) {
+     // The painted glass header has a translucent surface instead of the
+     // bright bloom. Test the actual computed colors, not just palette roles.
+     for(const id of ["glassClear","glassSilk","glassPrism","glassFrost","glassDusk",...ids]){
+      await select(id);
+      const header=await page.locator(".day-header[aria-current=date]").evaluate(el=>{
+       const rgb=color=>{const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data]};
+       const root=getComputedStyle(document.querySelector("#app-container"));
+       const bg=rgb(getComputedStyle(el).backgroundColor),canvas=rgb(root.getPropertyValue("--week-canvas").trim());
+       const composite=bg.slice(0,3).map((n,i)=>n*bg[3]/255+canvas[i]*(1-bg[3]/255));
+       const lum=arr=>arr.slice(0,3).map(c=>c/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+       const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+       return {date:ratio(lum(rgb(getComputedStyle(el.querySelector(".day-date")).color)),lum(composite)),
+        action:ratio(lum(rgb(getComputedStyle(el.querySelector(".list-menu-button")).color)),lum(composite)),
+        title:ratio(lum(rgb(getComputedStyle(el.querySelector(".day-name")).color)),lum(composite))};
+      });
+      for(const [label,value] of Object.entries(header))assert.ok(value>=4.5,id+" "+dark+" "+label+" "+value);
+     }
+    }
    }
    // Change locale through settings; the last selected finish must remain after reload.
    if(mobile)await settings.locator(".settings-back").click();

@@ -129,15 +129,15 @@
           <section class="task-subtasks-section" aria-labelledby="task-subtasks-label">
           <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
           <ul class="sub-tasks">
-            <li v-for="(subTask, index) in todo.subTaskList" :key="index" class="sub-task">
+            <li v-for="(subTask, index) in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
               <div v-show="!subTask.editing" draggable="true" @dragstart="startDrag($event, index)" @dragover.prevent>
                 <div class="task-subtask-row" :class="{ checked: subTask.checked }">
                   <div class="task-subtask-completion">
-                  <input class="form-check-input task-subtask-check" type="checkbox" v-model="subTask.checked"
-                    :id="'sub-task-' + index" :aria-label="narrowTask ? $t('pwa.completeTask', { task: subTask.text }) : undefined" @change="onSubtaskCheckbox(index, $event)" />
-                  <label v-if="narrowTask" class="task-subtask-hit" :for="'sub-task-' + index" aria-hidden="true"></label>
+                  <input class="form-check-input task-subtask-check" type="checkbox" :checked="subTask.checked"
+                    :id="subtaskKey(subTask)" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
+                  <label v-if="narrowTask" class="task-subtask-hit" :for="subtaskKey(subTask)" aria-hidden="true"></label>
                   </div>
-                  <label v-if="!narrowTask" class="form-check-label" :for="'sub-task-' + index"
+                  <label v-if="!narrowTask" class="form-check-label" :for="subtaskKey(subTask)"
                     @dragenter.self="onDragenter($event)" @dragleave.self="onDragleave($event)"
                     @drop="onDrop($event, index)" @dragover.prevent>
                     <span v-html="linkifyText(subTask.text)"></span>
@@ -161,7 +161,7 @@
               <div v-show="subTask.editing" class="task-subtask-edit" @focusout="leaveSubtaskEditor($event, index)">
                 <input :aria-label="$t('todoDetails.editSubTask')" v-model="subTask.text"
                   @keydown.enter="finishSubTask($event, index)" @keydown.esc.stop="cancelEditSubTask(index)"
-                  :ref="'subTaskEdit' + index" class="edit-sub-task" />
+                  :ref="subtaskKey(subTask) + '-edit'" class="edit-sub-task" />
                 <button v-if="narrowTask" class="task-editor-action" type="button"
                   :aria-label="$t('ui.remove')" @pointerdown.prevent @click="removeMobileSubtask(index)">
                   <i class="bi-trash" aria-hidden="true"></i>
@@ -226,9 +226,10 @@ import repeatingEventHelper from "../../helpers/repeatingEvents.js";
 import repeatingEventRepository from "../../repositories/repeatingEventRepository";
 import comfirmModal from "../../components/comfirmModal.vue";
 import linkifyStr from 'linkify-string';
-import ClickHandler from "@manuelernestog/click-handler";
 import tasksHelper from "../../helpers/tasksHelper";
 import descriptionTextArea from './descriptionTextArea.vue'
+
+let nextDetailSubtaskKey = 0;
 
 export default {
   name: "toDoModal",
@@ -265,7 +266,7 @@ export default {
       showingCalendar: true,
       loadingView: false,
       options: { target: '_blank', defaultProtocol: 'https' },
-      clickhandler: new ClickHandler(),
+      subtaskKeys: new WeakMap(),
     }
   },
   props: {
@@ -539,11 +540,16 @@ export default {
       this.$refs["newSubTask"].blur();
     },
     editSubTask: function (index) {
-      this.todo.subTaskList[index].editing = true;
-      this.$nextTick(function () {
-        this.$refs["subTaskEdit" + index][0].focus();
-        this.$refs["subTaskEdit" + index][0].select();
-        this.tempSubTask = this.todo.subTaskList[index].text;
+      const task = this.todo.subTaskList[index];
+      if (!task) return;
+      task.editing = true;
+      this.tempSubTask = task.text;
+      const key = this.subtaskKey(task) + "-edit";
+      this.$nextTick(() => {
+        const input = this.$refs[key]?.[0];
+        if (!task.editing || !this.todo.subTaskList.includes(task) || !input) return;
+        input.focus();
+        input.select();
       });
     },
     doneEditSubTask: function (index) {
@@ -558,8 +564,10 @@ export default {
       event.currentTarget.blur();
     },
     cancelEditSubTask: function (index) {
-      this.todo.subTaskList[index].text = this.tempSubTask;
-      this.$refs["subTaskEdit" + index][0].blur();
+      const task = this.todo.subTaskList[index];
+      if (!task) return;
+      task.text = this.tempSubTask;
+      this.$refs[this.subtaskKey(task) + "-edit"]?.[0]?.blur();
     },
     commitTitle(event) {
       if (event.isComposing) return;
@@ -598,24 +606,55 @@ export default {
       event.target.parentElement.classList.remove("drag-hover");
       this.updateTodo(false);
     },
-    onSubtaskCheckbox(index, event) {
-      if (event.target.checked) completionCue(event.target);
-      const subtask = this.todo.subTaskList[index];
-      if (shouldCompleteParent(this.todo, subtask)) {
+    subtaskKey(task) {
+      if (!this.subtaskKeys.has(task)) this.subtaskKeys.set(task, "detail-subtask-" + ++nextDetailSubtaskKey);
+      return this.subtaskKeys.get(task);
+    },
+    onSubtaskCheckbox(subtask, event) {
+      const origin = event.currentTarget;
+      const task = this.todo;
+      const list = task.subTaskList;
+      const index = list?.indexOf(subtask) ?? -1;
+      if (!this.currentTaskList() || index < 0) {
+        origin.checked = !!subtask.checked;
+        return;
+      }
+      const keyboard = document.activeElement === origin && origin.matches(":focus-visible");
+      subtask.checked = origin.checked;
+      let next = subtask;
+      if (subtask.checked) {
+        completionCue(origin);
+        if (this.moveSubtaskToBotttom) {
+          next = list.slice(index + 1).find(child => !child.checked) ||
+            list.slice(0, index).reverse().find(child => !child.checked) || subtask;
+          list.push(list.splice(index, 1)[0]);
+        }
+      }
+      // A completion is immediate and bound to its actual object. The
+      // explicit edit action stays separate, so rapid completions cannot
+      // trigger a delayed edit or persist the wrong child after reordering.
+      if (shouldCompleteParent(task, subtask)) {
         this.saveTextEdits();
-        const task = this.todo;
         const tasks = this.$store.getters.todoLists[task.listId];
         const parentIndex = tasks?.indexOf(task) ?? -1;
         const before = taskPosition(tasks, parentIndex);
         if (before) {
-          if (this.moveSubtaskToBotttom) task.subTaskList.push(task.subTaskList.splice(index, 1)[0]);
           this.$store.commit("checkTodo", { toDoListId: task.listId, index: parentIndex });
-          this.applyTaskCheckbox(event.target, before);
-          return;
-        }
+          this.applyTaskCheckbox(origin, before);
+        } else this.updateTodo(false);
+      } else this.updateTodo(false);
+      if (keyboard) {
+        const key = this.subtaskKey(next);
+        this.$nextTick(() => {
+          // Don't steal focus if it has already moved to another control.
+          if (![origin, document.body].includes(document.activeElement)) return;
+          const target = document.getElementById(key);
+          if (this.$refs.taskDialog?.contains(target) && target.getClientRects().length) {
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        });
       }
-      if (this.narrowTask) this.changeSubTask(index);
-      else this.changeSubTaskClickhandler(index);
     },
     onTaskCheckbox(event) {
       this.saveTextEdits();
@@ -839,15 +878,6 @@ export default {
     changeRepeatingEvent(repeatingEvent) {
       this.closeExtraTool();
       this.todo.repeatingEvent = repeatingEvent;
-      this.updateTodo(false);
-    },
-    changeSubTaskClickhandler: function (index) {
-      this.clickhandler.handle(function () { this.changeSubTask(index) }.bind(this), function () { this.editSubTask(index) }.bind(this), index);
-    },
-    changeSubTask: function (index) {
-      if (this.todo.subTaskList[index].checked && this.moveSubtaskToBotttom) {
-        this.todo.subTaskList.push(this.todo.subTaskList.splice(index, 1)[0]);
-      }
       this.updateTodo(false);
     },
     linkifyText: function (text) {

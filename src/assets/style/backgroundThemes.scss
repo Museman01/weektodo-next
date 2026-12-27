@@ -235,6 +235,9 @@ $canvas-dither: url("~@/assets/style/gradient-dither.png");
 
     .weekly-to-do-header:has(.today-date) {
       background-color: var(--glass-surface);
+      // The glass header uses the surface tint, not the bright bloom.
+      // Its date and overflow action must therefore use the surface ink.
+      color: var(--week-ink);
       box-shadow: inset 0 1px 0 var(--glass-reflection), inset 0 -2px 0 var(--week-primary);
     }
 
