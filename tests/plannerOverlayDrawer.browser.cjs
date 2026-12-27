@@ -119,7 +119,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     assert.ok(hover.parts.every(p=>p.right<=hover.menu.right-hover.menu.w+1&&p.bottom<=hover.meta.bottom+1),JSON.stringify(hover));
     const sameTarget=await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest(".todo-item-menu"),{x:row.menu.right-row.menu.w/2,y:(await item.boundingBox()).y+row.menu.y+row.menu.h/2});
     assert.ok(sameTarget);
-    await page.mouse.move(0,0);await active.waitFor({state:"hidden"});
+    await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
     console.log("Matching inline/hover metadata",width,compact?"compact":"wrapped",Math.round(row.title.w),row.parts.map(p=>p.text));
    }
   }
