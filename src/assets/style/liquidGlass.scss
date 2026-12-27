@@ -175,3 +175,14 @@
 @media print {
   #app-container[data-background-family="glass"] .desktop-planner .task-pill { background: transparent; box-shadow: none; }
 }
+
+/* The desktop inspector has a stronger layout selector than the regular
+   dialog. Preserve its side-cast shadow and add the same subtle inset rim. */
+#app-container[data-background-family="glass"] .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel .modal-content {
+  box-shadow: var(--liquid-control-rim), -4px 0 20px var(--glass-shadow);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #app-container[data-background-family="glass"] .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel .modal-content {
+    box-shadow: none;
+  }
+}
