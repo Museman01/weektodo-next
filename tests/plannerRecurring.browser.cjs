@@ -12,15 +12,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await welcome.getByRole("button",{name:"Start planning"}).click();
   await welcome.waitFor({state:"hidden"});
   const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add");
+  await mobile.locator(".phone-add").waitFor();
+  await mobile.locator(".phone-dock-destinations button").nth(0).click();
   await mobile.locator(".phone-add").click();
+  assert.equal(await form.locator(".quick-add-destination select").inputValue(),"date:");
   await form.locator("#quick-add-title").fill("CustomRepeatTest");
   await form.locator(".quick-add-submit").click();await form.waitFor({state:"hidden"});
   await mobile.getByRole("button",{name:/CustomRepeatTest/}).click();
   const modal=page.locator("#toDoModal");
   await modal.waitFor({state:"visible"});
+  await modal.locator(".task-title-display").getByText("CustomRepeatTest",{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector("#toDoModal")?.contains(document.activeElement));
   async function openRepeat() {
     await modal.locator("#btnTaskOptionMenu").click();
-    await modal.getByRole("button",{name:"Recurring tasks",exact:true}).click();
+    await modal.locator(".dropdown-menu.show").getByText("Recurring tasks",{exact:true}).click({timeout:10000}).catch(async e=>{console.log("Task menu state",await modal.innerText(),errors);throw e;});
     const panel=modal.locator(".task-extra-panel");
     await panel.waitFor({state:"visible"});return panel;
   }
