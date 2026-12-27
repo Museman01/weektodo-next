@@ -13,13 +13,47 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   async function add(text){await entry.fill(text);await entry.press("Enter");await today.getByText(text,{exact:true}).waitFor();}
   async function open(text){const b=today.locator(".inline-todo-item").filter({hasText:text}).locator(".inline-task-details");await b.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});}
   await add("Existing task");await open("Existing task");
-  await add("New task from background");
+  const listId=(await today.getAttribute("id")).slice(4);
+  const newChild=modal.locator("#new-sub-task");
+  const savedTask=async name=>page.evaluate(({listId,name})=>new Promise((resolve,reject)=>{
+   const request=indexedDB.open("weekToDo",4);request.onerror=()=>reject(request.error);
+   request.onsuccess=()=>{const db=request.result,query=db.transaction("todo_lists").objectStore("todo_lists").get(listId);
+    query.onsuccess=()=>{const value=query.result?.find(task=>task.text===name);db.close();resolve(value||null)};
+    query.onerror=()=>{db.close();reject(query.error)};
+   };
+  }),{listId,name});
+  for(const child of ["Original child","Another child"]){
+   await newChild.fill(child);await newChild.press("Enter");
+   await modal.getByText(child,{exact:true}).waitFor();
+  }
+  for(let n=0;n<30;n++){if((await savedTask("Existing task"))?.subTaskList.length===2)break;await page.waitForTimeout(50);}
+  assert.equal((await savedTask("Existing task")).subTaskList.length,2);
+  const childRow=label=>modal.locator(".sub-task").filter({has:page.getByText(label,{exact:true})});
+  await childRow("Original child").getByRole("button",{name:"Edit subtask",exact:true}).click();
+  const editor=modal.locator(".edit-sub-task:visible");
+  await editor.fill("Uncommitted child draft");
+  assert.equal((await savedTask("Existing task")).subTaskList[0].text,"Original child");
+  // Trigger the real background append handler without moving keyboard focus
+  // out of the editor; it replaces the persisted list with new task objects.
+  await entry.evaluate(el=>{el.value="New task from background";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));});
+  await today.getByText("New task from background",{exact:true}).waitFor();
+  await editor.waitFor({state:"visible"});
+  await page.waitForFunction(()=>document.activeElement?.classList.contains("edit-sub-task"));
+  assert.equal(await editor.inputValue(),"Uncommitted child draft");
+  const saved=await savedTask("Existing task");assert.equal(saved.subTaskList[0].text,"Original child");assert.equal(saved.subTaskList[0].editing,false);
+  await editor.press("Escape");await childRow("Original child").waitFor();
+  await page.waitForFunction(()=>document.activeElement?.classList.contains("task-subtask-check"));
+  assert.equal((await savedTask("Existing task")).subTaskList[0].text,"Original child");
+  await childRow("Original child").getByRole("button",{name:"Edit subtask",exact:true}).click();
+  await editor.fill("Saved renamed child");await editor.press("Enter");
+  await childRow("Saved renamed child").waitFor();
   await title.waitFor({state:"visible"});assert.equal(await title.inputValue(),"Existing task");
   await title.fill("Renamed existing task");await title.press("Enter");
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   await page.reload();await today.getByText("Renamed existing task",{exact:true}).waitFor();
   await today.getByText("New task from background",{exact:true}).waitFor();
   await open("Renamed existing task");
+  await childRow("Saved renamed child").waitFor();assert.equal(await childRow("Another child").count(),1);
   // Leave a pending new subtask draft, then clear its list from the background.
   await modal.locator("#new-sub-task").fill("Must not resurrect");
   const header=today.locator(".weekly-to-do-header");await header.locator(".list-menu-button").click();
@@ -33,7 +67,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.waitForFunction(()=>!document.querySelector(".day-header[aria-current=date]")?.closest(".to-do-list-container")?.querySelector(".loading-spinner"));
   assert.equal(await today.locator(".inline-todo-item").count(),0);
   assert.deepEqual(errors,[]);
-  console.log("Overlay drawer rebinds uniquely after background append, preserves new and renamed tasks, closes safely after clear, and never resurrects deleted rows on reload.");
+  console.log("Overlay drawer rebinds uniquely after background append, preserves an isolated child draft and focus, cancels without persisting it, saves explicit edits, closes safely after clear, and never resurrects deleted rows on reload.");
   await ctx.close();
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

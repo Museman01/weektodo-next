@@ -64,6 +64,7 @@ async function focused(locator){
    if(mobile) await modal.locator(".task-add-subtask").click();
    await modal.locator("#new-sub-task").fill("Clipboard subtask");
    await modal.locator("#new-sub-task").press("Enter");
+   await modal.locator("#new-sub-task").fill("Pending clipboard child");
    if(mobile) await modal.locator(".task-note-summary").click();
    await modal.locator("#task-note-field").fill("Private note");
    await trigger.click();await menu.waitFor({state:"visible"});
@@ -74,6 +75,7 @@ async function focused(locator){
    assert.match(copied,/Menu keyboard test/);
    assert.match(copied,/Private note/);
    assert.match(copied,/Clipboard subtask/);
+   assert.match(copied,/Pending clipboard child/);
    await page.evaluate(()=>Object.defineProperty(navigator.clipboard,"writeText",{configurable:true,value:()=>Promise.reject(new DOMException("Denied","NotAllowedError"))}));
    await trigger.click();await menu.waitFor({state:"visible"});
    await menu.getByRole("menuitem",{name:"Copy",exact:true}).click();
@@ -92,10 +94,17 @@ async function focused(locator){
    await fallback.getByRole("button",{name:"Close",exact:true}).click();
    await fallback.waitFor({state:"hidden"});await focused(trigger);
    await page.waitForFunction(el=>el.value==="",await area.elementHandle());
+   if(mobile && await modal.locator(".task-add-subtask").isVisible()) await modal.locator(".task-add-subtask").click();
+   await modal.locator("#new-sub-task").fill("Pending duplicate child");
    await trigger.focus();await page.keyboard.press("Enter");await menu.waitFor({state:"visible"});
    await page.keyboard.press("End");await page.keyboard.press("ArrowUp");await focused(menu.getByRole("menuitem",{name:"Duplicate",exact:true}));
    await page.keyboard.press("Enter");await modal.waitFor({state:"hidden"});await page.waitForFunction(sel=>document.querySelectorAll(sel).length>0,mobile?".phone-task-detail":".inline-todo-item");
    assert.equal(await rows.count(),2);
+   const duplicate=mobile?rows.last():rows.last().locator(".inline-task-details");
+   await duplicate.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
+   await modal.getByText("Pending duplicate child",{exact:true}).waitFor();
+   await modal.getByText("Pending clipboard child",{exact:true}).waitFor();
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
    assert.deepEqual(errors,[]);
    console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, and duplicate passed.");
    await context.close();
