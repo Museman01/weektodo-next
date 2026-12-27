@@ -160,6 +160,7 @@ export default {
 }
 .planner-select-trigger:disabled { opacity: .58; cursor: default; }
 .planner-select-trigger[aria-expanded=true] { border-color: var(--picker-focus); }
+.planner-select-trigger > span, .planner-select-list button > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .planner-select-trigger i { font-size: 12px; flex-shrink: 0; transition: transform 180ms var(--motion-standard); }
 .planner-select-trigger[aria-expanded=true] i { transform: rotate(180deg); }
 .planner-select button:focus-visible { outline: 2px solid var(--picker-focus); outline-offset: -2px; }

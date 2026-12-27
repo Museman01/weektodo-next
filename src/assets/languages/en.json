@@ -435,6 +435,8 @@
     "showAll": "Show All"
   },
   "todoDetails": {
+    "destination": "Move to",
+    "calendarDestination": "Calendar date",
     "noColor": "No color",
     "back": "Back",
     "taskTitle": "Task title",

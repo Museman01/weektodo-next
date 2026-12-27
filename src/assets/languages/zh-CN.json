@@ -435,6 +435,8 @@
     "showAll": "显示全部"
   },
   "todoDetails": {
+    "destination": "移动到",
+    "calendarDestination": "日历日期",
     "noColor": "无颜色",
     "back": "返回",
     "taskTitle": "任务标题",

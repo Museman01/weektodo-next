@@ -107,44 +107,13 @@
           <div>
           <div class="task-schedule-content">
           <div class="todo-list-selector">
-            <div class="d-flex align-items-center">
-              <planner-calendar v-if="showingCalendar" id="task-date-popup" :key="editorRevision" v-model="pickedDate"
-                :week-starts-on="weekStartOnMonday" />
-              <div v-show="!showingCalendar" class="align-items-center date-picker-btn">
-                <div class="align-items-center date-picker-btn py-2" id="customListDropDown" data-bs-toggle="dropdown">
-                  <i class="bi-view-list mx-2"></i>
-                  <div id="todo-list-select">{{ pickedCListName }}</div>
-                </div>
-                <ul class="dropdown-menu" aria-labelledby="customListDropDown">
-                  <li v-for="option in cListOptions" :key="option.listId" :value="option.listId">
-                    <button class="dropdown-item" type="button" @click="pickedCList = option.listId">
-                      <i class="bi-check2" :style="{
-                        visibility: option.listId == pickedCList ? 'visible' : 'hidden',
-                      }"></i>
-                      <span>{{ option.listName }}</span>
-                    </button>
-                  </li>
-                </ul>
-              </div>
-              <div v-if="showCL && showCal" class="d-flex align-items-center">
-                <div class="selector-divider"></div>
-                <i id="btnGroupDrop1" class="bi-chevron-down p-2" type="button" data-bs-toggle="dropdown"></i>
-                <ul class="dropdown-menu" aria-labelledby="btnGroupDrop1">
-                  <li>
-                    <button class="dropdown-item" type="button" @click="showingCalendar = true">
-                      <i class="bi-calendar-check"></i>
-                      <span>{{ $t("settings.calendar") }}</span>
-                    </button>
-                  </li>
-                  <li>
-                    <button class="dropdown-item" type="button" @click="showingCalendar = false">
-                      <i class="bi-view-list"></i>
-                      <span>{{ $t("settings.customLists") }}</span>
-                    </button>
-                  </li>
-                </ul>
-              </div>
-            </div>
+            <planner-select v-if="destinationChoices.length > 1 || !showingCalendar"
+              id="task-destination" class="task-destination-picker"
+              :label="$t('todoDetails.destination')" :model-value="destinationValue"
+              :options="destinationChoices" :disabled="movingTask"
+              @update:model-value="chooseTaskDestination" />
+            <planner-calendar v-if="showingCalendar" id="task-date-popup" :key="editorRevision" v-model="pickedDate"
+              :week-starts-on="weekStartOnMonday" />
           </div>
               <time-picker :key="'task-time-' + editorRevision" id="task-time-field" :time="todo.time" :compact="narrowTask"
                 @time-selected="changeTime" />
@@ -239,6 +208,7 @@ import { markTaskStrike } from "../../helpers/taskStrike.js";
 import { canUseTaskPanel, taskPanelQuery } from "../../helpers/taskDetailsLayout.mjs";
 import { mobilePlannerQuery } from "../../helpers/plannerLayout.mjs";
 import plannerCalendar from "../../components/plannerCalendar.vue";
+import plannerSelect from "../../components/plannerSelect.vue";
 import toDoListRepository from "../../repositories/toDoListRepository";
 import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
@@ -269,7 +239,6 @@ export default {
       extraTool: "",
       pickedDate: new Date(),
       pickedCList: "",
-      pickedCListName: "",
       cListOptions: [],
       todo: {
         text: "",
@@ -300,6 +269,7 @@ export default {
   components: {
     colorPicker,
     plannerCalendar,
+    plannerSelect,
     toastMessage,
     timePicker,
     repeatingEvent,
@@ -647,6 +617,19 @@ export default {
     getCListOptions: function () {
       this.cListOptions = this.$store.getters.cTodoListIds;
     },
+    chooseTaskDestination(value) {
+      if (this.movingTask) return;
+      if (value === "date:") {
+        this.showingCalendar = true;
+        // Choosing the calendar only reveals the date picker; it does not move the task.
+        return;
+      }
+      if (!value.startsWith("list:")) return;
+      const id = value.slice(5);
+      if (!this.cListOptions.some(list => list.listId === id)) return;
+      this.showingCalendar = false;
+      this.pickedCList = id;
+    },
     async moveToTodoList(newListId) {
       const task = this.todo;
       const oldId = task?.listId;
@@ -848,13 +831,7 @@ export default {
       if (this.showingCalendar) {
         this.pickedDate = moment(this.todo.listId).toDate();
         this.pickedCList = "";
-        this.pickedCListName = "";
       } else {
-        this.cListOptions.forEach((x) => {
-          if (x.listId == this.todo.listId) {
-            this.pickedCListName = x.listName;
-          }
-        });
         this.pickedCList = this.todo.listId;
         this.pickedDate = null;
       }
@@ -877,11 +854,21 @@ export default {
     }
   },
   computed: {
+    destinationValue() { return this.showingCalendar ? "date:" : "list:" + this.pickedCList; },
+    destinationChoices() {
+      const choices = [];
+      if (this.showCal || this.showingCalendar) choices.push({ value: "date:", label: this.$t("todoDetails.calendarDestination") });
+      if (this.showCL || !this.showingCalendar) {
+        for (const list of this.cListOptions) choices.push({ value: "list:" + list.listId, label: list.listName });
+      }
+      return choices;
+    },
     scheduleSummary() {
-      const day = this.showingCalendar && this.pickedDate
-        ? new Intl.DateTimeFormat(this.$i18n.locale === "zh_cn" ? "zh-CN" : "en", { year: "numeric", month: "short", day: "numeric" }).format(this.pickedDate)
-        : this.pickedCListName;
-      return [day, this.todo.time].filter(Boolean).join(" · ") || this.$t("todoDetails.schedule");
+      const actual = moment(this.todo.listId, "YYYYMMDD", true);
+      const location = actual.isValid()
+        ? new Intl.DateTimeFormat(this.$i18n.locale === "zh_cn" ? "zh-CN" : "en", { year: "numeric", month: "short", day: "numeric" }).format(actual.toDate())
+        : this.cListOptions.find(list => list.listId === this.todo.listId)?.listName;
+      return [location, this.todo.time].filter(Boolean).join(" · ") || this.$t("todoDetails.schedule");
     },
     showCL: function () {
       return this.$store.getters.config.customList;
@@ -939,27 +926,6 @@ export default {
       max-height: unset;
     }
   }
-}
-
-.todo-list-selector .bi-chevron-down {
-  @include btn-icon;
-}
-
-.todo-list-selector .date-picker-btn {
-  display: flex;
-  @include btn-icon;
-  padding: 0px;
-
-  #todo-list-select {
-    font-size: 15px;
-  }
-}
-
-.todo-list-selector .selector-divider {
-  height: 21px;
-  width: 1px;
-  background-color: #b9b9b9;
-  margin: 0px 4px 0px 4px;
 }
 
 .todo-title {
@@ -1164,20 +1130,6 @@ export default {
   transform: none;
 }
 
-#todo-list-select {
-  padding: 0px;
-  border: none;
-  background-color: unset;
-  cursor: pointer;
-  width: 90px;
-  font-size: 15px;
-  line-height: 15px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: inline-block;
-}
-
 .completed-task {
   text-decoration: line-through;
 }
@@ -1219,6 +1171,13 @@ export default {
 }
 @media (pointer: coarse) {
   #toDoModal .task-action-menu .dropdown-item { min-height: 44px; }
+}
+#toDoModal .todo-list-selector { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex-wrap: wrap; }
+#toDoModal .task-destination-picker { flex: 1 1 190px; width: 100%; max-width: 100%; min-width: 0; }
+#toDoModal .task-destination-picker :deep(.planner-select-trigger) { min-height: 44px; }
+@media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  #toDoModal .todo-list-selector { display: grid; grid-template-columns: minmax(0, 1fr); }
+  #toDoModal .todo-list-selector :deep(.planner-date-trigger) { width: 100%; }
 }
 #toDoModal .task-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-inline-start: auto; }
 #toDoModal .task-details-close {
@@ -1306,8 +1265,7 @@ export default {
   #toDoModal .task-schedule-content { padding: 6px 5px 8px; }
   #toDoModal .todo-list-selector :deep(.planner-date-trigger) { white-space: nowrap; padding-inline: 7px; }
   #toDoModal .todo-list-selector :deep(.planner-date-popover) { max-width: calc(100dvw - 38px); }
-  #toDoModal .selector-divider { margin-inline: 1px; }
-  #toDoModal .todo-list-selector > .d-flex { align-items: flex-start !important; }
+
 }
 @media (max-height: 500px) and (pointer: coarse) {
   #app-container #toDoModal.narrow-task :deep(.planner-date-popover) {
