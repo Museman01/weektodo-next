@@ -22,6 +22,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   for(const [width,height] of [[667,375],[844,390]]) {
    await page.setViewportSize({width,height});
    await mobile.waitFor({state:"visible"});
+   // Scrolling to a search result can intentionally collapse the dock.
+   const toggle=mobile.locator(".phone-dock-toggle");
+   if(await toggle.getAttribute("aria-expanded")==="false") await toggle.click();
+   await tabs.nth(0).waitFor({state:"visible"});
    const dock=await mobile.locator(".phone-bottom").evaluate(el=>{
     const r=el.getBoundingClientRect(),add=el.querySelector(".phone-add").getBoundingClientRect(),nav=el.querySelector("nav").getBoundingClientRect();
     return {height:r.height,addLeft:add.left,addRight:add.right,navLeft:nav.left,navRight:nav.right,navHeight:nav.height,addHeight:add.height,viewport:innerHeight};
