@@ -16,19 +16,21 @@
         </span>
       </div>
       <div v-else>
-        <h4 v-show="!editing" @dblclick="editToDoListName">
-          {{ todo_list_name }}
+        <h4 v-show="!editing" class="custom-list-heading" @dblclick="editToDoListName" :title="todo_list_name || $t('phone.untitled')">
+          <span class="custom-list-name">{{ todo_list_name || $t('phone.untitled') }}</span>
           <span class="list-progress">
             <span aria-hidden="true">({{ progress.completed }}/{{ progress.total }})</span>
             <span class="visually-hidden">{{ $t("ui.listProgress", progress) }}</span>
           </span>
         </h4>
-        <input class="custom-todo-input" v-show="editing" type="text" v-model="name" ref="cTodoInput" @blur="doneEdit()"
-          @keyup.enter="doneEdit()" @keyup.esc="cancelEdit()" />
+        <input class="custom-todo-input" v-show="editing" type="text" v-model="name" ref="cTodoInput"
+          :aria-label="$t('phone.listName')" :maxlength="maxListNameLength" :placeholder="$t('phone.listName')"
+          :aria-invalid="renameError ? 'true' : undefined" @input="renameError = ''" @blur="doneEdit(false)" @keydown="editNameKeys" />
+        <p v-if="editing && renameError" class="list-name-error" role="alert">{{ $t(renameError) }}</p>
       </div>
     </div>
     <button v-show="!editing" :id="'list-menu-' + id" ref="listMenu" type="button" class="header-menu-icons list-menu-button"
-      :aria-label="$t('ui.listActions', { list: customTodoList ? todo_list_name : moments(id).locale(language).format('LL') })"
+      :aria-label="$t('ui.listActions', { list: customTodoList ? (todo_list_name || $t('phone.untitled')) : moments(id).locale(language).format('LL') })"
       data-bs-toggle="dropdown" aria-expanded="false">
       <i class="bi-three-dots-vertical" aria-hidden="true"></i>
     </button>
@@ -36,6 +38,11 @@
       <li>
         <button class="dropdown-item" type="button" @click="newTask">
           <i class="bi-plus-lg"></i> <span>{{ $t('ui.newTask') }}</span>
+        </button>
+      </li>
+      <li v-if="customTodoList">
+        <button class="dropdown-item" type="button" @click="editToDoListName">
+          <i class="bi-pencil" aria-hidden="true"></i> <span>{{ $t('phone.renameList') }}</span>
         </button>
       </li>
       <li v-if="menuAvailability.completeAll">
@@ -86,6 +93,7 @@
 
 <script>
 import listClipboard from "./listClipboard.vue";
+import { normalizedListName, MAX_LIST_NAME_LENGTH } from "../helpers/customListName.mjs";
 import { listMenuAvailability } from "../helpers/taskCardPresentation.mjs";
 import { listProgress } from "../helpers/listProgress.mjs";
 import moment from "moment";
@@ -111,7 +119,7 @@ export default {
       editing: false,
       postponing: false,
       postponeError: false,
-      name: "",
+      name: "", maxListNameLength: MAX_LIST_NAME_LENGTH, renameError: "",
     };
   },
   mounted() {
@@ -121,11 +129,7 @@ export default {
     if (this.customTodoList) {
       if (this.$store.getters.actions.cListCreated) {
         this.$store.commit("actionsCListCreatedUpdate", false);
-        this.editing = true;
-        this.$nextTick(function () {
-          this.$refs.cTodoInput.focus();
-          this.$refs.cTodoInput.select();
-        });
+        this.editToDoListName();
       }
     }
   },
@@ -166,24 +170,47 @@ export default {
       notifications.refreshDayNotifications(this, todoListId);
       toDoListRepository.update(todoListId, TodoList);
     },
-    editToDoListName: function () {
-      this.name = this.$store.getters.cTodoListIds[this.cTodoListIndex].listName;
+    editToDoListName() {
+      if (this.editing) return;
+      this.menuDropdown?.hide();
+      this.name = this.todo_list_name || "";
+      this.renameError = "";
       this.editing = true;
-      this.$nextTick(function () {
-        this.$refs.cTodoInput.focus();
-        this.$refs.cTodoInput.select();
+      this.$nextTick(() => {
+        this.$refs.cTodoInput?.focus();
+        this.$refs.cTodoInput?.select();
       });
     },
-    doneEdit: function () {
-      this.editing = false;
-      this.$store.commit("updateCustomTodoList", {
-        index: this.cTodoListIndex, name: this.name,
-      });
-      customToDoListIdsRepository.update(this.$store.getters.cTodoListIds);
+    editNameKeys(event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Enter" || event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Enter") this.doneEdit(true);
+        else this.cancelEdit(true);
+      }
     },
-    cancelEdit: function () {
-      this.name = this.$store.getters.cTodoListIds[this.cTodoListIndex].listName || "";
+    doneEdit(restoreFocus = false) {
+      if (!this.editing) return;
+      if (this.name === this.todo_list_name) { this.cancelEdit(restoreFocus); return; }
+      if (!normalizedListName(this.name)) {
+        if (restoreFocus) this.renameError = "ui.invalidListName";
+        else this.cancelEdit(false);
+        return;
+      }
+      try {
+        if (!customToDoListIdsRepository.rename(this.$store, this.id, this.name)) {
+          this.renameError = "phone.saveError";
+          return;
+        }
+      } catch { this.renameError = "phone.saveError"; return; }
+      this.cancelEdit(restoreFocus);
+    },
+    cancelEdit(restoreFocus = false) {
       this.editing = false;
+      this.renameError = "";
+      this.name = this.todo_list_name || "";
+      if (restoreFocus) this.$nextTick(() => this.focusMenu());
     },
     removeList: function () {
       this.$store.commit("actionsCListToRmvUpdate", {
@@ -222,7 +249,7 @@ export default {
       return this.todayId === this.id;
     },
     todo_list_name: function () {
-      return this.$store.getters.cTodoListIds[this.cTodoListIndex].listName;
+      return this.$store.getters.cTodoListIds.find(list => list.listId === this.id)?.listName || "";
     },
     language: function () {
       return this.$store.getters.config.language;
@@ -331,19 +358,15 @@ export default {
   transition: 0.4s cubic-bezier(0.2, 1, 0.1, 1);
 }
 
+.custom-list-heading { text-transform: none !important; min-width: 0; }
+.custom-list-name { overflow-wrap: anywhere; }
 .custom-todo-input {
-  font-size: 1.25rem;
-  width: 100%;
+  font-size: 1rem; width: 100%; min-width: 0; padding: 7px 8px;
+  border-radius: 10px; border: 1px solid var(--week-line, #ddd);
+  background: var(--week-raised, #fff); color: var(--week-ink, #222); user-select: text;
 }
-
-.custom-todo-input:focus {
-  outline: black auto 1px;
-}
-
-.dark-theme .custom-todo-input:focus {
-  color: white;
-  outline: #13171d auto 1px;
-}
+.custom-todo-input:focus-visible { outline: 2px solid var(--week-primary, #397691); outline-offset: 1px; }
+.list-name-error { font-size: 12px; overflow-wrap: anywhere; margin: 4px 0 0; }
 
 .weekly-to-do-header:hover .header-menu-icons,
 .header-menu-icons.show {

@@ -188,10 +188,10 @@
           <button type="button" class="phone-icon" :aria-label="$t('phone.close')" @click="$refs.composer.close()"><i class="bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <label class="visually-hidden" for="phone-draft">{{ $t('phone.listName') }}</label>
-        <input id="phone-draft" ref="draftInput" v-model="draft" type="text" maxlength="120"
+        <input id="phone-draft" ref="draftInput" v-model="draft" type="text" :maxlength="maxListNameLength"
           :placeholder="$t('phone.listName')" enterkeyhint="done" autocomplete="off"
           :disabled="saving">
-        <button class="phone-save" type="submit" :disabled="!draft.trim() || saving">{{ $t('phone.save') }}</button>
+        <button class="phone-save" type="submit" :disabled="!validDraftName || saving">{{ $t('phone.save') }}</button>
         <p v-if="saveError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
       </form>
     </dialog>
@@ -201,6 +201,7 @@
 <script>
 import plannerCalendar from "./plannerCalendar.vue";
 import listClipboard from "./listClipboard.vue";
+import { normalizedListName, MAX_LIST_NAME_LENGTH } from "../helpers/customListName.mjs";
 import { filterListNames } from "../helpers/filterListNames.mjs";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import taskCardMeta from "./taskCardMeta.vue";
@@ -245,10 +246,11 @@ export default {
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false,
-      weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "",
+      weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
     };
   },
   computed: {
+    validDraftName() { return normalizedListName(this.draft); },
     languageTag() { return this.$i18n.locale === "zh_cn" ? "zh-CN" : "en"; },
     brandLogo() { return process.env.BASE_URL + "img/logo-color.svg"; },
     config() { return this.$store.getters.config; },
@@ -585,16 +587,13 @@ export default {
       this.$nextTick(() => this.$refs.draftInput.focus());
     },
     async saveDraft() {
-      const text = this.draft.trim();
+      const text = this.validDraftName;
       if (!text || this.saving) return;
       this.saving = true;
       this.saveError = false;
       try {
         if (this.mode === "rename") {
-          const index = this.lists.findIndex((item) => item.listId === this.pickedList);
-          if (index < 0) return;
-          this.$store.commit("updateCustomTodoList", { index, name: text });
-          customListRepository.update(this.lists);
+          if (!customListRepository.rename(this.$store, this.pickedList, text)) throw new Error("Unable to rename list");
         } else if (this.mode === "list") {
           let listId = moment().format("YYYYMMDDTHHmmssSSS");
           while (this.lists.some((list) => list.listId === listId)) listId += "0";
