@@ -1,6 +1,6 @@
 const fold = value => String(value ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const dateKey = /^\d{8}$/;
-const LIMIT = 60;
+export const SEARCH_PAGE_SIZE = 60;
 
 export function isSearchDay(value) {
   if (!dateKey.test(value)) return false;
@@ -76,10 +76,10 @@ function snippet(note, terms) {
   const end = start + 180;
   return (start ? "…" : "") + compact.slice(start, end) + (end < compact.length ? "…" : "");
 }
-export function searchWorkspace(index, text, limit = LIMIT, filter = "all") {
+export function rankWorkspace(index, text, filter = "all") {
   const query = fold(text).trim().replace(/\s+/gu, " ");
   const counts = { all: 0, pending: 0, completed: 0, lists: 0 };
-  if (!query) return { results: [], total: 0, counts };
+  if (!query) return { rows: [], total: 0, counts, query, terms: [] };
   if (!Object.hasOwn(counts, filter)) filter = "all";
   const terms = query.split(" ");
   let total = 0;
@@ -95,9 +95,19 @@ export function searchWorkspace(index, text, limit = LIMIT, filter = "all") {
       : terms.every(term => title.includes(term)) ? 2 : note.includes(query) ? 3 : subtasks.some(subtask => terms.every(term => subtask.folded.includes(term))) ? 4 : 5;
     total++;
     const bucket = ranked[rank * 4 + Number(!!row.checked) * 2 + Number(row.kind !== "list")];
-    if (bucket.length < limit) bucket.push(row);
+    bucket.push(row);
   }
-  return { total, counts, results: ranked.flat().slice(0, limit).map(row =>
+  return { total, counts, rows: ranked.flat(), query, terms };
+}
+
+// Rank once for a query/filter; construct snippets only for the visible page.
+export function workspaceSearchPage(ranked, page = 0, limit = SEARCH_PAGE_SIZE) {
+  const { total, counts, rows, query, terms } = ranked;
+  const size = Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : SEARCH_PAGE_SIZE);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const current = Math.max(0, Math.min(pages - 1, Number.isFinite(page) ? Math.floor(page) : 0));
+  const offset = current * size;
+  return { total, counts, page: current, pages, offset, results: rows.slice(offset, offset + size).map(row =>
     {
       // Show the strongest matching child without creating duplicate parent results.
       const matching = (row.subtasks || []).map(subtask => ({
@@ -109,6 +119,11 @@ export function searchWorkspace(index, text, limit = LIMIT, filter = "all") {
         subtaskChecked: matching?.checked ?? false,
       };
     }) };
+}
+
+// Backwards-compatible first-page helper for direct callers.
+export function searchWorkspace(index, text, limit = SEARCH_PAGE_SIZE, filter = "all") {
+  return workspaceSearchPage(rankWorkspace(index, text, filter), 0, limit);
 }
 
 export function plannerShortcut(event) {

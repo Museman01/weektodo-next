@@ -645,7 +645,9 @@
     "completedSubtask": "已完成子任务",
     "completed": "已完成",
     "pending": "待办",
-    "more": "共 {count} 项，当前显示部分结果。缩小搜索范围以查看更多。",
+    "range": "第 {first}–{last} 项，共 {count} 项",
+    "nextPage": "下一页结果",
+    "previousPage": "上一页结果",
     "openHint": "方向键选择 · 回车跳转",
     "moved": "这条结果已变更，请重新搜索。"
   }

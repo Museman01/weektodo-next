@@ -645,7 +645,9 @@
     "completedSubtask": "Completed subtask",
     "completed": "Completed",
     "pending": "To do",
-    "more": "Showing the first matches of {count}. Narrow your search for more.",
+    "range": "{first}–{last} of {count}",
+    "nextPage": "Next results",
+    "previousPage": "Previous results",
     "openHint": "Arrow keys to move · Enter to open",
     "moved": "This result changed. Search again to find its current location."
   }
