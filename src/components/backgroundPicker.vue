@@ -175,8 +175,12 @@ export default {
   border-radius: 999px;
   inset: 4px 5px auto auto;
 }
+.choice-card[data-background-family="glass"] .background-swatch {
+  background-color: var(--week-canvas);
+  background-image: var(--glass-coat, none);
+}
 .choice-card[data-background-family="glass"] .swatch-block {
-  background: linear-gradient(135deg, var(--glass-reflection), transparent 70%), var(--glass-surface);
+  background: var(--glass-coat, none), linear-gradient(135deg, var(--glass-reflection), transparent 70%), var(--glass-surface);
   border: 1px solid var(--glass-edge);
   box-shadow: inset 0 1px 0 var(--glass-reflection);
 }

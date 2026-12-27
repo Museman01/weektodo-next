@@ -39,7 +39,7 @@ test("modern palettes define distinct light and dark backgrounds", () => {
 
 test("modern and traditional each keep one coherent set of selectable choices", () => {
   assert.deepEqual(backgroundGroups.map((group) => group.id), ["modern", "traditional"]);
-  assert.equal(new Set(backgroundNames).size, 29);
+  assert.equal(new Set(backgroundNames).size, 34);
   assert.equal(getBackgroundFamily("glassFrost"), "glass");
   assert.equal(getBackgroundFamily("paper"), "flat");
   assert.equal(getBackgroundFamily("classic"), "flat");
@@ -108,5 +108,26 @@ test("expressive accents remain crisp on calm backgrounds in both modes", () => 
     assert.ok(contrast(t["--week-primary"], t["--week-raised"]) >= 4.5, id);
     assert.ok(spread(t["--week-canvas"]) <= 22, id);
     assert.ok(spread(t["--week-spark"]) >= 55, id);
+  }
+});
+
+test("five additional glass finishes retain legibility and distinct material signatures", () => {
+  const ids = ["glassPearl", "glassJade", "glassAmber", "glassSmoke", "glassRose"];
+  for (const dark of [false, true]) {
+    const glassIds = backgroundNames.filter(name => getBackgroundFamily(name) === "glass");
+    assert.equal(glassIds.length, 10);
+    const all = glassIds.map(id => backgroundTokens(id, dark));
+    assert.equal(new Set(all.map(t => t["--glass-filter"])).size, 9); // Frost and Dusk share glass geometry.
+    const finishes = ids.map(id => backgroundTokens(id, dark));
+    assert.equal(new Set(finishes.map(t => t["--glass-coat"])).size, 5);
+    assert.equal(new Set(finishes.map(t => t["--glass-surface"])).size, 5);
+    for (const [i,t] of finishes.entries()) {
+      assert.match(t["--glass-coat"], /gradient/);
+      for (const [a,b] of [["surface","ink"],["canvas","ink"],["surface","muted"],["primary","onPrimary"],["bloom","onBloom"],["petal","onPetal"]]) {
+        assert.ok(contrast(t["--week-"+a],t["--week-"+b]) >= 4.5, ids[i]+" "+a+"/"+b+" "+dark);
+      }
+    }
+    assert.equal(backgroundTokens("lagoon",dark)["--glass-coat"],undefined);
+    assert.equal(backgroundTokens("glassClear",dark)["--glass-coat"],undefined);
   }
 });
