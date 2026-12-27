@@ -248,12 +248,6 @@ $canvas-dither: url("~@/assets/style/gradient-dither.png");
       background-color: transparent;
     }
 
-    // A menu opened over the modal uses one solid elevation, not a second glass sheet.
-    .modal-content .dropdown-menu {
-      background: var(--week-raised);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
   }
 
   #app-container[data-week-background="glassPrism"][data-background-family="glass"] {

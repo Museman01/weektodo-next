@@ -1,5 +1,5 @@
-/* A calm glass material system. Only the enclosing sheets use backdrop blur:
-   controls and cards use a tinted, high-readability surface and a fine inset rim.
+/* A calm glass material system. Floating sheets blur the backdrop;
+   controls and grid cards use a tinted, high-readability surface and a fine inset rim.
    Never alter the shape, hit target or behavior of an existing control. */
 @mixin liquid-control {
   background: var(--liquid-control-wash), var(--liquid-control-fill);
@@ -38,7 +38,10 @@
   --liquid-input: color-mix(in srgb, var(--week-floor) 88%, transparent);
   --liquid-selection: color-mix(in srgb, var(--week-petal) 88%, transparent);
   --liquid-primary: color-mix(in srgb, var(--week-primary) 97%, var(--week-surface));
-  --liquid-panel: color-mix(in srgb, var(--week-floor) 90%, transparent);
+  --liquid-panel: color-mix(in srgb, var(--week-floor) 74%, transparent);
+  --liquid-popover: color-mix(in srgb, var(--week-floor) 84%, transparent);
+  --liquid-hover: color-mix(in srgb, color-mix(in srgb, var(--week-raised) 72%, var(--week-petal)) 90%, transparent);
+  --liquid-floating-filter: blur(24px) saturate(.94);
   --liquid-control-wash: linear-gradient(153deg, color-mix(in srgb, var(--glass-reflection) 43%, transparent), transparent 58%);
   --liquid-control-rim: inset 0 0 0 1px var(--liquid-control-line), inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 55%, transparent);
   --liquid-primary-rim: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px color-mix(in srgb, var(--week-primary) 80%, var(--glass-edge));
@@ -87,11 +90,6 @@
   }
   .item-drop-zone:hover .task-pill:not(.task-pill--entry), #todo-item-active.task-pill,
   .phone-list-card:hover { @include liquid-selected; }
-  // Unlike the grid cards, the hover card overlaps other rendered text.
-  // A solid tinted base keeps the liquid rim/wash but masks every row beneath it.
-  #todo-item-active.task-pill {
-    background: var(--liquid-control-wash), color-mix(in srgb, var(--week-raised) 72%, var(--week-petal));
-  }
   .desktop-planner .task-pill--completed, .phone-task-done {
     background: var(--liquid-control-wash), color-mix(in srgb, var(--week-floor) 83%, transparent);
     box-shadow: var(--liquid-control-rim);
@@ -106,26 +104,6 @@
   .phone-week-grid button[aria-pressed="true"] .phone-day-badge { color: var(--week-ink); }
   .phone-week-grid button[aria-pressed="true"] .phone-day-badge--pending {
     background: color-mix(in srgb, var(--week-primary) 14%, transparent);
-  }
-  /* Real floating panels: one backdrop filter, with quieter interior controls. */
-  .quick-add, .global-search, .phone-composer, .list-clipboard-dialog {
-    @include liquid-panel;
-    -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
-  }
-  #ReorderCustomListsModal .modal-content, #toDoModal .modal-content, #toDoModal.narrow-task .modal-content {
-    @include liquid-panel;
-    -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
-  }
-  .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time {
-    @include liquid-panel;
-    // Menus may be rendered inside a panel; avoid repeated blurring.
-    background-color: color-mix(in srgb, var(--week-floor) 97%, transparent);
-    -webkit-backdrop-filter: none; backdrop-filter: none;
-  }
-  .modal-content .dropdown-menu {
-    background: var(--liquid-control-wash), var(--week-raised);
-    box-shadow: var(--liquid-control-rim), 0 6px 18px var(--glass-shadow);
-    border-color: var(--liquid-control-line);
   }
   .planner-date-popover button, .planner-select-list button, .search-result, .quick-time .time-options button {
     &:hover:not(:disabled), &[aria-selected="true"], &[aria-pressed="true"] { @include liquid-selected; }
@@ -164,17 +142,86 @@
     box-shadow: var(--liquid-control-rim);
   }
 }
+/* All application windows share the glass material. Settings keeps its own
+   sheet shape/design. Use backdrop blur, not element opacity, so foreground
+   text and icons remain sharp even when task rows are visible behind a sheet. */
+#app-container[data-week-background][data-background-family="glass"] {
+  .modal-content:not(.week-settings-surface), #toDoModal.narrow-task .modal-content,
+  #welcomeModal .modal-content,
+  .quick-add, .global-search, .phone-composer, .list-clipboard-dialog {
+    @include liquid-panel;
+    -webkit-backdrop-filter: var(--liquid-floating-filter);
+    backdrop-filter: var(--liquid-floating-filter);
+  }
+  .dropdown-menu, .modal-content .dropdown-menu,
+  .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time, .toast {
+    @include liquid-panel;
+    // Legacy dark Bootstrap popovers/toasts use !important; replace just those
+    // material colors, not their geometry or interactive behavior.
+    background-color: var(--liquid-popover) !important;
+    box-shadow: var(--liquid-control-rim), 0 6px 18px var(--glass-shadow) !important;
+    border-color: var(--liquid-control-line) !important;
+    -webkit-backdrop-filter: var(--liquid-floating-filter);
+    backdrop-filter: var(--liquid-floating-filter);
+  }
+  .dropdown-menu .dropdown-item {
+    color: var(--week-ink) !important;
+    &:hover, &:focus-visible, &:active { background: var(--liquid-selection) !important; }
+  }
+  // Overlapping task text needs much stronger blur and tint than the main panel.
+  #todo-item-active.task-pill {
+    background: var(--liquid-control-wash), var(--liquid-hover);
+    -webkit-backdrop-filter: var(--liquid-floating-filter);
+    backdrop-filter: var(--liquid-floating-filter);
+  }
+  .quick-add::backdrop, .global-search::backdrop, .phone-composer::backdrop, .list-clipboard-dialog::backdrop {
+    background: color-mix(in srgb, var(--week-ink) 14%, transparent);
+    -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  }
+  .modal-footer .btn, .recurring-close, .about-close, .tips-categories button,
+  .help-modes button, .about-credits, .tips-content, .guide-step {
+    @include liquid-control;
+  }
+  .modal-footer .btn:hover, .tips-categories button[aria-pressed="true"], .help-modes button[aria-pressed="true"] {
+    @include liquid-selected;
+  }
+}
+body:has(#app-container[data-background-family="glass"]) .modal-backdrop.show {
+  background-color: color-mix(in srgb, var(--week-ink, #203040) 14%, transparent);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+// Without backdrop filtering, prioritize legibility over see-through text.
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #app-container[data-background-family="glass"] {
+    --liquid-panel: var(--week-floor);
+    --liquid-popover: var(--week-floor);
+    --liquid-hover: var(--week-raised);
+  }
+}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #app-container[data-background-family="glass"] {
     --liquid-control-fill: var(--week-raised); --liquid-card: var(--week-surface);
     --liquid-input: var(--week-floor); --liquid-panel: var(--week-floor);
+    --liquid-popover: var(--week-floor); --liquid-hover: var(--week-raised);
+    --liquid-floating-filter: none;
     --liquid-selection: var(--week-petal); --liquid-primary: var(--week-primary);
     --liquid-control-wash: none; --liquid-control-rim: none; --liquid-primary-rim: none;
     --liquid-control-line: var(--week-line); --glass-coat: none !important;
-    .quick-add, .global-search, .phone-composer, .list-clipboard-dialog, #toDoModal .modal-content {
-      background: var(--week-floor); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+  }
+  #app-container[data-week-background][data-background-family="glass"] {
+    .modal-content:not(.week-settings-surface), #toDoModal.narrow-task .modal-content, #welcomeModal .modal-content, .quick-add, .global-search, .phone-composer,
+    .list-clipboard-dialog, .dropdown-menu, .modal-content .dropdown-menu, .planner-date-popover,
+    .planner-select-list, .task-undo-notice, .quick-time, .toast, #todo-item-active.task-pill {
+      background-image: none; background-color: var(--week-floor) !important;
+      box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none;
+      transition: none !important;
     }
-    .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time { background: var(--week-floor); box-shadow: none; }
+    .quick-add::backdrop, .global-search::backdrop, .phone-composer::backdrop, .list-clipboard-dialog::backdrop {
+      background: rgba(0,0,0,.4); backdrop-filter: none; -webkit-backdrop-filter: none;
+    }
+  }
+  body:has(#app-container[data-background-family="glass"]) .modal-backdrop.show {
+    background-color: rgba(0,0,0,.4); backdrop-filter: none; -webkit-backdrop-filter: none;
   }
 }
 @media print {

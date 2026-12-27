@@ -2,14 +2,14 @@ const assert=require("node:assert/strict");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 async function style(locator){
  await locator.waitFor({state:"visible"});
- return locator.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {image:s.backgroundImage,shadow:s.boxShadow,blur:s.backdropFilter,left:r.left,right:r.right,height:r.height,width:innerWidth}});
+ return locator.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {image:s.backgroundImage,shadow:s.boxShadow,blur:s.backdropFilter,alpha:(()=>{const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3]})(),left:r.left,right:r.right,height:r.height,width:innerWidth}});
 }
 async function glass(locator,layer=false){
  const s=await style(locator);
  assert.ok(s.image.includes("gradient"),JSON.stringify(s));
  assert.ok(s.shadow.includes("inset"),JSON.stringify(s));
  assert.ok(s.left>=-1&&s.right<=s.width+1,JSON.stringify(s));
- if(layer)assert.ok(s.blur.includes("blur"),JSON.stringify(s));
+ if(layer){assert.ok(s.blur.includes("blur"),JSON.stringify(s));assert.ok(s.alpha>0&&s.alpha<255,JSON.stringify(s));}
  else assert.equal(s.blur,"none",JSON.stringify(s));
 }
 (async()=>{
@@ -81,9 +81,29 @@ async function glass(locator,layer=false){
    // The destination select is intentionally absent when the workspace has only the calendar.
    const date=details.locator(".todo-list-selector .planner-date-trigger");
    await glass(date);await glass(details.locator("#task-time-field"));
-   await date.click();await glass(details.locator("#task-date-popup"));
+   await date.click();await glass(details.locator("#task-date-popup"),true);
    await page.keyboard.press("Escape");await details.locator("#task-date-popup").waitFor({state:"hidden"});
+   await details.locator("#btnTaskOptionMenu").click();await glass(details.locator("#task-actions-menu"),true);
+   await details.locator("#btnTaskOptionMenu").click();
    await details.locator(".task-details-close").click();await details.waitFor({state:"hidden"});
+   // Verify all Bootstrap windows, including less frequently opened ones.
+   const sheets=await page.locator("#app-container .modal-content:not(.week-settings-surface)").evaluateAll(els=>els.map(el=>{
+    const s=getComputedStyle(el),c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);
+    return {id:el.closest(".modal").id,alpha:ctx.getImageData(0,0,1,1).data[3],blur:s.backdropFilter};
+   }));
+   for(const sheet of sheets){assert.ok(sheet.alpha>0&&sheet.alpha<255&&sheet.blur.includes("blur"),JSON.stringify(sheet));}
+   if(mobile)await planner.locator(".phone-dock-destinations button").nth(1).click();
+   await planner.locator('[data-bs-target="#RecurrentEventsModal"]').click();
+   const recurring=page.locator("#RecurrentEventsModal");await glass(recurring.locator(".modal-content"),true);
+   await page.emulateMedia({contrast:"more",reducedMotion:"reduce"});
+   await page.waitForFunction(()=>{
+    const e=document.querySelector("#RecurrentEventsModal .modal-content"),s=getComputedStyle(e);
+    const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);
+    return matchMedia("(prefers-contrast: more)").matches&&s.backdropFilter==="none"&&ctx.getImageData(0,0,1,1).data[3]===255;
+   });
+   const accessible=await style(recurring.locator(".modal-content"));assert.equal(accessible.alpha,255);assert.equal(accessible.blur,"none");
+   await page.emulateMedia({contrast:"no-preference",reducedMotion:"reduce"});
+   await recurring.locator(".recurring-close").click();await recurring.waitFor({state:"hidden"});
    // Leaving liquid glass must restore the original non-glass control styling.
    await openSettings();await theme("lagoon");await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
    assert.equal((await style(add)).image,"none");assert.deepEqual(errors,[]);

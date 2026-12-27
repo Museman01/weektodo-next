@@ -398,8 +398,8 @@
   --settings-radius: 34px;
   --settings-card-radius: 23px;
   --settings-stroke: color-mix(in srgb, var(--week-line) 68%, var(--glass-edge));
-  --settings-sheet: color-mix(in srgb, var(--week-floor) 86%, transparent);
-  --settings-row: color-mix(in srgb, var(--week-raised) 82%, transparent);
+  --settings-sheet: color-mix(in srgb, var(--week-floor) 74%, transparent);
+  --settings-row: color-mix(in srgb, var(--week-raised) 70%, transparent);
   --settings-bg: color-mix(in srgb, var(--week-surface) 72%, transparent);
   --liquid-rim: inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 var(--glass-reflection);
   --liquid-gloss: var(--glass-coat, none), linear-gradient(140deg, var(--glass-reflection), transparent 60%);
