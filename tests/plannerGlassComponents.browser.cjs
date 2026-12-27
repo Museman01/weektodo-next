@@ -2,7 +2,7 @@ const assert=require("node:assert/strict");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 async function style(locator){
  await locator.waitFor({state:"visible"});
- return locator.evaluate(el=>{const own=getComputedStyle(el),layer=getComputedStyle(el,"::before"),s=el.matches(".modal-content")&&layer.content!=="none"?layer:own,r=el.getBoundingClientRect();return {image:s.backgroundImage,shadow:own.boxShadow,blur:s.backdropFilter,color:s.backgroundColor,alpha:(()=>{const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3]})(),left:r.left,right:r.right,height:r.height,width:innerWidth}});
+ return locator.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {image:s.backgroundImage,shadow:s.boxShadow,blur:s.backdropFilter,color:s.backgroundColor,alpha:(()=>{const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3]})(),left:r.left,right:r.right,height:r.height,width:innerWidth}});
 }
 async function glass(locator,layer=false){
  const s=await style(locator);
@@ -109,8 +109,12 @@ async function glass(locator,layer=false){
     return {left:p.left,right:p.right,drawerLeft:drawer.left,drawerRight:drawer.right,cols:cols.length,minCell:Math.min(...cols.map(r=>r.left)),maxCell:Math.max(...cols.map(r=>r.right)),viewport:innerWidth};
    });assert.ok(bounds.cols===7&&bounds.left>=bounds.drawerLeft-1&&bounds.right<=bounds.drawerRight+1&&bounds.right<=bounds.viewport+1&&bounds.minCell>=bounds.left&&bounds.maxCell<=bounds.right,JSON.stringify(bounds))};
    await checkCalendar();
+   const behind=details.locator(".task-subtasks-section");
+   await page.waitForFunction(e=>getComputedStyle(e).filter==="blur(5px)",await behind.elementHandle());
+   assert.equal(await calendar.evaluate(e=>getComputedStyle(e).filter),"none");
    if(!mobile){await page.setViewportSize({width:1240,height:840});await checkCalendar();await page.setViewportSize({width:1440,height:840});}
    await page.keyboard.press("Escape");await details.locator("#task-date-popup").waitFor({state:"hidden"});
+   await page.waitForFunction(e=>getComputedStyle(e).filter==="none",await behind.elementHandle());
    await details.locator("#btnTaskOptionMenu").click();await sameMaterial(details.locator("#task-actions-menu"));
    await details.locator("#btnTaskOptionMenu").click();
    if(!mobile){
@@ -132,7 +136,7 @@ async function glass(locator,layer=false){
    }
    // Verify all Bootstrap windows, including less frequently opened ones.
    const sheets=await page.locator("#app-container .modal-content:not(.week-settings-surface)").evaluateAll(els=>els.map(el=>{
-    const s=getComputedStyle(el,"::before"),c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);
+    const s=getComputedStyle(el),c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);
     return {id:el.closest(".modal").id,alpha:ctx.getImageData(0,0,1,1).data[3],blur:s.backdropFilter,color:s.backgroundColor,image:s.backgroundImage};
    }));
    for(const sheet of sheets){assert.ok(sheet.alpha>=90&&sheet.alpha<=145,JSON.stringify(sheet));assert.deepEqual(signature(sheet),signature(reference),sheet.id);}
