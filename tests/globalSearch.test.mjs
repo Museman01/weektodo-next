@@ -73,3 +73,21 @@ test("mobile search opens today, the actual week date, and a custom list directl
   assert.deepEqual(mobileSearchTarget({ kind: "task", id: "project" }, "20261227", lists), { view: "lists", id: "project" });
   assert.equal(mobileSearchTarget({ kind: "task", id: "removed" }, "20261227", lists), null);
 });
+
+test("search filters count all matches before slicing ranked results",()=>{
+ const records=makeSearchIndex([["20261216",[
+  ...Array.from({length:72},(_,i)=>({text:"Shared pending "+i,checked:false})),
+  ...Array.from({length:64},(_,i)=>({text:"Shared completed "+i,checked:true})),
+ ]]], [{listId:"shared-list",listName:"Shared list"}]);
+ const all=searchWorkspace(records,"shared");
+ assert.deepEqual(all.counts,{all:137,pending:72,completed:64,lists:1});
+ assert.equal(all.total,137);assert.equal(all.results.length,60);
+ const completed=searchWorkspace(records,"shared",undefined,"completed");
+ assert.deepEqual(completed.counts,all.counts);
+ assert.equal(completed.total,64);assert.ok(completed.results.every(row=>row.checked&&row.kind==="task"));
+ assert.equal(completed.results.length,60);
+ const list=searchWorkspace(records,"shared",undefined,"lists");
+ assert.equal(list.total,1);assert.equal(list.results[0].kind,"list");
+ const empty=searchWorkspace(records,"missing",undefined,"pending");
+ assert.deepEqual(empty.counts,{all:0,pending:0,completed:0,lists:0});
+});
