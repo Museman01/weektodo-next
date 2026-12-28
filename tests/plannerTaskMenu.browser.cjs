@@ -53,6 +53,33 @@ async function focused(locator){
    if(mobile){await focused(addButton);await childDraft.waitFor({state:"hidden"});}
    else{await focused(childDraft);assert.equal(await childDraft.inputValue(),"");}
    assert.ok(await modal.isVisible());
+   if(mobile)await modal.locator(".task-schedule-summary button").click();
+   const time=modal.locator("#task-time-field"),picker=modal.locator("#task-time-field-chooser"),
+     manual=picker.locator("input"),presets=modal.locator("#task-time-field-presets"),more=modal.locator(".task-time-more");
+   await time.click();await picker.waitFor({state:"visible"});
+   await manual.fill("29:90");await manual.press("Enter");
+   await picker.locator('[role="alert"]').waitFor();
+   await manual.fill("23:59");await focused(manual);
+   await page.waitForFunction(el=>[...el.querySelectorAll(".time-options")].every(list=>{
+    const selected=list.querySelector('[aria-selected="true"]');
+    if(!selected)return false;
+    const r=selected.getBoundingClientRect(),b=list.getBoundingClientRect();
+    return r.top>=b.top-1&&r.bottom<=b.bottom+1;
+   }),await picker.elementHandle());
+   assert.deepEqual(await picker.locator('[aria-selected="true"]').allTextContents(),["23","59"]);
+   await manual.press("Escape");await picker.waitFor({state:"hidden"});await focused(time);
+   assert.ok(await modal.isVisible());assert.match(await time.innerText(),/--:--/);
+   await time.click();await manual.fill("23:59");await manual.press("Enter");await picker.waitFor({state:"hidden"});await focused(time);
+   assert.match(await time.innerText(),/23:59/);
+   await modal.locator(".task-time-clear").click();await focused(time);assert.match(await time.innerText(),/--:--/);
+   if(mobile){
+    await more.click();await presets.waitFor({state:"visible"});await presets.getByRole("button",{name:"09:00",exact:true}).click();
+    await presets.waitFor({state:"hidden"});await focused(more);assert.match(await time.innerText(),/09:00/);
+    await more.click();await presets.getByRole("button",{name:"12:00",exact:true}).focus();await page.keyboard.press("Escape");
+    await presets.waitFor({state:"hidden"});await focused(more);assert.match(await time.innerText(),/09:00/);
+    await modal.locator(".task-time-clear").click();await focused(time);
+    await modal.locator(".task-schedule-summary button").click();
+   }
    assert.equal(await trigger.getAttribute("aria-expanded"),"false");
    assert.equal(await trigger.getAttribute("aria-haspopup"),"menu");
    await trigger.focus();await page.keyboard.press("Enter");
