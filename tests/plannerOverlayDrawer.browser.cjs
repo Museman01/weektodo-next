@@ -252,7 +252,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       q.onsuccess=()=>{const list=q.result;list.unshift({text:"Unseen during drag",listId:id,checked:false,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
     };
   }),listId);
-  // Each append replaces the loaded list; wait for its outgoing DOM to leave.\n  await page.waitForFunction(()=>!document.querySelector(".week-row-leave-active"));\n  const firstDrag=today.locator(".inline-todo-item").filter({hasText:"Drag first"});
+  // Each append replaces the loaded list; wait for its outgoing DOM to leave.
+  await page.waitForFunction(()=>!document.querySelector(".week-row-leave-active"));
+  const firstDrag=today.locator(".inline-todo-item").filter({hasText:"Drag first"});
   await firstDrag.locator(".task-title-ink").hover();await active.waitFor({state:"visible"});
   const transfer=await page.evaluateHandle(()=>new DataTransfer());
   await active.dispatchEvent("dragstart",{dataTransfer:transfer});
