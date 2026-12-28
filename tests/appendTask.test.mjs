@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { indexedDB } from "fake-indexeddb";
+import { reuseRowsAfterAppend } from "../src/helpers/taskUndoPlan.mjs";
 import { appendTask } from "../src/repositories/appendTask.mjs";
 
 let seq = 0;
@@ -44,4 +45,23 @@ test("a failed append keeps saved tasks; successful reorder returns the exact ne
     assert.equal(saved.list[saved.index].text, "A");
     assert.deepEqual((await read(a, "today")).map(t => t.text), ["A", "B"]);
   } finally { a.close(); b.close(); }
+});
+
+test("append reconciliation preserves existing identities, even for a newly identical row", () => {
+  const a={text:"A"}, b={text:"B"}, duplicate={text:"A"};
+  const saved={list:[{...a},{...b},duplicate],index:2};
+  const next=reuseRowsAfterAppend([a,b],saved);
+  assert.equal(next[0],a);assert.equal(next[1],b);assert.equal(next[2],duplicate);
+  const otherA={text:"A"};
+  const existingDuplicate=reuseRowsAfterAppend([a,otherA],{list:[{...a},{...a},{text:"C"}],index:2});
+  assert.equal(existingDuplicate[0],a);assert.equal(existingDuplicate[1],otherA);
+});
+test("append reconciliation preserves other-tab changes and stable sorted tasks without guessing duplicates", () => {
+  const a={text:"A"}, b={text:"B"}, c={text:"C"};
+  const changed={...b,text:"Edited elsewhere"}, unseen={text:"Unseen"};
+  const next=reuseRowsAfterAppend([a,b,c],{list:[{text:"New"},{...c},changed,unseen,{...a}],index:0});
+  assert.equal(next[1],c);assert.equal(next[2],changed);assert.equal(next[3],unseen);assert.equal(next[4],a);
+  const original={text:"A"}, copy={text:"A"};
+  const ambiguous=reuseRowsAfterAppend([original,copy],{list:[{text:"A"},unseen,{text:"A"},{text:"New"}],index:3});
+  assert.notEqual(ambiguous[0],original);assert.notEqual(ambiguous[2],copy);
 });

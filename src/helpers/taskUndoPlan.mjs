@@ -138,3 +138,19 @@ export function reuseUnchangedTaskRows(previous, fresh) {
     return matches?.length === 1 && counts.get(key) === 1 ? matches[0] : row;
   });
 }
+
+// An append response identifies the newly inserted row exactly, even if it
+// has the same contents as an existing task. Reuse only pre-existing rows,
+// keeping focus, active editors and transition-group keys stable.
+export function reuseRowsAfterAppend(previous, saved) {
+  const { list, index } = saved;
+  if (!Array.isArray(previous) || !Array.isArray(list) ||
+      !Number.isInteger(index) || index < 0 || index >= list.length) return list;
+  const existing = list.filter((_, i) => i !== index);
+  // Identical pre-existing duplicates are only safe by position when the
+  // complete pre-append snapshot is unchanged.
+  const merged = identity(previous) === identity(existing)
+    ? [...previous] : reuseUnchangedTaskRows(previous, existing);
+  merged.splice(index, 0, list[index]);
+  return merged;
+}

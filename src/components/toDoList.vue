@@ -52,7 +52,7 @@ import taskBatchSelection from "./taskBatchSelection.vue";
 import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
 import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
-import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
+import { reuseUnchangedTaskRows, reuseRowsAfterAppend } from "../helpers/taskUndoPlan.mjs";
 import listHeader from "./listHeader";
 import notifications from "../helpers/notifications";
 import repeatingEventHelper from "../helpers/repeatingEvents.js";
@@ -138,7 +138,7 @@ export default {
         this.entryError = true;
         return;
       }
-      this.$store.commit("loadTodoLists", { todoListId: id, todoList: saved.list });
+      this.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[id], saved) });
       notifications.refreshDayNotifications(this, id);
       microFeedback(this.$refs.newToDoInput?.parentElement);
       const task = this.$store.getters.todoLists[id][saved.index];

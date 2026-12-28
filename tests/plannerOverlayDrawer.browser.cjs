@@ -179,20 +179,19 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await today.getByText("Other tab before desktop completion",{exact:true}).waitFor();
   await page.waitForFunction(()=>!document.querySelector("#todo-item-active").classList.contains("scrolling"));
   await page.mouse.move(15,15);
-  // Background insertion returns a replacement list. A previously rendered
-  // hover card must disappear or rebind to fresh subtask objects. Browsers
-  // may emit mouseenter on the new row underneath a stationary pointer.
+  // An unrelated append must retain the existing row and avoid ghosting.
+  // The existing hover remains valid, or can dismiss when the pointer leaves.
   await item.scrollIntoViewIfNeeded();
   const oldTitle=await item.locator(".task-title-ink").boundingBox();
   await page.mouse.move(oldTitle.x+Math.min(8,oldTitle.width/2),oldTitle.y+Math.min(8,oldTitle.height/2));
   await active.waitFor({state:"visible"});
-  const staleKey=await active.locator(".sub-task").filter({hasText:"Child one"}).locator("input").getAttribute("id");
+  const existingRow=await item.elementHandle();
+  const stableKey=await active.locator(".sub-task").filter({hasText:"Child one"}).locator("input").getAttribute("id");
   await entry.fill("Background replacement");await entry.press("Enter");
   await today.getByText("Background replacement",{exact:true}).waitFor();
-  await page.waitForFunction(key=>{
-   const overlay=document.querySelector("#todo-item-active");
-   return getComputedStyle(overlay).display==="none"||!overlay.querySelector("#"+key);
-  },staleKey);
+  assert.equal(await item.count(),1,"unrelated append must not create duplicate cards");
+  assert.ok(await existingRow.evaluate(el=>el.isConnected));
+  if(await active.isVisible())assert.equal(await active.locator(".sub-task").filter({hasText:"Child one"}).locator("input").getAttribute("id"),stableKey);
   await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
   await page.waitForFunction(()=>!document.querySelector(".week-row-leave-active"));
   await item.scrollIntoViewIfNeeded();
@@ -201,6 +200,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await active.waitFor({state:"visible"});
   const freshChild=active.locator(".sub-task").filter({has:page.getByText("Extra child 1",{exact:true})}).locator("input");
   await freshChild.click();assert.equal(await freshChild.isChecked(),true);
+  console.log("Append preserves unchanged card identity and eliminates duplicate outgoing rows.");
   await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
   await page.reload();await item.waitFor({state:"visible"});
   await item.locator(".inline-task-details").focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
@@ -252,8 +252,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       q.onsuccess=()=>{const list=q.result;list.unshift({text:"Unseen during drag",listId:id,checked:false,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
     };
   }),listId);
-  // Each append replaces the loaded list; wait for its outgoing DOM to leave.
-  await page.waitForFunction(()=>!document.querySelector(".week-row-leave-active"));
+  assert.equal(await today.locator(".inline-todo-item").filter({hasText:"Drag first"}).count(),1);
+  assert.equal(await today.locator(".inline-todo-item").filter({hasText:"Drag second"}).count(),1);
   const firstDrag=today.locator(".inline-todo-item").filter({hasText:"Drag first"});
   await page.mouse.move(15,15);await firstDrag.scrollIntoViewIfNeeded();
   const dragTitle=await firstDrag.locator(".task-title-ink").boundingBox();

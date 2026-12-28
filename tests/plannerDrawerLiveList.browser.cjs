@@ -34,12 +34,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await editor.fill("Uncommitted child draft");
   assert.equal((await savedTask("Existing task")).subTaskList[0].text,"Original child");
   // Trigger the real background append handler without moving keyboard focus
-  // out of the editor; it replaces the persisted list with new task objects.
+  // out of the editor; unchanged task and draft editor identities must survive.
+  const originalEditor=await editor.elementHandle();
   await entry.evaluate(el=>{el.value="New task from background";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));});
   await today.getByText("New task from background",{exact:true}).waitFor();
   await editor.waitFor({state:"visible"});
   await page.waitForFunction(()=>document.activeElement?.classList.contains("edit-sub-task"));
   assert.equal(await editor.inputValue(),"Uncommitted child draft");
+  assert.ok(await originalEditor.evaluate(el=>el.isConnected&&el===document.activeElement));
   const saved=await savedTask("Existing task");assert.equal(saved.subTaskList[0].text,"Original child");assert.equal(saved.subTaskList[0].editing,false);
   await editor.press("Escape");await childRow("Original child").waitFor();
   await page.waitForFunction(()=>document.activeElement?.classList.contains("task-subtask-check"));
