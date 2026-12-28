@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="dialog" class="global-search app-native-dialog" aria-labelledby="workspace-search-title" @cancel.prevent="$emit('close')" @click.self="$emit('close')">
+  <dialog ref="dialog" class="global-search app-native-dialog" aria-labelledby="workspace-search-title" @cancel.prevent="cancelFromKeyboard" @click.self="$emit('close')">
     <div class="global-search-panel">
       <header class="search-heading">
         <h2 id="workspace-search-title">{{ $t("workspaceSearch.title") }}</h2>
@@ -13,7 +13,7 @@
           role="combobox" aria-autocomplete="list" :aria-label="$t('workspaceSearch.prompt')"
           :aria-expanded="Boolean(results.length)" aria-controls="workspace-search-results"
           :aria-activedescendant="results[active] ? 'workspace-search-option-' + active : undefined"
-          :placeholder="$t('workspaceSearch.prompt')" @keydown="onKeydown" />
+          :placeholder="$t('workspaceSearch.prompt')" @keydown="onKeydown" @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false" />
       </div>
       <div v-if="query.trim() && !loading && !failed" class="search-filters" role="group" :aria-label="$t('workspaceSearch.filters')">
         <button v-for="option in filters" :key="option.key" type="button" :aria-pressed="filter === option.key"
@@ -67,7 +67,7 @@ export default {
   name: "globalSearch",
   props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" } },
   emits: ["close", "navigate"],
-  data: () => ({ query: "", filter: "all", page: 0, index: [], active: 0, generation: 0, failed: false, loading: false }),
+  data: () => ({ composing: false, query: "", filter: "all", page: 0, index: [], active: 0, generation: 0, failed: false, loading: false }),
   computed: {
     filters() { return ["all","pending","completed","lists"].map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
     ranked() { return rankWorkspace(this.index, this.query, this.filter); },
@@ -89,6 +89,7 @@ export default {
         if (dialog.open) dialog.close();
         return;
       }
+      this.composing = false;
       this.query = "";
       this.filter = "all";
       this.page = 0;
@@ -154,8 +155,18 @@ export default {
       if (row.top < bounds.top) list.scrollTop -= bounds.top - row.top;
       else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
     },
+    cancelFromKeyboard() {
+      if (!this.composing) this.$emit("close");
+    },
     async onKeydown(event) {
-      if (event.isComposing) return;
+      if (this.composing || event.isComposing || event.keyCode === 229) {
+        if (event.key === "Enter" || event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        // Arrow and Page keys may belong to the candidate selector.
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();

@@ -74,7 +74,7 @@
             <i class="bi-search" aria-hidden="true"></i>
             <input ref="listFilterInput" type="text" inputmode="search" v-model="listQuery"
               :placeholder="$t('phone.filterLists')" :aria-label="$t('phone.filterLists')" autocomplete="off"
-              @keydown="listFilterKeys">
+              @keydown="listFilterKeys" @compositionstart="filterComposing = true" @compositionend="filterComposing = false" @blur="filterComposing = false">
             <button v-if="listQuery" class="phone-icon phone-list-filter-clear" type="button" :aria-label="$t('phone.clearListFilter')" @click="clearListFilter"><i class="bi-x-lg" aria-hidden="true"></i></button>
           </div>
           <p v-if="listQuery.trim()" role="status" class="phone-list-filter-count">{{ $t('phone.filteredListCount', { count: filteredLists.length, total: lists.length }) }}</p>
@@ -185,7 +185,7 @@
     </div>
 
     <list-clipboard ref="listClipboard" />
-    <dialog ref="composer" class="phone-composer app-native-dialog" @close="draft = ''" aria-labelledby="phone-composer-title">
+    <dialog ref="composer" class="phone-composer app-native-dialog" @close="draft = ''; draftComposing = false" @cancel="cancelComposer" aria-labelledby="phone-composer-title">
       <form @submit.prevent="saveDraft">
         <div class="phone-composer-heading">
           <h2 id="phone-composer-title">{{ $t(mode === 'rename' ? 'phone.renameList' : 'phone.newList') }}</h2>
@@ -194,7 +194,7 @@
         <label class="visually-hidden" for="phone-draft">{{ $t('phone.listName') }}</label>
         <input id="phone-draft" ref="draftInput" v-model="draft" type="text" :maxlength="maxListNameLength"
           :placeholder="$t('phone.listName')" enterkeyhint="done" autocomplete="off"
-          :disabled="saving">
+          :disabled="saving" @keydown="draftKeys" @compositionstart="draftComposing = true" @compositionend="draftComposing = false" @blur="draftComposing = false">
         <button class="phone-save" type="submit" :disabled="!validDraftName || saving">{{ $t('phone.save') }}</button>
         <p v-if="saveError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
       </form>
@@ -244,7 +244,7 @@ export default {
       (value) => typeof value === "string" && moment(value, "YYYYMMDD", true).isValid());
     return {
       compactPreview, demoMode, today, ...initial, pendingDays: new Map(), loadedDays: new Set(),
-      draft: "", dayTimer: 0, mode: "list", saving: false, saveError: false, taskKeys: new WeakMap(),
+      draft: "", draftComposing: false, filterComposing: false, dayTimer: 0, mode: "list", saving: false, saveError: false, taskKeys: new WeakMap(),
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
@@ -534,7 +534,13 @@ export default {
       this.$nextTick(() => this.$refs.listFilterInput?.focus());
     },
     listFilterKeys(event) {
-      if (event.isComposing || event.keyCode === 229) return;
+      if (this.filterComposing || event.isComposing || event.keyCode === 229) {
+        if (event.key === "Enter" || event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -589,7 +595,18 @@ export default {
     openSettings() {
       Modal.getOrCreateInstance(document.getElementById("configModal")).show();
     },
+    draftKeys(event) {
+      if ((event.key === "Enter" || event.key === "Escape") &&
+          (this.draftComposing || event.isComposing || event.keyCode === 229)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    cancelComposer(event) {
+      if (this.draftComposing || this.saving) event.preventDefault();
+    },
     openComposer(mode) {
+      this.draftComposing = false;
       this.mode = mode;
       this.draft = mode === "rename" ? this.selectedList?.listName || "" : "";
       this.saveError = false;
@@ -598,7 +615,7 @@ export default {
     },
     async saveDraft() {
       const text = this.validDraftName;
-      if (!text || this.saving) return;
+      if (!text || this.saving || this.draftComposing) return;
       this.saving = true;
       this.saveError = false;
       try {
