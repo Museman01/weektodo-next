@@ -120,12 +120,30 @@ async function profile(browser) {
     assert.equal(await b.page.locator("#sync-auto").isChecked(), false);
     assert.equal(await b.page.locator(".desktop-corner-actions .sync-indicator").getAttribute("data-sync-state"), "pending");
     assert.equal(await readTask(b.page), null);
+    // Exercise the real download path: a second tab can change a preference
+    // after the snapshot has been validated but before the database is replaced.
+    await b.page.evaluate(() => {
+      const clear = IDBObjectStore.prototype.clear;
+      IDBObjectStore.prototype.clear = function () {
+        if (this.name === "todo_lists") {
+          const config = JSON.parse(localStorage.getItem("config"));
+          config.darkTheme = !config.darkTheme;
+          localStorage.setItem("config", JSON.stringify(config));
+          localStorage.setItem("qa-expected-theme", JSON.stringify(config.darkTheme));
+        }
+        return clear.call(this);
+      };
+    });
     await Promise.all([
       b.page.waitForNavigation({ waitUntil: "domcontentloaded" }),
       b.page.getByRole("button", { name: "Sync now" }).click(),
     ]);
     await b.page.waitForFunction(() => document.querySelector(".desktop-quick-add"));
     assert.equal(await readTask(b.page), "automatic upload");
+    assert.equal(await b.page.evaluate(() => {
+      const expected = localStorage.getItem("qa-expected-theme");
+      return expected !== null && JSON.parse(expected) === JSON.parse(localStorage.getItem("config")).darkTheme;
+    }), true);
     const reloaded = b.page.locator(".desktop-corner-actions .sync-indicator");
     assert.equal(await reloaded.getAttribute("data-sync-state"), "reconnect");
     assert.ok(await reloaded.locator("time").getAttribute("datetime"));
