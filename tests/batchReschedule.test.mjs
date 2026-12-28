@@ -37,7 +37,7 @@ test("moves only selected rows with task details; one undo restores positions an
 test("stale selection, recurring occurrences and write failure cannot partially move", async () => {
   const rows = [row("ordinary"), row("recurring", from, { repeatingEvent: "series" })];
   const db = await setup(rows);
-  await assert.rejects(moveBatch(db, from, to, [0], JSON.stringify([rows[0]])));
+  await assert.rejects(moveBatch(db, from, to, [0], JSON.stringify([row("edited before selection")])));
   await assert.rejects(moveBatch(db, from, to, [0, 1], JSON.stringify(rows)));
   await assert.rejects(rescheduleBatch(db, [from,to], () => ({changes:{[from]:[], [to]:[()=>{}]}})));
   assert.deepEqual(await read(db, from), rows);
@@ -55,4 +55,32 @@ test("duplicate rows are reversible in an unchanged target, but undo never guess
   await assert.rejects(undoBatch(db, second.undo));
   assert.deepEqual(await read(db, from), []);
   assert.equal((await read(db, to)).length, 3);
+});
+
+
+test("batch move resolves current selected positions, preserves unseen source and destination changes, and undo restores actual order", async () => {
+  const snapshot = [row("first"),row("keep"),row("last",from,{desc:"notes"})];
+  const live = [row("unseen first"),snapshot[0],row("updated keep"),snapshot[2],row("unseen last")];
+  const db = await setup(live);
+  await appendTask(db,to,row("destination",to));
+  const result = await moveBatch(db,from,to,[0,2],JSON.stringify(snapshot));
+  assert.deepEqual(result.changes[from],[live[0],live[2],live[4]]);
+  assert.deepEqual(result.changes[to],[row("destination",to),{...snapshot[0],listId:to},{...snapshot[2],listId:to}]);
+  assert.deepEqual(result.undo.selected,[1,3]);
+  await undoBatch(db,result.undo);
+  assert.deepEqual(await read(db,from),live);
+  assert.deepEqual(await read(db,to),[row("destination",to)]);
+});
+
+test("changed, missing or ambiguous selected rows abort the entire batch even when other rows match", async () => {
+  const snapshot=[row("first"),row("second")];
+  for(const live of [[row("first"),row("edited second")],[row("first")],[row("first"),row("second"),row("second")]]){
+    const db=await setup(live);
+    await assert.rejects(moveBatch(db,from,to,[0,1],JSON.stringify(snapshot)));
+    assert.deepEqual(await read(db,from),live);
+    assert.equal(await read(db,to),undefined);
+  }
+  const db=await setup([row("first"),row("second")]);
+  await assert.rejects(moveBatch(db,from,to,[1],JSON.stringify([row("first"),row("second"),row("second")])));
+  assert.deepEqual(await read(db,from),snapshot);
 });

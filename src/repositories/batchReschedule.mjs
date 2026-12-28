@@ -27,16 +27,30 @@ export function moveBatch(db, from, to, indexes, sourceSignature) {
   if (!/^\d{8}$/.test(from) || !/^\d{8}$/.test(to) || from === to || !selected.length) {
     return Promise.reject(new Error("Invalid batch"));
   }
+  let snapshot;
+  try { snapshot = JSON.parse(sourceSignature); } catch { return Promise.reject(new Error("Invalid selection")); }
+  if (!Array.isArray(snapshot) || selected.some(i => !Number.isInteger(i) || !snapshot[i] || snapshot[i].repeatingEvent != null)) {
+    return Promise.reject(new Error("Invalid selection"));
+  }
   return rescheduleBatch(db, [from, to], lists => {
     const source = lists[from], destination = lists[to];
-    if (signature(source) !== sourceSignature || selected.some(i => !Number.isInteger(i) || !source[i] || source[i].repeatingEvent != null)) {
-      throw new Error("Selection changed");
-    }
-    const kept = source.filter((_, index) => !selected.includes(index));
-    const moved = selected.map(index => ({ ...source[index], listId: to }));
+    const sameSource = signature(source) === sourceSignature;
+    // A different tab can append or edit unrelated rows while selecting.
+    // Resolve each selected row in the latest data, never by a stale index.
+    // An identical duplicate is only safe with an unchanged full snapshot.
+    const positions = selected.map(i => {
+      if (sameSource) return i;
+      const key = signature(snapshot[i]);
+      if (snapshot.filter(row => signature(row) === key).length !== 1) return -1;
+      const matches = source.flatMap((row, index) => signature(row) === key ? [index] : []);
+      return matches.length === 1 ? matches[0] : -1;
+    }).sort((a,b) => a-b);
+    if (positions.includes(-1) || new Set(positions).size !== positions.length) throw new Error("Selection changed");
+    const kept = source.filter((_, index) => !positions.includes(index));
+    const moved = positions.map(index => ({ ...source[index], listId: to }));
     const target = [...destination, ...moved];
     return { changes: { [from]: kept, [to]: target }, undo: {
-      from, to, selected, keptSignature: signature(kept), targetSignature: signature(target),
+      from, to, selected: positions, keptSignature: signature(kept), targetSignature: signature(target),
       targetStart: destination.length, moved: moved.map(signature),
       ambiguous: moved.map(task => target.filter(other => signature(other) === signature(task)).length > 1),
     } };
