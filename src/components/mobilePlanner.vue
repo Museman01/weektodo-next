@@ -223,7 +223,8 @@ import { withDb } from "../repositories/withDb.js";
 import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
 import repeatingEvents from "../helpers/repeatingEvents.js";
 import toDoListRepository from "../repositories/toDoListRepository.js";
-import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
+import { taskPosition } from "../helpers/taskUndo.js";
+import { persistQuickCompletion } from "../helpers/quickTaskCompletion.js";
 import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
 import customListRepository from "../repositories/customToDoListIdsRepository.js";
 import dbRepository from "../repositories/dbRepository.js";
@@ -670,6 +671,7 @@ export default {
     toggleTask(index, event) {
       const toDoListId = this.activeId;
       const before = taskPosition(this.tasksFor(toDoListId), index);
+      const sourceSignature = JSON.stringify(this.tasksFor(toDoListId));
       const task = before?.task;
       if (!task) return;
       this.planCompletionFocus(task, event?.target);
@@ -687,9 +689,7 @@ export default {
         this.$store.commit("moveTodoToEnd", { toDoListId, index });
       }
       if (this.config.autoReorderTasks) tasksHelper.reorderTasksList(tasks);
-      toDoListRepository.update(toDoListId, tasks);
-      notifications.refreshDayNotifications(this, toDoListId);
-      offerTaskUndo(this, "checked", before, toDoListId);
+      persistQuickCompletion(this,toDoListId,before,sourceSignature,this.config);
       this.$nextTick(this.restoreCompletionFocus);
       celebrateToday({
         enabled: this.config.dailyConfetti,

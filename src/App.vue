@@ -181,6 +181,7 @@
         @subTextClick="downloadNewVersion"
       ></toast-message>
 
+      <toast-message id="taskCompletionSaveError" :text="$t('phone.saveError')"></toast-message>
       <toast-message v-if="isDesktop" id="copiedAddress" :text="$t('donate.copiedAddres')"></toast-message>
     </div>
   </div>
