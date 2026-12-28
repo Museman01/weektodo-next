@@ -129,21 +129,19 @@
           <section class="task-subtasks-section" aria-labelledby="task-subtasks-label">
           <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
           <ul class="sub-tasks">
-            <li v-for="(subTask, index) in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
-              <div v-show="editingSubtask !== subTask" draggable="true" @dragstart="startDrag($event, index)" @dragover.prevent>
-                <div class="task-subtask-row" :class="{ checked: subTask.checked }">
+            <li v-for="subTask in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
+              <div v-show="editingSubtask !== subTask" draggable="true" @dragstart="startDrag($event, subTask)" @dragend="endSubtaskDrag">
+                <div class="task-subtask-row" :class="{ checked: subTask.checked }"
+                  @dragenter="onDragenter" @dragleave="onDragleave" @dragover.prevent @drop.prevent="onDrop($event, subTask)">
                   <div class="task-subtask-completion">
                   <input class="form-check-input task-subtask-check" type="checkbox" :checked="subTask.checked"
                     :id="subtaskKey(subTask)" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
                   <label v-if="narrowTask" class="task-subtask-hit" :for="subtaskKey(subTask)" aria-hidden="true"></label>
                   </div>
-                  <label v-if="!narrowTask" class="form-check-label" :for="subtaskKey(subTask)"
-                    @dragenter.self="onDragenter($event)" @dragleave.self="onDragleave($event)"
-                    @drop="onDrop($event, index)" @dragover.prevent>
+                  <label v-if="!narrowTask" class="form-check-label" :for="subtaskKey(subTask)">
                     <span v-html="linkifyText(subTask.text)"></span>
                   </label>
-                  <div v-else class="task-subtask-label" @dragenter.self="onDragenter($event)"
-                    @dragleave.self="onDragleave($event)" @drop="onDrop($event, index)" @dragover.prevent>
+                  <div v-else class="task-subtask-label">
                     <span v-html="linkifyText(subTask.text)" @click="openSubtaskText($event, subTask)"></span>
                     <button class="subtask-keyboard-edit visually-hidden-focusable" type="button"
                       @click="editSubTask(subTask)">{{ $t('todoDetails.editSubTask') }}</button>
@@ -215,6 +213,7 @@ import listClipboard from "../../components/listClipboard.vue";
 import toDoListRepository from "../../repositories/toDoListRepository";
 import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
+import { reuseUnchangedTaskRows } from "../../helpers/taskUndoPlan.mjs";
 import { taskEditorMoveDraft } from "../../helpers/taskEditorDraft.mjs";
 import { offerTaskUndo, taskPosition, taskUndo, taskUndoInProgress } from "../../helpers/taskUndo.js";
 import { Toast, Modal, Dropdown } from "bootstrap";
@@ -270,6 +269,8 @@ export default {
       loadingView: false,
       options: { target: '_blank', defaultProtocol: 'https' },
       subtaskKeys: new WeakMap(),
+      draggedSubtask: null,
+      draggedParent: null,
     }
   },
   props: {
@@ -378,6 +379,7 @@ export default {
       });
     },
     onDetailsHidden() {
+      this.endSubtaskDrag();
       const origin = this.detailReturnFocus;
       const restore = !this.suppressDetailFocus;
       this.detailReturnFocus = null;
@@ -487,6 +489,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.endSubtaskDrag();
       this.$refs.taskClipboard?.dismiss();
       this.clearSubtaskEditor();
       this.editingTitle = this.addingSubtask = this.scheduleOpen = false;
@@ -532,7 +535,7 @@ export default {
       if (this.editingSubtask === task) this.subtaskDraft = event.target.value;
     },
     leaveSubtaskEditor(event, task) {
-      if (!event.currentTarget.contains(event.relatedTarget)) this.doneEditSubTask(task);
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) this.doneEditSubTask(task);
     },
     clearSubtaskEditor() {
       this.editingSubtask = null;
@@ -628,25 +631,55 @@ export default {
       }
       this.titleDraft = name;
     },
-    startDrag: function (event, index) {
-      event.dataTransfer.setData("index", index);
+    startDrag(event, task) {
+      if (this.actionPending || this.movingTask || !this.currentTaskList() ||
+          !this.todo.subTaskList.includes(task)) { event.preventDefault(); return; }
+      this.draggedSubtask = task;
+      this.draggedParent = this.todo;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("application/x-weektodo-subtask", this.subtaskKey(task));
     },
-    onDragenter: function (event) {
-      event.target.parentElement.classList.add("drag-hover");
+    endSubtaskDrag() {
+      this.draggedSubtask = null;
+      this.draggedParent = null;
+      this.$refs.taskDialog?.querySelectorAll(".drag-hover").forEach(el => el.classList.remove("drag-hover"));
     },
-    onDragleave: function (event) {
-      event.target.parentElement.classList.remove("drag-hover");
+    onDragenter(event) {
+      if (this.draggedSubtask && this.draggedParent === this.todo) event.currentTarget.classList.add("drag-hover");
     },
-    onDrop: function (event, to_index) {
-      const fromIndex = Number.parseInt(event.dataTransfer.getData("index"), 10);
-      if (!this.todo.subTaskList[fromIndex] || fromIndex === to_index) {
-        event.target.parentElement.classList.remove("drag-hover");
-        return;
-      }
-      const sub_task = this.todo.subTaskList.splice(fromIndex, 1)[0];
-      this.todo.subTaskList.splice(to_index, 0, sub_task);
-      event.target.parentElement.classList.remove("drag-hover");
-      this.updateTodo(false);
+    onDragleave(event) {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.classList.remove("drag-hover");
+    },
+    async onDrop(event, anchor) {
+      const task = this.todo, dragged = this.draggedSubtask, parent = this.draggedParent;
+      const token = event.dataTransfer.getData("application/x-weektodo-subtask");
+      this.endSubtaskDrag();
+      if (this.actionPending || this.movingTask || !dragged || parent !== task ||
+          token !== this.subtaskKey(dragged)) return;
+      const list = this.currentTaskList(), children = task.subTaskList;
+      const fromIndex = children?.indexOf(dragged) ?? -1, toIndex = children?.indexOf(anchor) ?? -1;
+      if (!list || fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+      const id = task.listId, before = taskPosition(list, list.indexOf(task));
+      if (!before) return;
+      this.actionPending = true;
+      this.moveError = false;
+      try {
+        const saved = await toDoListRepository.applyRowAction(id, before, "reorder-subtasks", {
+          sourceSignature: JSON.stringify(list), fromIndex, toIndex,
+        });
+        const current = this.$store.getters.todoLists[id];
+        const merged = reuseUnchangedTaskRows(current, saved.list);
+        // Match the exact successful row and retain its actual child
+        // objects, so the drawer stays open without rebuilding controls.
+        if (current?.includes(task) && JSON.stringify(task) === JSON.stringify(before.before)) {
+          children.splice(toIndex, 0, children.splice(fromIndex, 1)[0]);
+          merged[saved.index] = task;
+        }
+        this.$store.commit("loadTodoLists",{todoListId:id,todoList:merged});
+        notifications.refreshDayNotifications(this,id);
+        this.currentTaskList();
+      } catch { this.moveError = true; }
+      finally { this.actionPending = false; this.$nextTick(this.reconcileLiveTask); }
     },
     subtaskKey(task) {
       if (!this.subtaskKeys.has(task)) this.subtaskKeys.set(task, "detail-subtask-" + ++nextDetailSubtaskKey);
@@ -1173,13 +1206,9 @@ export default {
     }
 
     .drag-hover {
-      color: rgba(157, 157, 157, 0.43);
-      background-color: rgb(250, 249, 249);
-
-      .dark-theme & {
-        color: rgb(87, 87, 87);
-        background-color: #1f1e20;
-      }
+      // Keep the glass surface and text contrast intact while marking the target.
+      box-shadow: inset 0 0 0 2px var(--week-primary, #377295);
+      border-radius: 9px;
     }
 
     &:hover {

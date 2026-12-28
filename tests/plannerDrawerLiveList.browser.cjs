@@ -29,6 +29,36 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   for(let n=0;n<30;n++){if((await savedTask("Existing task"))?.subTaskList.length===2)break;await page.waitForTimeout(50);}
   assert.equal((await savedTask("Existing task")).subTaskList.length,2);
   const childRow=label=>modal.locator(".sub-task").filter({has:page.getByText(label,{exact:true})});
+  // Drop anywhere on the child row, preserving unseen additions to the
+  // parent list and the identity of each already-rendered child.
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const r=indexedDB.open("weekToDo",4);r.onerror=()=>reject(r.error);r.onsuccess=()=>{
+      const db=r.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+      q.onsuccess=()=>{const rows=q.result;rows.push({...rows[0],text:"Unseen during child drag",subTaskList:[]});store.put(rows,id)};
+    };
+  }),listId);
+  const oldChild=await childRow("Original child").locator(".task-subtask-check").elementHandle();
+  async function dragChild(from,to){
+    const transfer=await page.evaluateHandle(()=>new DataTransfer());
+    const draggable=childRow(from).locator('[draggable="true"]');
+    await draggable.dispatchEvent("dragstart",{dataTransfer:transfer});
+    await childRow(to).locator(".task-subtask-row").dispatchEvent("dragenter",{dataTransfer:transfer});
+    assert.ok(await childRow(to).locator(".drag-hover").count());
+    await childRow(to).locator(".task-subtask-row").dispatchEvent("drop",{dataTransfer:transfer});
+    await draggable.dispatchEvent("dragend",{dataTransfer:transfer});
+  }
+  await dragChild("Original child","Another child");
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .sub-task .task-subtask-row")?.textContent.includes("Another child"));
+  await today.getByText("Unseen during child drag",{exact:true}).waitFor();
+  assert.ok(await oldChild.evaluate(el=>el.isConnected));
+  assert.deepEqual((await savedTask("Existing task")).subTaskList.map(c=>c.text),["Another child","Original child"]);
+  await dragChild("Original child","Another child");
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .sub-task .task-subtask-row")?.textContent.includes("Original child"));
+  assert.deepEqual((await savedTask("Existing task")).subTaskList.map(c=>c.text),["Original child","Another child"]);
+  assert.equal(await modal.locator(".drag-hover").count(),0);
+  console.log("Subtask drag targets the live row, preserves its DOM identity and retains unseen storage additions.");
+
   await childRow("Original child").getByRole("button",{name:"Edit subtask",exact:true}).click();
   const editor=modal.locator(".edit-sub-task:visible");
   await editor.fill("Uncommitted child draft");
