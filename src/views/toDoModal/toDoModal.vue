@@ -88,7 +88,7 @@
                 @click="beginTitle">{{ titleDraft || $t('todoDetails.taskTitle') }}</button>
               <textarea v-if="narrowTask && editingTitle" ref="taskTitleInput" id="task-title-field" class="task-title-editor" rows="2" v-model="titleDraft"
                 :placeholder="$t('todoDetails.taskTitle')" enterkeyhint="done"
-                @blur="finishTitle" @keydown.enter="commitTitle"></textarea>
+                @blur="finishTitle" @keydown.enter="commitTitle" @keydown.esc.stop="cancelTitle"></textarea>
               <input v-if="!narrowTask" id="task-title-field" class="todo-title-input task-title-editor" type="text" v-model="titleDraft"
                 :placeholder="$t('todoDetails.taskTitle')" autocomplete="off" enterkeyhint="done"
                 @blur="saveTextEdits" @keydown.enter="commitTitle">
@@ -182,7 +182,7 @@
               </div>
             </li>
           </ul>
-          <button v-if="narrowTask && !addingSubtask" class="task-section-trigger task-add-subtask" type="button"
+          <button v-if="narrowTask && !addingSubtask" class="task-section-trigger task-add-subtask" type="button" ref="addSubtaskButton"
             @click="beginSubtask">
             <i class="bi-plus-lg" aria-hidden="true"></i><span>{{ $t('todoDetails.addSubTask') }}</span>
           </button>
@@ -190,7 +190,7 @@
           <form v-if="!narrowTask || addingSubtask" class="new-sub-task d-flex align-items-center" @submit.prevent="addSubTask">
             <label for="new-sub-task" class="visually-hidden">{{ $t('todoDetails.addSubTask') }}</label>
             <input type="text" id="new-sub-task" :placeholder="$t('todoDetails.addSubTask')" autocomplete="off"
-              enterkeyhint="done" v-model="newSubTask.text" ref="newSubTask" />
+              enterkeyhint="done" v-model="newSubTask.text" ref="newSubTask" @keydown.esc="cancelAddSubTask" />
             <button class="task-editor-action" type="submit" :disabled="!newSubTask.text.trim()" :aria-label="$t('todoDetails.addSubTask')">
               <i class="bi-plus-lg" aria-hidden="true"></i>
             </button>
@@ -543,6 +543,16 @@ export default {
       this.saveTextEdits();
       this.editingTitle = false;
     },
+    returnTitleFocus() {
+      this.$nextTick(() => this.$refs.taskTitleButton?.focus({ preventScroll: true }));
+    },
+    cancelTitle(event) {
+      if (event.isComposing) return;
+      event.preventDefault();
+      this.titleDraft = this.todo.text || "";
+      this.editingTitle = false;
+      this.returnTitleFocus();
+    },
     beginSubtask() {
       this.addingSubtask = true;
       this.$nextTick(() => this.$refs.newSubTask?.focus());
@@ -586,9 +596,16 @@ export default {
       this.newSubTask.text = "";
       this.updateTodo(false);
     },
-    cancelAddSubTask() {
+    cancelAddSubTask(event) {
+      if (event.isComposing) { event.stopPropagation(); return; }
+      if (!this.narrowTask && !this.newSubTask.text) return;
+      event.stopPropagation();
+      event.preventDefault();
       this.newSubTask.text = "";
-      this.$refs["newSubTask"]?.blur();
+      if (this.narrowTask) {
+        this.addingSubtask = false;
+        this.$nextTick(() => this.$refs.addSubtaskButton?.focus({ preventScroll: true }));
+      }
     },
     focusSubtaskEditor(task, select = true) {
       const key = this.subtaskKey(task) + "-edit";
@@ -638,7 +655,13 @@ export default {
       if (event.isComposing) return;
       event.preventDefault();
       this.saveTextEdits();
-      event.currentTarget.blur();
+      if (this.narrowTask) {
+        this.editingTitle = false;
+        this.returnTitleFocus();
+      } else {
+        // Keep a keyboard user in the editor instead of dropping focus to body.
+        event.currentTarget.focus({ preventScroll: true });
+      }
     },
     saveTextEdits() {
       if (this.actionPending || !this.currentTaskList() || !this.todo?.listId) return;

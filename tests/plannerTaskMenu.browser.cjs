@@ -32,6 +32,27 @@ async function focused(locator){
    await origin.focus();await page.keyboard.press("Enter");
    const modal=page.locator("#toDoModal"),trigger=modal.locator("#btnTaskOptionMenu"),menu=modal.getByRole("menu"),items=menu.getByRole("menuitem");
    await modal.waitFor({state:"visible"});
+   if(mobile){
+    const titleButton=modal.locator(".task-title-display"),titleField=modal.locator("#task-title-field");
+    await titleButton.focus();await page.keyboard.press("Enter");await focused(titleField);
+    await titleField.fill("Discarded title draft");await titleField.press("Escape");
+    await focused(titleButton);assert.equal(await titleButton.innerText(),"Menu keyboard test");
+    assert.ok(await modal.isVisible());
+    await titleButton.press("Enter");await focused(titleField);
+    await titleField.fill("Menu keyboard test revised");await titleField.press("Enter");
+    await focused(titleButton);assert.equal(await titleButton.innerText(),"Menu keyboard test revised");
+    await titleButton.press("Enter");await focused(titleField);
+    await titleField.fill("Menu keyboard test");await titleField.press("Enter");await focused(titleButton);
+   }else{
+    const titleField=modal.locator("#task-title-field");await titleField.focus();
+    await titleField.press("Enter");await focused(titleField);
+   }
+   const addButton=modal.locator(".task-add-subtask"),childDraft=modal.locator("#new-sub-task");
+   if(mobile)await addButton.click();
+   await childDraft.fill("Discarded new child");await childDraft.press("Escape");
+   if(mobile){await focused(addButton);assert.equal(await childDraft.isVisible(),false);}
+   else{await focused(childDraft);assert.equal(await childDraft.inputValue(),"");}
+   assert.ok(await modal.isVisible());
    assert.equal(await trigger.getAttribute("aria-expanded"),"false");
    assert.equal(await trigger.getAttribute("aria-haspopup"),"menu");
    await trigger.focus();await page.keyboard.press("Enter");
