@@ -50,7 +50,7 @@ async function focused(locator){
    const addButton=modal.locator(".task-add-subtask"),childDraft=modal.locator("#new-sub-task");
    if(mobile)await addButton.click();
    await childDraft.fill("Discarded new child");await childDraft.press("Escape");
-   if(mobile){await focused(addButton);assert.equal(await childDraft.isVisible(),false);}
+   if(mobile){await focused(addButton);await childDraft.waitFor({state:"hidden"});}
    else{await focused(childDraft);assert.equal(await childDraft.inputValue(),"");}
    assert.ok(await modal.isVisible());
    assert.equal(await trigger.getAttribute("aria-expanded"),"false");
