@@ -88,7 +88,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   });
   let paint=await alpha();assert.ok(paint.alpha>=225&&paint.alpha<255,JSON.stringify(paint));assert.match(paint.blur,/blur\(24px\)/);assert.ok(paint.wash.includes("gradient"));
   const child=active.locator(".sub-task").filter({hasText:"Child one"}).locator("input");
+  const hoverListId=(await today.getAttribute("id")).slice(4);
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+      q.onsuccess=()=>{const rows=q.result;rows.push({...rows[0],text:"Unseen before hover child",checked:false,subTaskList:[],time:null});store.put(rows,id);};
+    };
+  }),hoverListId);
   await child.click();assert.equal(await child.isChecked(),true);
+  await today.getByText("Unseen before hover child",{exact:true}).waitFor();
   paint=await alpha();assert.ok(paint.alpha>=225&&paint.alpha<255,JSON.stringify(paint));assert.match(paint.blur,/blur\(24px\)/);
   // Native labels and stable object keys: a keyboard completion advances to
   // the next unfinished task, not a reused index after completed rows move.
@@ -269,6 +278,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await childCheck("Only child").isChecked(),true);
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   console.log("Final child auto-completes parent transactionally; Undo reopens parent while retaining child completion.");
+  await page.mouse.move(15,15);await finalParent.scrollIntoViewIfNeeded();
+  const lastTitle=await finalParent.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(lastTitle.x+Math.min(8,lastTitle.width/2),lastTitle.y+lastTitle.height/2);
+  await active.waitFor({state:"visible"});
+  const onlyHover=active.locator(".sub-task").filter({has:page.getByText("Only child",{exact:true})}).locator("input");
+  await onlyHover.focus();await page.keyboard.press("Space");
+  assert.equal(await onlyHover.isChecked(),false);
+  await onlyHover.focus();await page.keyboard.press("Space");
+  await active.waitFor({state:"hidden"});
+  await page.locator(".task-undo-notice:visible .task-undo-apply:not(.task-undo-apply--spacer)").waitFor();
+  assert.equal(await finalParent.locator(".inline-task-check").getAttribute("aria-pressed"),"true");
+  await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+  await page.waitForFunction(()=>[...document.querySelectorAll(".inline-todo-item")].find(el=>el.textContent.includes("Final child parent"))?.querySelector(".inline-task-check")?.getAttribute("aria-pressed")==="false");
+  console.log("Hover child completion retains unseen rows, and final-child completion/Undo works with the card hidden.");
   console.log("Drawer completion focus, stable child IDs, explicit editing/cancellation and reload persistence passed.");
   // A same-list drop must retain unseen persisted tasks and anchor to the
   // displayed row rather than its potentially stale stored index.
