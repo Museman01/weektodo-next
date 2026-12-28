@@ -4,6 +4,7 @@ import { appendTask } from "./appendTask.mjs";
 import { postponeTasks } from "./postponeTasks.mjs";
 import { moveTaskBetweenLists } from "./moveTask.mjs";
 import { applyTaskRowAction } from "./taskRowAction.mjs";
+import { undoTaskTransaction } from "./taskUndoTransaction.mjs";
 
 import { moveBatch, undoBatch } from "./batchReschedule.mjs";
 
@@ -33,22 +34,8 @@ export default {
       dbRepository.update(db, "todo_lists", toDoListId, toDoList);
     };
   },
-  updateMany(entries) {
-    const data = entries.map(([id, tasks]) => [id, JSON.parse(JSON.stringify(tasks))]);
-    return new Promise((resolve, reject) => {
-      const request = dbRepository.open();
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        const db = request.result;
-        try {
-          const tx = db.transaction("todo_lists", "readwrite");
-          tx.oncomplete = () => { db.close(); resolve(); };
-          tx.onabort = () => { db.close(); reject(tx.error); };
-          const table = tx.objectStore("todo_lists");
-          for (const [id, tasks] of data) table.put(tasks, id);
-        } catch (error) { db.close(); reject(error); }
-      };
-    });
+  undoTask(record, proof) {
+    return withDb(db => undoTaskTransaction(db, record, proof));
   },
   remove(toDoListId) {
     let db_req = dbRepository.open();

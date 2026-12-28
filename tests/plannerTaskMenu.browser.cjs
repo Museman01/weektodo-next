@@ -126,15 +126,19 @@ async function focused(locator){
    await modal.waitFor({state:"hidden"});
    await rowFor("Concurrent saved row").waitFor({state:"detached"});
    await rowFor("Unseen before delete").waitFor({state:"visible"});
-   const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.waitFor({state:"visible"});await undo.click();
+   const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.waitFor({state:"visible"});
+   await injectOtherTabTask("Unseen before undo");
+   await undo.click();
    await rowFor("Concurrent saved row").waitFor({state:"visible"});
    await rowFor("Unseen before delete").waitFor({state:"visible"});
+   await rowFor("Unseen before undo").waitFor({state:"visible"});
    await openRow("Concurrent saved row");await modal.getByText("Child restored on undo",{exact:true}).waitFor();
    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
    await page.reload();await rowFor("Unseen before delete").waitFor({state:"visible"});
+   await rowFor("Unseen before undo").waitFor({state:"visible"});
    assert.equal(await rowFor("Concurrent saved row").count(),1);
    assert.deepEqual(errors,[]);
-   console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, duplicate/delete with unseen additions, and undo passed.");
+   console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, duplicate/delete/undo with unseen additions passed.");
    await context.close();
   }
  }finally{await browser.close()}

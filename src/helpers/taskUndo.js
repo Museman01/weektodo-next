@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import notifications from "./notifications";
 import toDoListRepository from "../repositories/toDoListRepository";
-import { planTaskUndo, recordTaskChange, taskPosition } from "./taskUndoPlan.mjs";
+import { taskUndoProof, recordTaskChange, taskPosition } from "./taskUndoPlan.mjs";
 
 export { taskPosition };
 export const taskUndo = shallowRef(null);
@@ -28,24 +28,18 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
           if (!vm.$store.getters.todoLists[id]) await vm.$store.dispatch("loadTodoLists", id);
         }
         const lists = vm.$store.getters.todoLists;
-        const plan = planTaskUndo(record, lists);
-        if (!plan) return false;
-        const originals = ids.map((id) => [id, lists[id]]);
-        const changes = Object.entries(plan.changes);
-        for (const [id, list] of changes) vm.$store.commit("loadTodoLists", { todoListId: id, todoList: list });
-        const restored = lists[plan.listId]?.[plan.index];
-        const written = ids.map((id) => [id, lists[id], JSON.stringify(lists[id])]);
+        const proof = taskUndoProof(record, lists);
+        if (!proof) return false;
+        let plan;
         try {
-          await toDoListRepository.updateMany(changes);
+          plan = await toDoListRepository.undoTask(record, proof);
         } catch {
-          for (const [id, list] of originals) {
-            const [, writtenList, signature] = written.find((entry) => entry[0] === id);
-            if (lists[id] === writtenList && JSON.stringify(lists[id]) === signature) {
-              vm.$store.commit("loadTodoLists", { todoListId: id, todoList: list });
-            }
-          }
           return false;
         }
+        // Publish only after the database transaction commits. The returned
+        // lists contain unrelated additions/edits from other tabs.
+        for (const [id, list] of Object.entries(plan.changes)) vm.$store.commit("loadTodoLists", { todoListId: id, todoList: list });
+        const restored = lists[plan.listId]?.[plan.index];
         for (const id of ids) notifications.refreshDayNotifications(vm, id);
         const index = lists[plan.listId]?.indexOf(restored) ?? -1;
         if (restored?.listId === plan.listId && index >= 0) rebind?.(record.task, restored, index);
