@@ -26,6 +26,7 @@ import plannerDateField from "./plannerDateField.vue";
 import repository from "../repositories/toDoListRepository";
 import notifications from "../helpers/notifications";
 import { taskUndo } from "../helpers/taskUndo.js";
+import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
 
 export default {
   components: { plannerDateField },
@@ -116,7 +117,10 @@ export default {
     },
     apply(changes) {
       for (const [id, tasks] of Object.entries(changes)) {
-        this.$store.commit("loadTodoLists", { todoListId: id, todoList: tasks });
+        this.$store.commit("loadTodoLists", {
+          todoListId: id,
+          todoList: reuseUnchangedTaskRows(this.$store.getters.todoLists[id], tasks),
+        });
       }
       for (const id of Object.keys(changes)) notifications.refreshDayNotifications(this, id);
     },

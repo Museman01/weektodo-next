@@ -71,8 +71,34 @@ export function undoBatch(db, record) {
     });
     if (positions.includes(-1) || new Set(positions).size !== positions.length) throw new Error("Moved tasks changed");
     const sameSource = signature(source) === keptSignature;
-    for (const [index, pos] of positions.entries()) {
-      source.splice(sameSource ? selected[index] : source.length, 0, { ...target[pos], listId: from });
+    const rows = positions.map(pos => ({ ...target[pos], listId: from }));
+    if (sameSource) {
+      rows.forEach((row, index) => source.splice(selected[index], 0, row));
+    } else {
+      // Restore contiguous runs beside surviving, uniquely identifiable
+      // neighbors from the source at move time. Do not shift unrelated
+      // rows or guess which of several identical anchors was intended.
+      const kept = JSON.parse(keptSignature);
+      const anchors = kept.map(row => {
+        const key = signature(row);
+        if (kept.filter(item => signature(item) === key).length !== 1) return null;
+        const matches = source.filter(item => signature(item) === key);
+        return matches.length === 1 ? matches[0] : null;
+      });
+      let previousRunTail = null;
+      for (let start = 0; start < rows.length;) {
+        let end = start + 1;
+        while (end < rows.length && selected[end] === selected[end - 1] + 1) end++;
+        const gap = selected[start] - start;
+        const next = anchors.slice(gap).find(Boolean);
+        const previous = anchors.slice(0,gap).reverse().find(Boolean);
+        let insert = next ? source.indexOf(next) : previous ? source.indexOf(previous) + 1 : source.length;
+        // When missing anchors collapse multiple gaps, retain moved order.
+        if (previousRunTail) insert = Math.max(insert, source.indexOf(previousRunTail) + 1);
+        source.splice(insert, 0, ...rows.slice(start,end));
+        previousRunTail = rows[end - 1];
+        start = end;
+      }
     }
     return { changes: { [from]: source, [to]: target.filter((_, index) => !positions.includes(index)) } };
   });
