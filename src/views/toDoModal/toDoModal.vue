@@ -1,5 +1,6 @@
 <template>
-  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.esc="pressEsc" id="toDoModal"
+  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
+    @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
     ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
@@ -448,8 +449,20 @@ export default {
       if (document.querySelector(".modal.show, dialog[open]")) return;
       this.closeDetails();
     },
+    beginComposition(event) { this.composingField = event.target; },
+    endComposition(event) {
+      if (this.composingField === event.target) this.composingField = null;
+    },
+    guardComposingKey(event) {
+      if ((event.key === "Enter" || event.key === "Escape") &&
+          (event.isComposing || event.keyCode === 229 || this.composingField === event.target)) {
+        // Intercept before field shortcuts, form submission or drawer dismissal.
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
     panelEscape(event) {
-      if (!this.panelOpen || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (!this.panelOpen || event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       if (document.querySelector(".modal.show, dialog[open], .dropdown-menu.show")) return;
       this.closeDetails();
     },
@@ -507,6 +520,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.composingField = null;
       this.sortingSubtasks = false;
       this.endSubtaskDrag();
       this.$refs.taskClipboard?.dismiss();
@@ -593,7 +607,8 @@ export default {
       this.doneEditSubTask(this.editingSubtask);
       this.addSubTask();
     },
-    addSubTask() {
+    addSubTask(event) {
+      if (event && this.composingField && event.target?.contains(this.composingField)) return;
       const text = this.newSubTask.text.trim();
       if (!text || this.actionPending || !this.currentTaskList()) return;
       this.todo.subTaskList.push({ text, checked: false, editing: false });

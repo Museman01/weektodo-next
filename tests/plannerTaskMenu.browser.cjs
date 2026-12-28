@@ -11,6 +11,22 @@ async function focused(locator){
  await locator.waitFor({state:"visible"});
  await locator.page().waitForFunction(el=>document.activeElement===el,await locator.elementHandle());
 }
+// Exercise the actual focused field while the IME candidate window is in use.
+async function imeKeys(field,enter="Enter"){
+ const value=await field.inputValue();
+ await focused(field);
+ await field.dispatchEvent("compositionstart",{data:""});
+ await field.press(enter);
+ await field.press("Escape");
+ await focused(field);
+ assert.equal(await field.inputValue(),value,"candidate action changed draft");
+ await field.dispatchEvent("compositionend",{data:""});
+ for(const key of ["Enter","Escape"]){
+  assert.equal(await field.evaluate((el,key)=>el.dispatchEvent(new KeyboardEvent("keydown",{key,keyCode:229,bubbles:true,cancelable:true})),key),false);
+ }
+ await focused(field);
+ assert.equal(await field.inputValue(),value,"legacy IME event changed draft");
+}
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
  try {
@@ -35,7 +51,7 @@ async function focused(locator){
    if(mobile){
     const titleButton=modal.locator(".task-title-display"),titleField=modal.locator("#task-title-field");
     await titleButton.focus();await page.keyboard.press("Enter");await focused(titleField);
-    await titleField.fill("Discarded title draft");await titleField.press("Escape");
+    await titleField.fill("Discarded title draft");await imeKeys(titleField);await titleField.press("Escape");
     await focused(titleButton);assert.equal(await titleButton.innerText(),"Menu keyboard test");
     assert.ok(await modal.isVisible());
     await titleButton.press("Enter");await focused(titleField);
@@ -46,13 +62,13 @@ async function focused(locator){
    }else{
     const titleField=modal.locator("#task-title-field");await titleField.focus();
     await titleField.press("Enter");await focused(titleField);
-    await titleField.fill("Discarded desktop title");await titleField.press("Escape");
+    await titleField.fill("Discarded desktop title");await imeKeys(titleField);await titleField.press("Escape");
     assert.equal(await titleField.inputValue(),"Menu keyboard test");await focused(titleField);
     assert.ok(await modal.isVisible());
    }
    const note=modal.locator("#task-note-field"),noteSummary=modal.locator(".task-note-summary");
    if(mobile){await noteSummary.click();await focused(note);}
-   await note.fill("Discarded note");await note.press("Escape");
+   await note.fill("Discarded note");await imeKeys(note,"Control+Enter");await note.press("Escape");
    assert.ok(await modal.isVisible());
    if(mobile){
     await focused(noteSummary);await note.waitFor({state:"hidden"});
@@ -81,7 +97,7 @@ async function focused(locator){
    console.log("Note keyboard commit, multiline entry, local Escape cancellation and Markdown preview focus verified",mobile);
    const addButton=modal.locator(".task-add-subtask"),childDraft=modal.locator("#new-sub-task");
    if(mobile)await addButton.click();
-   await childDraft.fill("Discarded new child");await childDraft.press("Escape");
+   await childDraft.fill("Discarded new child");await imeKeys(childDraft);assert.equal(await modal.getByText("Discarded new child",{exact:true}).count(),0);await childDraft.press("Escape");
    if(mobile){await focused(addButton);await childDraft.waitFor({state:"hidden"});}
    else{await focused(childDraft);assert.equal(await childDraft.inputValue(),"");}
    assert.ok(await modal.isVisible());
@@ -144,6 +160,13 @@ async function focused(locator){
    if(mobile) await modal.locator(".task-add-subtask").click();
    await modal.locator("#new-sub-task").fill("Clipboard subtask");
    await modal.locator("#new-sub-task").press("Enter");
+   const clipboardChild=modal.locator(".sub-task").filter({hasText:"Clipboard subtask"});
+   const editChild=clipboardChild.getByRole("button",{name:"Edit subtask",exact:true});
+   await editChild.focus();await editChild.press("Enter");
+   const childEditor=modal.locator(".edit-sub-task:visible");
+   await focused(childEditor);await childEditor.fill("Uncommitted IME child");
+   await imeKeys(childEditor);await childEditor.press("Escape");
+   await clipboardChild.getByText("Clipboard subtask",{exact:true}).waitFor();
    await modal.locator("#new-sub-task").fill("Pending clipboard child");
    if(mobile) await modal.locator(".task-note-summary").click();
    await modal.locator("#task-note-field").fill("Private note");
