@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="planner-select" :data-picker-open="open ? '' : undefined" @keydown="onKey">
+  <div ref="root" class="planner-select" :data-picker-open="open ? '' : undefined" @keydown="onKey" @focusout="onFocusOut">
     <button ref="trigger" :id="id" class="planner-select-trigger" type="button"
       :aria-label="label + ': ' + selectedLabel" :aria-expanded="open" aria-haspopup="listbox" :data-selected-value="modelValue"
       :aria-controls="open ? id + '-options' : undefined" :disabled="disabled" @click="toggle">
@@ -36,7 +36,6 @@ export default {
     document.addEventListener("pointerdown", this.outside, true);
     document.addEventListener("hide.bs.modal", this.hideAncestor, true);
     document.addEventListener("hide.bs.dropdown", this.hideDropdown, true);
-    window.addEventListener("resize", this.position);
     this.nativeDialog = this.$refs.root.closest("dialog");
     this.nativeDialog?.addEventListener("close", this.closeWithoutFocus);
   },
@@ -44,7 +43,7 @@ export default {
     document.removeEventListener("pointerdown", this.outside, true);
     document.removeEventListener("hide.bs.modal", this.hideAncestor, true);
     document.removeEventListener("hide.bs.dropdown", this.hideDropdown, true);
-    window.removeEventListener("resize", this.position);
+    this.stopTracking();
     this.nativeDialog?.removeEventListener("close", this.closeWithoutFocus);
   },
   methods: {
@@ -66,15 +65,43 @@ export default {
       if (this.open && event.target.parentElement?.contains(this.$refs.root)) this.close(false);
     },
     closeWithoutFocus() { this.close(false); },
+    onFocusOut(event) {
+      if (this.open && event.relatedTarget && !this.$refs.root.contains(event.relatedTarget))
+        this.close(false);
+    },
+    startTracking() {
+      window.addEventListener("resize", this.position);
+      document.addEventListener("scroll", this.onScroll, true);
+      window.visualViewport?.addEventListener("resize", this.position);
+      window.visualViewport?.addEventListener("scroll", this.position);
+    },
+    stopTracking() {
+      window.removeEventListener("resize", this.position);
+      document.removeEventListener("scroll", this.onScroll, true);
+      window.visualViewport?.removeEventListener("resize", this.position);
+      window.visualViewport?.removeEventListener("scroll", this.position);
+    },
+    onScroll(event) {
+      // Scrolling the list itself must not dismiss or reposition it.
+      if (event.target instanceof Node && this.$refs.list?.contains(event.target)) return;
+      this.position();
+    },
     position() {
       if (!this.open) return;
       const r = this.$refs.root.getBoundingClientRect();
       const scroll = this.$refs.root.closest(".settings-content, .welcome-step-content, .modal-body, dialog");
-      const viewport = scroll?.getBoundingClientRect();
-      const above = r.top - Math.max(0, viewport?.top ?? 0) - 9;
-      const below = Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight) - r.bottom - 9;
+      const bounds = scroll?.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const top = Math.max(viewport?.offsetTop ?? 0, bounds?.top ?? 0);
+      const bottom = Math.min(window.innerHeight, (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight), bounds?.bottom ?? window.innerHeight);
+      // Once the anchor scrolls away, no floating glass layer should remain
+      // clipped against an unrelated part of the settings or task panel.
+      if (r.height === 0 || r.bottom <= top || r.top >= bottom) { this.close(false); return; }
+      const above = r.top - top - 9;
+      const below = bottom - r.bottom - 9;
       this.above = below < Math.min(220, this.options.length * 42) && above > below;
-      this.maxHeight = Math.max(75, Math.min(300, this.above ? above : below));
+      this.maxHeight = Math.max(0, Math.min(300, this.above ? above : below));
+      if (this.maxHeight < 32) this.close(true);
     },
     toggle(event) { if (this.open) this.close(true); else this.show(event); },
     show(event) {
@@ -83,10 +110,12 @@ export default {
       this.hasOpened = true;
       this.open = true;
       this.active = Math.max(0, this.options.findIndex(option => option.value === this.modelValue));
+      this.startTracking();
       this.position();
       this.$nextTick(() => this.focusOption(this.active));
     },
     close(restore) {
+      this.stopTracking();
       this.open = false;
       this.prefix = "";
       if (restore) this.$refs.trigger?.focus({ preventScroll: true });
@@ -110,6 +139,7 @@ export default {
       if (option.value !== this.modelValue) this.$emit("update:modelValue", option.value);
     },
     onKey(e) {
+      if (e.isComposing) { if (this.open) e.stopPropagation(); return; }
       if (!this.open) {
         if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); this.show(); }
         return;
