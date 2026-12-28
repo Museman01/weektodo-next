@@ -32,10 +32,14 @@ export default {
     return withDb(db => applyTaskRowAction(db, id, expected, action, options));
   },
   update(toDoListId, toDoList) {
+    // Capture the state at the time the write was requested, not after the
+    // connection opens: a following optimistic completion can otherwise
+    // mutate the earlier full-list write before its transaction starts.
+    const snapshot = JSON.parse(JSON.stringify(toDoList));
     let db_req = dbRepository.open();
     db_req.onsuccess = function (event) {
       let db = event.target.result;
-      dbRepository.update(db, "todo_lists", toDoListId, toDoList);
+      dbRepository.update(db, "todo_lists", toDoListId, snapshot);
     };
   },
   completeTask(id, expected, options) {
