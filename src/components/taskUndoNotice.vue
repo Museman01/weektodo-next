@@ -1,13 +1,13 @@
 <template>
   <Teleport v-if="host" :to="host">
-    <Transition name="undo-notice">
-      <aside v-if="action || pending || feedback" class="task-undo-notice" @pointerenter="pause" @pointerleave="resume"
-        @focusin="pause" @focusout="resume">
+    <Transition name="undo-notice" @before-enter="prepareNotice" @before-leave="retireNotice">
+      <aside v-if="action || pending || feedback" ref="notice" class="task-undo-notice" @pointerenter="pointerEnter" @pointerleave="pointerLeave"
+        @focusin="focusEnter" @focusout="focusLeave">
         <span role="status">{{ $t(feedback || action?.label || pending?.label) }}</span>
-        <button type="button" class="task-undo-apply" :class="{ 'task-undo-apply--spacer': !!feedback }"
+        <button ref="applyButton" type="button" class="task-undo-apply" :class="{ 'task-undo-apply--spacer': !!feedback }"
           :aria-hidden="feedback ? 'true' : undefined" :tabindex="feedback ? -1 : undefined"
           :aria-disabled="pending ? 'true' : undefined" @click="undo">{{ $t("ui.undo") }}</button>
-        <button type="button" class="task-undo-close" :aria-label="$t('phone.close')" @click="dismiss">
+        <button ref="closeButton" type="button" class="task-undo-close" :aria-label="$t('phone.close')" @click="dismiss">
           <i class="bi-x-lg" aria-hidden="true"></i>
         </button>
       </aside>
@@ -16,7 +16,7 @@
 </template>
 
 <script>
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { taskUndo } from "../helpers/taskUndo.js";
 
 export default {
@@ -24,25 +24,45 @@ export default {
     const host = ref(null);
     const feedback = ref("");
     const pending = shallowRef(null);
+    const notice = ref(null), applyButton = ref(null), closeButton = ref(null);
     let timeout;
-    let hover = false;
+    let hovered = false, focused = false, focusOrigin = null;
     let alive = true;
     const updateHost = () => {
       host.value = [...document.querySelectorAll(".modal.show")].pop() || document.getElementById("app-container");
     };
     const dismiss = () => {
+      const origin = focused ? focusOrigin : null;
       taskUndo.value = null;
       pending.value = null;
       feedback.value = "";
+      hovered = false;
+      focused = false;
+      focusOrigin = null;
       clearTimeout(timeout);
+      if (origin?.isConnected && origin.getClientRects().length) origin.focus({ preventScroll: true });
     };
-    const resume = () => {
-      hover = false;
+    const updateTimer = () => {
       clearTimeout(timeout);
-      if (taskUndo.value || feedback.value) timeout = setTimeout(dismiss, feedback.value ? 3600 : 8000);
+      if (!hovered && !focused && (taskUndo.value || feedback.value))
+        timeout = setTimeout(dismiss, feedback.value ? 3600 : 8000);
     };
-    const pause = () => { hover = true; clearTimeout(timeout); };
-    const undo = async () => {
+    const pointerEnter = () => { hovered = true; updateTimer(); };
+    const pointerLeave = () => { hovered = false; updateTimer(); };
+    const focusEnter = event => {
+      if (!focused) focusOrigin = event.relatedTarget;
+      focused = true;
+      updateTimer();
+    };
+    const focusLeave = event => {
+      if (notice.value?.contains(event.relatedTarget)) return;
+      focused = false;
+      focusOrigin = null;
+      updateTimer();
+    };
+    const prepareNotice = el => { el.inert = false; el.removeAttribute("aria-hidden"); };
+    const retireNotice = el => { el.inert = true; el.setAttribute("aria-hidden", "true"); };
+    const undo = async event => {
       const action = taskUndo.value;
       if (!action || pending.value) return;
       pending.value = action;
@@ -51,14 +71,19 @@ export default {
       let success = false;
       try { success = await action.restore(); } catch { /* The notice below reports an unsuccessful undo. */ }
       if (!alive || pending.value !== action) return;
+      const returnFocus = event?.detail === 0 && document.activeElement === applyButton.value;
       feedback.value = success ? "undo.restored" : "undo.failed";
       pending.value = null;
-      if (!hover) resume();
+      if (returnFocus) {
+        await nextTick();
+        closeButton.value?.focus({ preventScroll: true });
+      }
+      updateTimer();
     };
     watch(taskUndo, (action) => {
       if (action) pending.value = null;
       feedback.value = "";
-      if (!hover) resume();
+      updateTimer();
     }, { flush: "sync" });
     onMounted(() => {
       updateHost();
@@ -71,7 +96,8 @@ export default {
       document.removeEventListener("shown.bs.modal", updateHost);
       document.removeEventListener("hidden.bs.modal", updateHost);
     });
-    return { host, action: taskUndo, pending, feedback, dismiss, pause, resume, undo };
+    return { host, action: taskUndo, pending, feedback, notice, applyButton, closeButton, dismiss,
+      pointerEnter, pointerLeave, focusEnter, focusLeave, prepareNotice, retireNotice, undo };
   },
 };
 </script>
