@@ -60,3 +60,61 @@ export function planTaskUndo(record, lists) {
   changes[record.source] = restoredList;
   return { changes, listId: record.source, index };
 }
+
+// Capture only the evidence needed to identify the affected row in a fresh
+// persisted snapshot. A direct in-memory identity is not portable to IDB.
+export function taskUndoProof(record, lists) {
+  if (!planTaskUndo(record, lists)) return null;
+  const original = lists[record.source], destination = lists[record.target];
+  const matching = (list, signature) => list.flatMap((row,i) => identity(row) === signature ? [i] : []);
+  const anchor = row => {
+    if (row == null) return null;
+    const signature = identity(row);
+    const direct = original.indexOf(row);
+    const candidates = matching(original, signature);
+    const index = direct >= 0 ? direct : candidates.length === 1 ? candidates[0] : -1;
+    return { signature, index, count: candidates.length };
+  };
+  const proof = {
+    sourceSignature: identity(original),
+    previous: anchor(record.position.previous), next: anchor(record.position.next),
+  };
+  if (record.kind === "deleted") {
+    // If another tab has restored an identical row since this view's
+    // snapshot, do not insert another copy of a potentially restored task.
+    proof.deletedMatches = matching(original, identity(record.position.before)).length;
+    return proof;
+  }
+  const index = indexOfTask(destination, record);
+  if (index < 0) return null;
+  const signature = identity(destination[index]);
+  return { ...proof, targetSignature: identity(destination), row: { signature, index, count: matching(destination, signature).length } };
+}
+
+// Apply the same undo plan to latest storage records only after mapping the
+// selected row and anchors. Ambiguous or changed targets must fail closed.
+export function planPersistedTaskUndo(record, lists, proof) {
+  const original = lists[record.source], destination = lists[record.target];
+  if (!proof || !Array.isArray(original) || !Array.isArray(destination)) return null;
+  const matching = (list, signature) => list.flatMap((row,i) => identity(row) === signature ? [i] : []);
+  const resolve = (list, hint, signature) => {
+    if (!hint) return undefined;
+    const candidates = matching(list,hint.signature);
+    if (hint.count <= 1 && candidates.length === 1) return list[candidates[0]];
+    if (hint.index >= 0 && identity(list) === signature && candidates.includes(hint.index)) return list[hint.index];
+    return undefined;
+  };
+  const position = {
+    ...record.position, task: undefined,
+    previous: resolve(original, proof.previous, proof.sourceSignature),
+    next: resolve(original, proof.next, proof.sourceSignature),
+  };
+  if (record.kind === "deleted") {
+    const count = matching(original, identity(position.before)).length;
+    if (count > proof.deletedMatches) return null;
+    return planTaskUndo({ ...record, position }, lists);
+  }
+  const row = resolve(destination, proof.row, proof.targetSignature);
+  if (!row) return null;
+  return planTaskUndo({ ...record, position, task: row, signature: proof.row.signature }, lists);
+}
