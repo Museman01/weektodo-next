@@ -255,7 +255,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   // Each append replaces the loaded list; wait for its outgoing DOM to leave.
   await page.waitForFunction(()=>!document.querySelector(".week-row-leave-active"));
   const firstDrag=today.locator(".inline-todo-item").filter({hasText:"Drag first"});
-  await firstDrag.locator(".task-title-ink").hover();await active.waitFor({state:"visible"});
+  await page.mouse.move(15,15);await firstDrag.scrollIntoViewIfNeeded();
+  const dragTitle=await firstDrag.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(dragTitle.x+Math.min(8,dragTitle.width/2),dragTitle.y+Math.min(8,dragTitle.height/2));
+  await active.waitFor({state:"visible"});
+  assert.equal(await active.locator(".task-title-ink").textContent(),"Drag first");
   const transfer=await page.evaluateHandle(()=>new DataTransfer());
   await active.dispatchEvent("dragstart",{dataTransfer:transfer});
   await page.waitForFunction(()=>document.querySelector("#todo-item-active").style.display==="none");
