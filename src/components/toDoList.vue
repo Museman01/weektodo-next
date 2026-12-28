@@ -32,7 +32,8 @@
       <div class="todo-item-container task-pill task-pill--entry" @focusout="submitEntryOnExit" @click.self="$refs.newToDoInput.focus()">
         <i class="bi-plus-lg task-entry-icon" aria-hidden="true"></i>
         <input class="todo-input new-todo-input" type="text" :aria-label="$t('pwa.addTask')" :placeholder="$t('pwa.addTask')" ref="newToDoInput" v-model="newToDo.text"
-          @keydown.enter="submitEntry" @keyup.esc="cancelAdd()" />
+          @keydown.enter="submitEntry" @keydown.esc="cancelEntry"
+          @compositionstart="entryComposing = true" @compositionend="entryComposing = false" @blur="entryComposing = false" />
         <button v-if="newToDo.text.trim()" class="task-entry-details" type="button"
           :aria-label="$t('todoDetails.addWithDetails')" :title="$t('todoDetails.addWithDetails')"
           @click="addToDo(true)"><i class="bi-sliders" aria-hidden="true"></i></button>
@@ -81,6 +82,7 @@ export default {
       fakeItemsDragHover: false,
       loading: false,
       entryError: false,
+      entryComposing: false,
       movingTask: false,
       moveError: false,
     };
@@ -111,10 +113,18 @@ export default {
       if (!this.itemKeys.has(task)) this.itemKeys.set(task, Symbol());
       return this.itemKeys.get(task);
     },
+    composingEntry(event) { return this.entryComposing || event.isComposing || event.keyCode === 229; },
     submitEntry(event) {
-      if (event.isComposing) return;
       event.preventDefault();
+      if (this.composingEntry(event)) { event.stopPropagation(); return; }
       this.addToDo(event.shiftKey);
+    },
+    cancelEntry(event) {
+      if (this.composingEntry(event)) { event.preventDefault(); event.stopPropagation(); return; }
+      if (!this.newToDo.text) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancelAdd();
     },
     submitEntryOnExit(event) {
       if (!event.currentTarget.contains(event.relatedTarget)) this.addToDo();

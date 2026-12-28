@@ -25,7 +25,8 @@
         </h4>
         <input class="custom-todo-input" v-show="editing" type="text" v-model="name" ref="cTodoInput"
           :aria-label="$t('phone.listName')" :maxlength="maxListNameLength" :placeholder="$t('phone.listName')"
-          :aria-invalid="renameError ? 'true' : undefined" @input="renameError = ''" @blur="doneEdit(false)" @keydown="editNameKeys" />
+          :aria-invalid="renameError ? 'true' : undefined" @input="renameError = ''" @blur="doneEdit(false)" @keydown="editNameKeys"
+          @compositionstart="nameComposing = true" @compositionend="nameComposing = false" />
         <p v-if="editing && renameError" class="list-name-error" role="alert">{{ $t(renameError) }}</p>
       </div>
     </div>
@@ -119,7 +120,7 @@ export default {
       editing: false,
       postponing: false,
       postponeError: false,
-      name: "", maxListNameLength: MAX_LIST_NAME_LENGTH, renameError: "",
+      name: "", nameComposing: false, maxListNameLength: MAX_LIST_NAME_LENGTH, renameError: "",
     };
   },
   mounted() {
@@ -182,10 +183,10 @@ export default {
       });
     },
     editNameKeys(event) {
-      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Enter" || event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        if (this.nameComposing || event.isComposing || event.keyCode === 229) return;
         if (event.key === "Enter") this.doneEdit(true);
         else this.cancelEdit(true);
       }
@@ -208,6 +209,7 @@ export default {
     },
     cancelEdit(restoreFocus = false) {
       this.editing = false;
+      this.nameComposing = false;
       this.renameError = "";
       this.name = this.todo_list_name || "";
       if (restoreFocus) this.$nextTick(() => this.focusMenu());
