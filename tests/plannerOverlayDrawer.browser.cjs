@@ -286,9 +286,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await onlyHover.focus();await page.keyboard.press("Space");
   assert.equal(await onlyHover.isChecked(),false);
   await onlyHover.focus();await page.keyboard.press("Space");
+  const hoverState=await page.evaluate(()=>({parent:[...document.querySelectorAll(".inline-todo-item")].find(el=>el.textContent.includes("Final child parent"))?.querySelector(".inline-task-check")?.getAttribute("aria-pressed"),child:document.querySelector("#todo-item-active .sub-task input")?.checked,active:document.querySelector("#todo-item-active")?.style.display}));
+  console.log("Final hover completion state",JSON.stringify(hoverState));
+  assert.equal(hoverState.parent,"true");
+  // A stationary pointer may cause a new hover on the reordered list.
+  // Move outside the card before asserting dismissal and using Undo.
+  await page.mouse.move(15,15);
   await active.waitFor({state:"hidden"});
   await page.locator(".task-undo-notice:visible .task-undo-apply:not(.task-undo-apply--spacer)").waitFor();
-  assert.equal(await finalParent.locator(".inline-task-check").getAttribute("aria-pressed"),"true");
   await page.locator(".task-undo-notice:visible .task-undo-apply").click();
   await page.waitForFunction(()=>[...document.querySelectorAll(".inline-todo-item")].find(el=>el.textContent.includes("Final child parent"))?.querySelector(".inline-task-check")?.getAttribute("aria-pressed")==="false");
   console.log("Hover child completion retains unseen rows, and final-child completion/Undo works with the card hidden.");
