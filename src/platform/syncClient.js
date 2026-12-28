@@ -140,7 +140,7 @@ export function hasSyncBaseline(address, account = "") {
 // Serialize manual / automatic sync and review acceptance for this origin.
 // Where Web Locks are unavailable, still prevent overlapping calls in this tab.
 let syncing = false;
-async function withSyncLock(operation) {
+export async function withSyncLock(operation) {
   if (syncing) throw error("syncBusy");
   syncing = true;
   try {

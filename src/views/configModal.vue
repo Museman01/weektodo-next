@@ -205,6 +205,7 @@
   <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1056">
     <toast-message id="invalidFile" :text="$t('settings.invalidFile')"></toast-message>
     <toast-message id="backupError" :text="$t('settings.backupError')"></toast-message>
+    <toast-message id="clearError" :text="$t('settings.clearError')"></toast-message>
   </div>
 </template>
 

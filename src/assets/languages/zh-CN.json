@@ -121,6 +121,7 @@
     "backup": "备份",
     "restoreBackupDetails": "恢复此备份会替换现有的任务、清单和设置。如需保留，请先导出备份。",
     "backupError": "备份操作失败，请重试。",
+    "clearError": "清除本机数据失败。请等同步结束后重试。",
     "invalidFile": "无法读取此备份。请选择有效的 WeekToDo Next 备份文件（.wtdb）。",
     "releaseUpdates": {
       "title": "应用更新",
