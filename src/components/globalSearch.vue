@@ -60,7 +60,7 @@
 
 <script>
 import { nextTick, markRaw } from "vue";
-import { makeSearchIndex, readStoredTaskLists, rankWorkspace, workspaceSearchPage } from "../helpers/globalSearch.mjs";
+import { makeSearchIndex, readStoredTaskLists, rankWorkspace, workspaceSearchPage, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
 import { withDb } from "../repositories/withDb.js";
 
 export default {
@@ -139,6 +139,21 @@ export default {
     take(result) {
       if (result) this.$emit("navigate", result);
     },
+    async focusMatch(position) {
+      if (!this.total) return;
+      const index = (position + this.total) % this.total;
+      this.page = Math.floor(index / SEARCH_PAGE_SIZE);
+      this.active = index % SEARCH_PAGE_SIZE;
+      await nextTick();
+      const list = this.$refs.results;
+      const option = list?.children[this.active];
+      if (!option) return;
+      // Only the result list scrolls. The search box, filters and page
+      // controls stay where the user put them, including on short screens.
+      const bounds = list.getBoundingClientRect(), row = option.getBoundingClientRect();
+      if (row.top < bounds.top) list.scrollTop -= bounds.top - row.top;
+      else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
+    },
     async onKeydown(event) {
       if (event.isComposing) return;
       if (event.key === "Escape") {
@@ -154,9 +169,12 @@ export default {
       } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
-        this.active = (this.active + step + this.results.length) % this.results.length;
-        await nextTick();
-        this.$refs.dialog.querySelector("#workspace-search-option-" + this.active)?.scrollIntoView({ block: "nearest" });
+        await this.focusMatch(this.matches.offset + this.active + step);
+      } else if (event.key === "PageDown" || event.key === "PageUp") {
+        event.preventDefault();
+        const step = event.key === "PageDown" ? 1 : -1;
+        const page = Math.max(0, Math.min(this.matches.pages - 1, this.matches.page + step));
+        await this.focusMatch(Math.min(this.total - 1, page * SEARCH_PAGE_SIZE + this.active));
       }
     },
   },

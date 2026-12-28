@@ -34,6 +34,25 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   await search.getByRole("button",{name:"All: 137",exact:true}).waitFor();
   const elapsed=Date.now()-start;
   const options=search.getByRole("option"),next=search.getByRole("button",{name:"Next results"}),prev=search.getByRole("button",{name:"Previous results"}),range=search.locator(".search-pagination [role=status]");
+  const selected=search.locator('[role="option"][aria-selected="true"] strong');
+  const checkActive=async(name,expectedRange)=>{
+    assert.equal(await selected.innerText(),name);
+    assert.equal(await range.innerText(),expectedRange);
+    assert.ok(await input.evaluate(el=>el===document.activeElement));
+    await page.waitForFunction(el=>{
+      const list=el.closest(".search-results").getBoundingClientRect(),r=el.getBoundingClientRect();
+      return r.top>=list.top-1&&r.bottom<=list.bottom+1;
+    },await selected.elementHandle());
+  };
+  await input.press("ArrowUp");await checkActive("PageMatch 136","121–137 of 137");
+  await input.press("ArrowDown");await checkActive("PageMatch 000","1–60 of 137");
+  await input.press("PageDown");await checkActive("PageMatch 060","61–120 of 137");
+  await input.press("ArrowUp");await checkActive("PageMatch 059","1–60 of 137");
+  await input.press("ArrowDown");await checkActive("PageMatch 060","61–120 of 137");
+  await input.press("PageDown");await checkActive("PageMatch 120","121–137 of 137");
+  await input.press("PageUp");await checkActive("PageMatch 060","61–120 of 137");
+  await input.press("PageUp");await checkActive("PageMatch 000","1–60 of 137");
+  assert.equal(await search.evaluate(el=>el.scrollTop),0);
   const all=[];
   for(let i=0;i<3;i++){
    assert.equal(await range.innerText(),["1–60 of 137","61–120 of 137","121–137 of 137"][i]);
