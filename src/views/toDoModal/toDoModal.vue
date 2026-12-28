@@ -127,15 +127,22 @@
           </div>
           </Transition>
           <section class="task-subtasks-section" aria-labelledby="task-subtasks-label">
-          <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
+          <div class="task-subtasks-header">
+            <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
+            <button v-if="narrowTask && todo.subTaskList?.length > 1" type="button" class="task-editor-action task-subtask-sort-toggle"
+              :aria-pressed="sortingSubtasks" :aria-disabled="actionPending" @click="toggleSubtaskSort">
+              <i :class="sortingSubtasks ? 'bi-check-lg' : 'bi-arrow-down-up'" aria-hidden="true"></i>
+              {{ $t(sortingSubtasks ? 'todoDetails.done' : 'ui.reorder') }}
+            </button>
+          </div>
           <ul class="sub-tasks">
             <li v-for="subTask in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
               <div v-show="editingSubtask !== subTask" draggable="true" @dragstart="startDrag($event, subTask)" @dragend="endSubtaskDrag">
-                <div class="task-subtask-row" :class="{ checked: subTask.checked }"
+                <div class="task-subtask-row" :class="{ checked: subTask.checked, 'sort-subtasks': narrowTask && sortingSubtasks }"
                   @dragenter="onDragenter" @dragleave="onDragleave" @dragover.prevent @drop.prevent="onDrop($event, subTask)">
                   <div class="task-subtask-completion">
                   <input class="form-check-input task-subtask-check" type="checkbox" :checked="subTask.checked"
-                    :id="subtaskKey(subTask)" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
+                    :id="subtaskKey(subTask)" :disabled="narrowTask && sortingSubtasks" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
                   <label v-if="narrowTask" class="task-subtask-hit" :for="subtaskKey(subTask)" aria-hidden="true"></label>
                   </div>
                   <label v-if="!narrowTask" class="form-check-label" :for="subtaskKey(subTask)">
@@ -143,8 +150,16 @@
                   </label>
                   <div v-else class="task-subtask-label">
                     <span v-html="linkifyText(subTask.text)" @click="openSubtaskText($event, subTask)"></span>
-                    <button class="subtask-keyboard-edit visually-hidden-focusable" type="button"
+                    <button v-if="!sortingSubtasks" class="subtask-keyboard-edit visually-hidden-focusable" type="button"
                       @click="editSubTask(subTask)">{{ $t('todoDetails.editSubTask') }}</button>
+                  </div>
+                  <div v-if="narrowTask && sortingSubtasks" class="task-subtask-sort-actions">
+                    <button v-for="direction in [-1, 1]" :key="direction" type="button" class="task-editor-action"
+                      :aria-label="$t(direction < 0 ? 'ui.moveListUp' : 'ui.moveListDown', { list: subTask.text })"
+                      :aria-disabled="actionPending || !todo.subTaskList[todo.subTaskList.indexOf(subTask) + direction]"
+                      @click="moveSubtask(subTask, direction)">
+                      <i :class="direction < 0 ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+                    </button>
                   </div>
                   <button v-if="!narrowTask" class="task-editor-action" type="button"
                     :aria-label="$t('todoDetails.editSubTask')" @click="editSubTask(subTask)">
@@ -269,6 +284,7 @@ export default {
       loadingView: false,
       options: { target: '_blank', defaultProtocol: 'https' },
       subtaskKeys: new WeakMap(),
+      sortingSubtasks: false,
       draggedSubtask: null,
       draggedParent: null,
     }
@@ -486,9 +502,11 @@ export default {
       this.editingTitle = false;
       this.extraTool = "";
       this.narrowTask = this.taskViewport.matches;
+      this.sortingSubtasks = false;
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.sortingSubtasks = false;
       this.endSubtaskDrag();
       this.$refs.taskClipboard?.dismiss();
       this.clearSubtaskEditor();
@@ -529,7 +547,7 @@ export default {
       this.$nextTick(() => this.$refs.newSubTask?.focus());
     },
     openSubtaskText(event, task) {
-      if (!event.target.closest("a")) this.editSubTask(task);
+      if (!this.sortingSubtasks && !event.target.closest("a")) this.editSubTask(task);
     },
     updateSubtaskDraft(task, event) {
       if (this.editingSubtask === task) this.subtaskDraft = event.target.value;
@@ -551,6 +569,7 @@ export default {
       if (index < 0) return;
       if (this.editingSubtask === task) this.clearSubtaskEditor();
       this.todo.subTaskList.splice(index, 1);
+      if (this.todo.subTaskList.length < 2) this.sortingSubtasks = false;
       this.updateTodo(false);
     },
     saveTaskEdits() {
@@ -631,6 +650,18 @@ export default {
       }
       this.titleDraft = name;
     },
+    toggleSubtaskSort() {
+      if (this.actionPending) return;
+      this.doneEditSubTask(this.editingSubtask);
+      this.sortingSubtasks = !this.sortingSubtasks;
+    },
+    moveSubtask(child, direction) {
+      const children = this.todo.subTaskList;
+      const index = children?.indexOf(child) ?? -1;
+      if (index < 0 || this.actionPending || !this.sortingSubtasks) return;
+      const anchor = children[index + direction];
+      if (anchor) return this.reorderSubtasks(child, anchor);
+    },
     startDrag(event, task) {
       if (this.actionPending || this.movingTask || !this.currentTaskList() ||
           !this.todo.subTaskList.includes(task)) { event.preventDefault(); return; }
@@ -656,7 +687,11 @@ export default {
       this.endSubtaskDrag();
       if (this.actionPending || this.movingTask || !dragged || parent !== task ||
           token !== this.subtaskKey(dragged)) return;
-      const list = this.currentTaskList(), children = task.subTaskList;
+      return this.reorderSubtasks(dragged, anchor);
+    },
+    async reorderSubtasks(dragged, anchor) {
+      if (this.actionPending || this.movingTask) return;
+      const task = this.todo, list = this.currentTaskList(), children = task.subTaskList;
       const fromIndex = children?.indexOf(dragged) ?? -1, toIndex = children?.indexOf(anchor) ?? -1;
       if (!list || fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
       const id = task.listId, before = taskPosition(list, list.indexOf(task));
@@ -1375,6 +1410,11 @@ export default {
 #toDoModal .task-details-close:focus-visible { outline: 2px solid var(--week-primary, #397899); outline-offset: 1px; }
 #toDoModal .task-subtasks-section { border-block-start: 1px solid var(--week-line, #a8b4c1); padding-block-start: 11px; margin-block-start: 15px; }
 #toDoModal .task-subtasks-heading { font-size: 13px; margin: 0 0 5px; }
+#toDoModal .task-subtasks-header { display: flex; align-items: center; justify-content: space-between; }
+#toDoModal .task-subtask-sort-toggle { font-size: 13px; }
+#toDoModal .task-subtask-sort-toggle[aria-pressed="true"] { color: var(--week-primary, inherit); }
+#toDoModal .task-subtask-sort-actions { display: flex; gap: 0; }
+#toDoModal .task-subtask-sort-actions .task-editor-action[aria-disabled="true"] { opacity: .4; cursor: default; }
 #toDoModal .sub-tasks { padding: 0; }
 #toDoModal .task-subtask-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; gap: 7px; align-items: center; min-height: 48px; }
 #toDoModal .task-subtask-completion { display: grid; place-items: center; position: relative; }
@@ -1462,10 +1502,13 @@ export default {
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
   #toDoModal .task-subtasks-section { margin-top: 5px; padding-top: 10px; }
   #toDoModal .task-subtask-row { grid-template-columns: 36px minmax(0, 1fr); gap: 4px; min-height: 46px; }
+  #toDoModal .task-subtask-row.sort-subtasks { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  #toDoModal .task-subtask-sort-actions .task-editor-action { width: 44px; height: 44px; }
   #toDoModal .task-subtask-completion { min-height: 44px; }
   #toDoModal .sub-task .task-subtask-hit { position: absolute; inset: 0; margin: 0; padding: 0; cursor: pointer; }
   #toDoModal .task-subtask-label { min-width: 0; overflow-wrap: anywhere; }
   #toDoModal .task-subtask-label > span { display: block; padding-block: 11px; cursor: text; }
+  #toDoModal .task-subtask-row.sort-subtasks .task-subtask-label > span { cursor: default; }
   #toDoModal .task-subtask-row.checked .task-subtask-label > span { opacity: .66; text-decoration: line-through; }
   #toDoModal .task-subtask-edit { display: flex; align-items: center; gap: 3px; }
   #toDoModal .edit-sub-task { flex: 1; min-width: 0; margin-inline-start: 28px; font-size: 16px; }

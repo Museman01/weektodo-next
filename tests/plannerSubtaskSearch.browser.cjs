@@ -23,6 +23,27 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await modal.locator("#new-sub-task").press("Enter");
     await modal.locator(".task-subtask-row").filter({hasText:item}).waitFor();
   }
+  // On a phone, native HTML drag is unreliable. Reveal accessible, finger-sized
+  // reorder controls only on demand; the ordinary row remains compact.
+  const toggle=modal.locator(".task-subtask-sort-toggle");
+  const rows=modal.locator(".task-subtask-row");
+  assert.equal(await modal.locator(".task-subtask-sort-actions").count(),0);
+  await toggle.tap();assert.equal(await toggle.getAttribute("aria-pressed"),"true");
+  const up=modal.getByRole("button",{name:"Move Pick up basil up",exact:true});
+  const box=await up.boundingBox();assert.ok(box.width>=44&&box.height>=44);
+  const child=await rows.filter({hasText:"Pick up basil"}).elementHandle();
+  await up.tap();
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .task-subtask-row")?.textContent.includes("Pick up basil"));
+  assert.equal(await up.getAttribute("aria-disabled"),"true");
+  assert.ok(await child.evaluate(el=>el===document.querySelector("#toDoModal .task-subtask-row")));
+  assert.ok(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await toggle.tap();assert.equal(await modal.locator(".task-subtask-sort-actions").count(),0);
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.reload();await mobile.locator(".phone-task-detail").filter({hasText:"Parent grocery plan"}).click();
+  await modal.waitFor({state:"visible"});
+  assert.match(await rows.first().innerText(),/Pick up basil/);
+  assert.equal(await toggle.getAttribute("aria-pressed"),"false");
+  console.log("Mobile touch subtask reorder is compact, retains row identity and persists after reload.");
   await modal.locator(".task-subtask-row").filter({hasText:"Buy fresh pears"}).locator(".task-subtask-hit").click();
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   const search=page.locator(".global-search"),input=search.locator("input");
