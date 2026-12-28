@@ -222,13 +222,11 @@ import { plannerDateRange, readWeekSummaries, dayWorkload } from "../helpers/pla
 import { withDb } from "../repositories/withDb.js";
 import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
 import repeatingEvents from "../helpers/repeatingEvents.js";
-import toDoListRepository from "../repositories/toDoListRepository.js";
 import { taskPosition } from "../helpers/taskUndo.js";
 import { persistQuickCompletion } from "../helpers/quickTaskCompletion.js";
 import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
 import customListRepository from "../repositories/customToDoListIdsRepository.js";
 import dbRepository from "../repositories/dbRepository.js";
-import notifications from "../helpers/notifications.js";
 import tasksHelper from "../helpers/tasksHelper.js";
 import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
 import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
