@@ -3,6 +3,7 @@ import { withDb } from "./withDb.js";
 import { appendTask } from "./appendTask.mjs";
 import { postponeTasks } from "./postponeTasks.mjs";
 import { moveTaskBetweenLists } from "./moveTask.mjs";
+import { applyTaskRowAction } from "./taskRowAction.mjs";
 
 import { moveBatch, undoBatch } from "./batchReschedule.mjs";
 
@@ -21,6 +22,9 @@ export default {
   },
   move(from, to, expected, options) {
     return withDb((db) => moveTaskBetweenLists(db, from, to, expected, options));
+  },
+  applyRowAction(id, expected, action, options) {
+    return withDb(db => applyTaskRowAction(db, id, expected, action, options));
   },
   update(toDoListId, toDoList) {
     let db_req = dbRepository.open();
