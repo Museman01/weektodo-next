@@ -118,3 +118,23 @@ export function planPersistedTaskUndo(record, lists, proof) {
   if (!row) return null;
   return planTaskUndo({ ...record, position, task: row, signature: proof.row.signature }, lists);
 }
+
+// A database read returns cloned objects. Retain uniquely matching,
+// unchanged UI objects so an undo does not animate every unrelated row
+// out and back in, move focus, or briefly show duplicate text.
+export function reuseUnchangedTaskRows(previous, fresh) {
+  if (!Array.isArray(previous) || !Array.isArray(fresh)) return fresh;
+  const before = new Map(), counts = new Map();
+  for (const row of previous) {
+    const key = identity(row), matches = before.get(key) || [];
+    matches.push(row); before.set(key, matches);
+  }
+  for (const row of fresh) {
+    const key = identity(row);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return fresh.map(row => {
+    const key = identity(row), matches = before.get(key);
+    return matches?.length === 1 && counts.get(key) === 1 ? matches[0] : row;
+  });
+}

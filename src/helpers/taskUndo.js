@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import notifications from "./notifications";
 import toDoListRepository from "../repositories/toDoListRepository";
-import { taskUndoProof, recordTaskChange, taskPosition } from "./taskUndoPlan.mjs";
+import { taskUndoProof, recordTaskChange, taskPosition, reuseUnchangedTaskRows } from "./taskUndoPlan.mjs";
 
 export { taskPosition };
 export const taskUndo = shallowRef(null);
@@ -38,7 +38,9 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
         }
         // Publish only after the database transaction commits. The returned
         // lists contain unrelated additions/edits from other tabs.
-        for (const [id, list] of Object.entries(plan.changes)) vm.$store.commit("loadTodoLists", { todoListId: id, todoList: list });
+        for (const [id, list] of Object.entries(plan.changes)) {
+          vm.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseUnchangedTaskRows(lists[id], list) });
+        }
         const restored = lists[plan.listId]?.[plan.index];
         for (const id of ids) notifications.refreshDayNotifications(vm, id);
         const index = lists[plan.listId]?.indexOf(restored) ?? -1;

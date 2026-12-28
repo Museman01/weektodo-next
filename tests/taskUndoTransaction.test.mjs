@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { indexedDB } from "fake-indexeddb";
-import { taskPosition, recordTaskChange, taskUndoProof } from "../src/helpers/taskUndoPlan.mjs";
+import { taskPosition, recordTaskChange, taskUndoProof, reuseUnchangedTaskRows } from "../src/helpers/taskUndoPlan.mjs";
 import { undoTaskTransaction } from "../src/repositories/taskUndoTransaction.mjs";
 
 let seq=0;
@@ -78,4 +78,14 @@ test("same complete snapshot allows undoing a specifically selected identical ro
   await undoTaskTransaction(db,event,proof);
   assert.deepEqual((await read(db,id)).map(x=>x.checked),[true,false]);
  }finally{db.close();}
+});
+
+test("refreshing after undo retains unique unchanged row identities but never guesses at duplicates",()=>{
+ const unchanged=task("Keep"),changed=task("Changed"),same1=task("Same"),same2=task("Same");
+ const old=[unchanged,changed,same1,same2];
+ const current=[{...changed,checked:true},{...unchanged},{...same1},{...same2},task("New")];
+ const result=reuseUnchangedTaskRows(old,current);
+ assert.equal(result[0],current[0]);assert.equal(result[1],unchanged);
+ assert.equal(result[2],current[2]);assert.equal(result[3],current[3]);assert.equal(result[4],current[4]);
+ assert.deepEqual(result,current);
 });
