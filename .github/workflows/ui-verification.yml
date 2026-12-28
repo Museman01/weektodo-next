@@ -16,8 +16,19 @@ jobs:
       - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
       - run: npm ci --prefix tests --ignore-scripts
       - run: npm test
-      - name: Build production web
-        run: NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+      - name: Build production web with disposable candidate version
+        run: |
+          node -e 'const f=require("fs"); f.writeFileSync("public/version.json",JSON.stringify({version:"2.6.1-qa"})+"\n")'
+          NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+      - name: Extract verified published baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/weektodo-baseline
+          gh release download v2.6.0 --repo "$GITHUB_REPOSITORY" --pattern "weektodo-next-v2.6.0-web.zip" --dir /tmp/weektodo-baseline
+          echo '6331a8e3c5f588fdc1bf6717540b736d18095ac9f6bf6a50aa25c1969780a497  /tmp/weektodo-baseline/weektodo-next-v2.6.0-web.zip' | sha256sum -c -
+          unzip -q /tmp/weektodo-baseline/weektodo-next-v2.6.0-web.zip -d /tmp/weektodo-baseline/site
+          test -f /tmp/weektodo-baseline/site/index.html
       - name: Install browser test dependency
         run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
       - name: Install Firefox test engine
@@ -65,4 +76,5 @@ jobs:
           node tests/plannerDockMorph.browser.cjs || failed=1
           node tests/plannerOverlayDrawer.browser.cjs || failed=1
           node tests/plannerDrawerLiveList.browser.cjs || failed=1
+          BASELINE_DIST=/tmp/weektodo-baseline/site node tests/plannerUpgrade.browser.cjs || failed=1
           exit "$failed"
