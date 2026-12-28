@@ -42,3 +42,40 @@ export function moveTaskBetweenLists(db, from, to, expected, options = {}) {
     };
   });
 }
+
+// Same-list moves preserve the row itself (including recurring metadata),
+// and resolve the destination by identity rather than a stale array index.
+export function reorderTaskInList(db, id, expected, options = {}) {
+  if (!id || !expected?.before) return Promise.reject(new Error("Invalid reorder"));
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("todo_lists", "readwrite");
+    const store = tx.objectStore("todo_lists");
+    let result, failure;
+    tx.onabort = () => reject(failure || tx.error || new Error("Reordering task aborted"));
+    tx.oncomplete = () => resolve(result);
+    const request = store.get(id);
+    request.onsuccess = () => {
+      try {
+        const list = request.result;
+        if (!Array.isArray(list)) throw new Error("Invalid task list");
+        const same = serial(list) === options.sourceSignature;
+        const locate = (row, hint) => {
+          const found = matches(list, row);
+          return found.length === 1 ? found[0] : same && found.includes(hint) ? hint : -1;
+        };
+        const index = locate(expected.before, expected.index);
+        const anchor = options.anchor == null ? null : locate(options.anchor, options.anchorIndex);
+        if (index < 0 || anchor === -1 || anchor === index) throw new Error("Task or destination changed");
+        const before = taskPosition(list, index);
+        const target = anchor == null ? undefined : list[anchor];
+        const [row] = list.splice(index, 1);
+        const insert = target == null ? list.length : list.indexOf(target) + (options.afterAnchor ? 1 : 0);
+        list.splice(insert, 0, row);
+        options.reorder?.(list);
+        store.put(list, id);
+        result = { list, index: list.indexOf(row), before,
+          previousIndex: list.indexOf(before.previous), nextIndex: list.indexOf(before.next) };
+      } catch (error) { failure = error; tx.abort(); }
+    };
+  });
+}

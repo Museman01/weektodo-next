@@ -2,7 +2,7 @@ import dbRepository from "./dbRepository";
 import { withDb } from "./withDb.js";
 import { appendTask } from "./appendTask.mjs";
 import { postponeTasks } from "./postponeTasks.mjs";
-import { moveTaskBetweenLists } from "./moveTask.mjs";
+import { moveTaskBetweenLists, reorderTaskInList } from "./moveTask.mjs";
 import { applyTaskRowAction } from "./taskRowAction.mjs";
 import { undoTaskTransaction } from "./taskUndoTransaction.mjs";
 import { completeTaskTransaction } from "./taskCompletionTransaction.mjs";
@@ -24,6 +24,9 @@ export default {
   },
   move(from, to, expected, options) {
     return withDb((db) => moveTaskBetweenLists(db, from, to, expected, options));
+  },
+  reorderTask(id, expected, options) {
+    return withDb(db => reorderTaskInList(db, id, expected, options));
   },
   applyRowAction(id, expected, action, options) {
     return withDb(db => applyTaskRowAction(db, id, expected, action, options));
