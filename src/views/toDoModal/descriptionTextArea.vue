@@ -10,21 +10,21 @@
       <i class="bi-chevron-down task-disclosure-chevron" aria-hidden="true"></i>
     </button>
     <Transition name="task-disclosure" :css="compact" @before-leave="retire">
-    <div v-if="!compact || expanded" id="task-notes-content" class="task-disclosure">
+    <div v-if="!compact || expanded" id="task-notes-content" class="task-disclosure" @keydown.esc="onEscape">
     <div class="task-notes-content">
     <div class="task-notes-heading">
       <label for="task-note-field">{{ $t("todoDetails.notes") }}</label>
       <div class="task-note-actions">
-      <button v-if="modelValue.trim()" type="button" :aria-pressed="preview" @click="preview = !preview">
+      <button v-if="modelValue.trim()" ref="previewToggle" type="button" :aria-pressed="preview" @click="togglePreview">
         {{ $t(preview ? "todoDetails.editNotes" : "todoDetails.previewNotes") }}
       </button>
-      <button v-if="compact" type="button" @click="closeEditor">{{ $t('todoDetails.done') }}</button>
+      <button v-if="compact" type="button" @click="closeEditor()">{{ $t('todoDetails.done') }}</button>
       </div>
     </div>
-    <Transition name="task-local" mode="out-in" @before-leave="retire">
+    <Transition name="task-local" mode="out-in" @before-leave="retire" @after-enter="restoreEditorFocus">
     <textarea v-if="!preview" id="task-note-field" ref="noteField" rows="4" class="todo-description-textarea"
       :value="modelValue" :placeholder="$t('todoDetails.notePlaceholder')"
-      @input="$emit('update:modelValue', $event.target.value)" @blur="$emit('commit')"></textarea>
+      @input="$emit('update:modelValue', $event.target.value)" @blur="$emit('commit')" @keydown="onNoteKey"></textarea>
     <div v-else class="todo-description" v-html="rendered"></div>
     </Transition>
     </div>
@@ -38,9 +38,9 @@ import MarkdownIt from "markdown-it";
 import markdownTargetBlankLinks from "../../helpers/markdownTargetBlankLinks";
 
 export default {
-  props: { modelValue: { type: String, default: "" }, compact: Boolean },
+  props: { modelValue: { type: String, default: "" }, savedValue: { type: String, default: "" }, compact: Boolean },
   emits: ["update:modelValue", "commit"],
-  data() { return { preview: false, expanded: false, md: new MarkdownIt({ html: false }) }; },
+  data() { return { preview: false, expanded: false, restoreFocus: false, md: new MarkdownIt({ html: false }) }; },
   computed: {
     rendered() { return this.md.render(this.modelValue); },
     excerpt() {
@@ -56,9 +56,41 @@ export default {
       this.preview = false;
       this.$nextTick(() => this.$refs.noteField?.focus());
     },
+    togglePreview() {
+      this.restoreFocus = this.preview;
+      this.preview = !this.preview;
+    },
+    restoreEditorFocus(el) {
+      if (!this.restoreFocus) return;
+      this.restoreFocus = false;
+      // Do not steal focus if the user already moved to another control
+      // during the transition.
+      if (document.activeElement === this.$refs.previewToggle)
+        el.focus({ preventScroll: true });
+    },
+    onEscape(event) {
+      if (event.isComposing) { event.stopPropagation(); return; }
+      const dirty = this.modelValue !== this.savedValue;
+      if (!dirty && !this.preview && !this.compact) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (dirty) this.$emit("update:modelValue", this.savedValue);
+      if (this.compact) this.closeEditor(false);
+      else if (this.preview) {
+        this.$refs.previewToggle?.focus({ preventScroll: true });
+        this.togglePreview();
+      }
+    },
+    onNoteKey(event) {
+      if (event.isComposing || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.compact) this.closeEditor();
+      else this.$emit("commit");
+    },
     retire(el) { el.inert = true; el.setAttribute("aria-hidden", "true"); },
-    closeEditor() {
-      this.$emit("commit");
+    closeEditor(commit = true) {
+      if (commit) this.$emit("commit");
       this.$refs.summary?.focus({ preventScroll: true });
       this.expanded = false;
     },
