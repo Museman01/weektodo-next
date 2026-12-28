@@ -7,12 +7,13 @@ import { recordTaskChange, planTaskUndo, reuseUnchangedTaskRows } from "./taskUn
 
 const queues = new WeakMap();
 const latestByRow = new WeakMap();
+const failedByRow = new WeakMap();
 let latestAction = 0;
 
 // Optimistic checkmarks and focus remain immediate. Store this one row in
 // order; publish the latest persisted list only if no newer UI changes are
 // pending, keeping unchanged objects and their keyboard focus in place.
-export function persistQuickCompletion(vm, id, before, sourceSignature, config, rebind) {
+export function persistQuickCompletion(vm, id, before, sourceSignature, config, rebind, childChange = null, restoreChildren) {
   const store = vm.$store, task = before.task;
   const list = store.getters.todoLists[id];
   const expectedAfter = JSON.stringify(list), rowAfter = JSON.stringify(task);
@@ -20,13 +21,15 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config, 
   latestByRow.set(task,action);
   if (!queues.has(store)) queues.set(store,new Map());
   const queue = queues.get(store);
-  const options = { checked: !!task.checked, sourceSignature,
-    moveToBottom: config.moveCompletedTaskToBottom,
-    reorder: config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined };
+  const parentChanged = !!task.checked !== !!before.before.checked;
+  const options = { checked: !!task.checked, sourceSignature, childChange,
+    moveToBottom: parentChanged && config.moveCompletedTaskToBottom,
+    reorder: parentChanged && config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined };
   const record = recordTaskChange("checked",before,id,id,task);
   const work = async () => {
     try {
       const saved = await toDoListRepository.completeTask(id,before,options);
+      failedByRow.delete(task);
       let current = store.getters.todoLists[id];
       let target = task;
       if (Array.isArray(current) && JSON.stringify(current) === expectedAfter) {
@@ -39,21 +42,27 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config, 
         target = current[saved.index];
       }
       notifications.refreshDayNotifications(vm,id);
-      if (action === latestAction && taskUndo.value === existingUndo &&
+      if (parentChanged && action === latestAction && taskUndo.value === existingUndo &&
           current?.includes(target) && target.checked === options.checked) {
         offerTaskUndo(vm,"checked",before,id,id,target,rebind);
       }
     } catch {
       const current = store.getters.todoLists[id];
+      // Keep the earliest failed snapshot if successive actions on this
+      // same row were optimistic. Later actions cannot assume it was saved.
+      if (!failedByRow.has(task)) failedByRow.set(task,{before,restoreChildren});
       if (latestByRow.get(task) === action && current?.includes(task) && JSON.stringify(task) === rowAfter) {
-        const rollback = planTaskUndo(record,store.getters.todoLists);
+        const failed = failedByRow.get(task);
+        const rollback = planTaskUndo({...record,position:failed.before},store.getters.todoLists);
         if (rollback) {
-          task.checked=before.before.checked;
+          task.checked=failed.before.before.checked;
+          failed.restoreChildren?.();
           rollback.changes[id][rollback.index]=task;
           store.commit("loadTodoLists",{todoListId:id,todoList:rollback.changes[id]});
           notifications.refreshDayNotifications(vm,id);
         }
       }
+      if (latestByRow.get(task) === action) failedByRow.delete(task);
       const error = document.getElementById("taskCompletionSaveError");
       if (error) Toast.getOrCreateInstance(error).show();
     }

@@ -726,10 +726,19 @@ export default {
       const task = this.todo;
       const list = task.subTaskList;
       const index = list?.indexOf(subtask) ?? -1;
-      if (!this.currentTaskList() || index < 0) {
+      const tasks = this.currentTaskList();
+      if (!tasks || index < 0 || this.actionPending || this.movingTask || taskUndoInProgress.value) {
         origin.checked = !!subtask.checked;
         return;
       }
+      const before = taskPosition(tasks, tasks.indexOf(task));
+      const sourceSignature = JSON.stringify(tasks);
+      const childrenBefore = [...list];
+      const restoreChildren = () => {
+        const saved = before.before.subTaskList;
+        childrenBefore.forEach((child,i) => { child.checked = saved[i].checked; });
+        list.splice(0,list.length,...childrenBefore);
+      };
       const keyboard = document.activeElement === origin && origin.matches(":focus-visible");
       subtask.checked = origin.checked;
       let next = subtask;
@@ -744,16 +753,13 @@ export default {
       // A completion is immediate and bound to its actual object. The
       // explicit edit action stays separate, so rapid completions cannot
       // trigger a delayed edit or persist the wrong child after reordering.
+      const childChange = { index, checked: !!subtask.checked, moveToBottom: this.moveSubtaskToBotttom };
       if (shouldCompleteParent(task, subtask)) {
-        this.saveTextEdits();
-        const tasks = this.$store.getters.todoLists[task.listId];
-        const parentIndex = tasks?.indexOf(task) ?? -1;
-        const before = taskPosition(tasks, parentIndex);
-        if (before) {
-          this.$store.commit("checkTodo", { toDoListId: task.listId, index: parentIndex });
-          this.applyTaskCheckbox(origin, before);
-        } else this.updateTodo(false);
-      } else this.updateTodo(false);
+        this.$store.commit("checkTodo", { toDoListId: task.listId, index: before.index });
+        this.applyTaskCheckbox(origin, before, sourceSignature, childChange, restoreChildren);
+      } else {
+        persistQuickCompletion(this,task.listId,before,sourceSignature,this.$store.getters.config,this.rebindUndoTask,childChange,restoreChildren);
+      }
       if (keyboard) {
         const key = this.subtaskKey(next);
         this.$nextTick(() => {
@@ -782,7 +788,7 @@ export default {
       task.checked = event.target.checked;
       this.applyTaskCheckbox(event.target, before, sourceSignature);
     },
-    applyTaskCheckbox(origin, before, sourceSignature) {
+    applyTaskCheckbox(origin, before, sourceSignature, childChange, restoreChildren) {
       const task = before.task;
       const listId = task.listId;
       const index = before.index;
@@ -794,15 +800,9 @@ export default {
           this.$store.commit("moveTodoToEnd", { toDoListId: listId, index });
         }
       }
-      if (sourceSignature) {
-        const config = this.$store.getters.config;
-        if (config.autoReorderTasks) tasksHelper.reorderTasksList(tasks);
-        persistQuickCompletion(this, listId, before, sourceSignature, config, this.rebindUndoTask);
-      } else {
-        // The automatic parent completion has also modified its children.
-        this.updateTodoWithReorder(false);
-        offerTaskUndo(this, "checked", before, listId, listId, task, this.rebindUndoTask);
-      }
+      const config = this.$store.getters.config;
+      if (config.autoReorderTasks) tasksHelper.reorderTasksList(tasks);
+      persistQuickCompletion(this, listId, before, sourceSignature, config, this.rebindUndoTask, childChange, restoreChildren);
       this.index = this.todoList.indexOf(task);
       celebrateToday({
         enabled: this.$store.getters.config.dailyConfetti,

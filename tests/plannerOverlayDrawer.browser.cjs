@@ -213,6 +213,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const childCheck=name=>childRow(name).locator(".task-subtask-check");
   const secondDetails=childCheck("Extra child 2"),thirdDetails=childCheck("Extra child 3"),fourthDetails=childCheck("Extra child 4");
   const key=await secondDetails.getAttribute("id");
+  // Add something in storage without updating the open list. Rapid checkbox
+  // edits must not overwrite it, even when a child moves to the bottom.
+  const childListId=(await today.getAttribute("id")).slice(4);
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+      q.onsuccess=()=>{const list=q.result;list.push({...list[0],text:"Unseen before child checks",checked:false,subTaskList:[]});store.put(list,id);};
+    };
+  }),childListId);
   await page.keyboard.press("Tab");
   await secondDetails.focus();
   await page.keyboard.press("Space");
@@ -224,6 +234,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.waitForFunction(el=>document.activeElement===el,await fourthDetails.elementHandle());
   assert.equal(await thirdDetails.isChecked(),true);
   assert.equal(await fourthDetails.isChecked(),false);
+  await today.getByText("Unseen before child checks",{exact:true}).waitFor();
   // The checkbox and explicit edit action have separate behavior.
   await childRow("Extra child 4").getByRole("button",{name:"Edit subtask",exact:true}).click();
   const editor=modal.locator(".edit-sub-task:visible");
@@ -237,6 +248,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.reload();await item.waitFor({state:"visible"});await item.locator(".inline-task-details").focus();await page.keyboard.press("Enter");
   await modal.waitFor({state:"visible"});assert.equal(await childCheck("Extra child 2").isChecked(),true);assert.equal(await childCheck("Extra child 3").isChecked(),true);
   assert.equal(await childCheck("Edited child four").isChecked(),false);
+  await childCheck("Edited child four").focus();await page.keyboard.press("Space");
+  await page.locator(".task-undo-notice:visible .task-undo-apply").waitFor();
+  assert.equal(await modal.locator("#todo-header").isChecked(),true);
+  assert.ok(await modal.isVisible());
+  await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+  await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
+  assert.equal(await childCheck("Edited child four").isChecked(),true);
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   console.log("Drawer completion focus, stable child IDs, explicit editing/cancellation and reload persistence passed.");
   // A same-list drop must retain unseen persisted tasks and anchor to the
