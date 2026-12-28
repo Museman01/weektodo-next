@@ -40,7 +40,8 @@
 </template>
 
 <script>
-import toDoListRepository from "../repositories/toDoListRepository";
+import { taskPosition, taskUndoInProgress } from "../helpers/taskUndo.js";
+import { persistQuickCompletion } from "../helpers/quickTaskCompletion.js";
 import { isTaskStriking } from "../helpers/taskStrike.js";
 import { completionCue } from "../helpers/uiMotion.mjs";
 import { toggleDesktopTask } from "../helpers/desktopTaskCompletion.js";
@@ -164,11 +165,19 @@ export default {
       const tasks = this.$store.getters.todoLists[id];
       const todoList = toDo.subTaskList;
       const index = todoList?.indexOf(subTask) ?? -1;
-      if (this.liveTaskIndex < 0 || index < 0) {
+      if (this.liveTaskIndex < 0 || index < 0 || taskUndoInProgress.value) {
         origin.checked = !!subTask.checked;
         this.hideToDoItem();
         return;
       }
+      const before = taskPosition(tasks,this.liveTaskIndex);
+      const sourceSignature = JSON.stringify(tasks);
+      const childrenBefore = [...todoList];
+      const restoreChildren = () => {
+        const saved = before.before.subTaskList;
+        childrenBefore.forEach((child,i) => { child.checked = saved[i].checked; });
+        todoList.splice(0,todoList.length,...childrenBefore);
+      };
       const keyboard = document.activeElement === origin && origin.matches(":focus-visible");
       subTask.checked = origin.checked;
       let next = subTask;
@@ -180,13 +189,15 @@ export default {
           todoList.push(todoList.splice(index, 1)[0]);
         }
       }
+      const childChange = { index, checked: !!subTask.checked, moveToBottom: this.moveSubtaskToBotttom };
       if (shouldCompleteParent(toDo, subTask) &&
-          toggleDesktopTask(this, id, toDo, this.$refs.currentTodo?.querySelector(".cicle-icon"), null, this.hideToDoItem)) {
+          toggleDesktopTask(this, id, toDo, this.$refs.currentTodo?.querySelector(".cicle-icon"), null, this.hideToDoItem,
+            {before,sourceSignature,childChange,restoreChildren})) {
         this.hideToDoItem();
         if (keyboard) this.focusAfterSubtask(origin, this.activeTodo.container?.querySelector(".inline-task-check"));
         return;
       }
-      toDoListRepository.update(id, tasks);
+      persistQuickCompletion(this,id,before,sourceSignature,this.$store.getters.config,undefined,childChange,restoreChildren);
       if (keyboard) {
         const key = this.subtaskKey(next);
         this.$nextTick(() => this.focusAfterSubtask(origin, document.getElementById(key)));
