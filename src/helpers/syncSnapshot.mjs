@@ -15,19 +15,15 @@ export function taskSnapshot(backup) {
 export function decodeSnapshot(input, config = {}, validateRule) {
   if (!input || input.format !== 1 || !Array.isArray(input.lists) || !input.tasks ||
       !input.rules || !input.occurrences || ![input.tasks, input.rules, input.occurrences].every((x) =>
-        typeof x === "object" && !Array.isArray(x) && !Object.keys(x).some((k) =>
-          ["__proto__", "constructor", "prototype"].includes(k)))) throw new Error("Invalid sync snapshot");
-  const out = parseBackup(JSON.stringify({
+        typeof x === "object" && !Array.isArray(x))) throw new Error("Invalid sync snapshot");
+  // Local file restore and WebDAV download share the same ID validation.
+  return parseBackup(JSON.stringify({
     config: JSON.stringify(config),
     customTodoListIds: JSON.stringify(input.lists),
     todoLists: input.tasks,
     repeating_events: input.rules,
     repeating_events_by_date: input.occurrences,
   }), validateRule);
-  if (out.lists.some((list) => ["__proto__", "constructor", "prototype"].includes(list.listId))) {
-    throw new Error("Invalid list identifier");
-  }
-  return out;
 }
 
 export function canonicalSnapshot(value) {

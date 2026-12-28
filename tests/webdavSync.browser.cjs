@@ -173,6 +173,14 @@ async function profile(browser) {
     await confirm.waitFor({state:"visible"});
     await Promise.all([b.page.waitForNavigation({waitUntil:"domcontentloaded"}),confirm.getByRole("button",{name:"Use server tasks",exact:true}).click()]);
     assert.equal(await readTask(b.page),"new server revision");
+    // Invalid server data cannot enter conflict acceptance or replace tasks.
+    remote.lists.push({listId:"duplicate",listName:"One"},{listId:"duplicate",listName:"Two"});
+    revision++;
+    await openSettings(b.page);
+    await b.page.locator("#sync-token").fill(password);
+    await b.page.getByRole("button",{name:"Sync now"}).click();
+    await status(b.page,"Server data is invalid. Device data was not changed.");
+    assert.equal(await readTask(b.page),"new server revision");
     assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
     console.log("WebDAV UI: two profiles, automatic upload, incoming review, manual download, session-only credentials", { reads, writes });
   } finally { await browser.close(); }

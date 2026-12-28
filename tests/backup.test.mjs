@@ -189,3 +189,21 @@ test("task-only restore never writes device settings and keeps concurrent prefer
   assert.equal(exported.customTodoListIds, modern.customTodoListIds);
   db.close();
 });
+
+test("duplicate custom list IDs and unsafe dictionary keys are rejected, equal names and legacy data stay valid", () => {
+  const lists = JSON.parse(modern.customTodoListIds);
+  assert.throws(() => parseBackup(JSON.stringify({ ...modern, customTodoListIds: JSON.stringify([...lists, { ...lists[0], listName: "Duplicate" }]) })), /Invalid WeekToDo backup/);
+  const sameName = [...lists, { listId: "另一份", listName: lists[0].listName }];
+  assert.deepEqual(parseBackup(JSON.stringify({ ...modern, customTodoListIds: JSON.stringify(sameName) })).lists, sameName);
+  for (const key of ["__proto__", "constructor", "prototype", "toString", "hasOwnProperty"]) {
+    for (const part of [
+      { customTodoListIds: JSON.stringify([{ listId: key, listName: "Invalid" }]) },
+      { todoLists: { [key]: [] } },
+      { todoLists: { "研究": [{ text: "Invalid target", listId: key }] } },
+      { repeating_events: { [key]: { id: key, repeating_rule: rule, data: targetTask } } },
+      { repeating_events_by_date: { [key]: {} } },
+      { repeating_events_by_date: { "20261216": { [key]: true } } },
+    ]) assert.throws(() => parseBackup(JSON.stringify({ ...modern, ...part })), /Invalid WeekToDo backup/);
+  }
+  assert.deepEqual(parseBackup('{"config":"{}","todoLists":{"legacy":[{"text":"Old task"}]}}').stores.todoLists, { legacy: [{ text: "Old task" }] });
+});

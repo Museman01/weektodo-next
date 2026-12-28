@@ -143,6 +143,19 @@ async function assertTask(page,name,child) {
     await card(restored,"Upgrade round-trip task").waitFor();
     await assertTask(restored,"Upgrade round-trip task","Upgrade child");
     assert.equal(await bundle(restored),newBundle);
+    // A corrupt backup containing duplicate list IDs must not replace existing
+    // user records. Use the genuine published backup as the starting file.
+    const broken=structuredClone(snapshot);
+    const originalLists=JSON.parse(broken.customTodoListIds);
+    broken.customTodoListIds=JSON.stringify([...originalLists,{listId:"duplicate",listName:"One"},{listId:"duplicate",listName:"Two"}]);
+    const badData=await openData(restored);
+    await badData.locator("#file-selector").setInputFiles({name:"Invalid.wtdb",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(broken))});
+    await confirm.waitFor({state:"visible"});
+    await confirm.locator(".modal-footer button").last().click();
+    await restored.locator("#invalidFile.show").waitFor({state:"visible"});
+    await restored.locator("#importingModal").waitFor({state:"hidden"});
+    await assertTask(restored,"Upgrade round-trip task","Upgrade child");
+    await restored.reload();await assertTask(restored,"Upgrade round-trip task","Upgrade child");
     // Only the separate restored test origin is used for the destructive
     // clear checks. An injected settings failure must not remove restored tasks.
     await restored.evaluate(()=>{

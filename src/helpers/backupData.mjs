@@ -5,7 +5,9 @@ export const backupStores = {
 };
 
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const id = (value) => typeof value === "string" && value.length > 0;
+// These IDs are used as keys in ordinary object-backed planner stores.
+const id = (value) => typeof value === "string" && value.length > 0 &&
+  value !== "prototype" && !Object.prototype.hasOwnProperty.call(Object.prototype, value);
 const invalid = () => { throw new Error("Invalid WeekToDo backup"); };
 
 export function parseBackup(text, validateRule) {
@@ -14,7 +16,8 @@ export function parseBackup(text, validateRule) {
   const config = JSON.parse(raw.config);
   const lists = raw.customTodoListIds == null ? [] : JSON.parse(raw.customTodoListIds);
   if (!record(config) || !Array.isArray(lists) ||
-      !lists.every((list) => record(list) && id(list.listId) && typeof list.listName === "string")) invalid();
+      !lists.every((list) => record(list) && id(list.listId) && typeof list.listName === "string") ||
+      new Set(lists.map(list => list.listId)).size !== lists.length) invalid();
 
   const stores = { todoLists: raw.todoLists };
   for (const [listId, tasks] of Object.entries(stores.todoLists)) {
@@ -38,8 +41,9 @@ export function parseBackup(text, validateRule) {
     if (validateRule) validateRule(entry.repeating_rule);
   }
 
-  for (const day of Object.values(stores.repeating_events_by_date)) {
-    if (!record(day) || !Object.values(day).every((value) => typeof value === "boolean")) invalid();
+  for (const [key, day] of Object.entries(stores.repeating_events_by_date)) {
+    if (!id(key) || !record(day) ||
+        !Object.entries(day).every(([rule, value]) => id(rule) && typeof value === "boolean")) invalid();
   }
 
   return { config, lists, stores };
@@ -47,6 +51,9 @@ export function parseBackup(text, validateRule) {
 
 function validTask(task) {
   return record(task) && typeof task.text === "string" &&
+    // Old exports may omit these fields; reject unsafe explicit identifiers.
+    (task.listId == null || id(task.listId)) &&
+    (task.repeatingEvent == null || id(String(task.repeatingEvent))) &&
     (task.subTaskList == null || (Array.isArray(task.subTaskList) &&
       task.subTaskList.every((subtask) => record(subtask) && typeof subtask.text === "string")));
 }
