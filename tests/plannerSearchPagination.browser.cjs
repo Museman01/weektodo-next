@@ -49,6 +49,7 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   assert.equal(await search.isVisible(),true);
   assert.equal(await input.inputValue(),"PageMatch");
   assert.equal(await selected.innerText(),"PageMatch 000");
+  assert.equal(await search.evaluate(el=>el.scrollTop),0);
   await search.dispatchEvent("cancel",{cancelable:true});
   assert.equal(await search.isVisible(),true);
   await input.dispatchEvent("compositionend",{data:""});
