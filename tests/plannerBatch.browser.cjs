@@ -55,6 +55,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
     assert.equal(await dateTrigger.getAttribute("data-selected-value"),originalDate);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    // Simulate another tab inserting a task ahead of the selected rows.
+    await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const now=new Date(),id=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("");
+      const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{
+        const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),get=store.get(id);
+        tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+        get.onsuccess=()=>{const rows=get.result;rows.unshift({...rows[0],text:"Unseen batch source",checked:false,subTaskList:[]});store.put(rows,id)};
+      };
+    }));
     await batch.getByRole("button",{name:"Reschedule"}).click();
     const undo=page.locator(".task-undo-notice .task-undo-apply");
     await undo.waitFor({state:"visible"});
@@ -62,7 +72,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await mobile.getByText("BatchSecond",{exact:true}).waitFor({state:"detached"});
     // The explicitly excluded completed item remains on the source date.
     await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"attached"});
+    await mobile.getByText("Unseen batch source",{exact:true}).waitFor();
     await undo.click();
+    await mobile.getByText("Unseen batch source",{exact:true}).waitFor();
     await mobile.getByText("BatchFirst",{exact:true}).waitFor();
     await mobile.getByText("BatchSecond",{exact:true}).waitFor();
     assert.deepEqual(errors,[]);
