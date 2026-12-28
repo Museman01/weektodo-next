@@ -167,9 +167,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.mouse.move(secondTitle.x+8,secondTitle.y+secondTitle.height/2);
   await active.waitFor({state:"visible"});
   await page.mouse.wheel(0,60);await active.waitFor({state:"hidden"});
+  const completionList=(await today.getAttribute("id")).slice(4);
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};q.onsuccess=()=>{const list=q.result;list.push({text:"Other tab before desktop completion",listId:id,checked:false,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
+    };
+  }),completionList);
   await page.mouse.down();await page.mouse.up();
   await page.waitForFunction(el=>el.getAttribute("aria-pressed")==="true",await secondRow.locator(".inline-task-check").elementHandle());
   assert.equal(await modal.isVisible(),false);
+  await today.getByText("Other tab before desktop completion",{exact:true}).waitFor();
   await page.waitForFunction(()=>!document.querySelector("#todo-item-active").classList.contains("scrolling"));
   await page.mouse.move(15,15);
   // Background insertion returns a replacement list. A previously rendered

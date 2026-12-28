@@ -5,6 +5,7 @@ import { offerTaskUndo, taskPosition } from "./taskUndo.js";
 import toDoListRepository from "../repositories/toDoListRepository";
 import notifications from "./notifications";
 import tasksHelper from "./tasksHelper";
+import { persistQuickCompletion } from "./quickTaskCompletion.js";
 
 let lastPointer;
 export function toggleDesktopTask(vm, id, task, origin, event, onReorder) {
@@ -21,6 +22,7 @@ export function toggleDesktopTask(vm, id, task, origin, event, onReorder) {
     lastPointer = { x, y, now };
   }
   const config = vm.$store.getters.config;
+  const sourceSignature = JSON.stringify(tasks);
   if (!task.checked) markTaskStrike(task);
   vm.$store.commit("checkTodo", { toDoListId: id, index });
   if (task.checked) completionCue(origin, tasks.every(item => item.checked));
@@ -28,9 +30,15 @@ export function toggleDesktopTask(vm, id, task, origin, event, onReorder) {
   if (move || config.autoReorderTasks) onReorder?.();
   if (move) vm.$store.commit("moveTodoToEnd", { toDoListId: id, index });
   if (config.autoReorderTasks) tasksHelper.reorderTasksList(tasks);
-  toDoListRepository.update(id, tasks);
-  notifications.refreshDayNotifications(vm, id);
-  offerTaskUndo(vm, "checked", before, id);
+  // Direct card completion is transactional. The last-subtask path still
+  // saves the full parent with its changed children until that action has its
+  // own matching persisted-row transaction.
+  if (event) persistQuickCompletion(vm,id,before,sourceSignature,config);
+  else {
+    toDoListRepository.update(id, tasks);
+    notifications.refreshDayNotifications(vm, id);
+    offerTaskUndo(vm, "checked", before, id);
+  }
   celebrateToday({ enabled: config.dailyConfetti, listId: id, tasks, task, wasChecked: before.before.checked });
   return true;
 }

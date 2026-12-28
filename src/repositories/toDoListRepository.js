@@ -5,6 +5,7 @@ import { postponeTasks } from "./postponeTasks.mjs";
 import { moveTaskBetweenLists } from "./moveTask.mjs";
 import { applyTaskRowAction } from "./taskRowAction.mjs";
 import { undoTaskTransaction } from "./taskUndoTransaction.mjs";
+import { completeTaskTransaction } from "./taskCompletionTransaction.mjs";
 
 import { moveBatch, undoBatch } from "./batchReschedule.mjs";
 
@@ -33,6 +34,9 @@ export default {
       let db = event.target.result;
       dbRepository.update(db, "todo_lists", toDoListId, toDoList);
     };
+  },
+  completeTask(id, expected, options) {
+    return withDb(db => completeTaskTransaction(db, id, expected, options));
   },
   undoTask(record, proof) {
     return withDb(db => undoTaskTransaction(db, record, proof));
