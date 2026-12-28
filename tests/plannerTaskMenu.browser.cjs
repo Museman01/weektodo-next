@@ -128,9 +128,14 @@ async function focused(locator){
    await rowFor("Unseen before delete").waitFor({state:"visible"});
    const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.waitFor({state:"visible"});
    await injectOtherTabTask("Unseen before undo");
+   // An unrelated existing row must retain its actual DOM identity when
+   // the latest stored snapshot is published after undo.
+   const retained=await rowFor("Unseen before delete").elementHandle();
    await undo.click();
    await rowFor("Concurrent saved row").waitFor({state:"visible"});
    await rowFor("Unseen before delete").waitFor({state:"visible"});
+   assert.equal(await rowFor("Unseen before delete").count(),1);
+   assert.ok(await retained.evaluate(el=>el.isConnected),"unchanged task should not be replaced");
    await rowFor("Unseen before undo").waitFor({state:"visible"});
    await openRow("Concurrent saved row");await modal.getByText("Child restored on undo",{exact:true}).waitFor();
    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
