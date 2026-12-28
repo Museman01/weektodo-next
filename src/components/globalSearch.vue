@@ -160,11 +160,12 @@ export default {
     },
     async onKeydown(event) {
       if (this.composing || event.isComposing || event.keyCode === 229) {
-        if (event.key === "Enter" || event.key === "Escape") {
+        // Suppress the application's key defaults (including native page
+        // scrolling) while the input method owns candidate navigation.
+        if (["Enter", "Escape", "ArrowDown", "ArrowUp", "PageDown", "PageUp"].includes(event.key)) {
           event.preventDefault();
           event.stopPropagation();
         }
-        // Arrow and Page keys may belong to the candidate selector.
         return;
       }
       if (event.key === "Escape") {
