@@ -1,6 +1,6 @@
 <template>
   <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.esc="pressEsc" id="toDoModal"
-    ref="taskDialog" :inert="panelLeaving" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
+    ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header task-details-header">
@@ -10,7 +10,7 @@
             <color-picker v-if="!narrowTask" :color="todo.color" @color-selected="changeColor"></color-picker>
 
             <button id="btnTaskOptionMenu" ref="taskMenu" class="task-menu-trigger task-editor-action" type="button"
-              data-bs-toggle="dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="task-actions-menu"
+              data-bs-toggle="dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="task-actions-menu" :disabled="actionPending || movingTask"
               @click="focusTaskMenuOnKeyboard" :aria-label="$t('todoDetails.actions')">
               <i class="bi-three-dots-vertical" aria-hidden="true"></i>
             </button>
@@ -52,13 +52,13 @@
               </li>
             </ul>
           </div>
-          <button type="button" class="close-modal task-details-close" ref="closeModal" @click="closeDetails()"
+          <button type="button" class="close-modal task-details-close" ref="closeModal" :disabled="actionPending" @click="closeDetails()"
             :aria-label="$t(narrowTask ? 'todoDetails.back' : 'todoDetails.close')">
             <i :class="narrowTask ? 'bi-arrow-left' : 'bi-x-lg'" aria-hidden="true"></i>
           </button>
         </div>
         <p v-if="moveError" class="small mx-3 my-2" role="alert">{{ $t("phone.saveError") }}</p>
-        <div class="modal-body">
+        <div class="modal-body" :inert="actionPending">
           <Transition name="task-disclosure" @before-leave="retireSection">
           <div v-if="narrowTask && extraTool" class="task-disclosure">
           <div>
@@ -260,6 +260,7 @@ export default {
       notesDraft: "",
       editorRevision: 0,
       movingTask: false,
+      actionPending: false,
       moveError: false,
       rebindingTask: false,
       rebindingLiveList: false,
@@ -320,7 +321,7 @@ export default {
       return list;
     },
     reconcileLiveTask() {
-      if (this.movingTask || this.rebindingTask || this.rebindingLiveList || taskUndoInProgress.value ||
+      if (this.movingTask || this.actionPending || this.rebindingTask || this.rebindingLiveList || taskUndoInProgress.value ||
           (!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show"))) return;
       if (this.currentTaskList()) return;
       const list = this.liveSelectedList;
@@ -385,6 +386,7 @@ export default {
       if (restore) this.returnDetailFocus(origin);
     },
     closeDetails(restoreFocus = true) {
+      if (this.actionPending) return;
       const dialog = this.$refs.taskDialog;
       if (!this.panelOpen) {
         this.suppressDetailFocus = !restoreFocus;
@@ -420,7 +422,7 @@ export default {
       // Only a genuine click in the left workspace's empty area dismisses the
       // inspector. Task cards, inputs, menus, the rail, and drag handles retain
       // their existing behavior.
-      if (!this.panelOpen || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
+      if (!this.panelOpen || this.actionPending || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
       const target = event.target;
       if (!target.closest(".desktop-planner main") || this.$refs.taskDialog?.contains(target)) return;
       if (target.closest("button,a,input,textarea,label,select,summary,[role=button],[role=menuitem],[contenteditable=true],.task-pill,.inline-todo-item,.item-drop-zone,.weekly-to-do-header,.main-horizontal-divider,.divider-icons-container,.dropdown-menu")) return;
@@ -475,8 +477,8 @@ export default {
         trigger.focus({ preventScroll: true });
       }
     },
-    duplicateAndClose() { this.duplicateTodo(); this.closeDetails(); },
-    removeAndClose() { this.removeTodo(); this.closeDetails(); },
+    duplicateAndClose() { return this.applyRowAction("duplicate"); },
+    removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
       this.saveTextEdits();
       this.editingTitle = false;
@@ -549,13 +551,14 @@ export default {
       this.updateTodo(false);
     },
     saveTaskEdits() {
+      if (this.actionPending) return;
       this.saveTextEdits();
       this.doneEditSubTask(this.editingSubtask);
       this.addSubTask();
     },
     addSubTask() {
       const text = this.newSubTask.text.trim();
-      if (!text || !this.currentTaskList()) return;
+      if (!text || this.actionPending || !this.currentTaskList()) return;
       this.todo.subTaskList.push({ text, checked: false, editing: false });
       this.newSubTask.text = "";
       this.updateTodo(false);
@@ -581,7 +584,7 @@ export default {
       this.focusSubtaskEditor(task);
     },
     doneEditSubTask(task) {
-      if (!task || this.editingSubtask !== task) return;
+      if (this.actionPending || !task || this.editingSubtask !== task) return;
       const text = this.subtaskDraft.trim();
       this.clearSubtaskEditor();
       if (!this.currentTaskList() || !this.todo.subTaskList.includes(task) || !text || text === task.text) return;
@@ -615,7 +618,7 @@ export default {
       event.currentTarget.blur();
     },
     saveTextEdits() {
-      if (!this.currentTaskList() || !this.todo?.listId) return;
+      if (this.actionPending || !this.currentTaskList() || !this.todo?.listId) return;
       const name = this.titleDraft.replace(/[\r\n]+/g, " ").trim() || this.todo.text || "";
       const notes = this.notesDraft;
       if (this.todo.text !== name || this.todo.desc !== notes) {
@@ -751,7 +754,7 @@ export default {
       this.cListOptions = this.$store.getters.cTodoListIds;
     },
     chooseTaskDestination(value) {
-      if (this.movingTask) return;
+      if (this.movingTask || this.actionPending) return;
       if (value === "date:") {
         this.showingCalendar = true;
         // Choosing the calendar only reveals the date picker; it does not move the task.
@@ -766,7 +769,7 @@ export default {
     async moveToTodoList(newListId) {
       const task = this.todo;
       const oldId = task?.listId;
-      if (this.movingTask || !newListId || newListId === "Invalid date" || !oldId || newListId === oldId) return;
+      if (this.movingTask || this.actionPending || !newListId || newListId === "Invalid date" || !oldId || newListId === oldId) return;
       const lists = this.$store.getters.todoLists;
       const original = lists[oldId];
       const before = taskPosition(original, original?.indexOf(task) ?? -1);
@@ -806,16 +809,50 @@ export default {
         }
       } finally { this.movingTask = false; }
     },
-    removeTodo() {
-      this.saveTaskEdits();
-      const { listId } = this.todo;
-      const tasks = this.$store.getters.todoLists[listId];
-      const index = tasks?.indexOf(this.todo) ?? -1;
-      const before = taskPosition(tasks, index);
+    async applyRowAction(action) {
+      if (this.actionPending || this.movingTask) return;
+      const task = this.todo;
+      const list = this.currentTaskList();
+      const before = taskPosition(list, list?.indexOf(task) ?? -1);
       if (!before) return;
-      this.$store.commit("removeTodo", { toDoListId: listId, index });
-      this.updateTodoList(listId, tasks);
-      offerTaskUndo(this, "deleted", before, listId);
+      const id = task.listId;
+      const draft = taskEditorMoveDraft(task, {
+        title: this.titleDraft, notes: this.notesDraft,
+        editingIndex: task.subTaskList?.indexOf(this.editingSubtask) ?? -1,
+        subtaskText: this.subtaskDraft, newSubtaskText: this.newSubTask.text,
+      });
+      const sourceSignature = JSON.stringify(list);
+      this.actionPending = true;
+      this.moveError = false;
+      try {
+        const saved = await toDoListRepository.applyRowAction(id, before, action, {
+          sourceSignature, draft,
+          reorder: this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
+        });
+        const sameEditor = this.todo === task;
+        if (sameEditor) {
+          this.clearSubtaskEditor();
+          this.newSubTask.text = "";
+          this.titleDraft = draft.text;
+          this.notesDraft = draft.desc;
+        }
+        this.$store.commit("loadTodoLists", { todoListId: id, todoList: saved.list });
+        notifications.refreshDayNotifications(this, id);
+        if (action === "delete") offerTaskUndo(this, "deleted", saved.before, id);
+        else new Toast(document.getElementById("taskDuplicated")).show();
+        this.actionPending = false;
+        if (sameEditor) this.closeDetails();
+      } catch {
+        if (this.todo === task) {
+          this.moveError = true;
+          this.$nextTick(() => {
+            if (this.editingSubtask) this.focusSubtaskEditor(this.editingSubtask, false);
+            else this.$refs.taskMenu?.focus({ preventScroll: true });
+          });
+        }
+      } finally {
+        this.actionPending = false;
+      }
     },
     removeAll() {
       const dialog = this.$refs.taskDialog;
@@ -844,33 +881,6 @@ export default {
       const confirmDialog = document.getElementById("removeReModalToDoDetails");
       confirmDialog.addEventListener("hidden.bs.modal",
         () => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(), { once: true });
-    },
-    duplicateTodo: function () {
-      if (!this.currentTaskList()) return;
-      this.saveTaskEdits();
-      var newTodo = {
-        text: this.todo.text,
-        checked: this.todo.checked,
-        listId: this.todo.listId,
-        desc: this.todo.desc,
-        subTaskList: JSON.parse(JSON.stringify(this.todo.subTaskList || [])).map((subtask) => ({ ...subtask, editing: false })),
-        color: this.todo.color,
-        priority: 0,
-        tags: [],
-        time: this.todo.time,
-        alarm: this.todo.alarm,
-        repeatingEvent: null,
-      };
-      this.$store.commit("addTodo", newTodo);
-
-      if (this.$store.getters.config.autoReorderTasks) {
-        this.updateTodoList(this.todo.listId, tasksHelper.reorderTasksList(this.$store.getters.todoLists[this.todo.listId]));
-      } else {
-        this.updateTodoList(this.todo.listId, this.$store.getters.todoLists[this.todo.listId]);
-      }
-
-      let toast = new Toast(document.getElementById("taskDuplicated"));
-      toast.show();
     },
     async copyTodo() {
       if (!this.currentTaskList()) return;

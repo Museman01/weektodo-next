@@ -96,6 +96,17 @@ async function focused(locator){
    await page.waitForFunction(el=>el.value==="",await area.elementHandle());
    if(mobile && await modal.locator(".task-add-subtask").isVisible()) await modal.locator(".task-add-subtask").click();
    await modal.locator("#new-sub-task").fill("Pending duplicate child");
+   // Another tab can persist a task without replacing this view's list.
+   // Exercise the real drawer menu against that latest IndexedDB record.
+   const injectOtherTabTask=title=>page.evaluate(title=>new Promise((resolve,reject)=>{
+    const now=new Date(),id=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("");
+    const request=indexedDB.open("weekToDo",4);request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{const db=request.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),req=store.get(id);
+     tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+     req.onsuccess=()=>{const list=req.result;list.push({text:title,checked:false,listId:id,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
+    };
+   }),title);
+   await injectOtherTabTask("Concurrent saved row");
    await trigger.focus();await page.keyboard.press("Enter");await menu.waitFor({state:"visible"});
    await page.keyboard.press("End");await page.keyboard.press("ArrowUp");await focused(menu.getByRole("menuitem",{name:"Duplicate",exact:true}));
    await page.keyboard.press("Enter");await modal.waitFor({state:"hidden"});await page.waitForFunction(sel=>document.querySelectorAll(sel).length>0,mobile?".phone-task-detail":".inline-todo-item");
@@ -105,8 +116,25 @@ async function focused(locator){
    await modal.getByText("Pending duplicate child",{exact:true}).waitFor();
    await modal.getByText("Pending clipboard child",{exact:true}).waitFor();
    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   const rowFor=name=>page.locator(mobile?".phone-task-detail":".desktop-planner .inline-todo-item").filter({hasText:name});
+   const openRow=async name=>{const row=rowFor(name);await row.waitFor({state:"visible"});const button=mobile?row:row.locator(".inline-task-details");await button.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});};
+   await openRow("Concurrent saved row");
+   if(mobile)await modal.locator(".task-add-subtask").click();
+   await modal.locator("#new-sub-task").fill("Child restored on undo");
+   await injectOtherTabTask("Unseen before delete");
+   await trigger.click();await menu.waitFor({state:"visible"});await menu.getByRole("menuitem",{name:"Delete",exact:true}).click();
+   await modal.waitFor({state:"hidden"});
+   await rowFor("Concurrent saved row").waitFor({state:"detached"});
+   await rowFor("Unseen before delete").waitFor({state:"visible"});
+   const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.waitFor({state:"visible"});await undo.click();
+   await rowFor("Concurrent saved row").waitFor({state:"visible"});
+   await rowFor("Unseen before delete").waitFor({state:"visible"});
+   await openRow("Concurrent saved row");await modal.getByText("Child restored on undo",{exact:true}).waitFor();
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   await page.reload();await rowFor("Unseen before delete").waitFor({state:"visible"});
+   assert.equal(await rowFor("Concurrent saved row").count(),1);
    assert.deepEqual(errors,[]);
-   console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, and duplicate passed.");
+   console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, duplicate/delete with unseen additions, and undo passed.");
    await context.close();
   }
  }finally{await browser.close()}
