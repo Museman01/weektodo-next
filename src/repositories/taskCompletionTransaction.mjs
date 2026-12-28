@@ -20,6 +20,14 @@ export function completeTaskTransaction(db, id, expected, options) {
           matches.length > 1 && JSON.stringify(list) === options.sourceSignature && matches.includes(expected.index) ? expected.index : -1;
         if (index < 0) throw new Error("Task changed; leave stored list unchanged");
         const task = list[index];
+        if (options.childChange) {
+          const { index: childIndex, checked, moveToBottom } = options.childChange;
+          const children = task.subTaskList;
+          if (!Number.isInteger(childIndex) || childIndex < 0 || childIndex >= (children?.length ?? 0) ||
+              typeof checked !== "boolean") throw new Error("Invalid subtask completion");
+          children[childIndex].checked = checked;
+          if (checked && moveToBottom) children.push(children.splice(childIndex, 1)[0]);
+        }
         task.checked = options.checked;
         if (task.checked && options.moveToBottom) list.push(list.splice(index,1)[0]);
         options.reorder?.(list);

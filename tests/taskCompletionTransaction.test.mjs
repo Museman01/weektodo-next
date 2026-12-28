@@ -55,3 +55,28 @@ test("an exact unchanged duplicate list allows checking the selected index",asyn
   assert.deepEqual((await read(db)).map(x=>x.checked),[false,true]);
  }finally{db.close();}
 });
+test("successive child completion commits preserve unseen rows and only move parent after last child",async()=>{
+ const db=await open();try{
+  const a={...row("Parent"),subTaskList:[{text:"A",checked:false},{text:"B",checked:false}]},b=row("Unseen"),visible=[a];
+  await write(db,[a,b]);
+  const first=await completeTaskTransaction(db,a.listId,taskPosition(visible,0),{checked:false,childChange:{index:0,checked:true,moveToBottom:true}});
+  assert.deepEqual(first.list.map(x=>x.text),["Parent","Unseen"]);
+  assert.deepEqual(first.list[0].subTaskList.map(x=>[x.text,x.checked]),[["B",false],["A",true]]);
+  const second=await completeTaskTransaction(db,a.listId,taskPosition(first.list,0),{checked:true,moveToBottom:true,childChange:{index:0,checked:true,moveToBottom:true}});
+  assert.deepEqual(second.list.map(x=>[x.text,x.checked]),[["Unseen",false],["Parent",true]]);
+  assert.deepEqual(second.list[1].subTaskList.map(x=>[x.text,x.checked]),[["A",true],["B",true]]);
+  assert.deepEqual(await read(db),second.list);
+ }finally{db.close();}
+});
+test("invalid or stale child completion cannot change persisted rows",async()=>{
+ const db=await open();try{
+  const a={...row("Parent"),subTaskList:[{text:"Child",checked:false}]},p=taskPosition([a],0);
+  await write(db,[a]);
+  await assert.rejects(completeTaskTransaction(db,a.listId,p,{checked:true,childChange:{index:1,checked:true}}));
+  assert.deepEqual(await read(db),[a]);
+  const newer={...a,subTaskList:[{text:"Edited elsewhere",checked:false}]};
+  await write(db,[newer]);
+  await assert.rejects(completeTaskTransaction(db,a.listId,p,{checked:true,childChange:{index:0,checked:true}}));
+  assert.deepEqual(await read(db),[newer]);
+ }finally{db.close();}
+});
