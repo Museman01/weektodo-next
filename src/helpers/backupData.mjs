@@ -53,13 +53,11 @@ function validTask(task) {
 
 export function readBackup(db, storage) {
   const snapshot = {};
-  for (const key of ["config", "customTodoListIds"]) {
-    snapshot[key] = storage.getItem(key);
-  }
-
   return new Promise((resolve, reject) => {
     const tx = db.transaction(Object.values(backupStores), "readonly");
-    tx.onabort = () => reject(tx.error || new Error("Backup read aborted"));
+    let failure;
+    let pending = Object.keys(backupStores).length;
+    tx.onabort = () => reject(failure || tx.error || new Error("Backup read aborted"));
     tx.oncomplete = () => resolve(snapshot);
     for (const [key, storeName] of Object.entries(backupStores)) {
       snapshot[key] = Object.create(null);
@@ -69,18 +67,24 @@ export function readBackup(db, storage) {
         if (cursor) {
           snapshot[key][cursor.key] = cursor.value;
           cursor.continue();
+        } else if (--pending === 0) {
+          // Read settings within the active database snapshot, rather than
+          // before a potentially queued transaction starts.
+          try {
+            for (const key of ["config", "customTodoListIds"]) snapshot[key] = storage.getItem(key);
+          } catch (error) { failure = error; tx.abort(); }
         }
       };
     }
   });
 }
 
-export function restoreBackup(db, storage, backup, canReplace) {
+export function restoreBackup(db, storage, backup, canReplace, { preserveConfig = false } = {}) {
   const settings = [
-    ["config", JSON.stringify({ ...backup.config, importing: true })],
+    ...(preserveConfig ? [] : [["config", JSON.stringify({ ...backup.config, importing: true })]]),
     ["customTodoListIds", JSON.stringify(backup.lists)],
   ];
-  const before = settings.map(([key]) => storage.getItem(key));
+  const before = [];
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(Object.values(backupStores), "readwrite");
@@ -115,6 +119,9 @@ export function restoreBackup(db, storage, backup, canReplace) {
       tx.objectStore(backupStores.todoLists).count().onsuccess = () => {
         try {
           for (const [key, value] of settings) {
+            // Capture the rollback value at the actual write, not before the
+            // transaction is scheduled. Another tab may have updated it.
+            before.push(storage.getItem(key));
             storage.setItem(key, value);
             written++;
           }

@@ -140,3 +140,52 @@ test("clearing the selected profile rolls back storage and all three database ta
   assert.equal(storage.getItem("another-profile"), "keep");
   db.close();
 });
+
+test("queued backup reads capture list metadata after the pending write", async () => {
+  const { db, storage } = await setup();
+  const tx = db.transaction(backupStores.todoLists, "readwrite");
+  const write = tx.objectStore(backupStores.todoLists).put([targetTask], "研究");
+  write.onsuccess = () => storage.setItem("customTodoListIds", modern.customTodoListIds);
+  const exported = await readBackup(db, storage);
+  assert.equal(exported.customTodoListIds, modern.customTodoListIds);
+  assert.deepEqual(exported.todoLists["研究"], [targetTask]);
+  db.close();
+});
+
+test("a failed queued restore preserves preferences changed after it was requested", async () => {
+  const { db, storage } = await setup();
+  const tx = db.transaction(backupStores.todoLists, "readwrite");
+  const req = tx.objectStore(backupStores.todoLists).count();
+  const newerConfig = '{"language":"en","darkTheme":true}';
+  req.onsuccess = () => storage.setItem("config", newerConfig);
+  const setItem = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === "customTodoListIds") throw Error("storage quota");
+    setItem(key, value);
+  };
+  await assert.rejects(restoreBackup(db, storage, parseBackup(JSON.stringify(modern))), /storage quota/);
+  const current = await readBackup(db, storage);
+  assert.equal(current.config, newerConfig);
+  assert.deepEqual(current.todoLists["20261215"], [currentTask]);
+  db.close();
+});
+
+test("task-only restore never writes device settings and keeps concurrent preferences", async () => {
+  const { db, storage } = await setup();
+  const newerConfig = '{"language":"en","darkTheme":true}';
+  const results = await readBackup(db, storage);
+  const setItem = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === "config" && value !== newerConfig) throw Error("task sync must not write config");
+    setItem(key, value);
+  };
+  await restoreBackup(db, storage, parseBackup(JSON.stringify(modern)), current => {
+    assert.deepEqual(current.todoLists, results.todoLists);
+    storage.setItem("config", newerConfig);
+  }, { preserveConfig: true });
+  const exported = await readBackup(db, storage);
+  assert.equal(exported.config, newerConfig);
+  assert.deepEqual(exported.todoLists["研究"], [targetTask]);
+  assert.equal(exported.customTodoListIds, modern.customTodoListIds);
+  db.close();
+});
