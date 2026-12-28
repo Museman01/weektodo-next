@@ -143,8 +143,40 @@ async function assertTask(page,name,child) {
     await card(restored,"Upgrade round-trip task").waitFor();
     await assertTask(restored,"Upgrade round-trip task","Upgrade child");
     assert.equal(await bundle(restored),newBundle);
+    // Only the separate restored test origin is used for the destructive
+    // clear checks. An injected settings failure must not remove restored tasks.
+    await restored.evaluate(()=>{
+      localStorage.setItem("weektodo-demo:other-profile","keep");
+      const remove=Storage.prototype.removeItem;
+      Storage.prototype.removeItem=function(key){
+        if(key==="customTodoListIds") throw Error("Injected storage failure");
+        return remove.call(this,key);
+      };
+    });
+    async function confirmClear(){
+      const data=await openData(restored);
+      await data.locator("#clear-data-btn").click();
+      const modal=restored.locator("#clearDataModal");
+      await modal.waitFor({state:"visible"});
+      await modal.locator(".modal-footer button").last().click();
+      await modal.waitFor({state:"hidden"});
+    }
+    await confirmClear();
+    await restored.locator("#clearError.show").waitFor({state:"visible"});
+    await assertTask(restored,"Upgrade round-trip task","Upgrade child");
+    assert.ok(await version(restored));
+    assert.equal(await restored.evaluate(()=>localStorage.getItem("weektodo-demo:other-profile")),"keep");
+    // Reload removes the injected fault and proves persistence, then clear succeeds.
+    await restored.reload();await assertTask(restored,"Upgrade round-trip task","Upgrade child");
+    const reloaded=restored.waitForEvent("framenavigated",{predicate:frame=>frame===restored.mainFrame()});
+    await confirmClear();
+    await reloaded;
+    await restored.locator("#welcomeModal").waitFor({state:"visible"});
+    await welcome(restored);
+    assert.equal(await card(restored,"Upgrade round-trip task").count(),0);
+    assert.equal(await restored.evaluate(()=>localStorage.getItem("weektodo-demo:other-profile")),"keep");
     assert.deepEqual(errors,[]);
-    console.log("Published",oldVersion,"to test candidate",newVersion,": coherent old shell, activation after all tabs close, same-origin task/subtask persistence, offline reload and backup restore passed.");
+    console.log("Published",oldVersion,"to test candidate",newVersion,": coherent old shell, activation after all tabs close, same-origin task/subtask persistence, offline reload, backup restore, clear rollback and profile-isolated clear passed.");
     await ctx.close();
   } finally {await browser.close();await site.close();await restoreSite.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

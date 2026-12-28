@@ -148,3 +148,36 @@ export function restoreBackup(db, storage, backup, canReplace) {
     } catch (error) { abort(error); }
   });
 }
+
+
+// Keep the profile settings intact until all three database clears have
+// succeeded. A settings error must still be able to abort the transaction.
+export function clearProfileData(db, storage) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(Object.values(backupStores), "readwrite");
+    const removed = [];
+    let failure;
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => {
+      try {
+        for (const [key, value] of removed.reverse()) storage.setItem(key, value);
+      } catch (error) { reject(error); return; }
+      reject(failure || tx.error || new Error("Profile clear aborted"));
+    };
+    const abort = error => { failure = error; tx.abort(); };
+    try {
+      for (const name of Object.values(backupStores)) tx.objectStore(name).clear();
+      tx.objectStore(backupStores.todoLists).count().onsuccess = () => {
+        try {
+          // keys() is already scoped to the selected workspace profile.
+          const values = storage.keys().map(key => [key, storage.getItem(key)]);
+          for (const [key, value] of values) {
+            if (value === null) continue;
+            storage.removeItem(key);
+            removed.push([key, value]);
+          }
+        } catch (error) { abort(error); }
+      };
+    } catch (error) { abort(error); }
+  });
+}

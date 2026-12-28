@@ -1,11 +1,10 @@
 import { withDb } from "../repositories/withDb.js";
 import { profileStorage } from "../platform/workspaceProfile.js";
-import storageRepository from "../repositories/storageRepository";
-import dbRepository from "../repositories/dbRepository";
+import { withSyncLock } from "../platform/syncClient.js";
 import { Toast, Modal } from "bootstrap";
 import isElectron from "is-electron";
 import { rrulestr } from "rrule";
-import { parseBackup, readBackup, restoreBackup } from "./backupData.mjs";
+import { clearProfileData, parseBackup, readBackup, restoreBackup } from "./backupData.mjs";
 
 function showError(id) {
   new Toast(document.getElementById(id)).show();
@@ -44,33 +43,25 @@ export default {
       return;
     }
     try {
-      await withDb((db) => restoreBackup(db, profileStorage, backup));
+      await withSyncLock(() => withDb((db) => restoreBackup(db, profileStorage, backup)));
       location.reload();
     } catch (error) {
       closeModal("importingModal");
       showError("backupError");
     }
   },
-  clear() {
-    if (isElectron()) {
-      const { ipcRenderer } = require("electron");
-      ipcRenderer.send("clear-config");
+  async clear() {
+    try {
+      await withSyncLock(() => withDb(db => clearProfileData(db, profileStorage)));
+      if (isElectron()) {
+        const { ipcRenderer } = require("electron");
+        ipcRenderer.send("clear-config");
+        ipcRenderer.send("set-tray-context-menu-label", { open: "Open", quit: "Quit" });
+        ipcRenderer.send("set-dark-tray-icon", false);
+      }
+      location.reload();
+    } catch (error) {
+      showError("clearError");
     }
-
-    storageRepository.clean();
-    let db_req = dbRepository.open();
-    db_req.onsuccess = function (event) {
-      var db = event.target.result;
-      let request = dbRepository.clear(db, "todo_lists");
-      request.onsuccess = function () {
-        let request2 = dbRepository.clear(db, "repeating_events");
-        request2.onsuccess = function () {
-          let request3 = dbRepository.clear(db, "repeating_events_by_date");
-          request3.onsuccess = function () {
-            location.reload();
-          };
-        };
-      };
-    };
   },
 };
