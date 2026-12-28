@@ -46,7 +46,39 @@ async function focused(locator){
    }else{
     const titleField=modal.locator("#task-title-field");await titleField.focus();
     await titleField.press("Enter");await focused(titleField);
+    await titleField.fill("Discarded desktop title");await titleField.press("Escape");
+    assert.equal(await titleField.inputValue(),"Menu keyboard test");await focused(titleField);
+    assert.ok(await modal.isVisible());
    }
+   const note=modal.locator("#task-note-field"),noteSummary=modal.locator(".task-note-summary");
+   if(mobile){await noteSummary.click();await focused(note);}
+   await note.fill("Discarded note");await note.press("Escape");
+   assert.ok(await modal.isVisible());
+   if(mobile){
+    await focused(noteSummary);await note.waitFor({state:"hidden"});
+    await noteSummary.click();await focused(note);
+   }else await focused(note);
+   assert.equal(await note.inputValue(),"");
+   await note.fill("**First line**");await note.press("End");await note.press("Enter");await note.press("End");await page.keyboard.insertText("b");
+   assert.equal(await note.inputValue(),"**First line**\nb");
+   await note.press("Control+Enter");
+   if(mobile){
+    await focused(noteSummary);await note.waitFor({state:"hidden"});
+    await noteSummary.click();await focused(note);
+   }else await focused(note);
+   await note.fill("Discarded after commit");await note.press("Escape");
+   if(mobile){
+    await focused(noteSummary);await note.waitFor({state:"hidden"});
+    await noteSummary.click();await focused(note);
+   }else await focused(note);
+   assert.equal(await note.inputValue(),"**First line**\nb");
+   const previewButton=modal.getByRole("button",{name:"Preview notes",exact:true}),editButton=modal.getByRole("button",{name:"Edit notes",exact:true});
+   await previewButton.click();await modal.locator(".todo-description strong").waitFor();await focused(editButton);
+   await editButton.press("Enter");await focused(note);
+   await note.fill("");await note.press("Control+Enter");
+   if(mobile){await focused(noteSummary);await note.waitFor({state:"hidden"});}
+   else await focused(note);
+   console.log("Note keyboard commit, multiline entry, local Escape cancellation and Markdown preview focus verified",mobile);
    const addButton=modal.locator(".task-add-subtask"),childDraft=modal.locator("#new-sub-task");
    if(mobile)await addButton.click();
    await childDraft.fill("Discarded new child");await childDraft.press("Escape");

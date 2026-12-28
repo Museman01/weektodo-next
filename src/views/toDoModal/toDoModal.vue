@@ -91,7 +91,7 @@
                 @blur="finishTitle" @keydown.enter="commitTitle" @keydown.esc.stop="cancelTitle"></textarea>
               <input v-if="!narrowTask" id="task-title-field" class="todo-title-input task-title-editor" type="text" v-model="titleDraft"
                 :placeholder="$t('todoDetails.taskTitle')" autocomplete="off" enterkeyhint="done"
-                @blur="saveTextEdits" @keydown.enter="commitTitle">
+                @blur="saveTextEdits" @keydown.enter="commitTitle" @keydown.esc="cancelTitle">
             </div>
           </div>
           <div v-if="narrowTask" class="task-schedule-summary">
@@ -197,7 +197,7 @@
           </form>
           </Transition>
           </section>
-          <description-text-area :key="editorRevision" :compact="narrowTask" v-model="notesDraft" @commit="saveTextEdits" />
+          <description-text-area :key="editorRevision" :compact="narrowTask" :saved-value="todo.desc || ''" v-model="notesDraft" @commit="saveTextEdits" />
           <list-clipboard ref="taskClipboard" label-key="donate.copy" />
         </div>
       </div>
@@ -547,11 +547,15 @@ export default {
       this.$nextTick(() => this.$refs.taskTitleButton?.focus({ preventScroll: true }));
     },
     cancelTitle(event) {
-      if (event.isComposing) return;
+      if (event.isComposing) { event.stopPropagation(); return; }
+      if (!this.narrowTask && this.titleDraft === (this.todo.text || "")) return;
       event.preventDefault();
+      event.stopPropagation();
       this.titleDraft = this.todo.text || "";
-      this.editingTitle = false;
-      this.returnTitleFocus();
+      if (this.narrowTask) {
+        this.editingTitle = false;
+        this.returnTitleFocus();
+      }
     },
     beginSubtask() {
       this.addingSubtask = true;
