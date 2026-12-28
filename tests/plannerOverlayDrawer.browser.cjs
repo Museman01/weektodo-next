@@ -248,14 +248,24 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.reload();await item.waitFor({state:"visible"});await item.locator(".inline-task-details").focus();await page.keyboard.press("Enter");
   await modal.waitFor({state:"visible"});assert.equal(await childCheck("Extra child 2").isChecked(),true);assert.equal(await childCheck("Extra child 3").isChecked(),true);
   assert.equal(await childCheck("Edited child four").isChecked(),false);
-  await childCheck("Edited child four").focus();await page.keyboard.press("Space");
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  // Use a separate parent with exactly one child to verify the automatic
+  // parent transition and Undo; the earlier stress fixture has 21 children.
+  await entry.fill("Final child parent");await entry.press("Enter");
+  const finalParent=today.locator(".inline-todo-item").filter({hasText:"Final child parent"});
+  await finalParent.locator(".inline-task-details").focus();await page.keyboard.press("Enter");
+  await modal.waitFor({state:"visible"});
+  await modal.locator("#new-sub-task").fill("Only child");await modal.locator("#new-sub-task").press("Enter");
+  await childCheck("Only child").waitFor();
+  await childCheck("Only child").focus();await page.keyboard.press("Space");
   await page.locator(".task-undo-notice:visible .task-undo-apply").waitFor();
   assert.equal(await modal.locator("#todo-header").isChecked(),true);
   assert.ok(await modal.isVisible());
   await page.locator(".task-undo-notice:visible .task-undo-apply").click();
   await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
-  assert.equal(await childCheck("Edited child four").isChecked(),true);
+  assert.equal(await childCheck("Only child").isChecked(),true);
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  console.log("Final child auto-completes parent transactionally; Undo reopens parent while retaining child completion.");
   console.log("Drawer completion focus, stable child IDs, explicit editing/cancellation and reload persistence passed.");
   // A same-list drop must retain unseen persisted tasks and anchor to the
   // displayed row rather than its potentially stale stored index.
