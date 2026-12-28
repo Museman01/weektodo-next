@@ -163,6 +163,11 @@ async function focused(locator){
    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
    await page.reload();
    await rowFor("Unseen before detail completion").waitFor({state:"visible"});
+   if(mobile) {
+     const completed=page.locator(".phone-completed");
+     await completed.waitFor({state:"visible"});
+     if(!await completed.evaluate(el=>el.open)) await completed.locator("summary").click();
+   }
    await openRow("Unseen before undo");assert.equal(await done.isChecked(),true);
    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
    console.log("Detail parent completion retains unseen rows, supports Undo in the open editor, and persists after reload.");
