@@ -5,7 +5,7 @@
       <input :id="id + '-manual'" type="text" placeholder="HH:mm" :value="draft" maxlength="5"
         autocomplete="off" spellcheck="false" :disabled="disabled" :aria-invalid="invalid || undefined"
         :aria-describedby="invalid ? id + '-error' : undefined"
-        @input="edit($event.target.value)" @keydown.enter.prevent="apply" />
+        @input="editManual($event.target.value)" @keydown.enter.prevent="apply" />
     </div>
     <p v-if="invalid" :id="id + '-error'" role="alert">{{ $t("quickAdd.invalidTime") }}</p>
     <div class="time-columns">
@@ -53,6 +53,13 @@ export default {
       this.draft = value;
       this.invalid = false;
       if (validQuickTime(value)) [this.hour, this.minute] = value.trim().split(":").map(Number);
+    },
+    editManual(value) {
+      this.edit(value);
+      if (this.valid) this.$nextTick(() => {
+        this.center("hour");
+        this.center("minute");
+      });
     },
     list(name) {
       const node = this.$refs[name];
