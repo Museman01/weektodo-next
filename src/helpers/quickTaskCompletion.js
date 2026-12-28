@@ -12,7 +12,7 @@ let latestAction = 0;
 // Optimistic checkmarks and focus remain immediate. Store this one row in
 // order; publish the latest persisted list only if no newer UI changes are
 // pending, keeping unchanged objects and their keyboard focus in place.
-export function persistQuickCompletion(vm, id, before, sourceSignature, config) {
+export function persistQuickCompletion(vm, id, before, sourceSignature, config, rebind) {
   const store = vm.$store, task = before.task;
   const list = store.getters.todoLists[id];
   const expectedAfter = JSON.stringify(list), rowAfter = JSON.stringify(task);
@@ -41,7 +41,7 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config) 
       notifications.refreshDayNotifications(vm,id);
       if (action === latestAction && taskUndo.value === existingUndo &&
           current?.includes(target) && target.checked === options.checked) {
-        offerTaskUndo(vm,"checked",before,id,id,target);
+        offerTaskUndo(vm,"checked",before,id,id,target,rebind);
       }
     } catch {
       const current = store.getters.todoLists[id];

@@ -79,7 +79,7 @@
           <div class="task-edit-row">
             <div class="task-completion" @click.self="$refs.taskDone?.click()">
               <label for="todo-header" class="visually-hidden">{{ $t("pwa.completeTask", { task: titleDraft }) }}</label>
-              <input class="form-check-input" type="checkbox" id="todo-header" ref="taskDone" v-model="todo.checked"
+              <input class="form-check-input" type="checkbox" id="todo-header" ref="taskDone" :checked="todo.checked"
                 @change="onTaskCheckbox($event)" />
             </div>
             <div class="title-container">
@@ -219,6 +219,7 @@
 import { celebrateToday } from "../../helpers/dailyConfetti.mjs";
 import { completionCue } from "../../helpers/uiMotion.mjs";
 import { markTaskStrike } from "../../helpers/taskStrike.js";
+import { persistQuickCompletion } from "../../helpers/quickTaskCompletion.js";
 import { findLiveTaskIndex } from "../../helpers/liveTaskSelection.mjs";
 import { canUseTaskPanel, taskPanelQuery } from "../../helpers/taskDetailsLayout.mjs";
 import { mobilePlannerQuery } from "../../helpers/plannerLayout.mjs";
@@ -772,11 +773,16 @@ export default {
       const listId = task.listId;
       const tasks = this.$store.getters.todoLists[listId];
       const index = tasks?.indexOf(task) ?? -1;
-      const before = taskPosition(tasks, index, !event.target.checked);
-      if (!before) return;
-      this.applyTaskCheckbox(event.target, before);
+      const before = taskPosition(tasks, index);
+      if (!before || this.actionPending || this.movingTask || taskUndoInProgress.value) {
+        event.target.checked = !!task.checked;
+        return;
+      }
+      const sourceSignature = JSON.stringify(tasks);
+      task.checked = event.target.checked;
+      this.applyTaskCheckbox(event.target, before, sourceSignature);
     },
-    applyTaskCheckbox(origin, before) {
+    applyTaskCheckbox(origin, before, sourceSignature) {
       const task = before.task;
       const listId = task.listId;
       const index = before.index;
@@ -788,9 +794,16 @@ export default {
           this.$store.commit("moveTodoToEnd", { toDoListId: listId, index });
         }
       }
-      this.updateTodoWithReorder(false);
+      if (sourceSignature) {
+        const config = this.$store.getters.config;
+        if (config.autoReorderTasks) tasksHelper.reorderTasksList(tasks);
+        persistQuickCompletion(this, listId, before, sourceSignature, config, this.rebindUndoTask);
+      } else {
+        // The automatic parent completion has also modified its children.
+        this.updateTodoWithReorder(false);
+        offerTaskUndo(this, "checked", before, listId, listId, task, this.rebindUndoTask);
+      }
       this.index = this.todoList.indexOf(task);
-      offerTaskUndo(this, "checked", before, listId, listId, task, this.rebindUndoTask);
       celebrateToday({
         enabled: this.$store.getters.config.dailyConfetti,
         listId, tasks, task, wasChecked: before.before.checked,

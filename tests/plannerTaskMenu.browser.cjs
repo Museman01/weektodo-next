@@ -142,6 +142,30 @@ async function focused(locator){
    await page.reload();await rowFor("Unseen before delete").waitFor({state:"visible"});
    await rowFor("Unseen before undo").waitFor({state:"visible"});
    assert.equal(await rowFor("Concurrent saved row").count(),1);
+   // Direct completion inside the detail view must not replace the entire
+   // stale list. Undo also rebinds the still-open view to the restored row.
+   await openRow("Unseen before undo");
+   const done=modal.locator("#todo-header");
+   assert.equal(await done.isChecked(),false);
+   await injectOtherTabTask("Unseen before detail completion");
+   await done.focus();await page.keyboard.press("Space");
+   await page.locator(".task-undo-notice:visible .task-undo-apply").waitFor();
+   assert.equal(await done.isChecked(),true);
+   assert.ok(await modal.isVisible());
+   await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+   await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
+   assert.ok(await modal.isVisible());
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   await rowFor("Unseen before detail completion").waitFor({state:"visible"});
+   await openRow("Unseen before undo");
+   await done.focus();await page.keyboard.press("Space");
+   await page.locator(".task-undo-notice:visible .task-undo-apply:not(.task-undo-apply--spacer)").waitFor();
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   await page.reload();
+   await rowFor("Unseen before detail completion").waitFor({state:"visible"});
+   await openRow("Unseen before undo");assert.equal(await done.isChecked(),true);
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   console.log("Detail parent completion retains unseen rows, supports Undo in the open editor, and persists after reload.");
    assert.deepEqual(errors,[]);
    console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, duplicate/delete/undo with unseen additions passed.");
    await context.close();
