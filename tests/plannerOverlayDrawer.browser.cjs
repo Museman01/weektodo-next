@@ -332,6 +332,24 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.reload();await today.getByText("Unseen during drag",{exact:true}).waitFor();
   assert.deepEqual(await order(),["Drag first","Drag second","Drag third"]);
   console.log("Same-list drag follows live anchor, retains unseen stored rows and supports Undo/reload.");
+  // Focus and hover pause the toast independently. If one leaves while
+  // the other remains, the user still has time to undo.
+  await page.clock.install({time:new Date()});
+  const undoNotice=page.locator(".task-undo-notice"),undoButton=undoNotice.locator(".task-undo-apply"),closeNotice=undoNotice.locator(".task-undo-close");
+  const dragCheck=firstDrag.locator(".inline-task-check");
+  await dragCheck.focus();await page.keyboard.press("Space");await undoNotice.waitFor({state:"visible"});
+  await undoButton.focus();await undoNotice.hover();await page.mouse.move(15,15);
+  await page.clock.fastForward(9000);assert.ok(await undoNotice.isVisible(),"pointer leave must not expire keyboard-focused Undo");
+  await undoNotice.hover();await entry.focus();
+  await page.clock.fastForward(9000);assert.ok(await undoNotice.isVisible(),"focus leave must not expire hovered Undo");
+  await page.mouse.move(15,15);await page.clock.fastForward(9000);await undoNotice.waitFor({state:"hidden"});
+  await dragCheck.focus();await page.keyboard.press("Space");await undoNotice.waitFor({state:"visible"});
+  await undoButton.focus();await page.keyboard.press("Enter");
+  await undoNotice.getByText("Undone",{exact:true}).waitFor();
+  await page.waitForFunction(el=>el===document.activeElement,await closeNotice.elementHandle());
+  await page.clock.fastForward(5000);assert.ok(await undoNotice.isVisible(),"keyboard-focused feedback should not vanish");
+  await entry.focus();await page.clock.fastForward(5000);await undoNotice.waitFor({state:"hidden"});
+  console.log("Undo notice independent hover/focus pause, keyboard feedback focus and expiration verified.");
   assert.deepEqual(errors,[]);
   console.log("Accessible hover child labels, keyboard completion focus, stale-list dismissal and persisted child state passed.");
   console.log("Opaque glass hover card retains wash and prevents overlapping task text after child completion.");
