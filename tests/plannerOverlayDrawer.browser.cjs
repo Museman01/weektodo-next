@@ -239,6 +239,34 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await childCheck("Edited child four").isChecked(),false);
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   console.log("Drawer completion focus, stable child IDs, explicit editing/cancellation and reload persistence passed.");
+  // A same-list drop must retain unseen persisted tasks and anchor to the
+  // displayed row rather than its potentially stale stored index.
+  for (const title of ["Drag first","Drag second","Drag third"]) {
+    await entry.fill(title);await entry.press("Enter");await today.getByText(title,{exact:true}).waitFor();
+  }
+  const listId=(await today.getAttribute("id")).slice(4);
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+      q.onsuccess=()=>{const list=q.result;list.unshift({text:"Unseen during drag",listId:id,checked:false,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
+    };
+  }),listId);
+  const firstDrag=today.locator(".inline-todo-item").filter({hasText:"Drag first"});
+  await firstDrag.locator(".task-title-ink").hover();await active.waitFor({state:"visible"});
+  const transfer=await page.evaluateHandle(()=>new DataTransfer());
+  await active.dispatchEvent("dragstart",{dataTransfer:transfer});
+  await page.waitForFunction(()=>document.querySelector("#todo-item-active").style.display==="none");
+  await today.locator(".drop-zone").filter({has:page.getByText("Drag third",{exact:true})}).dispatchEvent("drop",{dataTransfer:transfer});
+  await active.dispatchEvent("dragend",{dataTransfer:transfer});
+  await today.getByText("Unseen during drag",{exact:true}).waitFor();
+  const order=async()=> (await today.locator(".inline-todo-item .task-title-ink").allTextContents()).filter(t=>t.startsWith("Drag "));
+  assert.deepEqual(await order(),["Drag second","Drag third","Drag first"]);
+  await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+  await page.waitForFunction(id=>Array.from(document.querySelectorAll("#list"+id+" .inline-todo-item .task-title-ink")).filter(e=>e.textContent.startsWith("Drag ")).map(e=>e.textContent).join(",")==="Drag first,Drag second,Drag third",listId);
+  await page.reload();await today.getByText("Unseen during drag",{exact:true}).waitFor();
+  assert.deepEqual(await order(),["Drag first","Drag second","Drag third"]);
+  console.log("Same-list drag follows live anchor, retains unseen stored rows and supports Undo/reload.");
   assert.deepEqual(errors,[]);
   console.log("Accessible hover child labels, keyboard completion focus, stale-list dismissal and persisted child state passed.");
   console.log("Opaque glass hover card retains wash and prevents overlapping task text after child completion.");

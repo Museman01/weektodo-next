@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { indexedDB } from "fake-indexeddb";
 import { appendTask } from "../src/repositories/appendTask.mjs";
 import { taskPosition } from "../src/helpers/taskUndoPlan.mjs";
-import { moveTaskBetweenLists } from "../src/repositories/moveTask.mjs";
+import { moveTaskBetweenLists, reorderTaskInList } from "../src/repositories/moveTask.mjs";
 
 let seq = 0;
 const open = () => new Promise((resolve, reject) => {
@@ -58,5 +58,36 @@ test("a stale edited row or ambiguous duplicate is never moved silently", async 
     await assert.rejects(moveTaskBetweenLists(db, "today", "list", taskPosition([current], 0)));
     assert.equal((await read(db, "today")).length, 2);
     assert.equal(await read(db, "list"), undefined);
+  } finally { db.close(); }
+});
+
+test("same-list drop preserves unseen tasks, recurring metadata and anchor direction", async () => {
+  const db = await open();
+  try {
+    const a = { text: "A", listId: "today", repeatingEvent: "repeat" };
+    const b = { text: "B", listId: "today" };
+    const c = { text: "C", listId: "today" };
+    for (const row of [a,b,c]) await appendTask(db, "today", row);
+    await appendTask(db, "today", { text: "Unseen" });
+    const moved = await reorderTaskInList(db, "today", taskPosition([a,b,c],0), { anchor:c, anchorIndex:2, afterAnchor:true, sourceSignature:JSON.stringify([a,b,c]) });
+    assert.deepEqual(moved.list.map(row=>row.text),["B","C","A","Unseen"]);
+    assert.equal(moved.list[moved.index].repeatingEvent,"repeat");
+    assert.equal(moved.nextIndex,0);
+    const back = await reorderTaskInList(db,"today",taskPosition(moved.list,2),{anchor:b,anchorIndex:0,afterAnchor:false});
+    assert.deepEqual(back.list.map(row=>row.text),["A","B","C","Unseen"]);
+    assert.deepEqual(await read(db,"today"),back.list);
+  } finally { db.close(); }
+});
+test("same-list drop fails without modifying storage for stale and ambiguous anchors", async () => {
+  const db = await open();
+  try {
+    const a = {text:"A"}, b = {text:"B"};
+    for (const row of [a,b,b]) await appendTask(db,"today",row);
+    const before = taskPosition([a,b],0);
+    await assert.rejects(reorderTaskInList(db,"today",before,{anchor:b,anchorIndex:1,sourceSignature:JSON.stringify([a,b])}));
+    await assert.rejects(reorderTaskInList(db,"today",before,{anchor:{text:"Changed"},anchorIndex:1}));
+    assert.deepEqual(await read(db,"today"),[a,b,b]);
+    const exact = await reorderTaskInList(db,"today",taskPosition([a,b,b],0),{anchor:b,anchorIndex:2,afterAnchor:true,sourceSignature:JSON.stringify([a,b,b])});
+    assert.deepEqual(exact.list,[b,b,a]);
   } finally { db.close(); }
 });
