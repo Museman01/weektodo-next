@@ -30,3 +30,13 @@ test("uses content to detect changes and treats a broken strong validator as a c
   assert.equal(syncDecision({localDigest:"a", remoteDigest:"b", remoteEtag:'"A"', baseline}), "review");
   assert.equal(syncDecision({localDigest:"c", remoteDigest:"b", remoteEtag:'"A"', baseline}), "review");
 });
+
+test("invalid remote identifiers are rejected by the same rules as a local backup", () => {
+  const base = { format: 1, lists: [{ listId: "work", listName: "Work" }], tasks: {}, rules: {}, occurrences: {} };
+  for (const malformed of [
+    { ...base, lists: [...base.lists, { listId: "work", listName: "Duplicate" }] },
+    { ...base, tasks: { toString: [] } },
+    { ...base, occurrences: { "20261227": { ["__proto__"]: true } } },
+  ]) assert.throws(() => decodeSnapshot(malformed), /Invalid WeekToDo backup/);
+  assert.deepEqual(decodeSnapshot({ ...base, lists: [...base.lists, { listId: "other", listName: "Work" }] }).lists.length, 2);
+});
