@@ -55,6 +55,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
     assert.equal(await dateTrigger.getAttribute("data-selected-value"),originalDate);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    const retainedCompleted=await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).elementHandle();
     // Simulate another tab inserting a task ahead of the selected rows.
     await page.evaluate(()=>new Promise((resolve,reject)=>{
       const now=new Date(),id=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("");
@@ -73,10 +74,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     // The explicitly excluded completed item remains on the source date.
     await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"attached"});
     await mobile.getByText("Unseen batch source",{exact:true}).waitFor();
+    assert.ok(await retainedCompleted.evaluate(el=>el.isConnected));
+    const retainedUnseen=await mobile.getByText("Unseen batch source",{exact:true}).elementHandle();
     await undo.click();
     await mobile.getByText("Unseen batch source",{exact:true}).waitFor();
     await mobile.getByText("BatchFirst",{exact:true}).waitFor();
     await mobile.getByText("BatchSecond",{exact:true}).waitFor();
+    assert.ok(await retainedCompleted.evaluate(el=>el.isConnected));
+    assert.ok(await retainedUnseen.evaluate(el=>el.isConnected));
     assert.deepEqual(errors,[]);
     console.log("320px batch selection, partial deselection, cancel focus, reschedule excluding completed and undo passed.");
     await context.close();

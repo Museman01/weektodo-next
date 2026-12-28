@@ -84,3 +84,23 @@ test("changed, missing or ambiguous selected rows abort the entire batch even wh
   await assert.rejects(moveBatch(db,from,to,[1],JSON.stringify([row("first"),row("second"),row("second")])));
   assert.deepEqual(await read(db,from),snapshot);
 });
+
+
+test("batch undo restores contiguous runs near surviving source anchors after other-tab inserts and edits", async () => {
+  const rows=[row("A"),row("B"),row("anchor1"),row("C"),row("anchor2"),row("D"),row("E")];
+  const db=await setup(rows);
+  const moved=await moveBatch(db,from,to,[0,1,3,5,6],JSON.stringify(rows));
+  await rescheduleBatch(db,[from],()=>({changes:{[from]:[row("new head"),rows[2],row("new middle"),rows[4],row("new tail")]}}));
+  await undoBatch(db,moved.undo);
+  assert.deepEqual((await read(db,from)).map(row=>row.text),["new head","A","B","anchor1","new middle","C","anchor2","D","E","new tail"]);
+});
+
+test("batch undo handles missing and duplicate anchors without reordering unrelated rows", async () => {
+  const rows=[row("first"),row("anchor"),row("second"),row("gone"),row("third")];
+  const db=await setup(rows);
+  const moved=await moveBatch(db,from,to,[0,2,4],JSON.stringify(rows));
+  const live=[row("anchor"),row("unseen"),row("anchor")];
+  await rescheduleBatch(db,[from],()=>({changes:{[from]:live}}));
+  await undoBatch(db,moved.undo);
+  assert.deepEqual(await read(db,from),[...live,rows[0],rows[2],rows[4]]);
+});
