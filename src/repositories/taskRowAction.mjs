@@ -7,7 +7,7 @@ const clone = value => JSON.parse(serial(value));
 // replace the complete list using a stale UI snapshot; other tabs may
 // already have added or edited unrelated rows.
 export function applyTaskRowAction(db, id, expected, action, options = {}) {
-  if (!id || !expected?.before || !["duplicate", "delete"].includes(action)) {
+  if (!id || !expected?.before || !["duplicate", "delete", "reorder-subtasks"].includes(action)) {
     return Promise.reject(new Error("Invalid task action"));
   }
   return new Promise((resolve, reject) => {
@@ -26,6 +26,18 @@ export function applyTaskRowAction(db, id, expected, action, options = {}) {
         const sameSource = found.length > 1 && serial(list) === options.sourceSignature;
         const index = found.length === 1 ? found[0] : sameSource && found.includes(expected.index) ? expected.index : -1;
         if (index < 0) throw new Error("Task changed; leave the list unchanged");
+        if (action === "reorder-subtasks") {
+          const children = list[index].subTaskList;
+          const { fromIndex, toIndex } = options;
+          if (!Array.isArray(children) || !Number.isInteger(fromIndex) || !Number.isInteger(toIndex) ||
+              fromIndex < 0 || toIndex < 0 || fromIndex >= children.length || toIndex >= children.length || fromIndex === toIndex) {
+            throw new Error("Invalid subtask reorder");
+          }
+          children.splice(toIndex, 0, children.splice(fromIndex, 1)[0]);
+          store.put(list, id);
+          result = { list, index };
+          return;
+        }
         const saved = { ...list[index], ...clone(options.draft || {}) };
         list[index] = saved;
         const before = taskPosition(list, index);

@@ -53,3 +53,25 @@ test("ambiguous duplicates and stale task records leave persisted rows untouched
    assert.equal(result.before.index,1);assert.equal((await read(db,"today")).length,1);
  }finally{db.close();}
 });
+
+test("subtask reorder preserves the parent, latest unrelated rows and recurring metadata",async()=>{
+ const db=await open();try{
+   const original={...entry("Parent"),repeatingEvent:"repeat",subTaskList:[{text:"First",checked:false},{text:"Second",checked:true},{text:"Third",checked:false}]};
+   await appendTask(db,"today",original);await appendTask(db,"today",entry("Unseen other tab"));
+   const result=await applyTaskRowAction(db,"today",taskPosition([original],0),"reorder-subtasks",{fromIndex:0,toIndex:2});
+   assert.deepEqual(result.list[0].subTaskList.map(x=>x.text),["Second","Third","First"]);
+   assert.equal(result.list[0].repeatingEvent,"repeat");assert.equal(result.list[0].subTaskList[0].checked,true);
+   assert.equal(result.list[1].text,"Unseen other tab");
+   assert.deepEqual(await read(db,"today"),result.list);
+ }finally{db.close();}
+});
+test("stale parent, ambiguous rows and invalid child positions never reorder",async()=>{
+ const db=await open();try{
+   const parent={...entry("Parent"),subTaskList:[{text:"A"},{text:"B"}]};
+   await appendTask(db,"today",parent);await appendTask(db,"today",parent);
+   await assert.rejects(applyTaskRowAction(db,"today",taskPosition([parent],0),"reorder-subtasks",{fromIndex:0,toIndex:1}));
+   await assert.rejects(applyTaskRowAction(db,"today",taskPosition([{...parent,text:"Old"}],0),"reorder-subtasks",{fromIndex:0,toIndex:1}));
+   await assert.rejects(applyTaskRowAction(db,"today",taskPosition([parent,parent],0),"reorder-subtasks",{sourceSignature:JSON.stringify([parent,parent]),fromIndex:0,toIndex:7}));
+   assert.deepEqual(await read(db,"today"),[parent,parent]);
+ }finally{db.close();}
+});
