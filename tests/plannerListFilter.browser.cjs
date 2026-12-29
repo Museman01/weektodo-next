@@ -74,7 +74,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.ok(Math.abs((await card.boundingBox()).y-offset)<=2,"same list remains at same screen position");
   assert.equal(await toggle.getAttribute("aria-expanded"),"false");
   await card.press("Enter");await heading.getByText("Navigation list 7",{exact:true}).waitFor();
-  await mobile.locator(".phone-section-title .bi-arrow-left").press("Enter");
+  await mobile.getByRole("button",{name:"All lists",exact:true}).press("Enter");
   await page.waitForFunction(el=>document.activeElement===el,await card.elementHandle());
   assert.ok(Math.abs((await card.boundingBox()).y-offset)<=2);
   assert.deepEqual(errors,[]);
