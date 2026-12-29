@@ -130,8 +130,8 @@
           <section class="task-subtasks-section" aria-labelledby="task-subtasks-label">
           <div class="task-subtasks-header">
             <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
-            <button v-if="narrowTask && todo.subTaskList?.length > 1" type="button" class="task-editor-action task-subtask-sort-toggle"
-              :aria-pressed="sortingSubtasks" :aria-disabled="actionPending" @click="toggleSubtaskSort">
+            <button v-if="todo.subTaskList?.length > 1" ref="subtaskSortToggle" type="button" class="task-editor-action task-subtask-sort-toggle"
+              :aria-pressed="sortingSubtasks" :aria-disabled="actionPending || movingTask" @click="toggleSubtaskSort" @keydown.esc="exitSubtaskSort">
               <i :class="sortingSubtasks ? 'bi-check-lg' : 'bi-arrow-down-up'" aria-hidden="true"></i>
               {{ $t(sortingSubtasks ? 'todoDetails.done' : 'ui.reorder') }}
             </button>
@@ -139,11 +139,11 @@
           <ul class="sub-tasks">
             <li v-for="subTask in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
               <div v-show="editingSubtask !== subTask" draggable="true" @dragstart="startDrag($event, subTask)" @dragend="endSubtaskDrag">
-                <div class="task-subtask-row" :class="{ checked: subTask.checked, 'sort-subtasks': narrowTask && sortingSubtasks }"
+                <div class="task-subtask-row" :class="{ checked: subTask.checked, 'sort-subtasks': sortingSubtasks }"
                   @dragenter="onDragenter" @dragleave="onDragleave" @dragover.prevent @drop.prevent="onDrop($event, subTask)">
                   <div class="task-subtask-completion">
                   <input class="form-check-input task-subtask-check" type="checkbox" :checked="subTask.checked"
-                    :id="subtaskKey(subTask)" :disabled="narrowTask && sortingSubtasks" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
+                    :id="subtaskKey(subTask)" :disabled="sortingSubtasks" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
                   <label v-if="narrowTask" class="task-subtask-hit" :for="subtaskKey(subTask)" aria-hidden="true"></label>
                   </div>
                   <label v-if="!narrowTask" class="form-check-label" :for="subtaskKey(subTask)">
@@ -154,19 +154,19 @@
                     <button v-if="!sortingSubtasks" class="subtask-keyboard-edit visually-hidden-focusable" type="button"
                       @click="editSubTask(subTask)">{{ $t('todoDetails.editSubTask') }}</button>
                   </div>
-                  <div v-if="narrowTask && sortingSubtasks" class="task-subtask-sort-actions">
+                  <div v-if="sortingSubtasks" class="task-subtask-sort-actions" @keydown.esc="exitSubtaskSort">
                     <button v-for="direction in [-1, 1]" :key="direction" type="button" class="task-editor-action"
                       :aria-label="$t(direction < 0 ? 'ui.moveListUp' : 'ui.moveListDown', { list: subTask.text })"
-                      :aria-disabled="actionPending || !todo.subTaskList[todo.subTaskList.indexOf(subTask) + direction]"
-                      @click="moveSubtask(subTask, direction)">
+                      :aria-disabled="actionPending || movingTask || !todo.subTaskList[todo.subTaskList.indexOf(subTask) + direction]"
+                      @click="moveSubtask(subTask, direction, $event)">
                       <i :class="direction < 0 ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
                     </button>
                   </div>
-                  <button v-if="!narrowTask" class="task-editor-action" type="button"
+                  <button v-if="!narrowTask && !sortingSubtasks" class="task-editor-action" type="button"
                     :aria-label="$t('todoDetails.editSubTask')" @click="editSubTask(subTask)">
                     <i class="bi-pencil" aria-hidden="true"></i>
                   </button>
-                  <button v-if="!narrowTask" class="task-editor-action" type="button"
+                  <button v-if="!narrowTask && !sortingSubtasks" class="task-editor-action" type="button"
                     :aria-label="$t('ui.remove')" @click="removeSubTask(subTask)">
                     <i class="bi-trash" aria-hidden="true"></i>
                   </button>
@@ -694,16 +694,34 @@ export default {
       this.titleDraft = name;
     },
     toggleSubtaskSort() {
-      if (this.actionPending) return;
+      if (this.actionPending || this.movingTask) return;
       this.doneEditSubTask(this.editingSubtask);
       this.sortingSubtasks = !this.sortingSubtasks;
     },
-    moveSubtask(child, direction) {
+    exitSubtaskSort(event) {
+      if (!this.sortingSubtasks) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.actionPending || this.movingTask) return;
+      this.sortingSubtasks = false;
+      this.$nextTick(() => this.$refs.subtaskSortToggle?.focus({ preventScroll: true }));
+    },
+    async moveSubtask(child, direction, event) {
       const children = this.todo.subTaskList;
       const index = children?.indexOf(child) ?? -1;
-      if (index < 0 || this.actionPending || !this.sortingSubtasks) return;
+      if (index < 0 || this.actionPending || this.movingTask || !this.sortingSubtasks) return;
       const anchor = children[index + direction];
-      if (anchor) return this.reorderSubtasks(child, anchor);
+      if (!anchor) return;
+      const control = event?.currentTarget;
+      const restoreFocus = control && document.activeElement === control;
+      await this.reorderSubtasks(child, anchor);
+      await this.$nextTick();
+      // Moving a focused row can detach/reinsert its DOM. Restore focus only
+      // when the browser lost it, not when the user has already moved elsewhere.
+      if (restoreFocus && control.isConnected && this.sortingSubtasks &&
+          (document.activeElement === document.body || document.activeElement === this.$refs.taskDialog)) {
+        control.focus({ preventScroll: true });
+      }
     },
     startDrag(event, task) {
       if (this.actionPending || this.movingTask || !this.currentTaskList() ||
@@ -1472,6 +1490,7 @@ export default {
 #toDoModal .task-subtask-sort-actions .task-editor-action[aria-disabled="true"] { opacity: .4; cursor: default; }
 #toDoModal .sub-tasks { padding: 0; }
 #toDoModal .task-subtask-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; gap: 7px; align-items: center; min-height: 48px; }
+#toDoModal .task-subtask-row.sort-subtasks { grid-template-columns: 24px minmax(0, 1fr) auto; }
 #toDoModal .task-subtask-completion { display: grid; place-items: center; position: relative; }
 #toDoModal .task-subtask-row .task-subtask-check { width: 18px !important; height: 18px !important; margin: 0; justify-self: center; }
 #toDoModal .sub-task .task-editor-action i { display: inline-block; }
