@@ -93,7 +93,7 @@
         <button class="phone-new-list" type="button" @click="openComposer('list')"><i class="bi-plus-lg" aria-hidden="true"></i> {{ $t('phone.newList') }}</button>
       </div>
 
-      <section v-else :key="activeId || 'tasks'" class="phone-tasks" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')">
+      <section v-else :key="activeId || 'tasks'" class="phone-tasks" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="exitTaskSort">
         <div class="phone-section-title">
           <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
           <div class="phone-section-heading">
@@ -102,11 +102,17 @@
               {{ $t("overview.dayWorkload", selectedDayWorkload) }}
             </p>
           </div>
-          <button v-if="view === 'lists' && selectedList && isLoaded && taskRows.length" class="phone-icon phone-copy-list" type="button"
+          <button v-if="canSortTasks" ref="sortTasksToggle" class="phone-icon phone-sort-toggle" type="button"
+            :aria-label="$t(sortingTasks ? 'todoDetails.done' : 'phone.sortTasks')" :title="$t(sortingTasks ? 'todoDetails.done' : 'phone.sortTasks')"
+            :aria-pressed="sortingTasks" :aria-disabled="sortPending || undoPending" @click="toggleTaskSort">
+            <i :class="sortingTasks ? 'bi-check-lg' : 'bi-arrow-down-up'" aria-hidden="true"></i>
+          </button>
+          <button v-if="!sortingTasks && view === 'lists' && selectedList && isLoaded && taskRows.length" class="phone-icon phone-copy-list" type="button"
             :aria-label="$t('ui.copyTasks')" :title="$t('ui.copyTasks')" @click="copyList($event.currentTarget)"><i class="bi-clipboard" aria-hidden="true"></i></button>
-          <button v-if="view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
+          <button v-if="!sortingTasks && view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
             @click="openComposer('rename')"><i class="bi-pencil" aria-hidden="true"></i></button>
         </div>
+        <p v-if="sortError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
         <p v-if="listCopyFeedback" class="phone-copy-feedback" role="status">{{ $t('ui.tasksCopied') }}</p>
         <p v-if="!isLoaded" role="status" class="phone-empty d-flex align-items-center justify-content-center gap-2">
           <loading-indicator />{{ $t('phone.loading') }}
@@ -118,7 +124,20 @@
         <task-batch-selection v-else :id="activeId" :tasks="tasksFor(activeId)" :enabled="view === 'week' || view === 'today'"
           v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
           <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
-            <li v-for="row in openRows" :key="row.key" class="phone-task" :class="{ 'phone-task-done': row.task.checked }">
+            <li v-for="row in sortingTasks ? sortableRows : openRows" :key="row.key" class="phone-task" :class="{ 'phone-task-done': row.task.checked }">
+              <template v-if="sortingTasks">
+                <span class="phone-sort-task-name">{{ row.task.text }}</span>
+                <div class="phone-sort-actions">
+                  <button v-for="direction in [-1, 1]" :key="direction" type="button" class="phone-icon"
+                    :data-sort-index="row.index" :data-sort-direction="direction"
+                    :aria-label="$t(direction < 0 ? 'ui.moveListUp' : 'ui.moveListDown', { list: row.task.text })"
+                    :aria-disabled="sortPending || undoPending || !sortNeighbor(row.task, direction)"
+                    @click="movePhoneTask(row.task, direction, $event.currentTarget)">
+                    <i :class="direction < 0 ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </template>
+              <template v-else>
               <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                 :checked="selected.includes(row.task)" :disabled="pending"
                 :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
@@ -131,9 +150,10 @@
                 <task-card-meta :task="row.task" :show-alarm="$store.getters.config.notificationIndicator" show-color />
               </button>
               <i class="bi-chevron-right phone-task-chevron" aria-hidden="true"></i>
+              </template>
             </li>
           </TransitionGroup>
-          <details v-if="doneRows.length" class="phone-completed" :open="completedOpen">
+          <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen">
             <summary @click.prevent="completedExpanded = !completedOpen">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
             <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
               <li v-for="row in doneRows" :key="row.key" class="phone-task phone-task-done">
@@ -224,7 +244,10 @@ import { withDb } from "../repositories/withDb.js";
 import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
 import { weekSwipe, weekSwipeCancelled } from "../helpers/weekSwipe.mjs";
 import repeatingEvents from "../helpers/repeatingEvents.js";
-import { taskPosition } from "../helpers/taskUndo.js";
+import { taskPosition, offerTaskUndo, taskUndoInProgress } from "../helpers/taskUndo.js";
+import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
+import toDoListRepository from "../repositories/toDoListRepository";
+import notifications from "../helpers/notifications";
 import { persistQuickCompletion } from "../helpers/quickTaskCompletion.js";
 import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
 import customListRepository from "../repositories/customToDoListIdsRepository.js";
@@ -248,6 +271,7 @@ export default {
       draft: "", draftComposing: false, filterComposing: false, dayTimer: 0, mode: "list", saving: false, saveError: false, taskKeys: new WeakMap(),
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
+      sortingTasks: false, sortPending: false, sortError: false,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null, listReturnContext: null,
       weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
@@ -306,6 +330,9 @@ export default {
       return this.view === "today" ? this.$t("phone.tasks") : this.displayDate(this.pickedDay);
     },
     taskRows() { return this.tasksFor(this.activeId).map((task, index) => ({ task, index, key: this.taskKey(task) })); },
+    sortableRows() { return this.taskRows.filter(row => !row.task.checked); },
+    canSortTasks() { return this.view === "lists" && !!this.selectedList && this.isLoaded && !this.config.autoReorderTasks && this.sortableRows.length > 1; },
+    undoPending() { return taskUndoInProgress.value; },
     openRows() {
       return this.taskRows.filter((row) => !row.task.checked || (this.taskListMotion && isTaskStriking(row.task)));
     },
@@ -318,7 +345,8 @@ export default {
   },
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
-    activeId() { clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
+    canSortTasks(value) { if (!value) this.sortingTasks = false; },
+    activeId() { this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
     doneRows() { this.$nextTick(this.restoreCompletionFocus); },
     view() { if (this.view !== "lists") this.listQuery = ""; this.rememberView(); this.loadWeekOverview(); },
     weekKey() { this.loadWeekOverview(); },
@@ -766,6 +794,49 @@ export default {
         enabled: this.config.dailyConfetti,
         listId: toDoListId, tasks, task, wasChecked: before.before.checked,
       });
+    },
+    toggleTaskSort() {
+      if (!this.canSortTasks || this.sortPending || this.undoPending) return;
+      this.sortError = false;
+      this.sortingTasks = !this.sortingTasks;
+    },
+    exitTaskSort(event) {
+      if (!this.sortingTasks || this.sortPending || this.undoPending) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.sortingTasks = this.sortError = false;
+      this.$nextTick(() => this.$refs.sortTasksToggle?.focus({ preventScroll: true }));
+    },
+    sortNeighbor(task, direction) {
+      const at = this.sortableRows.findIndex(row => row.task === task);
+      return at < 0 ? null : this.sortableRows[at + direction];
+    },
+    async movePhoneTask(task, direction, origin) {
+      if (!this.sortingTasks || !this.canSortTasks || this.sortPending || this.undoPending) return;
+      const id = this.activeId, lists = this.$store.getters.todoLists, source = lists[id];
+      const index = source.indexOf(task), target = this.sortNeighbor(task, direction);
+      const before = taskPosition(source, index);
+      if (!before || !target) return;
+      this.sortPending = true;
+      this.sortError = false;
+      try {
+        const moved = await toDoListRepository.reorderTask(id, before, {
+          sourceSignature: JSON.stringify(source), anchor: JSON.parse(JSON.stringify(target.task)),
+          anchorIndex: target.index, afterAnchor: direction > 0,
+        });
+        const merged = reuseUnchangedTaskRows(lists[id], moved.list);
+        if (lists[id].includes(task) && JSON.stringify(task) === JSON.stringify(moved.list[moved.index])) merged[moved.index] = task;
+        this.$store.commit("loadTodoLists", { todoListId: id, todoList: merged });
+        const current = lists[id];
+        const undoBefore = { ...moved.before, task: current[moved.index],
+          previous: current[moved.previousIndex], next: current[moved.nextIndex] };
+        notifications.refreshDayNotifications(this, id);
+        offerTaskUndo(this, "moved", undoBefore, id, id, current[moved.index]);
+        await this.$nextTick();
+        if (this.activeId === id && this.sortingTasks && (document.activeElement === origin || document.activeElement === document.body)) {
+          this.$el.querySelector(`[data-sort-index="${moved.index}"][data-sort-direction="${direction}"]`)?.focus({ preventScroll: true });
+        }
+      } catch { if (this.activeId === id) this.sortError = true; } finally { this.sortPending = false; }
     },
     showTask(row, origin) {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: row.task, index: row.index });
