@@ -1010,8 +1010,9 @@ export default {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       if (this.$refs.batchSelection?.active) {
         event.preventDefault();
+        event.stopPropagation();
         this.$refs.batchSelection.cancel();
-      } else this.exitTaskSort();
+      } else this.exitTaskSort(event);
     },
     showTask(row, origin) {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: row.task, index: row.index });
