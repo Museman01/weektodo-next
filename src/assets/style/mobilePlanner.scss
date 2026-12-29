@@ -189,6 +189,7 @@
   .phone-completed summary { min-height: 44px; padding: 10px 5px; color: var(--phone-muted); cursor: pointer; }
 
   .phone-list-index { display: grid; gap: 4px; }
+  .phone-planner[data-phone-view="lists"] .phone-content { overflow-anchor: none; }
   .phone-list-filter { min-width: 0; }
   .phone-list-filter-field {
     display: flex; align-items: center; gap: 8px; min-height: 48px;

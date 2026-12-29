@@ -823,18 +823,23 @@ export default {
           this.$refs.sectionHeading?.focus({ preventScroll: true });
           return;
         }
-        const saved = context?.id === previous && context.query === this.listQuery ? context : null;
-        const card = [...this.$el.querySelectorAll(".phone-list-card")].find(el => el.dataset.listId === previous);
-        const target = saved?.filter ? this.$refs.listFilterInput : card || this.$refs.listFilterInput;
-        if (saved) {
-          const top = target ? this.scrollPosition() + target.getBoundingClientRect().top - saved.offset : saved.position;
-          window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
-          this.setDock(saved.collapsed, true);
-        } else if (target) {
-          target.scrollIntoView({ block: "nearest", behavior: "instant" });
-          this.setDock(this.dockCollapsed, true);
-        }
-        target?.focus({ preventScroll: true });
+        // The title and list index have different heights. Wait for the
+        // restored layout before calculating its reading-position anchor.
+        requestAnimationFrame(() => {
+          if (this.view !== "lists" || this.pickedList !== id || !this.$el?.isConnected) return;
+          const saved = context?.id === previous && context.query === this.listQuery ? context : null;
+          const card = [...this.$el.querySelectorAll(".phone-list-card")].find(el => el.dataset.listId === previous);
+          const target = saved?.filter ? this.$refs.listFilterInput : card || this.$refs.listFilterInput;
+          if (saved) {
+            const top = target ? window.scrollY + target.getBoundingClientRect().top - saved.offset : saved.position;
+            window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+            this.setDock(saved.collapsed, true);
+          } else if (target) {
+            target.scrollIntoView({ block: "nearest", behavior: "instant" });
+            this.setDock(this.dockCollapsed, true);
+          }
+          target?.focus({ preventScroll: true });
+        });
       });
     },
     shiftWeek(offset) {
