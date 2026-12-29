@@ -10,7 +10,7 @@
       </header>
       <label for="quick-add-title" class="visually-hidden">{{ $t("quickAdd.title") }}</label>
       <input ref="title" id="quick-add-title" class="quick-add-title" v-model="raw" :placeholder="$t('quickAdd.placeholder')"
-        :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus />
+        :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus @keydown="continueFromTitle" />
       <div class="quick-add-destination">
         <label for="quick-add-destination">{{ $t("quickAdd.destination") }}</label>
         <planner-select ref="destinationPicker" id="quick-add-destination" :label="$t('quickAdd.destination')"
@@ -54,7 +54,8 @@
       <p v-else-if="continuedFeedback && !raw.trim()" class="quick-add-hint quick-add-saved" role="status">{{ continuedFeedback }}</p>
       <p v-else class="quick-add-hint">{{ $t("quickAdd.hint") }}</p>
       <footer class="quick-add-actions">
-        <button type="button" class="quick-add-continue" :disabled="busy || !parsed.title" @click="save(true)">
+        <button type="button" class="quick-add-continue" :disabled="busy || !parsed.title"
+          :title="$t('quickAdd.addAndContinue') + ' (' + modifier + '+Enter)'" aria-keyshortcuts="Control+Enter Meta+Enter" @click="save(true)">
           {{ $t("quickAdd.addAndContinue") }}
         </button>
         <button type="submit" class="quick-add-submit" :disabled="busy || !parsed.title">
@@ -84,6 +85,7 @@ export default {
     error: Boolean,
     continuedFeedback: { type: String, default: "" },
     captureRevision: { type: Number, default: 0 },
+    modifier: { type: String, default: "Ctrl" },
     context: { type: Object, default: () => ({}) },
     lists: { type: Array, default: () => [] },
   },
@@ -120,6 +122,11 @@ export default {
   beforeUnmount() { this.editorMotion?.cancel(); },
   watch: {
     visible() { this.syncDialog(); },
+    async error(value) {
+      if (!value) return;
+      await nextTick();
+      if (this.visible && this.$refs.dialog?.open && !this.busy) this.$refs.title?.focus({ preventScroll: true });
+    },
     async captureRevision() {
       if (!this.visible || !this.$refs.dialog?.open) return;
       // The parent only advances this revision after a successful save.
@@ -243,6 +250,13 @@ export default {
         event.preventDefault();
         event.stopPropagation();
       }
+    },
+    continueFromTitle(event) {
+      if (event.key !== "Enter" || event.ctrlKey === event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat || event.isComposing || this.composing || event.keyCode === 229) return;
+      this.save(true);
     },
     async save(continueCapture = false) {
       if (this.busy || this.submitted || this.composing || !this.parsed.title) return;
