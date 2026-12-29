@@ -298,8 +298,9 @@
   }
 
   .phone-composer {
-    position: fixed; inset: auto 0 0; margin: 0 auto;
-    width: min(100%, 550px); max-width: 100%; max-height: 90dvh; overflow-y: auto;
+    position: fixed; inset: auto 0 var(--composer-viewport-bottom, 0px); margin: 0 auto;
+    width: min(100%, 550px); max-width: 100%;
+    max-height: min(90dvh, var(--composer-viewport-height, 90dvh)); overflow-y: auto; overscroll-behavior: contain;
     padding: 12px 18px calc(18px + env(safe-area-inset-bottom)); border: 1px solid var(--phone-line);
     border-radius: 27px 27px 0 0; background: var(--phone-card); color: var(--phone-ink);
   }

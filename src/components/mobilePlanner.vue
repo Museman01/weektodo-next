@@ -90,7 +90,7 @@
             <small>{{ $t('phone.progress', listProgress(tasksFor(list.listId))) }}</small></span>
           <i class="bi-chevron-right phone-list-chevron" aria-hidden="true"></i>
         </button>
-        <button class="phone-new-list" type="button" @click="openComposer('list')"><i class="bi-plus-lg" aria-hidden="true"></i> {{ $t('phone.newList') }}</button>
+        <button class="phone-new-list" type="button" @click="openComposer('list', $event.currentTarget)"><i class="bi-plus-lg" aria-hidden="true"></i> {{ $t('phone.newList') }}</button>
       </div>
 
       <section v-else :key="activeId || 'tasks'" class="phone-tasks" :data-task-list-id="activeId" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="escapeTaskMode">
@@ -110,7 +110,7 @@
           <button v-if="!sortingTasks && view === 'lists' && selectedList && isLoaded && taskRows.length" class="phone-icon phone-copy-list" type="button"
             :aria-label="$t('ui.copyTasks')" :title="$t('ui.copyTasks')" @click="copyList($event.currentTarget)"><i class="bi-clipboard" aria-hidden="true"></i></button>
           <button v-if="!sortingTasks && view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
-            @click="openComposer('rename')"><i class="bi-pencil" aria-hidden="true"></i></button>
+            @click="openComposer('rename', $event.currentTarget)"><i class="bi-pencil" aria-hidden="true"></i></button>
         </div>
         <p v-if="sortError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
         <p v-if="listCopyFeedback" class="phone-copy-feedback" role="status">{{ $t('ui.tasksCopied') }}</p>
@@ -248,15 +248,15 @@
     </div>
 
     <list-clipboard ref="listClipboard" />
-    <dialog ref="composer" class="phone-composer app-native-dialog" @close="draft = ''; draftComposing = false" @cancel="cancelComposer" aria-labelledby="phone-composer-title">
+    <dialog ref="composer" class="phone-composer app-native-dialog" @close="composerClosed" @cancel="cancelComposer" aria-labelledby="phone-composer-title">
       <form @submit.prevent="saveDraft">
         <div class="phone-composer-heading">
           <h2 id="phone-composer-title">{{ $t(mode === 'rename' ? 'phone.renameList' : 'phone.newList') }}</h2>
-          <button type="button" class="phone-icon" :aria-label="$t('phone.close')" @click="$refs.composer.close()"><i class="bi-x-lg" aria-hidden="true"></i></button>
+          <button type="button" class="phone-icon" :aria-label="$t('phone.close')" @click="closeComposer()" :disabled="saving"><i class="bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <label class="visually-hidden" for="phone-draft">{{ $t('phone.listName') }}</label>
         <input id="phone-draft" ref="draftInput" v-model="draft" type="text" :maxlength="maxListNameLength"
-          :placeholder="$t('phone.listName')" enterkeyhint="done" autocomplete="off"
+          :placeholder="$t('phone.listName')" enterkeyhint="done" autocomplete="off" autofocus
           :disabled="saving" @keydown="draftKeys" @compositionstart="draftComposing = true" @compositionend="draftComposing = false" @blur="draftComposing = false">
         <button class="phone-save" type="submit" :disabled="!validDraftName || saving">{{ $t('phone.save') }}</button>
         <p v-if="saveError" class="phone-error" role="alert">{{ $t(saveError) }}</p>
@@ -294,6 +294,7 @@ import { persistQuickCompletion } from "../helpers/quickTaskCompletion.js";
 import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
 import customListRepository from "../repositories/customToDoListIdsRepository.js";
 import tasksHelper from "../helpers/tasksHelper.js";
+import { captureViewport } from "../helpers/captureViewport.mjs";
 import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
 import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
 import { findLiveTaskIndex } from "../helpers/liveTaskSelection.mjs";
@@ -418,6 +419,7 @@ export default {
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
   },
   beforeUnmount() {
+    this.stopComposerViewport();
     clearTimeout(this.listCopyTimer);
     clearTimeout(this.dayTimer);
     document.removeEventListener("visibilitychange", this.refreshToday);
@@ -659,6 +661,7 @@ export default {
       const old = this.dockY;
       if (old === position) return;
       this.dockY = position;
+      if (this.$refs.composer?.open) return;
       const focused = document.activeElement;
       if (performance.now() < this.dockHoldUntil || this.$refs.dock?.contains(focused) && focused?.matches(":focus-visible")) return;
       const next = nextDockScroll(old, this.dockDirection, this.dockDistance, position, this.dockCollapsed);
@@ -878,36 +881,109 @@ export default {
         event.stopPropagation();
       }
     },
-    cancelComposer(event) {
-      if (this.draftComposing || this.saving) event.preventDefault();
+    clearComposerViewport() {
+      const style = this.$refs.composer?.style;
+      for (const property of ["--composer-viewport-height", "--composer-viewport-bottom"]) style?.removeProperty(property);
     },
-    openComposer(mode) {
+    updateComposerViewport() {
+      const dialog = this.$refs.composer, viewport = window.visualViewport;
+      if (!this.composerTracking || !dialog?.open) return;
+      if (viewport?.scale > 1.01) { this.clearComposerViewport(); return; }
+      const usable = captureViewport(window.innerHeight, viewport?.height, viewport?.offsetTop);
+      dialog.style.setProperty("--composer-viewport-height", usable.height + "px");
+      dialog.style.setProperty("--composer-viewport-bottom", usable.bottom + "px");
+    },
+    startComposerViewport() {
+      if (!this.composerTracking) {
+        this.composerTracking = true;
+        window.addEventListener("resize", this.updateComposerViewport);
+        window.visualViewport?.addEventListener("resize", this.updateComposerViewport);
+        window.visualViewport?.addEventListener("scroll", this.updateComposerViewport);
+      }
+      this.updateComposerViewport();
+    },
+    stopComposerViewport() {
+      this.composerTracking = false;
+      window.removeEventListener("resize", this.updateComposerViewport);
+      window.visualViewport?.removeEventListener("resize", this.updateComposerViewport);
+      window.visualViewport?.removeEventListener("scroll", this.updateComposerViewport);
+      this.clearComposerViewport();
+    },
+    cancelComposer(event) {
+      event.preventDefault();
+      if (!this.draftComposing && !this.saving) this.closeComposer();
+    },
+    closeComposer(restore = true) {
+      const dialog = this.$refs.composer;
+      if (!dialog?.open || (restore && this.saving)) return;
+      const context = this.composerOrigin;
+      this.composerOrigin = null;
+      dialog.close();
+      this.composerClosed();
+      if (restore && context?.origin?.isConnected) {
+        window.scrollTo({ top: context.position, behavior: "instant" });
+        this.setDock(context.collapsed, true);
+        context.origin.focus({ preventScroll: true });
+      }
+    },
+    composerClosed() {
+      if (this.$refs.composer?.open) return;
+      this.stopComposerViewport();
+      this.draft = "";
+      this.draftComposing = false;
+      this.saveError = false;
+    },
+    openComposer(mode, origin) {
+      const dialog = this.$refs.composer;
+      if (!dialog || dialog.open || this.saving) return;
+      this.composerOrigin = { origin, position: this.scrollPosition(), collapsed: this.dockCollapsed };
       this.draftComposing = false;
       this.mode = mode;
       this.draft = mode === "rename" ? this.selectedList?.listName || "" : "";
       this.saveError = false;
-      this.$refs.composer.showModal();
-      this.$nextTick(() => this.$refs.draftInput.focus());
+      dialog.showModal();
+      this.startComposerViewport();
+      dialog.scrollTop = 0;
+      this.$refs.draftInput?.focus({ preventScroll: true });
     },
     async saveDraft() {
       const text = this.validDraftName;
-      if (!text || this.saving || this.draftComposing) return;
+      if (!text || this.saving || this.draftComposing || !this.$refs.composer?.open) return;
+      const mode = this.mode, id = this.pickedList;
       this.saving = true;
       this.saveError = false;
+      let created = null, success = false;
       try {
-        if (this.mode === "rename") {
-          if (!customListRepository.rename(this.$store, this.pickedList, text)) {
+        if (mode === "rename") {
+          if (!customListRepository.rename(this.$store, id, text)) {
             this.saveError = "ui.listChangedElsewhere";
             return;
           }
-        } else if (this.mode === "list") {
-          const descriptor = await customListRepository.create(this.$store, moment().format("YYYYMMDDTHHmmssSSS"), text);
-          this.$store.commit("newCustomTodoList", descriptor);
-          this.listQuery = "";
-          this.selectList(descriptor.listId);
+        } else if (mode === "list") {
+          created = await customListRepository.create(this.$store, moment().format("YYYYMMDDTHHmmssSSS"), text);
+          this.$store.commit("newCustomTodoList", created);
         }
-        this.$refs.composer.close();
-      } catch { this.saveError = "phone.saveError"; } finally { this.saving = false; }
+        success = true;
+      } catch { this.saveError = "phone.saveError"; } finally {
+        this.saving = false;
+        if (success) {
+          this.closeComposer(!created);
+          if (created && this.$refs.composer?.isConnected) {
+            this.listQuery = "";
+            this.selectList(created.listId);
+            this.$nextTick(() => {
+              if (this.view !== "lists" || this.pickedList !== created.listId) return;
+              window.scrollTo({ top: 0, behavior: "instant" });
+              this.setDock(false, true);
+              this.$refs.sectionHeading?.focus({ preventScroll: true });
+            });
+          }
+        } else {
+          this.$nextTick(() => {
+            if (this.$refs.composer?.open) this.$refs.draftInput?.focus({ preventScroll: true });
+          });
+        }
+      }
     },
     retireTaskRow(row) {
       // An animated outgoing row must not expose stale checkbox indexes or
