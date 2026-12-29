@@ -1274,11 +1274,12 @@ body {
 }
 .quick-capture-feedback.quick-capture-actionable {
   display: flex; align-items: center; gap: 8px; padding: 4px 5px 4px 14px;
-  z-index: 40; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box;
+  z-index: 40; left: 12px; right: 12px; margin-inline: auto; transform: none;
+  width: fit-content; max-width: min(360px, calc(100vw - 24px)); box-sizing: border-box;
 }
 .quick-capture-actionable > span { min-width: 0; overflow-wrap: anywhere; }
 .quick-capture-open {
-  min-width: 44px; min-height: 44px; padding: 0 11px; flex-shrink: 0;
+  min-width: 44px; min-height: 44px; height: 44px; padding: 0 11px; flex-shrink: 0; box-sizing: border-box;
   border: 1px solid var(--week-line, #7775); border-radius: 999px;
   color: var(--week-ink, inherit); background: var(--week-petal, #ccc3);
   font-size: 13px; font-weight: 650; pointer-events: auto;

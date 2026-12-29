@@ -133,7 +133,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       await save();
       await openCapture.waitFor();
       assert.match(await page.locator(".quick-capture-feedback").innerText(),/Added to Inbox/);
-      const r=await openCapture.boundingBox();assert.ok(r.width>=44&&r.height>=44&&r.x>=0&&r.x+r.width<=321);
+      const r=await openCapture.evaluate(el=>{const b=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();return {w:b.width,h:b.height,x:b.x,right:b.right,viewport:innerWidth,parent:{left:parent.left,right:parent.right},style:getComputedStyle(el).minHeight};});
+      assert.ok(r.w>=44&&r.h>=44&&r.x>=0&&r.right<=321,JSON.stringify(r));
     }
     await captureIntoInbox();
     await openCapture.tap();
