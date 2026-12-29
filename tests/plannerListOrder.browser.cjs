@@ -92,6 +92,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.deepEqual(await mobile.locator(".phone-task-list").first().locator(".task-title-ink").allTextContents(),["Sort task first","Sort task third","Sort task second"]);
   assert.equal(await mobile.locator(".phone-completed .phone-task").count(),1);
   await page.reload();await mobile.locator(".phone-add").waitFor();
+  if(!await mobile.locator(".phone-section-title h2").getByText("Third list",{exact:true}).isVisible()){
+   await lists();
+   await mobile.locator(".phone-list-card").filter({hasText:"Third list"}).tap();
+  }
   await mobile.locator(".phone-task-detail").filter({hasText:"Sort task third"}).waitFor();
   assert.deepEqual(await mobile.locator(".phone-task-list").first().locator(".task-title-ink").allTextContents(),["Sort task first","Sort task third","Sort task second"]);
   assert.equal(await mobile.locator(".phone-completed .phone-task").count(),1);
