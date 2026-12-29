@@ -175,7 +175,7 @@
             </li>
           </TransitionGroup>
           <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen">
-            <summary @click.prevent="completedExpanded = !completedOpen">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
+            <summary @click.prevent="toggleCompleted()">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
             <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
               <li v-for="row in doneRows" :key="row.key" class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
@@ -316,7 +316,7 @@ export default {
       sortingTasks: false, sortPending: false, sortError: false,
       quickActionTask: null, quickActionOrigin: null, quickActionPending: false, quickActionError: false,
       taskTouch: null, swipeClick: null,
-      taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
+      taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedPreferences: new Map(), completionFocus: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null, listReturnContext: null,
       weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
     };
@@ -384,7 +384,7 @@ export default {
     doneRows() {
       return this.taskRows.filter((row) => row.task.checked && !(this.taskListMotion && isTaskStriking(row.task)));
     },
-    completedOpen() { return this.completedExpanded ?? !this.openRows.length; },
+    completedOpen() { return this.completedExpanded ?? this.completedPreferences.get(this.activeId) ?? !this.openRows.length; },
     progress() { return listProgress(this.tasksFor(this.activeId)); },
     percentage() { return this.progress.total ? Math.round(this.progress.completed / this.progress.total * 100) : 0; },
   },
@@ -431,6 +431,19 @@ export default {
   methods: {
     isTaskStriking,
     listProgress,
+    toggleCompleted() {
+      if (!this.activeId) return;
+      const next = !this.completedOpen;
+      this.closeQuickActions();
+      // Remember only deliberate toggles, not automatic reveal for all-done,
+      // search results or reopening a task. Bound this tab-local cache.
+      this.completedPreferences.delete(this.activeId);
+      this.completedPreferences.set(this.activeId, next);
+      if (this.completedPreferences.size > 64) {
+        this.completedPreferences.delete(this.completedPreferences.keys().next().value);
+      }
+      this.completedExpanded = null;
+    },
     async loadWeekOverview() {
       if (!this.ready || this.view !== "week") return;
       const generation = ++this.weekSummaryGeneration;
