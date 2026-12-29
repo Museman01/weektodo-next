@@ -84,7 +84,7 @@
           <i class="bi-search" aria-hidden="true"></i><strong>{{ $t('phone.noMatchingLists') }}</strong>
           <button class="phone-reorder-lists" type="button" @click="clearListFilter">{{ $t('phone.clearListFilter') }}</button>
         </div>
-        <button v-for="list in filteredLists" :key="list.listId" type="button" class="phone-list-card" @click="selectList(list.listId)">
+        <button v-for="list in filteredLists" :key="list.listId" type="button" class="phone-list-card" :data-list-id="list.listId" @click="selectList(list.listId, $event.currentTarget)">
           <span class="phone-list-icon"><i class="bi-list-check" aria-hidden="true"></i></span>
           <span><strong>{{ list.listName || $t('phone.untitled') }}</strong>
             <small>{{ $t('phone.progress', listProgress(tasksFor(list.listId))) }}</small></span>
@@ -249,7 +249,7 @@ export default {
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
-      weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null,
+      weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null, listReturnContext: null,
       weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
     };
   },
@@ -552,6 +552,7 @@ export default {
       if (id === "lists" && this.view === "lists" && this.pickedList) this.selectList("");
       if (id !== this.view) {
         this.weekTouch = null;
+        this.listReturnContext = null;
         this.weekSceneDirection = 0;
         this.taskSceneDirection = 0;
         this.returningToLists = false;
@@ -586,16 +587,47 @@ export default {
         this.clearListFilter();
       } else if (event.key === "Enter" && this.listQuery.trim() && this.filteredLists.length) {
         event.preventDefault();
-        this.selectList(this.filteredLists[0].listId);
-        this.$nextTick(() => this.$refs.sectionHeading?.focus());
+        this.selectList(this.filteredLists[0].listId, this.$refs.listFilterInput);
       }
     },
-    selectList(id) {
-      const restoreFilter = !id && Boolean(this.pickedList) && Boolean(this.listQuery.trim());
+    selectList(id, origin = null) {
+      const previous = this.pickedList;
+      if (id === previous) return;
+      const context = this.listReturnContext;
+      if (id) {
+        // Capture the index before its cards are replaced by the task page.
+        // The card's viewport offset also works if list metadata changes.
+        this.listReturnContext = origin && !previous ? {
+          id, query: this.listQuery, position: this.scrollPosition(),
+          offset: origin.getBoundingClientRect().top,
+          filter: origin === this.$refs.listFilterInput, collapsed: this.dockCollapsed,
+        } : null;
+      } else this.listReturnContext = null;
       this.returningToLists = !id;
       this.taskSceneDirection = id ? 1 : 0;
       this.pickedList = id;
-      if (restoreFilter) this.$nextTick(() => this.$refs.listFilterInput?.focus());
+      this.$nextTick(() => {
+        if (this.view !== "lists" || this.pickedList !== id) return;
+        if (id) {
+          if (!origin) return;
+          window.scrollTo({ top: 0, behavior: "instant" });
+          this.setDock(false, true);
+          this.$refs.sectionHeading?.focus({ preventScroll: true });
+          return;
+        }
+        const saved = context?.id === previous && context.query === this.listQuery ? context : null;
+        const card = [...this.$el.querySelectorAll(".phone-list-card")].find(el => el.dataset.listId === previous);
+        const target = saved?.filter ? this.$refs.listFilterInput : card || this.$refs.listFilterInput;
+        if (saved) {
+          const top = target ? this.scrollPosition() + target.getBoundingClientRect().top - saved.offset : saved.position;
+          window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+          this.setDock(saved.collapsed, true);
+        } else if (target) {
+          target.scrollIntoView({ block: "nearest", behavior: "instant" });
+          this.setDock(this.dockCollapsed, true);
+        }
+        target?.focus({ preventScroll: true });
+      });
     },
     shiftWeek(offset) {
       this.weekSceneDirection = offset;
