@@ -105,6 +105,36 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await second.list.getByText("Second independent task",{exact:true}).waitFor();
   const persistedLists=await page.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")));
   assert.equal(new Set(persistedLists.map(list=>list.listId)).size,persistedLists.length);
+  // A second tab creates a new list while the first tab still holds an old
+  // descriptor array. A rename in the first tab must preserve the new list.
+  const other=await ctx.newPage();other.on("pageerror",e=>errors.push(e.message));
+  await other.goto(page.url());
+  const otherDesktop=other.locator(".desktop-planner"),otherEditor=otherDesktop.locator(".custom-todo-input:visible");
+  await otherDesktop.getByText("First independent task",{exact:true}).waitFor();
+  await otherDesktop.locator(".rail-new-list").click();await otherEditor.waitFor();
+  await otherEditor.fill("Added in another tab");await otherEditor.press("Enter");await otherEditor.waitFor({state:"hidden"});
+  const external=otherDesktop.locator(".to-do-list-container").filter({has:other.locator(".custom-list-name").getByText("Added in another tab",{exact:true})});
+  await external.locator(".new-todo-input").fill("Keep external task");await external.locator(".new-todo-input").press("Enter");
+  await external.getByText("Keep external task",{exact:true}).waitFor();
+  await page.bringToFront();
+  await openRename("Same tick first");await editor.fill("First renamed");await editor.press("Enter");await editor.waitFor({state:"hidden"});
+  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")));
+  assert.ok(stored.some(list=>list.listName==="Added in another tab"));
+  assert.ok(stored.some(list=>list.listName==="First renamed"));
+  // The other tab still displays the old name and must not overwrite it.
+  await other.bringToFront();
+  const stale=otherDesktop.locator(".weekly-to-do-header").filter({hasText:"Same tick first"});
+  await stale.locator(".list-menu-button").click();
+  await stale.locator(".dropdown-menu.show .dropdown-item").filter({hasText:"Rename list"}).click();
+  await otherEditor.fill("Stale renamed");await otherEditor.press("Enter");
+  await stale.getByText("This list changed elsewhere. Refresh before renaming it.",{exact:true}).waitFor();
+  assert.equal(await otherEditor.inputValue(),"Stale renamed");
+  await otherEditor.press("Escape");await otherEditor.waitFor({state:"hidden"});
+  await other.reload();
+  await otherDesktop.getByText("First renamed",{exact:true}).waitFor();
+  await otherDesktop.getByText("Keep external task",{exact:true}).waitFor();
+  await otherDesktop.getByText("First independent task",{exact:true}).waitFor();
+  await other.close();
   assert.deepEqual(errors,[]);
   console.log("Desktop list rename keyboard, invalid Enter and blur, Escape restoration, long name, preserved tasks, mobile validation and persistence passed.");
   await ctx.close();

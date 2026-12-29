@@ -196,7 +196,7 @@
           :placeholder="$t('phone.listName')" enterkeyhint="done" autocomplete="off"
           :disabled="saving" @keydown="draftKeys" @compositionstart="draftComposing = true" @compositionend="draftComposing = false" @blur="draftComposing = false">
         <button class="phone-save" type="submit" :disabled="!validDraftName || saving">{{ $t('phone.save') }}</button>
-        <p v-if="saveError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
+        <p v-if="saveError" class="phone-error" role="alert">{{ $t(saveError) }}</p>
       </form>
     </dialog>
   </section>
@@ -620,7 +620,10 @@ export default {
       this.saveError = false;
       try {
         if (this.mode === "rename") {
-          if (!customListRepository.rename(this.$store, this.pickedList, text)) throw new Error("Unable to rename list");
+          if (!customListRepository.rename(this.$store, this.pickedList, text)) {
+            this.saveError = "ui.listChangedElsewhere";
+            return;
+          }
         } else if (this.mode === "list") {
           const listId = availableCustomListId(moment().format("YYYYMMDDTHHmmssSSS"), this.lists, this.$store.getters.todoLists);
           await this.persistTasks(listId, []);
@@ -630,7 +633,7 @@ export default {
           this.selectList(listId);
         }
         this.$refs.composer.close();
-      } catch { this.saveError = true; } finally { this.saving = false; }
+      } catch { this.saveError = "phone.saveError"; } finally { this.saving = false; }
     },
     persistTasks(id, tasks) {
       return new Promise((resolve, reject) => {

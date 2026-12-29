@@ -201,7 +201,7 @@ export default {
       }
       try {
         if (!customToDoListIdsRepository.rename(this.$store, this.id, this.name)) {
-          this.renameError = "phone.saveError";
+          this.renameError = "ui.listChangedElsewhere";
           return;
         }
       } catch { this.renameError = "phone.saveError"; return; }

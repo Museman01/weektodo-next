@@ -1,5 +1,5 @@
 import storageRepository from "./storageRepository";
-import { planCustomListRename } from "../helpers/customListName.mjs";
+import { planPersistedListRename } from "../helpers/customListName.mjs";
 
 export default {
     load() {
@@ -12,13 +12,11 @@ export default {
         }
     },
     rename(store, id, draft) {
-        const plan = planCustomListRename(store.getters.cTodoListIds, id, draft);
+        const plan = planPersistedListRename(store.getters.cTodoListIds, storageRepository.get('customTodoListIds'), id, draft);
         if (!plan) return false;
-        if (plan.changed) {
-            // Persist first so a failed storage write cannot change the live name.
-            this.update(plan.lists);
-            store.commit("updateCustomTodoList", { index: plan.index, name: plan.name });
-        }
+        // Persist the latest descriptor array first; update only the live row.
+        if (plan.saved.changed) this.update(plan.saved.lists);
+        if (plan.ui.changed) store.commit("updateCustomTodoList", { index: plan.ui.index, name: plan.ui.name });
         return true;
     },
     update(customToDoList) {
