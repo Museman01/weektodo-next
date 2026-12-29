@@ -1,0 +1,109 @@
+name: Verify and publish WeekToDo Next v2.6.1
+on:
+  push:
+    branches: [release/v2.6.1-candidate]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 04058674ddb9cfae055eb642656b85a75f866234
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+      - run: npm ci --prefix tests --ignore-scripts
+      - run: npm test
+      - name: Build production web
+        run: NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+      - name: Confirm exact stable version and normal build
+        run: |
+          test "$(git rev-parse HEAD)" = "04058674ddb9cfae055eb642656b85a75f866234"
+          node -e 'const a=require("./package.json"),b=require("./dist/version.json"); if(a.version!=="2.6.1"||b.version!==a.version)process.exit(1)'
+          if grep -Fq "/next-preview-20261229/" dist/index.html; then exit 1; fi
+      - name: Extract verified published baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/weektodo-baseline
+          gh release download v2.6.0 --repo "$GITHUB_REPOSITORY" --pattern "weektodo-next-v2.6.0-web.zip" --dir /tmp/weektodo-baseline
+          echo '6331a8e3c5f588fdc1bf6717540b736d18095ac9f6bf6a50aa25c1969780a497  /tmp/weektodo-baseline/weektodo-next-v2.6.0-web.zip' | sha256sum -c -
+          unzip -q /tmp/weektodo-baseline/weektodo-next-v2.6.0-web.zip -d /tmp/weektodo-baseline/site
+          test -f /tmp/weektodo-baseline/site/index.html
+      - name: Install browser test dependency
+        run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - name: Install Firefox test engine
+        run: node /tmp/planner-qa/node_modules/playwright/cli.js install --with-deps firefox
+      - name: Browser regression
+        env:
+          PREVIEW_URL: http://127.0.0.1:8765/
+          PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist > /tmp/planner-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS "$PREVIEW_URL" >/dev/null && break; sleep 1; done
+          failed=0
+          node tests/plannerOverview.browser.cjs || failed=1
+          node tests/contextCapture.browser.cjs || failed=1
+          node tests/webdavSync.browser.cjs || failed=1
+          node tests/plannerDayRollover.browser.cjs || failed=1
+          node tests/plannerResponsive.browser.cjs || failed=1
+          node tests/plannerWorkload.browser.cjs || failed=1
+          node tests/plannerFocus.browser.cjs || failed=1
+          node tests/plannerBatch.browser.cjs || failed=1
+          node tests/plannerWeekPicker.browser.cjs || failed=1
+          node tests/plannerOffline.browser.cjs || failed=1
+          node tests/plannerCompletion.browser.cjs || failed=1
+          node tests/plannerRecurring.browser.cjs || failed=1
+          node tests/plannerRecurrenceDates.browser.cjs || failed=1
+          node tests/plannerFirefox.browser.cjs || failed=1
+          node tests/plannerSearchFilter.browser.cjs || failed=1
+          node tests/plannerSubtaskSearch.browser.cjs || failed=1
+          node tests/plannerLandscape.browser.cjs || failed=1
+          node tests/plannerSearchPagination.browser.cjs || failed=1
+          node tests/plannerTaskMenu.browser.cjs || failed=1
+          node tests/plannerDestination.browser.cjs || failed=1
+          node tests/plannerThemeNoBounce.browser.cjs || failed=1
+          node tests/plannerGlassChrome.browser.cjs || failed=1
+          node tests/plannerGlassFinishes.browser.cjs || failed=1
+          node tests/plannerGlassComponents.browser.cjs || failed=1
+          node tests/plannerListOrder.browser.cjs || failed=1
+          node tests/plannerListClipboard.browser.cjs || failed=1
+          node tests/plannerListFilter.browser.cjs || failed=1
+          node tests/plannerListRename.browser.cjs || failed=1
+          node tests/plannerMobileCompact.browser.cjs || failed=1
+          node tests/plannerDockMorph.browser.cjs || failed=1
+          node tests/plannerOverlayDrawer.browser.cjs || failed=1
+          node tests/plannerDrawerLiveList.browser.cjs || failed=1
+          BASELINE_DIST=/tmp/weektodo-baseline/site node tests/plannerUpgrade.browser.cjs || failed=1
+          exit "$failed"
+
+      - name: Package verified web build
+        run: |
+          (cd dist && zip -q -r ../weektodo-next-v2.6.1-web.zip . -x '*.map' '*.zip')
+          unzip -t weektodo-next-v2.6.1-web.zip
+          sha256sum weektodo-next-v2.6.1-web.zip > weektodo-next-v2.6.1-web.zip.sha256
+          cat weektodo-next-v2.6.1-web.zip.sha256
+          awk '/^## 2.6.0$/{exit} {print}' changelog.md > /tmp/release-notes.md
+      - name: Promote verified commit and publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_SHA: 04058674ddb9cfae055eb642656b85a75f866234
+          EXPECTED_MAIN: 5663a6a706a29a599717365b2cec7ff7229157c9
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_MAIN"
+          if gh release view v2.6.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 1; fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v2.6.0"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$APPROVED_SHA" -F force=false --jq .object.sha
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$APPROVED_SHA"
+          gh release create v2.6.1 weektodo-next-v2.6.1-web.zip weektodo-next-v2.6.1-web.zip.sha256 --repo "$GITHUB_REPOSITORY" --target "$APPROVED_SHA" --title "WeekToDo Next v2.6.1" --notes-file /tmp/release-notes.md --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.6.1" --jq .object.sha)" = "$APPROVED_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v2.6.1"
+          gh release view v2.6.1 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,url,assets
