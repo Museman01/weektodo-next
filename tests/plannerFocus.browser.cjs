@@ -161,7 +161,8 @@ async function search(page, title, mobile=false) {
     await atReadingPosition(edited,originalTop);
     // The pending task leaves the group. Do not jump to collapsed Completed.
     await edited.tap();await modal.waitFor({state:"visible"});
-    await modal.locator("#todo-header").check();
+    await modal.locator(".task-completion label").tap();
+    await page.waitForFunction(()=>document.querySelector("#todo-header").checked);
     await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
     await atReadingPosition(row(14),originalTop);
     // Deleting uses a fresh persisted list; match the surviving neighbour
