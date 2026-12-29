@@ -1,3 +1,6 @@
+import { profileStorage } from "../platform/workspaceProfile.js";
+import { withDb } from "./withDb.js";
+import { createCustomList } from "./createCustomList.mjs";
 import storageRepository from "./storageRepository";
 import { planPersistedListRename, planPersistedListOrder } from "../helpers/customListName.mjs";
 
@@ -10,6 +13,9 @@ export default {
             storageRepository.set('customTodoListIds', []);
             return [];
         }
+    },
+    create(store, seed, name) {
+        return withDb(db => createCustomList(db, profileStorage, seed, name, store.getters.cTodoListIds, store.getters.todoLists));
     },
     rename(store, id, draft) {
         const plan = planPersistedListRename(store.getters.cTodoListIds, storageRepository.get('customTodoListIds'), id, draft);

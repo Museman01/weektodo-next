@@ -134,6 +134,25 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await otherDesktop.getByText("First renamed",{exact:true}).waitFor();
   await otherDesktop.getByText("Keep external task",{exact:true}).waitFor();
   await otherDesktop.getByText("First independent task",{exact:true}).waitFor();
+  // Both tabs hold cached descriptors. Create a list on the first,
+  // then create on the second without refreshing it; preserve both and their tasks.
+  const tick = new Date("2026-12-29T12:34:56Z");
+  await page.clock.setFixedTime(tick);await other.clock.setFixedTime(tick);
+  await page.bringToFront();
+  const crossFirst=await create("Created from stale first tab","Task from first tab");
+  await other.bringToFront();
+  await otherDesktop.locator(".rail-new-list").click();await otherEditor.waitFor();
+  await otherEditor.fill("Created from stale second tab");await otherEditor.press("Enter");await otherEditor.waitFor({state:"hidden"});
+  const crossSecond=otherDesktop.locator(".to-do-list-container").filter({has:other.locator(".custom-list-name").getByText("Created from stale second tab",{exact:true})});
+  assert.notEqual(await crossSecond.getAttribute("id"),crossFirst.id);
+  await crossSecond.locator(".new-todo-input").fill("Task from second tab");await crossSecond.locator(".new-todo-input").press("Enter");
+  await crossSecond.getByText("Task from second tab",{exact:true}).waitFor();
+  await other.reload();
+  await otherDesktop.getByText("Task from first tab",{exact:true}).waitFor();
+  await otherDesktop.getByText("Task from second tab",{exact:true}).waitFor();
+  await otherDesktop.getByText("Keep external task",{exact:true}).waitFor();
+  const finalLists=await other.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")));
+  assert.equal(new Set(finalLists.map(list=>list.listId)).size,finalLists.length);
   await other.close();
   assert.deepEqual(errors,[]);
   console.log("Desktop list rename keyboard, invalid Enter and blur, Escape restoration, long name, preserved tasks, mobile validation and persistence passed.");

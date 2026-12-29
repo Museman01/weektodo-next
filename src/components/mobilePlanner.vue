@@ -205,7 +205,7 @@
 <script>
 import plannerCalendar from "./plannerCalendar.vue";
 import listClipboard from "./listClipboard.vue";
-import { normalizedListName, MAX_LIST_NAME_LENGTH, availableCustomListId } from "../helpers/customListName.mjs";
+import { normalizedListName, MAX_LIST_NAME_LENGTH } from "../helpers/customListName.mjs";
 import { filterListNames } from "../helpers/filterListNames.mjs";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import taskCardMeta from "./taskCardMeta.vue";
@@ -226,7 +226,6 @@ import { taskPosition } from "../helpers/taskUndo.js";
 import { persistQuickCompletion } from "../helpers/quickTaskCompletion.js";
 import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
 import customListRepository from "../repositories/customToDoListIdsRepository.js";
-import dbRepository from "../repositories/dbRepository.js";
 import tasksHelper from "../helpers/tasksHelper.js";
 import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
 import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
@@ -625,30 +624,13 @@ export default {
             return;
           }
         } else if (this.mode === "list") {
-          const listId = availableCustomListId(moment().format("YYYYMMDDTHHmmssSSS"), this.lists, this.$store.getters.todoLists);
-          await this.persistTasks(listId, []);
-          this.$store.commit("newCustomTodoList", { listId, listName: text });
-          customListRepository.update(this.lists);
+          const descriptor = await customListRepository.create(this.$store, moment().format("YYYYMMDDTHHmmssSSS"), text);
+          this.$store.commit("newCustomTodoList", descriptor);
           this.listQuery = "";
-          this.selectList(listId);
+          this.selectList(descriptor.listId);
         }
         this.$refs.composer.close();
       } catch { this.saveError = "phone.saveError"; } finally { this.saving = false; }
-    },
-    persistTasks(id, tasks) {
-      return new Promise((resolve, reject) => {
-        const request = dbRepository.open();
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          try {
-            const tx = db.transaction("todo_lists", "readwrite");
-            tx.oncomplete = () => { db.close(); resolve(); };
-            tx.onabort = () => { db.close(); reject(tx.error); };
-            tx.objectStore("todo_lists").put(JSON.parse(JSON.stringify(tasks)), id);
-          } catch (error) { db.close(); reject(error); }
-        };
-      });
     },
     retireTaskRow(row) {
       // An animated outgoing row must not expose stale checkbox indexes or
