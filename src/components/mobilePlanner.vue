@@ -14,7 +14,7 @@
     <div id="phone-sync-status-host"></div>
 
     <div class="phone-content" :key="view">
-      <p v-if="compactPreview" class="phone-demo-note phone-demo-note--compact">{{ $t('phone.compactPreviewLabel') }}</p>
+      <p v-if="compactPreview" class="phone-demo-note phone-demo-note--compact">{{ $t(nextReviewPreview ? 'phone.nextReviewPreviewLabel' : 'phone.compactPreviewLabel') }}</p>
       <p v-else-if="demoMode" class="phone-demo-note">{{ $t('sync.demoLabel') }} <a href="/mobile">{{ $t('sync.exitDemo') }}</a></p>
       <div class="phone-title">
         <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today, { weekday: 'long', month: 'long', day: 'numeric' }) }}</div>
@@ -213,7 +213,7 @@ import { taskCardPresentation } from "../helpers/taskCardPresentation.mjs";
 import moment from "moment";
 import loadingIndicator from "./loadingIndicator.vue";
 import { mobileStartup, visibleViews } from "../helpers/startupView.mjs";
-import { compactPreview, demoMode, profileStorage } from "../platform/workspaceProfile.js";
+import { compactPreview, demoMode, nextReviewPreview, profileStorage } from "../platform/workspaceProfile.js";
 import { Modal } from "bootstrap";
 import { celebrateToday } from "../helpers/dailyConfetti.mjs";
 import { completionCue, microFeedback, allowsMotion } from "../helpers/uiMotion.mjs";
@@ -242,7 +242,7 @@ export default {
       this.$store.getters.cTodoListIds.map((list) => list.listId), today,
       (value) => typeof value === "string" && moment(value, "YYYYMMDD", true).isValid());
     return {
-      compactPreview, demoMode, today, ...initial, pendingDays: new Map(), loadedDays: new Set(),
+      compactPreview, demoMode, nextReviewPreview, today, ...initial, pendingDays: new Map(), loadedDays: new Set(),
       draft: "", draftComposing: false, filterComposing: false, dayTimer: 0, mode: "list", saving: false, saveError: false, taskKeys: new WeakMap(),
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
