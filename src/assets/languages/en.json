@@ -566,6 +566,7 @@
     "noTasksToday": "No tasks scheduled for today"
   },
   "phone": {
+    "sortTasks": "Reorder pending tasks",
     "planner": "Weekly planner",
     "today": "Today",
     "week": "Week",

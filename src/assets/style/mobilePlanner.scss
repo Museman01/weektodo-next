@@ -125,6 +125,11 @@
     flex: 1; min-height: 48px; min-width: 0; padding: 3px 0; text-align: start; background: transparent;
     overflow-wrap: anywhere; display: flex; flex-direction: column; justify-content: center;
   }
+  .phone-sort-task-name { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 550; overflow-wrap: anywhere; }
+  .phone-sort-actions { display: flex; gap: 2px; flex: 0 0 auto; padding-inline-end: 3px; }
+  .phone-sort-actions .phone-icon { background: var(--phone-tint); color: var(--phone-tint-text); }
+  .phone-sort-actions .phone-icon[aria-disabled="true"], .phone-sort-toggle[aria-disabled="true"] { opacity: .45; cursor: default; }
+  .phone-sort-toggle[aria-pressed="true"] { background: var(--phone-accent); color: var(--phone-accent-text); }
   .phone-task-detail > span { min-width: 0; max-width: 100%; }
   .phone-task-detail span { font-weight: 550; }
   .phone-task-detail .task-card-meta { margin-top: 1px; color: var(--phone-muted); }
