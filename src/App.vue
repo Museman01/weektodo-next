@@ -155,7 +155,7 @@
       <to-do-modal :selectedTodo="selectedTodo"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
       <task-undo-notice />
-      <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport"
+      <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
       <quick-add :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
         :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" />
@@ -281,6 +281,7 @@ export default {
       isDesktop: isElectron(),
       initialLoadCompleted: false,
       globalSearchVisible: false,
+      globalSearchScope: null,
       searchReveal: "",
       shortcutModifier: /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform) ? "⌘" : "Ctrl",
       quickAddVisible: false,
@@ -412,7 +413,9 @@ export default {
       else this.openQuickAdd();
     },
     openGlobalSearch() {
-      if (this.initialLoadCompleted && !this.quickAddVisible) this.globalSearchVisible = true;
+      if (!this.initialLoadCompleted || this.quickAddVisible || this.globalSearchVisible) return;
+      this.globalSearchScope = this.$refs.mobilePlanner?.searchScope() || null;
+      this.globalSearchVisible = true;
     },
     async goToSearchResult(result) {
       this.globalSearchVisible = false;

@@ -3,6 +3,9 @@
     <div class="global-search-panel">
       <header class="search-heading">
         <h2 id="workspace-search-title">{{ $t("workspaceSearch.title") }}</h2>
+        <button v-if="hasScope" type="button" class="search-scope" :aria-pressed="scoped"
+          :aria-label="$t('workspaceSearch.scopeLabel', { context: scope.label })" :title="scope.label"
+          @click="toggleScope($event)">{{ $t(scope.dated ? "workspaceSearch.thisDate" : "workspaceSearch.thisList") }}</button>
         <button type="button" class="search-close" :aria-label="$t('workspaceSearch.close')" @click="$emit('close')">
           <i class="bi-x-lg" aria-hidden="true"></i>
         </button>
@@ -65,12 +68,15 @@ import { withDb } from "../repositories/withDb.js";
 
 export default {
   name: "globalSearch",
-  props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" } },
+  props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" }, scope: { type: Object, default: null } },
   emits: ["close", "navigate"],
-  data: () => ({ composing: false, query: "", filter: "all", page: 0, index: [], active: 0, generation: 0, failed: false, loading: false }),
+  data: () => ({ composing: false, query: "", filter: "all", scoped: false, page: 0, index: [], active: 0, generation: 0, failed: false, loading: false }),
   computed: {
-    filters() { return ["all","pending","completed","lists"].map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
-    ranked() { return rankWorkspace(this.index, this.query, this.filter); },
+    hasScope() { return this.mobile && !!this.scope?.id; },
+    scopeId() { return this.hasScope && this.scoped ? this.scope.id : null; },
+    filters() { return (this.scopeId ? ["all","pending","completed"] : ["all","pending","completed","lists"])
+      .map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
+    ranked() { return rankWorkspace(this.index, this.query, this.filter, this.scopeId); },
     matches() { return workspaceSearchPage(this.ranked, this.page); },
     results() { return this.matches.results; },
     total() { return this.matches.total; },
@@ -79,6 +85,8 @@ export default {
     visible() { this.syncDialog(); },
     query() { this.resetResults(); },
     filter() { this.resetResults(); },
+    scopeId() { this.resetResults(); },
+    hasScope(value) { if (!value) this.scoped = false; },
   },
   mounted() { this.syncDialog(); },
   methods: {
@@ -92,6 +100,7 @@ export default {
       this.composing = false;
       this.query = "";
       this.filter = "all";
+      this.scoped = false;
       this.page = 0;
       this.index = [];
       this.active = 0;
@@ -122,6 +131,12 @@ export default {
       this.page = page;
       this.active = 0;
       this.scrollToStart();
+      if (event.detail === 0) this.$refs.input.focus({ preventScroll: true });
+    },
+    toggleScope(event) {
+      if (!this.hasScope) return;
+      this.scoped = !this.scoped;
+      if (this.scoped && this.filter === "lists") this.filter = "all";
       if (event.detail === 0) this.$refs.input.focus({ preventScroll: true });
     },
     chooseFilter(key, event) {
@@ -206,8 +221,11 @@ export default {
 .global-search-panel { display: grid; gap: 10px; padding: 14px; }
 .search-heading, .search-field, .search-result { display: flex; align-items: center; gap: 9px; }
 .search-heading { justify-content: space-between; }
-.search-heading h2 { font-size: 18px; font-weight: 670; margin: 0; }
-.search-close { min-width: 44px; min-height: 44px; border: 0; border-radius: 13px; background: transparent; color: inherit; }
+.search-heading h2 { flex: 1; min-width: 0; font-size: 18px; font-weight: 670; margin: 0; }
+.search-scope { min-height: 44px; min-width: 44px; flex: 0 0 auto; padding: 4px 8px; border: 1px solid var(--search-line); border-radius: 12px; background: transparent; color: inherit; font-size: 12px; white-space: nowrap; }
+.search-scope[aria-pressed="true"] { background: var(--search-tint); color: var(--week-onPetal, #193747); border-color: var(--search-accent); font-weight: 650; }
+.search-scope:focus-visible { outline: 2px solid var(--search-accent); outline-offset: 2px; }
+.search-close { flex: 0 0 44px; min-width: 44px; min-height: 44px; border: 0; border-radius: 13px; background: transparent; color: inherit; }
 .search-close, .search-result { transition: color var(--m3-fast-effects-time) var(--m3-fast-effects), background-color var(--m3-fast-effects-time) var(--m3-fast-effects); }
 .search-close:hover { background: var(--search-tint); }
 .search-field { padding-inline: 12px; border: 1px solid var(--search-line); border-radius: 13px; }

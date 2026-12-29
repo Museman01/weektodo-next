@@ -52,7 +52,7 @@
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger,
   .workspace-today-button, .batch-button, .inline-task-details, .todo-item-menu,
   .phone-icon, .phone-row-action, .phone-new-list, .phone-reorder-lists, .phone-list-filter-field, .custom-todo-input, .phone-week-today, .list-order-control, .list-clipboard-select,
-  .date-field-close, .sync-confirm-cancel, .quick-add-close, .quick-add-continue, .search-close, .search-filters button, .search-page-controls button,
+  .date-field-close, .sync-confirm-cancel, .quick-add-close, .quick-add-continue, .search-close, .search-scope, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
   .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
   .quick-time .time-footer button, #toDoModal .task-note-actions button, .quick-capture-open, .weekday-grid label {
@@ -62,7 +62,7 @@
   .desktop-planner > .side-bar > :is(.rail-today, .rail-new-list),
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger[aria-expanded="true"],
   .planner-select-trigger[aria-expanded="true"], .planner-date-trigger[aria-expanded="true"],
-  .search-filters button[aria-pressed="true"], .quick-add-chip.has-value,
+  .search-filters button[aria-pressed="true"], .search-scope[aria-pressed="true"], .quick-add-chip.has-value,
   .task-time-presets button[aria-pressed="true"], #toDoModal .task-note-actions button[aria-pressed="true"], .weekday-grid input:checked + label,
   .task-undo-notice .task-undo-apply {
     @include liquid-selected;
