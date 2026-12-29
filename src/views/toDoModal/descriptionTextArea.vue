@@ -100,7 +100,7 @@ export default {
 </script>
 
 <style scoped>
-.task-note-actions { display: flex; gap: 6px; }
+.task-note-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .task-notes-compact { border-top: 1px solid var(--week-line, #a8b4c1); margin-top: 14px; padding-top: 4px; }
 .task-note-summary {
   display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; align-items: start; gap: 10px;
@@ -122,6 +122,7 @@ export default {
   min-height: 30px; border-radius: 999px; padding: 0 8px; cursor: pointer;
   border: 1px solid var(--week-line, #9aa7b5); color: inherit; background: transparent;
 }
+.task-notes-compact .task-notes-heading button { min-width: 44px; min-height: 44px; padding-inline: 12px; }
 .todo-description-textarea, .todo-description {
   width: 100%; min-height: 108px; max-height: 45vh; margin: 0; padding: 9px 10px;
   color: inherit; background: var(--week-floor, transparent);

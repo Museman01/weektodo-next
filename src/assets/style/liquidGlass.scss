@@ -55,7 +55,7 @@
   .date-field-close, .sync-confirm-cancel, .quick-add-close, .quick-add-continue, .search-close, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
   .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
-  .quick-time .time-footer button, .weekday-grid label {
+  .quick-time .time-footer button, #toDoModal .task-note-actions button, .weekday-grid label {
     @include liquid-control;
     &:hover:not(:disabled), &:focus-visible:not(:disabled) { @include liquid-selected; }
   }
@@ -63,7 +63,7 @@
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger[aria-expanded="true"],
   .planner-select-trigger[aria-expanded="true"], .planner-date-trigger[aria-expanded="true"],
   .search-filters button[aria-pressed="true"], .quick-add-chip.has-value,
-  .task-time-presets button[aria-pressed="true"], .weekday-grid input:checked + label,
+  .task-time-presets button[aria-pressed="true"], #toDoModal .task-note-actions button[aria-pressed="true"], .weekday-grid input:checked + label,
   .task-undo-notice .task-undo-apply {
     @include liquid-selected;
   }

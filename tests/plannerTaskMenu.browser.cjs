@@ -89,6 +89,10 @@ async function imeKeys(field,enter="Enter"){
    }else await focused(note);
    assert.equal(await note.inputValue(),"**First line**\nb");
    const previewButton=modal.getByRole("button",{name:"Preview notes",exact:true}),editButton=modal.getByRole("button",{name:"Edit notes",exact:true});
+   if(mobile){
+    const actions=modal.locator(".task-note-actions button");
+    assert.ok(await actions.evaluateAll(nodes=>nodes.every(el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.width>=44&&r.left>=0&&r.right<=innerWidth;})));
+   }
    await previewButton.click();await modal.locator(".todo-description strong").waitFor();await focused(editButton);
    await editButton.press("Enter");await focused(note);
    await note.fill("");await note.press("Control+Enter");
@@ -98,13 +102,26 @@ async function imeKeys(field,enter="Enter"){
    const addButton=modal.locator(".task-add-subtask"),childDraft=modal.locator("#new-sub-task");
    if(mobile)await addButton.click();
    await childDraft.fill("Discarded new child");await imeKeys(childDraft);assert.equal(await modal.getByText("Discarded new child",{exact:true}).count(),0);await childDraft.press("Escape");
-   if(mobile){await focused(addButton);await childDraft.waitFor({state:"hidden"});}
-   else{await focused(childDraft);assert.equal(await childDraft.inputValue(),"");}
+   if(mobile){
+    await focused(addButton);await childDraft.waitFor({state:"hidden"});
+    // The same trailing button changes to Done when the input is empty.
+    // A touch user can close the field without needing a hardware Escape.
+    await addButton.tap();await focused(childDraft);
+    const done=modal.locator(".new-sub-task").getByRole("button",{name:"Done",exact:true});
+    assert.ok(await done.evaluate(el=>{const r=el.getBoundingClientRect();return r.width>=44&&r.height>=44;}));
+    await done.tap();await childDraft.waitFor({state:"hidden"});await focused(addButton);
+    assert.equal(await modal.locator(".sub-task").count(),0);
+   }else{await focused(childDraft);assert.equal(await childDraft.inputValue(),"");}
    assert.ok(await modal.isVisible());
    if(mobile)await modal.locator(".task-schedule-summary button").click();
    const time=modal.locator("#task-time-field"),picker=modal.locator("#task-time-field-chooser"),
      manual=picker.locator("input"),presets=modal.locator("#task-time-field-presets"),more=modal.locator(".task-time-more");
    await time.click();await picker.waitFor({state:"visible"});
+   if(mobile){
+    for(const control of [manual,picker.locator(".time-footer button")]){
+     const r=await control.boundingBox();assert.ok(r.height>=44&&r.width>=44&&r.x>=0&&r.x+r.width<=321,JSON.stringify(r));
+    }
+   }
    await manual.fill("29:90");await manual.press("Enter");
    await picker.locator('[role="alert"]').waitFor();
    await manual.fill("23:59");await focused(manual);
@@ -159,7 +176,14 @@ async function imeKeys(field,enter="Enter"){
    // expose the exact same local text without closing the task editor.
    if(mobile) await modal.locator(".task-add-subtask").click();
    await modal.locator("#new-sub-task").fill("Clipboard subtask");
-   await modal.locator("#new-sub-task").press("Enter");
+   if(mobile){
+    const action=modal.locator(".new-sub-task").getByRole("button",{name:"Add subtask",exact:true});
+    assert.ok(await childDraft.evaluate(el=>el.getBoundingClientRect().height>=44));
+    await action.tap();await focused(childDraft);
+    assert.equal(await childDraft.inputValue(),"");
+    await modal.locator(".new-sub-task").getByRole("button",{name:"Done",exact:true}).tap();
+    await childDraft.waitFor({state:"hidden"});await focused(addButton);
+   }else await modal.locator("#new-sub-task").press("Enter");
    const clipboardChild=modal.locator(".sub-task").filter({hasText:"Clipboard subtask"});
    const editChild=clipboardChild.getByRole("button",{name:"Edit subtask",exact:true});
    await editChild.focus();await editChild.press("Enter");
@@ -167,6 +191,7 @@ async function imeKeys(field,enter="Enter"){
    await focused(childEditor);await childEditor.fill("Uncommitted IME child");
    await imeKeys(childEditor);await childEditor.press("Escape");
    await clipboardChild.getByText("Clipboard subtask",{exact:true}).waitFor();
+   if(mobile)await addButton.tap();
    await modal.locator("#new-sub-task").fill("Pending clipboard child");
    if(mobile) await modal.locator(".task-note-summary").click();
    await modal.locator("#task-note-field").fill("Private note");
