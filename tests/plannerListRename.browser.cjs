@@ -11,9 +11,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
   await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
   const desktop=page.locator(".desktop-planner"),rail=desktop.locator(".side-bar");
-  // Hold Date steady across distinct user interactions to reproduce a
-  // timestamp collision deterministically without freezing animation timers.
-  await page.clock.setFixedTime(new Date());
   await rail.locator(".rail-new-list").click();
   const editor=desktop.locator(".custom-todo-input:visible");
   await editor.waitFor();await editor.fill("Original List");await editor.press("Enter");await editor.waitFor({state:"hidden"});
@@ -29,16 +26,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await desktop.getByText("Keep me",{exact:true}).count(),0);
   await entry.press("Enter");
   await desktop.getByText("Keep me",{exact:true}).waitFor();
-  const originalId=await header.evaluate(el=>el.closest(".to-do-list-container").id);
-  await rail.locator(".rail-new-list").click();
-  await editor.waitFor();await editor.fill("Same tick list");await editor.press("Enter");await editor.waitFor({state:"hidden"});
-  const second=desktop.locator(".to-do-list-container").filter({has:page.locator(".custom-list-name").getByText("Same tick list",{exact:true})});
-  await second.waitFor();
-  assert.notEqual(await second.getAttribute("id"),originalId);
-  await second.locator(".new-todo-input").fill("Separate task");await second.locator(".new-todo-input").press("Enter");
-  await second.getByText("Separate task",{exact:true}).waitFor();
-  await desktop.getByText("Keep me",{exact:true}).waitFor();
-  assert.equal(await second.getByText("Keep me",{exact:true}).count(),0);
   async function openRename(current){
    const h=desktop.locator(".weekly-to-do-header").filter({hasText:current});
    await h.locator(".list-menu-button").click();await h.locator(".dropdown-menu.show").waitFor();
@@ -95,12 +82,29 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   if(await card.isVisible())await card.click();
   await mobile.locator(".phone-section-title h2").getByText("Final Name",{exact:true}).waitFor();
   await mobile.getByText("Keep me",{exact:true}).waitFor();
+  // Separate the collision regression from the original rename/mobile journey.
+  await page.setViewportSize({width:1440,height:900});
+  await desktop.waitFor();
+  await page.clock.setFixedTime(new Date());
+  async function create(name,task) {
+    await rail.locator(".rail-new-list").click();
+    await editor.waitFor();await editor.fill(name);await editor.press("Enter");await editor.waitFor({state:"hidden"});
+    const list=desktop.locator(".to-do-list-container").filter({has:page.locator(".custom-list-name").getByText(name,{exact:true})});
+    await list.waitFor();
+    await list.locator(".new-todo-input").fill(task);await list.locator(".new-todo-input").press("Enter");
+    await list.getByText(task,{exact:true}).waitFor();
+    return { list, id: await list.getAttribute("id") };
+  }
+  const first=await create("Same tick first","First independent task");
+  const second=await create("Same tick second","Second independent task");
+  assert.notEqual(first.id,second.id);
+  await first.list.getByText("First independent task",{exact:true}).waitFor();
+  assert.equal(await second.list.getByText("First independent task",{exact:true}).count(),0);
+  await page.reload();
+  await first.list.getByText("First independent task",{exact:true}).waitFor();
+  await second.list.getByText("Second independent task",{exact:true}).waitFor();
   const persistedLists=await page.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")));
   assert.equal(new Set(persistedLists.map(list=>list.listId)).size,persistedLists.length);
-  assert.ok(persistedLists.some(list=>list.listName==="Same tick list"));
-  await page.setViewportSize({width:1440,height:900});
-  await desktop.getByText("Separate task",{exact:true}).waitFor();
-  await desktop.getByText("Keep me",{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log("Desktop list rename keyboard, invalid Enter and blur, Escape restoration, long name, preserved tasks, mobile validation and persistence passed.");
   await ctx.close();
