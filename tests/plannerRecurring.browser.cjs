@@ -18,7 +18,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await form.locator("#quick-add-destination").getAttribute("data-selected-value"),"date:");
   await form.locator("#quick-add-title").fill("CustomRepeatTest");
   await form.locator(".quick-add-submit").click();await form.waitFor({state:"hidden"});
-  await mobile.getByRole("button",{name:/CustomRepeatTest/}).click();
+  await mobile.getByRole("button",{name:"Details for CustomRepeatTest",exact:true}).click();
   const modal=page.locator("#toDoModal");
   await modal.waitFor({state:"visible"});
   await modal.locator(".task-title-display").getByText("CustomRepeatTest",{exact:true}).waitFor();
