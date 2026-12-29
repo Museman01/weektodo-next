@@ -126,13 +126,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await card.evaluate(el=>window.scrollTo({top:el.getBoundingClientRect().top+scrollY-220,behavior:"instant"}));
   const toggle=mobile.locator(".phone-dock-toggle");
   if(await toggle.getAttribute("aria-expanded")==="true")await toggle.click();
+  // Allow the browser to settle the programmatic index scroll and dock state.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const Y=await page.evaluate(()=>scrollY),offset=(await card.boundingBox()).y;
   assert.ok(Y>200,"the index should have meaningful scroll");
   await card.tap();await heading.getByText("Navigation list 7",{exact:true}).waitFor();
   await page.waitForFunction(()=>scrollY===0&&document.activeElement?.tagName==="H2");
   await mobile.locator(".phone-section-title .bi-arrow-left").tap();
   await page.waitForFunction(el=>document.activeElement===el,await card.elementHandle());
-  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-Y)<=2,"index should return to previous scroll");
+  const restoredY=await page.evaluate(()=>scrollY),restoredOffset=(await card.boundingBox()).y;
+  assert.ok(Math.abs(restoredY-Y)<=2,JSON.stringify({message:"index should return to previous scroll",Y,restoredY,offset,restoredOffset}));
   assert.ok(Math.abs((await card.boundingBox()).y-offset)<=2,"same list remains at same screen position");
   assert.equal(await toggle.getAttribute("aria-expanded"),"false");
   await card.press("Enter");await heading.getByText("Navigation list 7",{exact:true}).waitFor();
