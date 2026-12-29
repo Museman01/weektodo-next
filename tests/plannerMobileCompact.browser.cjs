@@ -29,7 +29,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       addLeft:box(".phone-add").left, navRight:box(".phone-navigation").right, width:innerWidth};
    });
    console.log("Compact portrait",width,JSON.stringify(m));
-   assert.ok(m.top<=54&&m.title<=38&&m.summary<=58&&m.row<=55&&m.detail>=44&&m.check>=44&&m.dock<=72&&m.visible>=9&&m.add>=44&&m.tab>=44&&m.tabHeight>=44&&m.addLeft>=m.navRight,JSON.stringify(m));
+   assert.ok(m.top<=54&&m.title<=55&&m.summary<=48&&m.title+m.summary<=100&&m.row<=55&&m.detail>=44&&m.check>=44&&m.dock<=72&&m.visible>=9&&m.add>=44&&m.tab>=44&&m.tabHeight>=44&&m.addLeft>=m.navRight,JSON.stringify(m));
+   const appearance=await mobile.evaluate(el=>{
+    const title=el.querySelector(".phone-title h1"),date=el.querySelector(".phone-kicker"),rows=el.querySelectorAll(".phone-task");
+    const check=el.querySelector(".phone-check input[data-completion-index]"),cs=getComputedStyle(check);
+    return {titleSize:parseFloat(getComputedStyle(title).fontSize),dateBelow:date.getBoundingClientRect().top>=title.getBoundingClientRect().bottom-1,
+      circular:parseFloat(cs.borderRadius)>=50,custom:cs.appearance==="none",gap:parseFloat(getComputedStyle(el.querySelector(".phone-task-list")).rowGap),
+      rowRadius:getComputedStyle(rows[1]).borderRadius};
+   });
+   assert.ok(appearance.titleSize>=28&&appearance.dateBelow&&appearance.circular&&appearance.custom,JSON.stringify(appearance));
+   // The standard theme groups list rows; glass deliberately remains translucent.
+   if(await page.locator("#app-container").getAttribute("data-background-family")!=="glass") assert.ok(appearance.gap===0&&appearance.rowRadius==="0px",JSON.stringify(appearance));
    await tabs.nth(1).click();
    const week=await mobile.locator(".phone-week").evaluate(el=>({height:el.getBoundingClientRect().height,targets:[...el.querySelectorAll(".phone-week-grid button")].map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height}))}));
    console.log("Compact week",width,JSON.stringify(week));assert.ok(week.height<=155&&week.targets.every(t=>t.w>=43.8&&t.h>=44),JSON.stringify(week));
