@@ -173,6 +173,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     assert.equal(await destination.locator("span").textContent(),"ContextListUnique");
     await titleInput.focus();await titleInput.dispatchEvent("compositionstart",{data:""});
     await titleInput.press("Enter");
+    await titleInput.press("Control+Enter");
     assert.equal(await titleInput.inputValue(),"Sequential list two");
     assert.equal(await form.isVisible(),true);
     await titleInput.dispatchEvent("compositionend",{data:""});
