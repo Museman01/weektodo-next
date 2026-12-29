@@ -46,7 +46,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      await mobile.getByText(title,{exact:true}).waitFor();
    }
    async function open(title) {
-     await mobile.getByRole("button",{name:new RegExp(title)}).click();
+     await mobile.getByRole("button",{name:"Details for "+title,exact:true}).click();
      await modal.locator(".task-title-display").getByText(title,{exact:true}).waitFor();
      await page.waitForFunction(()=>document.querySelector("#toDoModal")?.contains(document.activeElement));
      await modal.locator("#btnTaskOptionMenu").click();
