@@ -107,6 +107,13 @@
           <div id="task-schedule-content" v-if="!narrowTask || scheduleOpen" class="task-disclosure">
           <div>
           <div class="task-schedule-content">
+          <div v-if="narrowTask && (showCal || showingCalendar) && !todo.repeatingEvent" class="task-quick-dates" role="group" :aria-label="$t('todoDetails.quickDates')">
+            <button v-for="offset in [0, 1]" :key="offset" type="button" class="task-editor-action task-quick-date"
+              :aria-disabled="movingTask || actionPending || relativeTaskDate(offset) === todo.listId"
+              @click="moveToRelativeDate(offset)">
+              {{ $t(offset === 0 ? 'todoDetails.moveToday' : 'todoDetails.moveTomorrow') }}
+            </button>
+          </div>
           <div class="todo-list-selector">
             <planner-select v-if="destinationChoices.length > 1 || !showingCalendar"
               id="task-destination" class="task-destination-picker"
@@ -907,6 +914,11 @@ export default {
       this.showingCalendar = false;
       this.pickedCList = id;
     },
+    relativeTaskDate(offset) { return moment().add(offset, "day").format("YYYYMMDD"); },
+    moveToRelativeDate(offset) {
+      if (!(this.showCal || this.showingCalendar) || this.todo.repeatingEvent || this.movingTask || this.actionPending) return;
+      return this.moveToTodoList(this.relativeTaskDate(offset));
+    },
     async moveToTodoList(newListId) {
       const task = this.todo;
       const oldId = task?.listId;
@@ -1509,6 +1521,10 @@ export default {
 @media (pointer: coarse) { #toDoModal .task-editor-action { min-height: 44px; min-width: 44px; } }
 
 #toDoModal .task-schedule-content { padding-block: 10px 0; }
+#toDoModal .task-quick-dates { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+#toDoModal .task-quick-date { min-height: 44px; flex: 1 1 0; border-color: var(--week-line, #9aa7b5); font-size: 13px; }
+#toDoModal .task-quick-date[aria-disabled="true"] { opacity: .5; cursor: default; }
+#toDoModal .task-quick-date[aria-disabled="true"]:hover { background: transparent; }
 #toDoModal .task-extra-panel {
   padding: 5px 12px 12px; margin-block: 0 10px; border-radius: 14px;
   background: var(--week-raised, rgba(128,128,128,.10));

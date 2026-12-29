@@ -457,6 +457,9 @@
     "showAll": "Show All"
   },
   "todoDetails": {
+    "quickDates": "Quick schedule",
+    "moveToday": "Move to today",
+    "moveTomorrow": "Move to tomorrow",
     "destination": "Move to",
     "calendarDestination": "Calendar date",
     "noColor": "No color",
