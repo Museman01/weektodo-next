@@ -1,6 +1,6 @@
 <template>
   <slot name="entry" :can-start="enabled && !active && tasks.some(eligible)" :begin="begin" />
-  <div v-if="enabled && (active || (!menuEntry && tasks.some(eligible)))" class="batch-controls" @keydown.esc.stop="cancel">
+  <div v-if="enabled && (active || (!menuEntry && tasks.some(eligible)))" class="batch-controls" :class="{ 'batch-controls-active': active }" @keydown.esc.stop="cancel">
     <button v-if="!active" ref="start" type="button" class="batch-button batch-start" @click="begin"><i class="bi-check2-square" aria-hidden="true"></i>{{ $t("batch.select") }}</button>
     <form v-else class="batch-form app-state-in" @submit.prevent="move">
       <div class="batch-selection-tools">
@@ -30,7 +30,7 @@ import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
 
 export default {
   components: { plannerDateField },
-  props: { id: String, tasks: { type: Array, required: true }, enabled: Boolean, menuEntry: Boolean },
+  props: { id: String, tasks: { type: Array, required: true }, enabled: Boolean, menuEntry: Boolean, mobile: Boolean },
   emits: ["return-focus"],
   data: () => ({ active: false, selected: [], date: "", pending: false, error: false, press: null, suppressClick: null }),
   computed: {
@@ -63,7 +63,7 @@ export default {
             !this.tasks.includes(task) || !this.eligible(task)) return;
         this.suppressClick = target;
         // Opening the toolbar during a touch must not scroll to its first button.
-        this.begin(false);
+        this.begin(false, target);
         this.toggle(task);
       }, 500);
       this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, timer };
@@ -111,7 +111,8 @@ export default {
     },
     eligible(task) { return task.repeatingEvent == null; },
     pickNextMonday() { this.date = moment(this.id, "YYYYMMDD").startOf("isoWeek").add(1, "week").format("YYYY-MM-DD"); },
-    begin(focus = true) {
+    begin(focus = true, origin = null) {
+      this.mobilePressOrigin = this.mobile && origin ? origin : null;
       this.active = true;
       this.date = moment(this.id, "YYYYMMDD").add(1, "day").format("YYYY-MM-DD");
       if (focus === false) return;
@@ -120,17 +121,49 @@ export default {
         else this.$refs.dateInput?.focus();
       });
     },
-    returnFocus() {
+    mobileReturnAnchor() {
+      if (!this.mobilePressOrigin) return null;
+      const section = this.mobilePressOrigin.closest(".phone-tasks") || document.querySelector(".phone-tasks");
+      if (section?.dataset.taskListId !== this.id) return null;
+      const toolbar = section.querySelector(".batch-controls-active");
+      const top = Math.max(0, toolbar?.getBoundingClientRect().bottom || 0);
+      const bottom = section.closest(".phone-planner")?.querySelector(".phone-bottom")?.getBoundingClientRect().top ?? innerHeight;
+      const rows = [...section.querySelectorAll(".phone-task-detail")].filter(row => {
+        const rect = row.getBoundingClientRect();
+        return row.isConnected && !row.disabled && !row.closest("[inert], details:not([open])") && rect.top >= top && rect.bottom <= bottom;
+      });
+      const target = rows.includes(this.mobilePressOrigin) ? this.mobilePressOrigin : rows[0];
+      return target ? { target, top: target.getBoundingClientRect().top, id: this.id } : { id: this.id };
+    },
+    returnFocus(anchor = null) {
       this.$nextTick(() => {
         if (this.menuEntry) this.$emit("return-focus");
-        else this.$refs.start?.focus();
+        else if (this.mobile && anchor && this.id === anchor.id) {
+          const section = document.querySelector(".phone-tasks");
+          if (section?.dataset.taskListId !== anchor.id) return;
+          const target = anchor.target;
+          if (target?.isConnected && !target.disabled && !target.closest("[inert], details:not([open])") && target.getClientRects().length) {
+            // Removing the expanded toolbar must not send a long-list user
+            // to Select tasks at the top of the page.
+            window.scrollTo({ top: window.scrollY + target.getBoundingClientRect().top - anchor.top, behavior: "instant" });
+            target.focus({ preventScroll: true });
+          } else {
+            const bottom = document.querySelector(".phone-bottom")?.getBoundingClientRect().top ?? innerHeight;
+            const visible = [...section.querySelectorAll(".phone-task-detail")].find(row => {
+              const rect = row.getBoundingClientRect();
+              return !row.disabled && !row.closest("[inert], details:not([open])") && rect.top >= 0 && rect.bottom <= bottom && row.getClientRects().length;
+            });
+            (visible || section.querySelector(".phone-section-title h2"))?.focus({ preventScroll: true });
+          }
+        } else this.$refs.start?.focus();
       });
     },
-    reset() { this.pressEnd(); this.suppressClick = null; this.active = false; this.selected = []; this.error = false; },
+    reset() { this.pressEnd(); this.suppressClick = null; this.mobilePressOrigin = null; this.active = false; this.selected = []; this.error = false; },
     cancel() {
       if (this.pending) return;
+      const anchor = this.mobileReturnAnchor();
       this.reset();
-      this.returnFocus();
+      this.returnFocus(anchor);
     },
     selectAllPending() {
       if (this.pending || !this.canSelectPending) return;
@@ -158,6 +191,7 @@ export default {
       this.error = false;
       try {
         const result = await repository.moveBatch(this.id, this.date.replaceAll("-", ""), this.indexes, JSON.stringify(this.tasks));
+        const anchor = this.mobileReturnAnchor();
         this.apply(result.changes);
         taskUndo.value = { label: "batch.moved", restore: async () => {
           const restored = await repository.undoBatch(result.undo);
@@ -165,7 +199,7 @@ export default {
           return true;
         } };
         this.reset();
-        this.returnFocus();
+        this.returnFocus(anchor);
       } catch {
         this.error = true;
       } finally {

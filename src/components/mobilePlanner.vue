@@ -93,7 +93,7 @@
         <button class="phone-new-list" type="button" @click="openComposer('list')"><i class="bi-plus-lg" aria-hidden="true"></i> {{ $t('phone.newList') }}</button>
       </div>
 
-      <section v-else :key="activeId || 'tasks'" class="phone-tasks" :data-task-list-id="activeId" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="exitTaskSort">
+      <section v-else :key="activeId || 'tasks'" class="phone-tasks" :data-task-list-id="activeId" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="escapeTaskMode">
         <div class="phone-section-title">
           <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
           <div class="phone-section-heading">
@@ -121,7 +121,7 @@
           <i class="bi-check2-square" aria-hidden="true"></i>
           <strong>{{ $t('phone.empty') }}</strong><span>{{ $t('phone.emptyHint') }}</span>
         </div>
-        <task-batch-selection v-else :id="activeId" :tasks="tasksFor(activeId)" :enabled="!quickActionPending && (view === 'week' || view === 'today')"
+        <task-batch-selection v-else ref="batchSelection" mobile :id="activeId" :tasks="tasksFor(activeId)" :enabled="!quickActionPending && (view === 'week' || view === 'today')"
           v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
           <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
             <li v-for="row in sortingTasks ? sortableRows : openRows" :key="row.key" class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
@@ -1005,6 +1005,13 @@ export default {
           this.$el.querySelector(`[data-sort-index="${moved.index}"][data-sort-direction="${direction}"]`)?.focus({ preventScroll: true });
         }
       } catch { if (this.activeId === id) this.sortError = true; } finally { this.sortPending = false; }
+    },
+    escapeTaskMode(event) {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (this.$refs.batchSelection?.active) {
+        event.preventDefault();
+        this.$refs.batchSelection.cancel();
+      } else this.exitTaskSort();
     },
     showTask(row, origin) {
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: row.task, index: row.index });

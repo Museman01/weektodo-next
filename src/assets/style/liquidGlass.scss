@@ -148,7 +148,8 @@
    sheet shape/design. Use backdrop blur, not element opacity, so foreground
    text and icons remain sharp even when task rows are visible behind a sheet. */
 #app-container[data-week-background][data-background-family="glass"] {
-  .quick-add, .global-search, .phone-composer, .list-clipboard-dialog, .app-date-dialog, .sync-confirm-dialog {
+  .quick-add, .global-search, .phone-composer, .list-clipboard-dialog, .app-date-dialog, .sync-confirm-dialog,
+  .phone-planner .batch-controls-active {
     @include liquid-panel;
     -webkit-backdrop-filter: var(--liquid-floating-filter);
     backdrop-filter: var(--liquid-floating-filter);

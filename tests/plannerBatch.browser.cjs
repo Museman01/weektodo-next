@@ -169,6 +169,51 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await page.reload();await mobile.getByText("BatchFirst",{exact:true}).waitFor();
     assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
     console.log("320px mobile task swipe reveals explicit actions, vertical/multitouch cancel, keyboard menu/Escape, delete failure/retry, move and Undo verified.");
+    // Reproduce batch-selection friction near the bottom of a long phone
+    // list: the selection controls must never require a trip to the top.
+    await page.setViewportSize({width:320,height:560});
+    await mobile.locator(".phone-add").tap();
+    for(let i=0;i<22;i++){
+      await form.locator("#quick-add-title").fill("Long batch "+i);
+      if(i<21){
+        await form.locator(".quick-add-continue").tap();
+        await page.waitForFunction(()=>document.querySelector("#quick-add-title").value==="");
+      }else await form.locator(".quick-add-submit").tap();
+    }
+    await form.waitFor({state:"hidden"});
+    const longRow=n=>mobile.locator(".phone-task-detail").filter({has:page.getByText("Long batch "+n,{exact:true})});
+    const hold=async target=>{
+      await target.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-280));
+      await page.waitForFunction(()=>window.scrollY>400);
+      const rect=await target.boundingBox();
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:rect.x+rect.width/2,y:rect.y+rect.height/2}]});
+      await batch.waitFor({state:"visible"});
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    };
+    const toolbar=mobile.locator(".batch-controls-active");
+    const checkToolbar=async()=>{
+      const bounds=await toolbar.boundingBox();
+      assert.ok(bounds.y>=0&&bounds.y<=10&&bounds.y+bounds.height<230,JSON.stringify(bounds));
+      const controls=await toolbar.locator("button:not(.date-field-close):not(.date-field-done)").evaluateAll(els=>els.filter(el=>el.getClientRects().length).map(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height,left:r.left,right:r.right}}));
+      assert.ok(controls.every(r=>r.h>=44&&r.left>=0&&r.right<=320),JSON.stringify(controls));
+      assert.equal(await count.textContent(),"1 selected");
+    };
+    await hold(longRow(15));await checkToolbar();
+    await page.evaluate(()=>scrollBy(0,100));
+    await checkToolbar();
+    await longRow(17).evaluate(el=>el.focus({preventScroll:true}));
+    await page.keyboard.press("Escape");
+    await batch.waitFor({state:"hidden"});
+    assert.ok(await page.evaluate(()=>scrollY)>400,"selection cancellation must preserve the reading area");
+    assert.ok(await page.evaluate(()=>document.activeElement?.classList.contains("phone-task-detail")));
+    await hold(longRow(14));await checkToolbar();
+    await batch.getByRole("button",{name:"Next Monday"}).tap();
+    await batch.getByRole("button",{name:"Reschedule"}).tap();
+    await longRow(14).waitFor({state:"detached"});await undo.waitFor({state:"visible"});
+    assert.ok(await page.evaluate(()=>scrollY)>400,"batch move must not jump to the top");
+    await undo.tap();await longRow(14).waitFor({state:"visible"});
+    await page.reload();await longRow(14).waitFor({state:"visible"});assert.equal(await longRow(14).count(),1);
+    console.log("Long 320x560 phone list: sticky batch controls stay reachable after hold/scroll, Escape and reschedule keep reading area, Undo persists.");
     assert.deepEqual(errors,[]);
     console.log("320px batch selection, partial deselection, cancel focus, reschedule excluding completed and undo passed.");
     await context.close();
