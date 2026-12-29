@@ -26,7 +26,7 @@ WeekToDo Next is a static web app. You can host it on a small Linux server witho
 On your server, install `curl` and `unzip`, then download and verify the web package from [Releases](https://github.com/Museman01/weektodo-next/releases/latest). Change `VERSION` to the version you want to run.
 
 ```sh
-VERSION=v2.6.0
+VERSION=v2.6.1
 PACKAGE="weektodo-next-${VERSION}-web.zip"
 BASE="https://github.com/Museman01/weektodo-next/releases/download/${VERSION}"
 
@@ -73,17 +73,17 @@ For example, a [Caddy](https://caddyserver.com/docs/quick-starts/static-files) s
 
 ```caddyfile
 tasks.example.com {
-    root * /srv/weektodo-next/v2.6.0
+    root * /srv/weektodo-next/v2.6.1
     encode gzip
     file_server
 }
 ```
 
-For either option, replace `tasks.example.com` with your own domain, point its DNS records at your server, and enable HTTPS. If using Caddy as a system service, add the corresponding block to `/etc/caddy/Caddyfile`, then run `sudo systemctl reload caddy`. Caddy can handle certificates automatically when ports 80 and 443 are reachable. Open your domain in a browser to start planning; HTTPS also enables installation and offline use in supported browsers.
+For either option, replace `tasks.example.com` with your own domain, point its DNS records at your server, and enable HTTPS. Use the root of a dedicated domain or subdomain, not a folder such as `/tasks/`. If using Caddy as a system service, add the corresponding block to `/etc/caddy/Caddyfile`, then run `sudo systemctl reload caddy`. Caddy can handle certificates automatically when ports 80 and 443 are reachable. Open your domain in a browser to start planning; HTTPS also enables installation and offline use in supported browsers.
 
 ### Updates and data
 
-- Before updating, export a backup from **Settings → Data**. Download and verify the new release in a new directory, then recreate the Docker container with the new directory mounted or point your web server to it. Keep the same website address.
+- Before updating, export a backup from **Settings → Data**. Download and verify the new release in a new directory, then recreate the Docker container with the new directory mounted or point your web server to it. Keep the same website address. If the previous version still appears, allow the update to finish downloading, close every tab and installed app window for the site, then reopen it online. Do not clear site data.
 - Tasks and preferences are saved in each browser by default, not on the hosting server. To sync tasks across devices, connect your own [WebDAV server](WEBDAV.md) in Settings. Export and restore a backup when moving to another domain.
 
 ## Credits

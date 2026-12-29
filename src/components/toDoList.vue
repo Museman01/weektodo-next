@@ -19,7 +19,7 @@
               <input type="checkbox" :checked="selected.includes(toDo)" :disabled="pending"
                 :aria-label="$t('batch.pick', { task: toDo.text })" @change="toggle(toDo)" />
             </label>
-            <div class="drop-zone" @drop="onDrop($event, id, index)" @dragover.prevent @dragenter.prevent>
+            <div class="drop-zone" @drop="onDrop($event, id, toDo)" @dragover.prevent @dragenter.prevent>
               <to-do-item :to-do="toDo" :index="index" :to-do-list-id="id"></to-do-item>
             </div>
           </li>
@@ -32,7 +32,8 @@
       <div class="todo-item-container task-pill task-pill--entry" @focusout="submitEntryOnExit" @click.self="$refs.newToDoInput.focus()">
         <i class="bi-plus-lg task-entry-icon" aria-hidden="true"></i>
         <input class="todo-input new-todo-input" type="text" :aria-label="$t('pwa.addTask')" :placeholder="$t('pwa.addTask')" ref="newToDoInput" v-model="newToDo.text"
-          @keydown.enter="submitEntry" @keyup.esc="cancelAdd()" />
+          @keydown.enter="submitEntry" @keydown.esc="cancelEntry"
+          @compositionstart="entryComposing = true" @compositionend="entryComposing = false" @blur="entryComposing = false" />
         <button v-if="newToDo.text.trim()" class="task-entry-details" type="button"
           :aria-label="$t('todoDetails.addWithDetails')" :title="$t('todoDetails.addWithDetails')"
           @click="addToDo(true)"><i class="bi-sliders" aria-hidden="true"></i></button>
@@ -52,6 +53,7 @@ import taskBatchSelection from "./taskBatchSelection.vue";
 import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
 import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
+import { reuseUnchangedTaskRows, reuseRowsAfterAppend } from "../helpers/taskUndoPlan.mjs";
 import listHeader from "./listHeader";
 import notifications from "../helpers/notifications";
 import repeatingEventHelper from "../helpers/repeatingEvents.js";
@@ -80,6 +82,7 @@ export default {
       fakeItemsDragHover: false,
       loading: false,
       entryError: false,
+      entryComposing: false,
       movingTask: false,
       moveError: false,
     };
@@ -110,10 +113,18 @@ export default {
       if (!this.itemKeys.has(task)) this.itemKeys.set(task, Symbol());
       return this.itemKeys.get(task);
     },
+    composingEntry(event) { return this.entryComposing || event.isComposing || event.keyCode === 229; },
     submitEntry(event) {
-      if (event.isComposing) return;
       event.preventDefault();
+      if (this.composingEntry(event)) { event.stopPropagation(); return; }
       this.addToDo(event.shiftKey);
+    },
+    cancelEntry(event) {
+      if (this.composingEntry(event)) { event.preventDefault(); event.stopPropagation(); return; }
+      if (!this.newToDo.text) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancelAdd();
     },
     submitEntryOnExit(event) {
       if (!event.currentTarget.contains(event.relatedTarget)) this.addToDo();
@@ -137,7 +148,7 @@ export default {
         this.entryError = true;
         return;
       }
-      this.$store.commit("loadTodoLists", { todoListId: id, todoList: saved.list });
+      this.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[id], saved) });
       notifications.refreshDayNotifications(this, id);
       microFeedback(this.$refs.newToDoInput?.parentElement);
       const task = this.$store.getters.todoLists[id][saved.index];
@@ -152,14 +163,14 @@ export default {
     moments: function (date) {
       return moment(date);
     },
-    onDrop(event, destination, index) {
-      this.moveDroppedTask(event, destination, index);
+    onDrop(event, destination, anchor) {
+      this.moveDroppedTask(event, destination, anchor);
     },
     onDropAtEnd(event, destination) {
       this.moveDroppedTask(event, destination);
       this.fakeItemsDragHover = false;
     },
-    async moveDroppedTask(event, destination, newIndex) {
+    async moveDroppedTask(event, destination, anchor) {
       const lists = this.$store.getters.todoLists;
       const drag = event.dataTransfer.getData("item");
       const dragIndex = event.dataTransfer.getData("index");
@@ -168,20 +179,20 @@ export default {
       try { snapshot = JSON.parse(drag); } catch { return; }
       const source = snapshot?.listId;
       const fromIndex = Number(dragIndex);
-      if (!Number.isInteger(fromIndex) || fromIndex < 0 || !lists[destination]) return;
+      if (!Number.isInteger(fromIndex) || fromIndex < 0 || !lists[destination] || this.movingTask) return;
+      const newIndex = anchor == null ? null : lists[destination].indexOf(anchor);
+      if (newIndex === -1) return;
       const before = taskPosition(lists[source], fromIndex);
       if (!before || JSON.stringify(before.task) !== JSON.stringify(snapshot)) return;
       if (source === destination && (newIndex === fromIndex ||
           (newIndex == null && fromIndex === lists[source].length - 1))) return;
-      const task = before.task;
       if (source !== destination) {
-        if (this.movingTask) return;
         this.movingTask = true;
         this.moveError = false;
         try {
           const moved = await toDoListRepository.move(source, destination, before, {
             sourceSignature: JSON.stringify(lists[source]),
-            anchor: newIndex == null ? undefined : lists[destination][newIndex],
+            anchor,
             reorder: this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
           });
           this.$store.commit("loadTodoLists", { todoListId: source, todoList: moved.source });
@@ -192,17 +203,25 @@ export default {
         } catch { this.moveError = true; } finally { this.movingTask = false; }
         return;
       }
-      lists[source].splice(fromIndex, 1);
-      const dest = lists[destination];
-      const index = newIndex == null ? dest.length : Math.min(newIndex, dest.length);
-      dest.splice(index, 0, task);
-      if (this.$store.getters.config.autoReorderTasks) tasksHelper.reorderTasksList(dest);
-      this.updateTodoList(destination, dest);
-      offerTaskUndo(this, "moved", before, source, destination, task);
-    },
-    updateTodoList: function (todoListId, TodoList) {
-      notifications.refreshDayNotifications(this, todoListId);
-      toDoListRepository.update(todoListId, TodoList);
+      this.movingTask = true;
+      this.moveError = false;
+      try {
+        const sourceSignature = JSON.stringify(lists[source]);
+        const moved = await toDoListRepository.reorderTask(source, before, {
+          sourceSignature, anchor: anchor == null ? undefined : JSON.parse(JSON.stringify(anchor)), anchorIndex: newIndex,
+          afterAnchor: newIndex != null && fromIndex < newIndex,
+          reorder: this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
+        });
+        const merged = reuseUnchangedTaskRows(lists[source], moved.list);
+        // Exact selected row is known after commit, including identical tasks.
+        if (lists[source].includes(before.task) && JSON.stringify(before.task) === JSON.stringify(moved.list[moved.index])) merged[moved.index] = before.task;
+        this.$store.commit("loadTodoLists", { todoListId: source, todoList: merged });
+        const current = lists[source];
+        const undoBefore = { ...moved.before, task: current[moved.index],
+          previous: current[moved.previousIndex], next: current[moved.nextIndex] };
+        notifications.refreshDayNotifications(this, source);
+        offerTaskUndo(this, "moved", undoBefore, source, destination, current[moved.index]);
+      } catch { this.moveError = true; } finally { this.movingTask = false; }
     },
     setTodoListHeight: function () {
       if (this.showCustomList) {

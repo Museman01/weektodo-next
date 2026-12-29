@@ -58,8 +58,37 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       await completed.waitFor({state:"detached"});
       await focusEquals(mobile.locator(".phone-tasks > .phone-task-list").getByRole("checkbox",{name:doneOrder[2],exact:true}));
       assert.equal(await pending.count(),3);
+      const id=await page.evaluate(()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("");});
+      const latest=async()=>page.evaluate(id=>new Promise((resolve,reject)=>{
+       const request=indexedDB.open("weekToDo",4);request.onerror=()=>reject(request.error);
+       request.onsuccess=()=>{const db=request.result,q=db.transaction("todo_lists").objectStore("todo_lists").get(id);
+         q.onsuccess=()=>{db.close();resolve(q.result)};q.onerror=()=>{db.close();reject(q.error)};
+       }
+      }),id);
+      for(let i=0;i<30;i++){if((await latest())?.every(t=>!t.checked))break;await page.waitForTimeout(50);}
+      assert.ok((await latest()).every(t=>!t.checked));
+      await page.evaluate(id=>new Promise((resolve,reject)=>{
+        const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+          tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};q.onsuccess=()=>{const list=q.result;list.push({text:"Unseen completion addition",listId:id,checked:false,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
+        };
+      }),id);
+      await mobile.getByRole("checkbox",{name:order[0],exact:true}).focus();await page.keyboard.press("Space");
+      await mobile.getByText("Unseen completion addition",{exact:true}).waitFor();
+      let stored=await latest();assert.equal(stored.length,4);assert.ok(stored.find(t=>t.text==="CompletionFirst"&&t.checked)||stored.find(t=>order[0].includes(t.text)&&t.checked));
+      // A remotely edited target cannot be overwritten by the stale check.
+      const staleName="Unseen completion addition";
+      await page.evaluate(({id,staleName})=>new Promise((resolve,reject)=>{
+        const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+          tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};q.onsuccess=()=>{const list=q.result;list.find(t=>t.text===staleName).text="Remotely changed completion";store.put(list,id);};
+        };
+      }),{id,staleName});
+      const stale=mobile.getByRole("checkbox",{name:new RegExp(staleName)});
+      await stale.focus();await page.keyboard.press("Space");await page.locator("#taskCompletionSaveError.show").waitFor();
+      await stale.waitFor({state:"visible"});assert.equal(await stale.isChecked(),false);
+      stored=await latest();assert.equal(stored.find(t=>t.text==="Remotely changed completion").checked,false);
+      await page.reload();await mobile.getByText("Remotely changed completion",{exact:true}).waitFor();
       assert.deepEqual(errors,[]);
-      console.log("Mobile continuous keyboard completion/reopen and persistent disclosure passed ("+reducedMotion+").");
+      console.log("Mobile continuous keyboard completion/reopen, cross-tab addition, stale-check rollback and persistent disclosure passed ("+reducedMotion+").");
       await context.close();
     }
   } finally {await browser.close()}

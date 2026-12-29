@@ -107,11 +107,11 @@ async function push(connection, secret, local, remote) {
 async function installRemote(local, remote) {
   const check = await localSnapshot();
   if (check.digest !== local.digest) throw error("changed");
-  const parsed = decodeSnapshot(remote.snapshot, JSON.parse(check.backup.config || "{}"), rrulestr);
+  const parsed = decodeSnapshot(remote.snapshot, {}, rrulestr);
   const expected = canonicalSnapshot(check.snapshot);
   await withDb((db) => restoreBackup(db, profileStorage, parsed, (current) => {
     if (canonicalSnapshot(taskSnapshot(current)) !== expected) throw error("changed");
-  }));
+  }, { preserveConfig: true }));
 }
 function connectionFrom(address, account) {
   return { address, account: account.trim(), endpoint: syncEndpoint(address, window.location.hostname) };
@@ -140,7 +140,7 @@ export function hasSyncBaseline(address, account = "") {
 // Serialize manual / automatic sync and review acceptance for this origin.
 // Where Web Locks are unavailable, still prevent overlapping calls in this tab.
 let syncing = false;
-async function withSyncLock(operation) {
+export async function withSyncLock(operation) {
   if (syncing) throw error("syncBusy");
   syncing = true;
   try {

@@ -181,6 +181,7 @@
         @subTextClick="downloadNewVersion"
       ></toast-message>
 
+      <toast-message id="taskCompletionSaveError" :text="$t('phone.saveError')"></toast-message>
       <toast-message v-if="isDesktop" id="copiedAddress" :text="$t('donate.copiedAddres')"></toast-message>
     </div>
   </div>
@@ -233,6 +234,7 @@ import taskUndoNotice from "./components/taskUndoNotice.vue";
 import quickAdd from "./components/quickAdd.vue";
 import globalSearch from "./components/globalSearch.vue";
 import { findSearchTaskIndex, isSearchDay, plannerShortcut } from "./helpers/globalSearch.mjs";
+import { reuseRowsAfterAppend } from "./helpers/taskUndoPlan.mjs";
 import { inboxId, quickCaptureTask, withInbox } from "./helpers/quickCapture.mjs";
 
 export default {
@@ -475,14 +477,14 @@ export default {
           destination = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" })
             .format(moment(task.listId, "YYYYMMDD", true).toDate());
         }
-        const { list } = await toDoListRepository.append(task.listId, task,
+        const saved = await toDoListRepository.append(task.listId, task,
           this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined);
         const custom = this.$store.getters.cTodoListIds;
         if (task.listId === inboxId && !custom.some((item) => item.listId === inboxId)) {
           // Keep the reactive array used by both planners; its indexes are used by list headers.
           custom.unshift({ listId: inboxId, listName: destination });
         }
-        this.$store.commit("loadTodoLists", { todoListId: task.listId, todoList: list });
+        this.$store.commit("loadTodoLists", { todoListId: task.listId, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[task.listId], saved) });
         notifications.refreshDayNotifications(this, task.listId);
         this.quickAddVisible = false;
         clearTimeout(this.quickAddFeedbackTimer);

@@ -88,7 +88,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   });
   let paint=await alpha();assert.ok(paint.alpha>=225&&paint.alpha<255,JSON.stringify(paint));assert.match(paint.blur,/blur\(24px\)/);assert.ok(paint.wash.includes("gradient"));
   const child=active.locator(".sub-task").filter({hasText:"Child one"}).locator("input");
+  const hoverListId=(await today.getAttribute("id")).slice(4);
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+      q.onsuccess=()=>{const rows=q.result;rows.push({...rows[0],text:"Unseen before hover child",checked:false,subTaskList:[],time:null});store.put(rows,id);};
+    };
+  }),hoverListId);
   await child.click();assert.equal(await child.isChecked(),true);
+  await today.getByText("Unseen before hover child",{exact:true}).waitFor();
   paint=await alpha();assert.ok(paint.alpha>=225&&paint.alpha<255,JSON.stringify(paint));assert.match(paint.blur,/blur\(24px\)/);
   // Native labels and stable object keys: a keyboard completion advances to
   // the next unfinished task, not a reused index after completed rows move.
@@ -167,25 +176,31 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.mouse.move(secondTitle.x+8,secondTitle.y+secondTitle.height/2);
   await active.waitFor({state:"visible"});
   await page.mouse.wheel(0,60);await active.waitFor({state:"hidden"});
+  const completionList=(await today.getAttribute("id")).slice(4);
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};q.onsuccess=()=>{const list=q.result;list.push({text:"Other tab before desktop completion",listId:id,checked:false,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
+    };
+  }),completionList);
   await page.mouse.down();await page.mouse.up();
   await page.waitForFunction(el=>el.getAttribute("aria-pressed")==="true",await secondRow.locator(".inline-task-check").elementHandle());
   assert.equal(await modal.isVisible(),false);
+  await today.getByText("Other tab before desktop completion",{exact:true}).waitFor();
   await page.waitForFunction(()=>!document.querySelector("#todo-item-active").classList.contains("scrolling"));
   await page.mouse.move(15,15);
-  // Background insertion returns a replacement list. A previously rendered
-  // hover card must disappear or rebind to fresh subtask objects. Browsers
-  // may emit mouseenter on the new row underneath a stationary pointer.
+  // An unrelated append must retain the existing row and avoid ghosting.
+  // The existing hover remains valid, or can dismiss when the pointer leaves.
   await item.scrollIntoViewIfNeeded();
   const oldTitle=await item.locator(".task-title-ink").boundingBox();
   await page.mouse.move(oldTitle.x+Math.min(8,oldTitle.width/2),oldTitle.y+Math.min(8,oldTitle.height/2));
   await active.waitFor({state:"visible"});
-  const staleKey=await active.locator(".sub-task").filter({hasText:"Child one"}).locator("input").getAttribute("id");
+  const existingRow=await item.elementHandle();
+  const stableKey=await active.locator(".sub-task").filter({hasText:"Child one"}).locator("input").getAttribute("id");
   await entry.fill("Background replacement");await entry.press("Enter");
   await today.getByText("Background replacement",{exact:true}).waitFor();
-  await page.waitForFunction(key=>{
-   const overlay=document.querySelector("#todo-item-active");
-   return getComputedStyle(overlay).display==="none"||!overlay.querySelector("#"+key);
-  },staleKey);
+  assert.equal(await item.count(),1,"unrelated append must not create duplicate cards");
+  assert.ok(await existingRow.evaluate(el=>el.isConnected));
+  if(await active.isVisible())assert.equal(await active.locator(".sub-task").filter({hasText:"Child one"}).locator("input").getAttribute("id"),stableKey);
   await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
   await page.waitForFunction(()=>!document.querySelector(".week-row-leave-active"));
   await item.scrollIntoViewIfNeeded();
@@ -194,13 +209,147 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await active.waitFor({state:"visible"});
   const freshChild=active.locator(".sub-task").filter({has:page.getByText("Extra child 1",{exact:true})}).locator("input");
   await freshChild.click();assert.equal(await freshChild.isChecked(),true);
+  console.log("Append preserves unchanged card identity and eliminates duplicate outgoing rows.");
   await page.mouse.move(15,15);await active.waitFor({state:"hidden"});
   await page.reload();await item.waitFor({state:"visible"});
   await item.locator(".inline-task-details").focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
   for(const title of ["Child one","Child two","Child three","Extra child 1"]){
    assert.equal(await modal.locator(".task-subtask-row").filter({has:page.getByText(title,{exact:true})}).locator("input").isChecked(),true);
   }
+  // A drawer checkbox must immediately reorder the same child, not wait for a
+  // second-click timer that could later target another row at the old index.
+  const childRow=name=>modal.locator(".sub-task").filter({has:page.getByText(name,{exact:true})});
+  const childCheck=name=>childRow(name).locator(".task-subtask-check");
+  const secondDetails=childCheck("Extra child 2"),thirdDetails=childCheck("Extra child 3"),fourthDetails=childCheck("Extra child 4");
+  const key=await secondDetails.getAttribute("id");
+  // Add something in storage without updating the open list. Rapid checkbox
+  // edits must not overwrite it, even when a child moves to the bottom.
+  const childListId=(await today.getAttribute("id")).slice(4);
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+      q.onsuccess=()=>{const list=q.result;list.push({...list[0],text:"Unseen before child checks",checked:false,subTaskList:[]});store.put(list,id);};
+    };
+  }),childListId);
+  await page.keyboard.press("Tab");
+  await secondDetails.focus();
+  await page.keyboard.press("Space");
+  await page.waitForFunction(el=>document.activeElement===el,await thirdDetails.elementHandle());
+  assert.equal(await secondDetails.getAttribute("id"),key);
+  assert.equal(await secondDetails.isChecked(),true);
+  assert.equal(await thirdDetails.isChecked(),false);
+  await page.keyboard.press("Space");
+  await page.waitForFunction(el=>document.activeElement===el,await fourthDetails.elementHandle());
+  assert.equal(await thirdDetails.isChecked(),true);
+  assert.equal(await fourthDetails.isChecked(),false);
+  await today.getByText("Unseen before child checks",{exact:true}).waitFor();
+  // The checkbox and explicit edit action have separate behavior.
+  await childRow("Extra child 4").getByRole("button",{name:"Edit subtask",exact:true}).click();
+  const editor=modal.locator(".edit-sub-task:visible");
+  await editor.fill("Changed but cancelled");await editor.press("Escape");
+  await childCheck("Extra child 4").waitFor();
+  assert.equal(await childCheck("Extra child 4").isChecked(),false);
+  await childRow("Extra child 4").getByRole("button",{name:"Edit subtask",exact:true}).click();
+  await editor.fill("Edited child four");await editor.press("Enter");
+  await childCheck("Edited child four").waitFor();
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.reload();await item.waitFor({state:"visible"});await item.locator(".inline-task-details").focus();await page.keyboard.press("Enter");
+  await modal.waitFor({state:"visible"});assert.equal(await childCheck("Extra child 2").isChecked(),true);assert.equal(await childCheck("Extra child 3").isChecked(),true);
+  assert.equal(await childCheck("Edited child four").isChecked(),false);
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  // Use a separate parent with exactly one child to verify the automatic
+  // parent transition and Undo; the earlier stress fixture has 21 children.
+  await entry.fill("Final child parent");await entry.press("Enter");
+  const finalParent=today.locator(".inline-todo-item").filter({hasText:"Final child parent"});
+  await finalParent.locator(".inline-task-details").focus();await page.keyboard.press("Enter");
+  await modal.waitFor({state:"visible"});
+  await modal.locator("#new-sub-task").fill("Only child");await modal.locator("#new-sub-task").press("Enter");
+  await childCheck("Only child").waitFor();
+  await childCheck("Only child").focus();await page.keyboard.press("Space");
+  const finalState=await page.evaluate(()=>({parent:document.querySelector("#todo-header")?.checked, child:document.querySelector("#toDoModal .task-subtask-check")?.checked, childCount:document.querySelectorAll("#toDoModal .task-subtask-check").length}));
+  console.log("Final child immediate state",JSON.stringify(finalState));
+  assert.deepEqual(finalState,{parent:true,child:true,childCount:1});
+  await page.locator(".task-undo-notice:visible .task-undo-apply").waitFor();
+  assert.equal(await modal.locator("#todo-header").isChecked(),true);
+  assert.ok(await modal.isVisible());
+  await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+  await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
+  assert.equal(await childCheck("Only child").isChecked(),true);
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  console.log("Final child auto-completes parent transactionally; Undo reopens parent while retaining child completion.");
+  await page.mouse.move(15,15);await finalParent.scrollIntoViewIfNeeded();
+  const lastTitle=await finalParent.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(lastTitle.x+Math.min(8,lastTitle.width/2),lastTitle.y+lastTitle.height/2);
+  await active.waitFor({state:"visible"});
+  const onlyHover=active.locator(".sub-task").filter({has:page.getByText("Only child",{exact:true})}).locator("input");
+  await onlyHover.focus();await page.keyboard.press("Space");
+  assert.equal(await onlyHover.isChecked(),false);
+  await onlyHover.focus();await page.keyboard.press("Space");
+  const hoverState=await page.evaluate(()=>({parent:[...document.querySelectorAll(".inline-todo-item")].find(el=>el.textContent.includes("Final child parent"))?.querySelector(".inline-task-check")?.getAttribute("aria-pressed"),child:document.querySelector("#todo-item-active .sub-task input")?.checked,active:document.querySelector("#todo-item-active")?.style.display}));
+  console.log("Final hover completion state",JSON.stringify(hoverState));
+  assert.equal(hoverState.parent,"true");
+  // A stationary pointer may cause a new hover on the reordered list.
+  // Move outside the card before asserting dismissal and using Undo.
+  await page.mouse.move(15,15);
+  await active.waitFor({state:"hidden"});
+  await page.locator(".task-undo-notice:visible .task-undo-apply:not(.task-undo-apply--spacer)").waitFor();
+  await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+  await page.waitForFunction(()=>[...document.querySelectorAll(".inline-todo-item")].find(el=>el.textContent.includes("Final child parent"))?.querySelector(".inline-task-check")?.getAttribute("aria-pressed")==="false");
+  console.log("Hover child completion retains unseen rows, and final-child completion/Undo works with the card hidden.");
+  console.log("Drawer completion focus, stable child IDs, explicit editing/cancellation and reload persistence passed.");
+  // A same-list drop must retain unseen persisted tasks and anchor to the
+  // displayed row rather than its potentially stale stored index.
+  for (const title of ["Drag first","Drag second","Drag third"]) {
+    await entry.fill(title);await entry.press("Enter");await today.getByText(title,{exact:true}).waitFor();
+  }
+  const listId=(await today.getAttribute("id")).slice(4);
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+      q.onsuccess=()=>{const list=q.result;list.unshift({text:"Unseen during drag",listId:id,checked:false,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
+    };
+  }),listId);
+  assert.equal(await today.locator(".inline-todo-item").filter({hasText:"Drag first"}).count(),1);
+  assert.equal(await today.locator(".inline-todo-item").filter({hasText:"Drag second"}).count(),1);
+  const firstDrag=today.locator(".inline-todo-item").filter({hasText:"Drag first"});
+  await page.mouse.move(15,15);await firstDrag.scrollIntoViewIfNeeded();
+  const dragTitle=await firstDrag.locator(".task-title-ink").boundingBox();
+  await page.mouse.move(dragTitle.x+Math.min(8,dragTitle.width/2),dragTitle.y+Math.min(8,dragTitle.height/2));
+  await active.waitFor({state:"visible"});
+  assert.equal(await active.locator(".task-title-ink").textContent(),"Drag first");
+  const transfer=await page.evaluateHandle(()=>new DataTransfer());
+  await active.dispatchEvent("dragstart",{dataTransfer:transfer});
+  await page.waitForFunction(()=>document.querySelector("#todo-item-active").style.display==="none");
+  await today.locator(".drop-zone").filter({has:page.getByText("Drag third",{exact:true})}).dispatchEvent("drop",{dataTransfer:transfer});
+  await active.dispatchEvent("dragend",{dataTransfer:transfer});
+  await today.getByText("Unseen during drag",{exact:true}).waitFor();
+  const order=async()=> (await today.locator(".inline-todo-item .task-title-ink").allTextContents()).filter(t=>t.startsWith("Drag "));
+  assert.deepEqual(await order(),["Drag second","Drag third","Drag first"]);
+  await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+  await page.waitForFunction(id=>Array.from(document.querySelectorAll("#list"+id+" .inline-todo-item .task-title-ink")).filter(e=>e.textContent.startsWith("Drag ")).map(e=>e.textContent).join(",")==="Drag first,Drag second,Drag third",listId);
+  await page.reload();await today.getByText("Unseen during drag",{exact:true}).waitFor();
+  assert.deepEqual(await order(),["Drag first","Drag second","Drag third"]);
+  console.log("Same-list drag follows live anchor, retains unseen stored rows and supports Undo/reload.");
+  // Focus and hover pause the toast independently. If one leaves while
+  // the other remains, the user still has time to undo.
+  await page.clock.install({time:new Date()});
+  const undoNotice=page.locator(".task-undo-notice"),undoButton=undoNotice.locator(".task-undo-apply"),closeNotice=undoNotice.locator(".task-undo-close");
+  const dragCheck=firstDrag.locator(".inline-task-check");
+  await dragCheck.focus();await page.keyboard.press("Space");await undoNotice.waitFor({state:"visible"});
+  await undoButton.focus();await undoNotice.hover();await page.mouse.move(15,15);
+  await page.clock.fastForward(9000);assert.ok(await undoNotice.isVisible(),"pointer leave must not expire keyboard-focused Undo");
+  await undoNotice.hover();await entry.focus();
+  await page.clock.fastForward(9000);assert.ok(await undoNotice.isVisible(),"focus leave must not expire hovered Undo");
+  await page.mouse.move(15,15);await page.clock.fastForward(9000);await undoNotice.waitFor({state:"hidden"});
+  await dragCheck.focus();await page.keyboard.press("Space");await undoNotice.waitFor({state:"visible"});
+  await undoButton.focus();await page.keyboard.press("Enter");
+  await undoNotice.getByText("Undone",{exact:true}).waitFor();
+  await page.waitForFunction(el=>el===document.activeElement,await closeNotice.elementHandle());
+  await page.clock.fastForward(5000);assert.ok(await undoNotice.isVisible(),"keyboard-focused feedback should not vanish");
+  await entry.focus();await page.clock.fastForward(5000);await undoNotice.waitFor({state:"hidden"});
+  console.log("Undo notice independent hover/focus pause, keyboard feedback focus and expiration verified.");
   assert.deepEqual(errors,[]);
   console.log("Accessible hover child labels, keyboard completion focus, stale-list dismissal and persisted child state passed.");
   console.log("Opaque glass hover card retains wash and prevents overlapping task text after child completion.");

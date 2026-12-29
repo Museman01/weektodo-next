@@ -1,6 +1,7 @@
 <template>
-  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.esc="pressEsc" id="toDoModal"
-    ref="taskDialog" :inert="panelLeaving" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
+  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
+    @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
+    ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header task-details-header">
@@ -10,7 +11,7 @@
             <color-picker v-if="!narrowTask" :color="todo.color" @color-selected="changeColor"></color-picker>
 
             <button id="btnTaskOptionMenu" ref="taskMenu" class="task-menu-trigger task-editor-action" type="button"
-              data-bs-toggle="dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="task-actions-menu"
+              data-bs-toggle="dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="task-actions-menu" :disabled="actionPending || movingTask"
               @click="focusTaskMenuOnKeyboard" :aria-label="$t('todoDetails.actions')">
               <i class="bi-three-dots-vertical" aria-hidden="true"></i>
             </button>
@@ -52,13 +53,13 @@
               </li>
             </ul>
           </div>
-          <button type="button" class="close-modal task-details-close" ref="closeModal" @click="closeDetails()"
+          <button type="button" class="close-modal task-details-close" ref="closeModal" :disabled="actionPending" @click="closeDetails()"
             :aria-label="$t(narrowTask ? 'todoDetails.back' : 'todoDetails.close')">
             <i :class="narrowTask ? 'bi-arrow-left' : 'bi-x-lg'" aria-hidden="true"></i>
           </button>
         </div>
         <p v-if="moveError" class="small mx-3 my-2" role="alert">{{ $t("phone.saveError") }}</p>
-        <div class="modal-body">
+        <div class="modal-body" :inert="actionPending">
           <Transition name="task-disclosure" @before-leave="retireSection">
           <div v-if="narrowTask && extraTool" class="task-disclosure">
           <div>
@@ -79,7 +80,7 @@
           <div class="task-edit-row">
             <div class="task-completion" @click.self="$refs.taskDone?.click()">
               <label for="todo-header" class="visually-hidden">{{ $t("pwa.completeTask", { task: titleDraft }) }}</label>
-              <input class="form-check-input" type="checkbox" id="todo-header" ref="taskDone" v-model="todo.checked"
+              <input class="form-check-input" type="checkbox" id="todo-header" ref="taskDone" :checked="todo.checked"
                 @change="onTaskCheckbox($event)" />
             </div>
             <div class="title-container">
@@ -88,10 +89,10 @@
                 @click="beginTitle">{{ titleDraft || $t('todoDetails.taskTitle') }}</button>
               <textarea v-if="narrowTask && editingTitle" ref="taskTitleInput" id="task-title-field" class="task-title-editor" rows="2" v-model="titleDraft"
                 :placeholder="$t('todoDetails.taskTitle')" enterkeyhint="done"
-                @blur="finishTitle" @keydown.enter="commitTitle"></textarea>
+                @blur="finishTitle" @keydown.enter="commitTitle" @keydown.esc.stop="cancelTitle"></textarea>
               <input v-if="!narrowTask" id="task-title-field" class="todo-title-input task-title-editor" type="text" v-model="titleDraft"
                 :placeholder="$t('todoDetails.taskTitle')" autocomplete="off" enterkeyhint="done"
-                @blur="saveTextEdits" @keydown.enter="commitTitle">
+                @blur="saveTextEdits" @keydown.enter="commitTitle" @keydown.esc="cancelTitle">
             </div>
           </div>
           <div v-if="narrowTask" class="task-schedule-summary">
@@ -127,49 +128,62 @@
           </div>
           </Transition>
           <section class="task-subtasks-section" aria-labelledby="task-subtasks-label">
-          <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
+          <div class="task-subtasks-header">
+            <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
+            <button v-if="narrowTask && todo.subTaskList?.length > 1" type="button" class="task-editor-action task-subtask-sort-toggle"
+              :aria-pressed="sortingSubtasks" :aria-disabled="actionPending" @click="toggleSubtaskSort">
+              <i :class="sortingSubtasks ? 'bi-check-lg' : 'bi-arrow-down-up'" aria-hidden="true"></i>
+              {{ $t(sortingSubtasks ? 'todoDetails.done' : 'ui.reorder') }}
+            </button>
+          </div>
           <ul class="sub-tasks">
-            <li v-for="(subTask, index) in todo.subTaskList" :key="index" class="sub-task">
-              <div v-show="!subTask.editing" draggable="true" @dragstart="startDrag($event, index)" @dragover.prevent>
-                <div class="task-subtask-row" :class="{ checked: subTask.checked }">
+            <li v-for="subTask in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
+              <div v-show="editingSubtask !== subTask" draggable="true" @dragstart="startDrag($event, subTask)" @dragend="endSubtaskDrag">
+                <div class="task-subtask-row" :class="{ checked: subTask.checked, 'sort-subtasks': narrowTask && sortingSubtasks }"
+                  @dragenter="onDragenter" @dragleave="onDragleave" @dragover.prevent @drop.prevent="onDrop($event, subTask)">
                   <div class="task-subtask-completion">
-                  <input class="form-check-input task-subtask-check" type="checkbox" v-model="subTask.checked"
-                    :id="'sub-task-' + index" :aria-label="narrowTask ? $t('pwa.completeTask', { task: subTask.text }) : undefined" @change="onSubtaskCheckbox(index, $event)" />
-                  <label v-if="narrowTask" class="task-subtask-hit" :for="'sub-task-' + index" aria-hidden="true"></label>
+                  <input class="form-check-input task-subtask-check" type="checkbox" :checked="subTask.checked"
+                    :id="subtaskKey(subTask)" :disabled="narrowTask && sortingSubtasks" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
+                  <label v-if="narrowTask" class="task-subtask-hit" :for="subtaskKey(subTask)" aria-hidden="true"></label>
                   </div>
-                  <label v-if="!narrowTask" class="form-check-label" :for="'sub-task-' + index"
-                    @dragenter.self="onDragenter($event)" @dragleave.self="onDragleave($event)"
-                    @drop="onDrop($event, index)" @dragover.prevent>
+                  <label v-if="!narrowTask" class="form-check-label" :for="subtaskKey(subTask)">
                     <span v-html="linkifyText(subTask.text)"></span>
                   </label>
-                  <div v-else class="task-subtask-label" @dragenter.self="onDragenter($event)"
-                    @dragleave.self="onDragleave($event)" @drop="onDrop($event, index)" @dragover.prevent>
-                    <span v-html="linkifyText(subTask.text)" @click="openSubtaskText($event, index)"></span>
-                    <button class="subtask-keyboard-edit visually-hidden-focusable" type="button"
-                      @click="editSubTask(index)">{{ $t('todoDetails.editSubTask') }}</button>
+                  <div v-else class="task-subtask-label">
+                    <span v-html="linkifyText(subTask.text)" @click="openSubtaskText($event, subTask)"></span>
+                    <button v-if="!sortingSubtasks" class="subtask-keyboard-edit visually-hidden-focusable" type="button"
+                      @click="editSubTask(subTask)">{{ $t('todoDetails.editSubTask') }}</button>
+                  </div>
+                  <div v-if="narrowTask && sortingSubtasks" class="task-subtask-sort-actions">
+                    <button v-for="direction in [-1, 1]" :key="direction" type="button" class="task-editor-action"
+                      :aria-label="$t(direction < 0 ? 'ui.moveListUp' : 'ui.moveListDown', { list: subTask.text })"
+                      :aria-disabled="actionPending || !todo.subTaskList[todo.subTaskList.indexOf(subTask) + direction]"
+                      @click="moveSubtask(subTask, direction)">
+                      <i :class="direction < 0 ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+                    </button>
                   </div>
                   <button v-if="!narrowTask" class="task-editor-action" type="button"
-                    :aria-label="$t('todoDetails.editSubTask')" @click="editSubTask(index)">
+                    :aria-label="$t('todoDetails.editSubTask')" @click="editSubTask(subTask)">
                     <i class="bi-pencil" aria-hidden="true"></i>
                   </button>
                   <button v-if="!narrowTask" class="task-editor-action" type="button"
-                    :aria-label="$t('ui.remove')" @click="removeSubTask(index)">
+                    :aria-label="$t('ui.remove')" @click="removeSubTask(subTask)">
                     <i class="bi-trash" aria-hidden="true"></i>
                   </button>
                 </div>
               </div>
-              <div v-show="subTask.editing" class="task-subtask-edit" @focusout="leaveSubtaskEditor($event, index)">
-                <input :aria-label="$t('todoDetails.editSubTask')" v-model="subTask.text"
-                  @keydown.enter="finishSubTask($event, index)" @keydown.esc.stop="cancelEditSubTask(index)"
-                  :ref="'subTaskEdit' + index" class="edit-sub-task" />
+              <div v-if="editingSubtask === subTask" class="task-subtask-edit" @focusout="leaveSubtaskEditor($event, subTask)">
+                <input :aria-label="$t('todoDetails.editSubTask')" :value="subtaskDraft"
+                  @input="updateSubtaskDraft(subTask, $event)" @keydown.enter="finishSubTask($event, subTask)" @keydown.esc.stop="cancelEditSubTask($event, subTask)"
+                  :ref="subtaskKey(subTask) + '-edit'" class="edit-sub-task" />
                 <button v-if="narrowTask" class="task-editor-action" type="button"
-                  :aria-label="$t('ui.remove')" @pointerdown.prevent @click="removeMobileSubtask(index)">
+                  :aria-label="$t('ui.remove')" @pointerdown.prevent @click="removeMobileSubtask(subTask)">
                   <i class="bi-trash" aria-hidden="true"></i>
                 </button>
               </div>
             </li>
           </ul>
-          <button v-if="narrowTask && !addingSubtask" class="task-section-trigger task-add-subtask" type="button"
+          <button v-if="narrowTask && !addingSubtask" class="task-section-trigger task-add-subtask" type="button" ref="addSubtaskButton"
             @click="beginSubtask">
             <i class="bi-plus-lg" aria-hidden="true"></i><span>{{ $t('todoDetails.addSubTask') }}</span>
           </button>
@@ -177,14 +191,14 @@
           <form v-if="!narrowTask || addingSubtask" class="new-sub-task d-flex align-items-center" @submit.prevent="addSubTask">
             <label for="new-sub-task" class="visually-hidden">{{ $t('todoDetails.addSubTask') }}</label>
             <input type="text" id="new-sub-task" :placeholder="$t('todoDetails.addSubTask')" autocomplete="off"
-              enterkeyhint="done" v-model="newSubTask.text" ref="newSubTask" />
+              enterkeyhint="done" v-model="newSubTask.text" ref="newSubTask" @keydown.esc="cancelAddSubTask" />
             <button class="task-editor-action" type="submit" :disabled="!newSubTask.text.trim()" :aria-label="$t('todoDetails.addSubTask')">
               <i class="bi-plus-lg" aria-hidden="true"></i>
             </button>
           </form>
           </Transition>
           </section>
-          <description-text-area :key="editorRevision" :compact="narrowTask" v-model="notesDraft" @commit="saveTextEdits" />
+          <description-text-area :key="editorRevision" :compact="narrowTask" :saved-value="todo.desc || ''" v-model="notesDraft" @commit="saveTextEdits" />
           <list-clipboard ref="taskClipboard" label-key="donate.copy" />
         </div>
       </div>
@@ -206,6 +220,7 @@
 import { celebrateToday } from "../../helpers/dailyConfetti.mjs";
 import { completionCue } from "../../helpers/uiMotion.mjs";
 import { markTaskStrike } from "../../helpers/taskStrike.js";
+import { persistQuickCompletion } from "../../helpers/quickTaskCompletion.js";
 import { findLiveTaskIndex } from "../../helpers/liveTaskSelection.mjs";
 import { canUseTaskPanel, taskPanelQuery } from "../../helpers/taskDetailsLayout.mjs";
 import { mobilePlannerQuery } from "../../helpers/plannerLayout.mjs";
@@ -215,6 +230,8 @@ import listClipboard from "../../components/listClipboard.vue";
 import toDoListRepository from "../../repositories/toDoListRepository";
 import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
+import { reuseUnchangedTaskRows } from "../../helpers/taskUndoPlan.mjs";
+import { taskEditorMoveDraft } from "../../helpers/taskEditorDraft.mjs";
 import { offerTaskUndo, taskPosition, taskUndo, taskUndoInProgress } from "../../helpers/taskUndo.js";
 import { Toast, Modal, Dropdown } from "bootstrap";
 import toastMessage from "../../components/toastMessage";
@@ -226,9 +243,10 @@ import repeatingEventHelper from "../../helpers/repeatingEvents.js";
 import repeatingEventRepository from "../../repositories/repeatingEventRepository";
 import comfirmModal from "../../components/comfirmModal.vue";
 import linkifyStr from 'linkify-string';
-import ClickHandler from "@manuelernestog/click-handler";
 import tasksHelper from "../../helpers/tasksHelper";
 import descriptionTextArea from './descriptionTextArea.vue'
+
+let nextDetailSubtaskKey = 0;
 
 export default {
   name: "toDoModal",
@@ -258,14 +276,19 @@ export default {
       notesDraft: "",
       editorRevision: 0,
       movingTask: false,
+      actionPending: false,
       moveError: false,
       rebindingTask: false,
       rebindingLiveList: false,
-      tempSubTask: "",
+      editingSubtask: null,
+      subtaskDraft: "",
       showingCalendar: true,
       loadingView: false,
       options: { target: '_blank', defaultProtocol: 'https' },
-      clickhandler: new ClickHandler(),
+      subtaskKeys: new WeakMap(),
+      sortingSubtasks: false,
+      draggedSubtask: null,
+      draggedParent: null,
     }
   },
   props: {
@@ -317,7 +340,7 @@ export default {
       return list;
     },
     reconcileLiveTask() {
-      if (this.movingTask || this.rebindingTask || this.rebindingLiveList || taskUndoInProgress.value ||
+      if (this.movingTask || this.actionPending || this.rebindingTask || this.rebindingLiveList || taskUndoInProgress.value ||
           (!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show"))) return;
       if (this.currentTaskList()) return;
       const list = this.liveSelectedList;
@@ -326,12 +349,22 @@ export default {
         // The list was cleared/deleted or task identity is ambiguous. Never
         // save an obsolete list or hand a pending draft to a different task.
         this.newSubTask.text = "";
+        this.clearSubtaskEditor();
         this.closeDetails(false);
         return;
       }
+      // The parent matches the previous persisted record exactly; its child
+      // at the same position is the same record, even if the UI proxy changed.
+      // Carry the local draft separately instead of storing transient UI state.
+      const editingIndex = this.todo.subTaskList?.indexOf(this.editingSubtask) ?? -1;
+      const hadFocus = this.editingSubtask && document.activeElement === this.$refs[this.subtaskKey(this.editingSubtask) + "-edit"]?.[0];
       this.todoList = list;
       this.index = index;
       this.todo = list[index];
+      if (editingIndex >= 0 && this.todo.subTaskList?.[editingIndex]) {
+        this.editingSubtask = this.todo.subTaskList[editingIndex];
+        if (hadFocus) this.focusSubtaskEditor(this.editingSubtask, false);
+      } else this.clearSubtaskEditor();
       this.rebindingLiveList = true;
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.todo, index });
     },
@@ -364,6 +397,7 @@ export default {
       });
     },
     onDetailsHidden() {
+      this.endSubtaskDrag();
       const origin = this.detailReturnFocus;
       const restore = !this.suppressDetailFocus;
       this.detailReturnFocus = null;
@@ -372,6 +406,7 @@ export default {
       if (restore) this.returnDetailFocus(origin);
     },
     closeDetails(restoreFocus = true) {
+      if (this.actionPending) return;
       const dialog = this.$refs.taskDialog;
       if (!this.panelOpen) {
         this.suppressDetailFocus = !restoreFocus;
@@ -407,15 +442,27 @@ export default {
       // Only a genuine click in the left workspace's empty area dismisses the
       // inspector. Task cards, inputs, menus, the rail, and drag handles retain
       // their existing behavior.
-      if (!this.panelOpen || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
+      if (!this.panelOpen || this.actionPending || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
       const target = event.target;
       if (!target.closest(".desktop-planner main") || this.$refs.taskDialog?.contains(target)) return;
       if (target.closest("button,a,input,textarea,label,select,summary,[role=button],[role=menuitem],[contenteditable=true],.task-pill,.inline-todo-item,.item-drop-zone,.weekly-to-do-header,.main-horizontal-divider,.divider-icons-container,.dropdown-menu")) return;
       if (document.querySelector(".modal.show, dialog[open]")) return;
       this.closeDetails();
     },
+    beginComposition(event) { this.composingField = event.target; },
+    endComposition(event) {
+      if (this.composingField === event.target) this.composingField = null;
+    },
+    guardComposingKey(event) {
+      if ((event.key === "Enter" || event.key === "Escape") &&
+          (event.isComposing || event.keyCode === 229 || this.composingField === event.target)) {
+        // Intercept before field shortcuts, form submission or drawer dismissal.
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
     panelEscape(event) {
-      if (!this.panelOpen || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (!this.panelOpen || event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       if (document.querySelector(".modal.show, dialog[open], .dropdown-menu.show")) return;
       this.closeDetails();
     },
@@ -462,17 +509,22 @@ export default {
         trigger.focus({ preventScroll: true });
       }
     },
-    duplicateAndClose() { this.duplicateTodo(); this.closeDetails(); },
-    removeAndClose() { this.removeTodo(); this.closeDetails(); },
+    duplicateAndClose() { return this.applyRowAction("duplicate"); },
+    removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
       this.saveTextEdits();
       this.editingTitle = false;
       this.extraTool = "";
       this.narrowTask = this.taskViewport.matches;
+      this.sortingSubtasks = false;
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.composingField = null;
+      this.sortingSubtasks = false;
+      this.endSubtaskDrag();
       this.$refs.taskClipboard?.dismiss();
+      this.clearSubtaskEditor();
       this.editingTitle = this.addingSubtask = this.scheduleOpen = false;
       this.extraTool = "";
       this.$refs.taskDialog?.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(
@@ -505,70 +557,133 @@ export default {
       this.saveTextEdits();
       this.editingTitle = false;
     },
+    returnTitleFocus() {
+      this.$nextTick(() => this.$refs.taskTitleButton?.focus({ preventScroll: true }));
+    },
+    cancelTitle(event) {
+      if (event.isComposing) { event.stopPropagation(); return; }
+      if (!this.narrowTask && this.titleDraft === (this.todo.text || "")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.titleDraft = this.todo.text || "";
+      if (this.narrowTask) {
+        this.editingTitle = false;
+        this.returnTitleFocus();
+      }
+    },
     beginSubtask() {
       this.addingSubtask = true;
       this.$nextTick(() => this.$refs.newSubTask?.focus());
     },
-    openSubtaskText(event, index) {
-      if (!event.target.closest("a")) this.editSubTask(index);
+    openSubtaskText(event, task) {
+      if (!this.sortingSubtasks && !event.target.closest("a")) this.editSubTask(task);
     },
-    leaveSubtaskEditor(event, index) {
-      if (!event.currentTarget.contains(event.relatedTarget)) this.doneEditSubTask(index);
+    updateSubtaskDraft(task, event) {
+      if (this.editingSubtask === task) this.subtaskDraft = event.target.value;
     },
-    removeMobileSubtask(index) {
-      this.removeSubTask(index);
+    leaveSubtaskEditor(event, task) {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) this.doneEditSubTask(task);
+    },
+    clearSubtaskEditor() {
+      this.editingSubtask = null;
+      this.subtaskDraft = "";
+    },
+    removeMobileSubtask(task) {
+      this.removeSubTask(task);
       this.$nextTick(() => this.$refs.taskDialog?.focus());
     },
-    removeSubTask: function (index) {
+    removeSubTask(task) {
+      if (!this.currentTaskList()) return;
+      const index = this.todo.subTaskList.indexOf(task);
+      if (index < 0) return;
+      if (this.editingSubtask === task) this.clearSubtaskEditor();
       this.todo.subTaskList.splice(index, 1);
+      if (this.todo.subTaskList.length < 2) this.sortingSubtasks = false;
       this.updateTodo(false);
     },
     saveTaskEdits() {
+      if (this.actionPending) return;
       this.saveTextEdits();
+      this.doneEditSubTask(this.editingSubtask);
       this.addSubTask();
     },
-    addSubTask() {
+    addSubTask(event) {
+      if (event && this.composingField && event.target?.contains(this.composingField)) return;
       const text = this.newSubTask.text.trim();
-      if (!text || !this.currentTaskList()) return;
+      if (!text || this.actionPending || !this.currentTaskList()) return;
       this.todo.subTaskList.push({ text, checked: false, editing: false });
       this.newSubTask.text = "";
       this.updateTodo(false);
     },
-    cancelAddSubTask: function () {
+    cancelAddSubTask(event) {
+      if (event.isComposing) { event.stopPropagation(); return; }
+      if (!this.narrowTask && !this.newSubTask.text) return;
+      event.stopPropagation();
+      event.preventDefault();
       this.newSubTask.text = "";
-      this.$refs["newSubTask"].blur();
+      if (this.narrowTask) {
+        this.addingSubtask = false;
+        this.$nextTick(() => this.$refs.addSubtaskButton?.focus({ preventScroll: true }));
+      }
     },
-    editSubTask: function (index) {
-      this.todo.subTaskList[index].editing = true;
-      this.$nextTick(function () {
-        this.$refs["subTaskEdit" + index][0].focus();
-        this.$refs["subTaskEdit" + index][0].select();
-        this.tempSubTask = this.todo.subTaskList[index].text;
+    focusSubtaskEditor(task, select = true) {
+      const key = this.subtaskKey(task) + "-edit";
+      this.$nextTick(() => {
+        const input = this.$refs[key]?.[0];
+        if (this.editingSubtask !== task || !this.todo.subTaskList.includes(task) || !input) return;
+        input.focus({ preventScroll: true });
+        if (select) input.select();
       });
     },
-    doneEditSubTask: function (index) {
-      if (!this.todo.subTaskList[index]?.editing) return;
-      this.todo.subTaskList[index].text = this.todo.subTaskList[index].text.trim() || this.tempSubTask;
-      this.todo.subTaskList[index].editing = false;
+    editSubTask(task) {
+      if (!this.currentTaskList() || !this.todo.subTaskList.includes(task)) return;
+      if (this.editingSubtask && this.editingSubtask !== task) this.doneEditSubTask(this.editingSubtask);
+      this.editingSubtask = task;
+      this.subtaskDraft = task.text || "";
+      this.focusSubtaskEditor(task);
+    },
+    doneEditSubTask(task) {
+      if (this.actionPending || !task || this.editingSubtask !== task) return;
+      const text = this.subtaskDraft.trim();
+      this.clearSubtaskEditor();
+      if (!this.currentTaskList() || !this.todo.subTaskList.includes(task) || !text || text === task.text) return;
+      task.text = text;
       this.updateTodo(false);
     },
-    finishSubTask(event) {
-      if (event.isComposing) return;
-      event.preventDefault();
-      event.currentTarget.blur();
+    focusSubtaskRow(task) {
+      const key = this.subtaskKey(task);
+      this.$nextTick(() => {
+        // Only bring focus back to the original row on keyboard commit/cancel.
+        const input = document.getElementById(key);
+        if (this.$refs.taskDialog?.contains(input) && input.getClientRects().length) input.focus({ preventScroll: true });
+      });
     },
-    cancelEditSubTask: function (index) {
-      this.todo.subTaskList[index].text = this.tempSubTask;
-      this.$refs["subTaskEdit" + index][0].blur();
+    finishSubTask(event, task) {
+      if (event.isComposing || this.editingSubtask !== task) return;
+      event.preventDefault();
+      this.doneEditSubTask(task);
+      this.focusSubtaskRow(task);
+    },
+    cancelEditSubTask(event, task) {
+      if (event.isComposing || this.editingSubtask !== task) return;
+      event.preventDefault();
+      this.clearSubtaskEditor();
+      this.focusSubtaskRow(task);
     },
     commitTitle(event) {
       if (event.isComposing) return;
       event.preventDefault();
       this.saveTextEdits();
-      event.currentTarget.blur();
+      if (this.narrowTask) {
+        this.editingTitle = false;
+        this.returnTitleFocus();
+      } else {
+        // Keep a keyboard user in the editor instead of dropping focus to body.
+        event.currentTarget.focus({ preventScroll: true });
+      }
     },
     saveTextEdits() {
-      if (!this.currentTaskList() || !this.todo?.listId) return;
+      if (this.actionPending || !this.currentTaskList() || !this.todo?.listId) return;
       const name = this.titleDraft.replace(/[\r\n]+/g, " ").trim() || this.todo.text || "";
       const notes = this.notesDraft;
       if (this.todo.text !== name || this.todo.desc !== notes) {
@@ -578,44 +693,127 @@ export default {
       }
       this.titleDraft = name;
     },
-    startDrag: function (event, index) {
-      event.dataTransfer.setData("index", index);
+    toggleSubtaskSort() {
+      if (this.actionPending) return;
+      this.doneEditSubTask(this.editingSubtask);
+      this.sortingSubtasks = !this.sortingSubtasks;
     },
-    onDragenter: function (event) {
-      event.target.parentElement.classList.add("drag-hover");
+    moveSubtask(child, direction) {
+      const children = this.todo.subTaskList;
+      const index = children?.indexOf(child) ?? -1;
+      if (index < 0 || this.actionPending || !this.sortingSubtasks) return;
+      const anchor = children[index + direction];
+      if (anchor) return this.reorderSubtasks(child, anchor);
     },
-    onDragleave: function (event) {
-      event.target.parentElement.classList.remove("drag-hover");
+    startDrag(event, task) {
+      if (this.actionPending || this.movingTask || !this.currentTaskList() ||
+          !this.todo.subTaskList.includes(task)) { event.preventDefault(); return; }
+      this.draggedSubtask = task;
+      this.draggedParent = this.todo;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("application/x-weektodo-subtask", this.subtaskKey(task));
     },
-    onDrop: function (event, to_index) {
-      const fromIndex = Number.parseInt(event.dataTransfer.getData("index"), 10);
-      if (!this.todo.subTaskList[fromIndex] || fromIndex === to_index) {
-        event.target.parentElement.classList.remove("drag-hover");
+    endSubtaskDrag() {
+      this.draggedSubtask = null;
+      this.draggedParent = null;
+      this.$refs.taskDialog?.querySelectorAll(".drag-hover").forEach(el => el.classList.remove("drag-hover"));
+    },
+    onDragenter(event) {
+      if (this.draggedSubtask && this.draggedParent === this.todo) event.currentTarget.classList.add("drag-hover");
+    },
+    onDragleave(event) {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.classList.remove("drag-hover");
+    },
+    async onDrop(event, anchor) {
+      const task = this.todo, dragged = this.draggedSubtask, parent = this.draggedParent;
+      const token = event.dataTransfer.getData("application/x-weektodo-subtask");
+      this.endSubtaskDrag();
+      if (this.actionPending || this.movingTask || !dragged || parent !== task ||
+          token !== this.subtaskKey(dragged)) return;
+      return this.reorderSubtasks(dragged, anchor);
+    },
+    async reorderSubtasks(dragged, anchor) {
+      if (this.actionPending || this.movingTask) return;
+      const task = this.todo, list = this.currentTaskList(), children = task.subTaskList;
+      const fromIndex = children?.indexOf(dragged) ?? -1, toIndex = children?.indexOf(anchor) ?? -1;
+      if (!list || fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+      const id = task.listId, before = taskPosition(list, list.indexOf(task));
+      if (!before) return;
+      this.actionPending = true;
+      this.moveError = false;
+      try {
+        const saved = await toDoListRepository.applyRowAction(id, before, "reorder-subtasks", {
+          sourceSignature: JSON.stringify(list), fromIndex, toIndex,
+        });
+        const current = this.$store.getters.todoLists[id];
+        const merged = reuseUnchangedTaskRows(current, saved.list);
+        // Match the exact successful row and retain its actual child
+        // objects, so the drawer stays open without rebuilding controls.
+        if (current?.includes(task) && JSON.stringify(task) === JSON.stringify(before.before)) {
+          children.splice(toIndex, 0, children.splice(fromIndex, 1)[0]);
+          merged[saved.index] = task;
+        }
+        this.$store.commit("loadTodoLists",{todoListId:id,todoList:merged});
+        notifications.refreshDayNotifications(this,id);
+        this.currentTaskList();
+      } catch { this.moveError = true; }
+      finally { this.actionPending = false; this.$nextTick(this.reconcileLiveTask); }
+    },
+    subtaskKey(task) {
+      if (!this.subtaskKeys.has(task)) this.subtaskKeys.set(task, "detail-subtask-" + ++nextDetailSubtaskKey);
+      return this.subtaskKeys.get(task);
+    },
+    onSubtaskCheckbox(subtask, event) {
+      const origin = event.currentTarget;
+      const task = this.todo;
+      const list = task.subTaskList;
+      const index = list?.indexOf(subtask) ?? -1;
+      const tasks = this.currentTaskList();
+      if (!tasks || index < 0 || this.actionPending || this.movingTask || taskUndoInProgress.value) {
+        origin.checked = !!subtask.checked;
         return;
       }
-      const sub_task = this.todo.subTaskList.splice(fromIndex, 1)[0];
-      this.todo.subTaskList.splice(to_index, 0, sub_task);
-      event.target.parentElement.classList.remove("drag-hover");
-      this.updateTodo(false);
-    },
-    onSubtaskCheckbox(index, event) {
-      if (event.target.checked) completionCue(event.target);
-      const subtask = this.todo.subTaskList[index];
-      if (shouldCompleteParent(this.todo, subtask)) {
-        this.saveTextEdits();
-        const task = this.todo;
-        const tasks = this.$store.getters.todoLists[task.listId];
-        const parentIndex = tasks?.indexOf(task) ?? -1;
-        const before = taskPosition(tasks, parentIndex);
-        if (before) {
-          if (this.moveSubtaskToBotttom) task.subTaskList.push(task.subTaskList.splice(index, 1)[0]);
-          this.$store.commit("checkTodo", { toDoListId: task.listId, index: parentIndex });
-          this.applyTaskCheckbox(event.target, before);
-          return;
+      const before = taskPosition(tasks, tasks.indexOf(task));
+      const sourceSignature = JSON.stringify(tasks);
+      const childrenBefore = [...list];
+      const restoreChildren = () => {
+        const saved = before.before.subTaskList;
+        childrenBefore.forEach((child,i) => { child.checked = saved[i].checked; });
+        list.splice(0,list.length,...childrenBefore);
+      };
+      const keyboard = document.activeElement === origin && origin.matches(":focus-visible");
+      subtask.checked = origin.checked;
+      let next = subtask;
+      if (subtask.checked) {
+        completionCue(origin);
+        if (this.moveSubtaskToBotttom) {
+          next = list.slice(index + 1).find(child => !child.checked) ||
+            list.slice(0, index).reverse().find(child => !child.checked) || subtask;
+          list.push(list.splice(index, 1)[0]);
         }
       }
-      if (this.narrowTask) this.changeSubTask(index);
-      else this.changeSubTaskClickhandler(index);
+      // A completion is immediate and bound to its actual object. The
+      // explicit edit action stays separate, so rapid completions cannot
+      // trigger a delayed edit or persist the wrong child after reordering.
+      const childChange = { index, checked: !!subtask.checked, moveToBottom: this.moveSubtaskToBotttom };
+      if (shouldCompleteParent(task, subtask)) {
+        this.$store.commit("checkTodo", { toDoListId: task.listId, index: before.index });
+        this.applyTaskCheckbox(origin, before, sourceSignature, childChange, restoreChildren);
+      } else {
+        persistQuickCompletion(this,task.listId,before,sourceSignature,this.$store.getters.config,this.rebindUndoTask,childChange,restoreChildren);
+      }
+      if (keyboard) {
+        const key = this.subtaskKey(next);
+        this.$nextTick(() => {
+          // Don't steal focus if it has already moved to another control.
+          if (![origin, document.body].includes(document.activeElement)) return;
+          const target = document.getElementById(key);
+          if (this.$refs.taskDialog?.contains(target) && target.getClientRects().length) {
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        });
+      }
     },
     onTaskCheckbox(event) {
       this.saveTextEdits();
@@ -623,11 +821,16 @@ export default {
       const listId = task.listId;
       const tasks = this.$store.getters.todoLists[listId];
       const index = tasks?.indexOf(task) ?? -1;
-      const before = taskPosition(tasks, index, !event.target.checked);
-      if (!before) return;
-      this.applyTaskCheckbox(event.target, before);
+      const before = taskPosition(tasks, index);
+      if (!before || this.actionPending || this.movingTask || taskUndoInProgress.value) {
+        event.target.checked = !!task.checked;
+        return;
+      }
+      const sourceSignature = JSON.stringify(tasks);
+      task.checked = event.target.checked;
+      this.applyTaskCheckbox(event.target, before, sourceSignature);
     },
-    applyTaskCheckbox(origin, before) {
+    applyTaskCheckbox(origin, before, sourceSignature, childChange, restoreChildren) {
       const task = before.task;
       const listId = task.listId;
       const index = before.index;
@@ -639,9 +842,10 @@ export default {
           this.$store.commit("moveTodoToEnd", { toDoListId: listId, index });
         }
       }
-      this.updateTodoWithReorder(false);
+      const config = this.$store.getters.config;
+      if (config.autoReorderTasks) tasksHelper.reorderTasksList(tasks);
+      persistQuickCompletion(this, listId, before, sourceSignature, config, this.rebindUndoTask, childChange, restoreChildren);
       this.index = this.todoList.indexOf(task);
-      offerTaskUndo(this, "checked", before, listId, listId, task, this.rebindUndoTask);
       celebrateToday({
         enabled: this.$store.getters.config.dailyConfetti,
         listId, tasks, task, wasChecked: before.before.checked,
@@ -673,7 +877,7 @@ export default {
       this.cListOptions = this.$store.getters.cTodoListIds;
     },
     chooseTaskDestination(value) {
-      if (this.movingTask) return;
+      if (this.movingTask || this.actionPending) return;
       if (value === "date:") {
         this.showingCalendar = true;
         // Choosing the calendar only reveals the date picker; it does not move the task.
@@ -688,18 +892,22 @@ export default {
     async moveToTodoList(newListId) {
       const task = this.todo;
       const oldId = task?.listId;
-      if (this.movingTask || !newListId || newListId === "Invalid date" || !oldId || newListId === oldId) return;
+      if (this.movingTask || this.actionPending || !newListId || newListId === "Invalid date" || !oldId || newListId === oldId) return;
       const lists = this.$store.getters.todoLists;
       const original = lists[oldId];
       const before = taskPosition(original, original?.indexOf(task) ?? -1);
       if (!before) return;
-      const text = this.titleDraft.replace(/[\r\n]+/g, " ").trim() || task.text || "";
+      const draft = taskEditorMoveDraft(task, {
+        title: this.titleDraft, notes: this.notesDraft,
+        editingIndex: task.subTaskList?.indexOf(this.editingSubtask) ?? -1,
+        subtaskText: this.subtaskDraft, newSubtaskText: this.newSubTask.text,
+      });
       this.movingTask = true;
       this.moveError = false;
       try {
         const saved = await toDoListRepository.move(oldId, newListId, before, {
           sourceSignature: JSON.stringify(original),
-          draft: { text, desc: this.notesDraft },
+          draft,
           reorder: this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
         });
         this.$store.commit("loadTodoLists", { todoListId: oldId, todoList: saved.source });
@@ -708,6 +916,7 @@ export default {
         notifications.refreshDayNotifications(this, newListId);
         const moved = lists[newListId][saved.index];
         if (this.todo === task) {
+          this.clearSubtaskEditor();
           this.rebindingTask = true;
           this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: moved, index: saved.index });
         }
@@ -723,16 +932,50 @@ export default {
         }
       } finally { this.movingTask = false; }
     },
-    removeTodo() {
-      this.saveTextEdits();
-      const { listId } = this.todo;
-      const tasks = this.$store.getters.todoLists[listId];
-      const index = tasks?.indexOf(this.todo) ?? -1;
-      const before = taskPosition(tasks, index);
+    async applyRowAction(action) {
+      if (this.actionPending || this.movingTask) return;
+      const task = this.todo;
+      const list = this.currentTaskList();
+      const before = taskPosition(list, list?.indexOf(task) ?? -1);
       if (!before) return;
-      this.$store.commit("removeTodo", { toDoListId: listId, index });
-      this.updateTodoList(listId, tasks);
-      offerTaskUndo(this, "deleted", before, listId);
+      const id = task.listId;
+      const draft = taskEditorMoveDraft(task, {
+        title: this.titleDraft, notes: this.notesDraft,
+        editingIndex: task.subTaskList?.indexOf(this.editingSubtask) ?? -1,
+        subtaskText: this.subtaskDraft, newSubtaskText: this.newSubTask.text,
+      });
+      const sourceSignature = JSON.stringify(list);
+      this.actionPending = true;
+      this.moveError = false;
+      try {
+        const saved = await toDoListRepository.applyRowAction(id, before, action, {
+          sourceSignature, draft,
+          reorder: this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
+        });
+        const sameEditor = this.todo === task;
+        if (sameEditor) {
+          this.clearSubtaskEditor();
+          this.newSubTask.text = "";
+          this.titleDraft = draft.text;
+          this.notesDraft = draft.desc;
+        }
+        this.$store.commit("loadTodoLists", { todoListId: id, todoList: saved.list });
+        notifications.refreshDayNotifications(this, id);
+        if (action === "delete") offerTaskUndo(this, "deleted", saved.before, id);
+        else new Toast(document.getElementById("taskDuplicated")).show();
+        this.actionPending = false;
+        if (sameEditor) this.closeDetails();
+      } catch {
+        if (this.todo === task) {
+          this.moveError = true;
+          this.$nextTick(() => {
+            if (this.editingSubtask) this.focusSubtaskEditor(this.editingSubtask, false);
+            else this.$refs.taskMenu?.focus({ preventScroll: true });
+          });
+        }
+      } finally {
+        this.actionPending = false;
+      }
     },
     removeAll() {
       const dialog = this.$refs.taskDialog;
@@ -762,35 +1005,9 @@ export default {
       confirmDialog.addEventListener("hidden.bs.modal",
         () => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(), { once: true });
     },
-    duplicateTodo: function () {
-      if (!this.currentTaskList()) return;
-      var newTodo = {
-        text: this.todo.text,
-        checked: this.todo.checked,
-        listId: this.todo.listId,
-        desc: this.todo.desc,
-        subTaskList: JSON.parse(JSON.stringify(this.todo.subTaskList || [])).map((subtask) => ({ ...subtask, editing: false })),
-        color: this.todo.color,
-        priority: 0,
-        tags: [],
-        time: this.todo.time,
-        alarm: this.todo.alarm,
-        repeatingEvent: null,
-      };
-      this.$store.commit("addTodo", newTodo);
-
-      if (this.$store.getters.config.autoReorderTasks) {
-        this.updateTodoList(this.todo.listId, tasksHelper.reorderTasksList(this.$store.getters.todoLists[this.todo.listId]));
-      } else {
-        this.updateTodoList(this.todo.listId, this.$store.getters.todoLists[this.todo.listId]);
-      }
-
-      let toast = new Toast(document.getElementById("taskDuplicated"));
-      toast.show();
-    },
     async copyTodo() {
       if (!this.currentTaskList()) return;
-      this.saveTextEdits();
+      this.saveTaskEdits();
       const task = this.todo;
       const trigger = this.$refs.taskMenu;
       Dropdown.getInstance(trigger)?.hide();
@@ -841,15 +1058,6 @@ export default {
       this.todo.repeatingEvent = repeatingEvent;
       this.updateTodo(false);
     },
-    changeSubTaskClickhandler: function (index) {
-      this.clickhandler.handle(function () { this.changeSubTask(index) }.bind(this), function () { this.editSubTask(index) }.bind(this), index);
-    },
-    changeSubTask: function (index) {
-      if (this.todo.subTaskList[index].checked && this.moveSubtaskToBotttom) {
-        this.todo.subTaskList.push(this.todo.subTaskList.splice(index, 1)[0]);
-      }
-      this.updateTodo(false);
-    },
     linkifyText: function (text) {
       return linkifyStr(text, this.options);
     },
@@ -876,6 +1084,7 @@ export default {
       }
       this.rebindingTask = false;
       this.moveError = false;
+      this.clearSubtaskEditor();
       this.newSubTask.text = "";
       this.todoList = this.$store.getters.todoLists[newVal.toDo.listId];
       this.index = this.todoList?.indexOf(newVal.toDo) ?? -1;
@@ -1087,13 +1296,9 @@ export default {
     }
 
     .drag-hover {
-      color: rgba(157, 157, 157, 0.43);
-      background-color: rgb(250, 249, 249);
-
-      .dark-theme & {
-        color: rgb(87, 87, 87);
-        background-color: #1f1e20;
-      }
+      // Keep the glass surface and text contrast intact while marking the target.
+      box-shadow: inset 0 0 0 2px var(--week-primary, #377295);
+      border-radius: 9px;
     }
 
     &:hover {
@@ -1260,6 +1465,11 @@ export default {
 #toDoModal .task-details-close:focus-visible { outline: 2px solid var(--week-primary, #397899); outline-offset: 1px; }
 #toDoModal .task-subtasks-section { border-block-start: 1px solid var(--week-line, #a8b4c1); padding-block-start: 11px; margin-block-start: 15px; }
 #toDoModal .task-subtasks-heading { font-size: 13px; margin: 0 0 5px; }
+#toDoModal .task-subtasks-header { display: flex; align-items: center; justify-content: space-between; }
+#toDoModal .task-subtask-sort-toggle { font-size: 13px; }
+#toDoModal .task-subtask-sort-toggle[aria-pressed="true"] { color: var(--week-primary, inherit); }
+#toDoModal .task-subtask-sort-actions { display: flex; gap: 0; }
+#toDoModal .task-subtask-sort-actions .task-editor-action[aria-disabled="true"] { opacity: .4; cursor: default; }
 #toDoModal .sub-tasks { padding: 0; }
 #toDoModal .task-subtask-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; gap: 7px; align-items: center; min-height: 48px; }
 #toDoModal .task-subtask-completion { display: grid; place-items: center; position: relative; }
@@ -1347,10 +1557,13 @@ export default {
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
   #toDoModal .task-subtasks-section { margin-top: 5px; padding-top: 10px; }
   #toDoModal .task-subtask-row { grid-template-columns: 36px minmax(0, 1fr); gap: 4px; min-height: 46px; }
+  #toDoModal .task-subtask-row.sort-subtasks { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  #toDoModal .task-subtask-sort-actions .task-editor-action { width: 44px; height: 44px; }
   #toDoModal .task-subtask-completion { min-height: 44px; }
   #toDoModal .sub-task .task-subtask-hit { position: absolute; inset: 0; margin: 0; padding: 0; cursor: pointer; }
   #toDoModal .task-subtask-label { min-width: 0; overflow-wrap: anywhere; }
   #toDoModal .task-subtask-label > span { display: block; padding-block: 11px; cursor: text; }
+  #toDoModal .task-subtask-row.sort-subtasks .task-subtask-label > span { cursor: default; }
   #toDoModal .task-subtask-row.checked .task-subtask-label > span { opacity: .66; text-decoration: line-through; }
   #toDoModal .task-subtask-edit { display: flex; align-items: center; gap: 3px; }
   #toDoModal .edit-sub-task { flex: 1; min-width: 0; margin-inline-start: 28px; font-size: 16px; }

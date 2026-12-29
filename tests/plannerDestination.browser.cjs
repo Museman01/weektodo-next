@@ -29,6 +29,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await row.click();const modal=page.locator("#toDoModal");await modal.waitFor({state:"visible"});
   await modal.locator(".task-add-subtask").click();await modal.locator("#new-sub-task").fill("Keep this child");
   await modal.locator("#new-sub-task").press("Enter");await modal.getByText("Keep this child",{exact:true}).waitFor();
+  await modal.locator("#new-sub-task").fill("Pending child travels with task");
   const schedule=modal.locator(".task-schedule-summary .task-section-trigger"),picker=modal.locator("#task-destination"),list=modal.locator("#task-destination-options");
   async function openSchedule(){
    if(await schedule.getAttribute("aria-expanded")==="false")await schedule.click();
@@ -45,10 +46,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await schedule.getByText(longName,{exact:true}).waitFor();
    assert.ok(await modal.locator(".modal-body").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
-  await moveToLongList();
+  await moveToLongList();await modal.getByText("Pending child travels with task",{exact:true}).waitFor();
   const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.waitFor({state:"visible"});await undo.click();
   await page.locator(".task-undo-notice").getByText("Undone",{exact:true}).waitFor();
   await row.waitFor({state:"attached"});
+  await modal.getByText("Pending child travels with task",{exact:true}).waitFor();
   assert.equal(await schedule.getByText(longName,{exact:true}).count(),0);
   await moveToLongList();
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
@@ -75,6 +77,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.reload();await mobile.locator(".phone-add").waitFor();await tab(0);
   assert.equal(await row.count(),1);await row.click();await modal.waitFor({state:"visible"});
   await modal.getByText("Keep this child",{exact:true}).waitFor();
+  await modal.getByText("Pending child travels with task",{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log("320px long list destination keyboard selection, wrap, transactional move/undo, calendar choice without move, move back and reload passed.");
   await context.close();

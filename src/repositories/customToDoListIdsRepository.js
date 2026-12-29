@@ -1,5 +1,8 @@
+import { profileStorage } from "../platform/workspaceProfile.js";
+import { withDb } from "./withDb.js";
+import { createCustomList } from "./createCustomList.mjs";
 import storageRepository from "./storageRepository";
-import { planCustomListRename } from "../helpers/customListName.mjs";
+import { planPersistedListRename, planPersistedListOrder } from "../helpers/customListName.mjs";
 
 export default {
     load() {
@@ -11,14 +14,22 @@ export default {
             return [];
         }
     },
+    create(store, seed, name) {
+        return withDb(db => createCustomList(db, profileStorage, seed, name, store.getters.cTodoListIds, store.getters.todoLists));
+    },
     rename(store, id, draft) {
-        const plan = planCustomListRename(store.getters.cTodoListIds, id, draft);
+        const plan = planPersistedListRename(store.getters.cTodoListIds, storageRepository.get('customTodoListIds'), id, draft);
         if (!plan) return false;
-        if (plan.changed) {
-            // Persist first so a failed storage write cannot change the live name.
-            this.update(plan.lists);
-            store.commit("updateCustomTodoList", { index: plan.index, name: plan.name });
-        }
+        // Persist the latest descriptor array first; update only the live row.
+        if (plan.saved.changed) this.update(plan.saved.lists);
+        if (plan.ui.changed) store.commit("updateCustomTodoList", { index: plan.ui.index, name: plan.ui.name });
+        return true;
+    },
+    reorder(store, reordered) {
+        const plan = planPersistedListOrder(store.getters.cTodoListIds, storageRepository.get('customTodoListIds'), reordered);
+        if (!plan) return false;
+        if (plan.changed) this.update(plan.lists);
+        store.commit("reorderCustomTodoLists", reordered);
         return true;
     },
     update(customToDoList) {

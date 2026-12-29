@@ -26,12 +26,13 @@ import plannerDateField from "./plannerDateField.vue";
 import repository from "../repositories/toDoListRepository";
 import notifications from "../helpers/notifications";
 import { taskUndo } from "../helpers/taskUndo.js";
+import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
 
 export default {
   components: { plannerDateField },
   props: { id: String, tasks: { type: Array, required: true }, enabled: Boolean, menuEntry: Boolean },
   emits: ["return-focus"],
-  data: () => ({ active: false, selected: [], date: "", pending: false, error: false, press: null, suppressClick: false }),
+  data: () => ({ active: false, selected: [], date: "", pending: false, error: false, press: null, suppressClick: null }),
   computed: {
     indexes() { return this.tasks.flatMap((task, i) => this.eligible(task) && this.selected.includes(task) ? [i] : []); },
     canSelectPending() { return this.tasks.some(task => this.eligible(task) && !task.checked && !this.selected.includes(task)); },
@@ -51,16 +52,31 @@ export default {
   methods: {
     pressStart(event, task) {
       this.pressEnd();
-      this.suppressClick = false;
+      if (!event.isPrimary) return;
+      this.suppressClick = null;
       if (!this.enabled || this.active || this.pending || !this.eligible(task) ||
-          event.pointerType !== "touch" || !event.isPrimary) return;
+          event.pointerType !== "touch") return;
+      const target = event.currentTarget;
       const timer = setTimeout(() => {
-        this.press = null;
-        this.suppressClick = true;
-        this.begin();
+        this.pressEnd();
+        if (!target.isConnected || !this.enabled || this.active || this.pending ||
+            !this.tasks.includes(task) || !this.eligible(task)) return;
+        this.suppressClick = target;
+        // Opening the toolbar during a touch must not scroll to its first button.
+        this.begin(false);
         this.toggle(task);
       }, 500);
       this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, timer };
+      document.addEventListener("pointerdown", this.pressAdditionalPointer, true);
+      document.addEventListener("pointermove", this.pressMove, true);
+      document.addEventListener("pointerup", this.pressPointerEnd, true);
+      document.addEventListener("pointercancel", this.pressPointerEnd, true);
+      document.addEventListener("lostpointercapture", this.pressPointerEnd, true);
+      document.addEventListener("visibilitychange", this.pressEnd);
+      window.addEventListener("blur", this.pressEnd);
+    },
+    pressAdditionalPointer(event) {
+      if (this.press && event.pointerId !== this.press.id) this.pressEnd();
     },
     pressMove(event) {
       const press = this.press;
@@ -68,14 +84,26 @@ export default {
         this.pressEnd();
       }
     },
+    pressPointerEnd(event) {
+      if (this.press?.id === event.pointerId) this.pressEnd();
+    },
     pressEnd() {
-      clearTimeout(this.press?.timer);
+      if (!this.press) return;
+      clearTimeout(this.press.timer);
       this.press = null;
+      document.removeEventListener("pointerdown", this.pressAdditionalPointer, true);
+      document.removeEventListener("pointermove", this.pressMove, true);
+      document.removeEventListener("pointerup", this.pressPointerEnd, true);
+      document.removeEventListener("pointercancel", this.pressPointerEnd, true);
+      document.removeEventListener("lostpointercapture", this.pressPointerEnd, true);
+      document.removeEventListener("visibilitychange", this.pressEnd);
+      window.removeEventListener("blur", this.pressEnd);
     },
     detailClick(event, task, open) {
-      if (this.suppressClick && event.detail > 0) {
-        this.suppressClick = false;
-      } else if (this.enabled && this.active) {
+      const suppress = this.suppressClick === event.currentTarget && event.detail > 0;
+      if (event.detail > 0) this.suppressClick = null;
+      if (suppress) return;
+      if (this.enabled && this.active) {
         this.toggle(task);
       } else {
         open();
@@ -83,9 +111,10 @@ export default {
     },
     eligible(task) { return task.repeatingEvent == null; },
     pickNextMonday() { this.date = moment(this.id, "YYYYMMDD").startOf("isoWeek").add(1, "week").format("YYYY-MM-DD"); },
-    begin() {
+    begin(focus = true) {
       this.active = true;
       this.date = moment(this.id, "YYYYMMDD").add(1, "day").format("YYYY-MM-DD");
+      if (focus === false) return;
       this.$nextTick(() => {
         if (this.canSelectPending) this.$refs.selectPending?.focus();
         else this.$refs.dateInput?.focus();
@@ -97,7 +126,7 @@ export default {
         else this.$refs.start?.focus();
       });
     },
-    reset() { this.pressEnd(); this.suppressClick = false; this.active = false; this.selected = []; this.error = false; },
+    reset() { this.pressEnd(); this.suppressClick = null; this.active = false; this.selected = []; this.error = false; },
     cancel() {
       if (this.pending) return;
       this.reset();
@@ -116,7 +145,10 @@ export default {
     },
     apply(changes) {
       for (const [id, tasks] of Object.entries(changes)) {
-        this.$store.commit("loadTodoLists", { todoListId: id, todoList: tasks });
+        this.$store.commit("loadTodoLists", {
+          todoListId: id,
+          todoList: reuseUnchangedTaskRows(this.$store.getters.todoLists[id], tasks),
+        });
       }
       for (const id of Object.keys(changes)) notifications.refreshDayNotifications(this, id);
     },

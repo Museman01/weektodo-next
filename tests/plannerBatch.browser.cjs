@@ -25,8 +25,40 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     const dismiss=page.locator(".task-undo-notice .task-undo-close");
     if(await dismiss.isVisible()) await dismiss.click();
     const start=mobile.getByRole("button",{name:"Select tasks",exact:true});
-    await start.click();
     const batch=mobile.locator(".batch-form");
+    const firstRow=mobile.locator(".phone-task-detail").filter({hasText:"BatchFirst"});
+    // A second finger outside the task, movement, release outside the task,
+    // capture loss and window blur all cancel a pending hold.
+    const press=()=>firstRow.dispatchEvent("pointerdown",{pointerType:"touch",pointerId:101,isPrimary:true,clientX:50,clientY:50});
+    for(const [type,init] of [
+      ["pointerdown",{pointerType:"touch",pointerId:102,isPrimary:false}],
+      ["pointermove",{pointerType:"touch",pointerId:101,clientX:75,clientY:50}],
+      ["pointerup",{pointerType:"touch",pointerId:101}],
+      ["pointercancel",{pointerType:"touch",pointerId:101}],
+      ["lostpointercapture",{pointerType:"touch",pointerId:101}],
+      ["blur",null],
+    ]) {
+      await press();
+      if(init) await mobile.dispatchEvent(type,init);
+      else await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
+      await page.waitForTimeout(550);
+      assert.equal(await batch.isVisible(),false,type+" should cancel the hold");
+    }
+    // Real mobile touch input: a long hold selects once and its release
+    // cannot undo selection or open the task drawer.
+    const cdp=await context.newCDPSession(page);
+    await firstRow.scrollIntoViewIfNeeded();
+    const box=await firstRow.boundingBox();
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
+    await batch.waitFor({state:"visible"});
+    assert.equal(await batch.getByRole("status").textContent(),"1 selected");
+    assert.equal(await page.evaluate(()=>document.activeElement?.closest(".batch-form")!==null),false);
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    assert.equal(await batch.getByRole("status").textContent(),"1 selected");
+    await mobile.locator(".phone-task-detail").filter({hasText:"BatchSecond"}).tap();
+    assert.equal(await batch.getByRole("status").textContent(),"2 selected");
+    await batch.getByRole("button",{name:"Cancel"}).click();
+    await start.click();
     const all=batch.getByRole("button",{name:"Select all unfinished"});
     const clear=batch.getByRole("button",{name:"Clear",exact:true});
     const count=batch.getByRole("status");
@@ -55,6 +87,17 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
     assert.equal(await dateTrigger.getAttribute("data-selected-value"),originalDate);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    const retainedCompleted=await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).elementHandle();
+    // Simulate another tab inserting a task ahead of the selected rows.
+    await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const now=new Date(),id=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("");
+      const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{
+        const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),get=store.get(id);
+        tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+        get.onsuccess=()=>{const rows=get.result;rows.unshift({...rows[0],text:"Unseen batch source",checked:false,subTaskList:[]});store.put(rows,id)};
+      };
+    }));
     await batch.getByRole("button",{name:"Reschedule"}).click();
     const undo=page.locator(".task-undo-notice .task-undo-apply");
     await undo.waitFor({state:"visible"});
@@ -62,9 +105,15 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await mobile.getByText("BatchSecond",{exact:true}).waitFor({state:"detached"});
     // The explicitly excluded completed item remains on the source date.
     await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"attached"});
+    await mobile.getByText("Unseen batch source",{exact:true}).waitFor();
+    assert.ok(await retainedCompleted.evaluate(el=>el.isConnected));
+    const retainedUnseen=await mobile.getByText("Unseen batch source",{exact:true}).elementHandle();
     await undo.click();
+    await mobile.getByText("Unseen batch source",{exact:true}).waitFor();
     await mobile.getByText("BatchFirst",{exact:true}).waitFor();
     await mobile.getByText("BatchSecond",{exact:true}).waitFor();
+    assert.ok(await retainedCompleted.evaluate(el=>el.isConnected));
+    assert.ok(await retainedUnseen.evaluate(el=>el.isConnected));
     assert.deepEqual(errors,[]);
     console.log("320px batch selection, partial deselection, cancel focus, reschedule excluding completed and undo passed.");
     await context.close();

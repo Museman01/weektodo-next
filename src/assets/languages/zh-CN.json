@@ -121,6 +121,7 @@
     "backup": "备份",
     "restoreBackupDetails": "恢复此备份会替换现有的任务、清单和设置。如需保留，请先导出备份。",
     "backupError": "备份操作失败，请重试。",
+    "clearError": "清除本机数据失败。请等同步结束后重试。",
     "invalidFile": "无法读取此备份。请选择有效的 WeekToDo Next 备份文件（.wtdb）。",
     "releaseUpdates": {
       "title": "应用更新",
@@ -414,6 +415,8 @@
     "calendar": "日历",
     "newCustomList": "新建清单",
     "reorderCustomLists": "调整清单顺序",
+    "listOrderChangedElsewhere": "清单顺序已在其他页面修改，请刷新后再排序。",
+    "listChangedElsewhere": "此清单已在其他页面修改，请刷新后再重命名。",
     "invalidListName": "请输入清单名称（1–120 个字符）。",
     "reorderListHint": "点击箭头或拖动清单调整顺序。",
     "moveListUp": "上移 {list}",

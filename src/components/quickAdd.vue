@@ -1,6 +1,7 @@
 <template>
-  <dialog ref="dialog" class="quick-add app-native-dialog" aria-labelledby="quick-add-heading" @cancel.prevent="cancel" @click.self="cancel">
-    <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save" @keydown.esc="escapeEditor">
+  <dialog ref="dialog" class="quick-add app-native-dialog" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancel">
+    <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save" @keydown.capture="guardComposingKey" @keydown.esc="escapeEditor"
+      @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
       <header class="quick-add-header">
         <h2 id="quick-add-heading">{{ $t("quickAdd.heading") }}</h2>
         <button type="button" class="quick-add-close" :aria-label="$t('quickAdd.close')" :disabled="busy" @click="cancel">
@@ -9,9 +10,7 @@
       </header>
       <label for="quick-add-title" class="visually-hidden">{{ $t("quickAdd.title") }}</label>
       <input ref="title" id="quick-add-title" class="quick-add-title" v-model="raw" :placeholder="$t('quickAdd.placeholder')"
-        :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus
-        @compositionstart="composing = true" @compositionend="composing = false"
-        @keydown.enter="ignoreComposingEnter" />
+        :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus />
       <div class="quick-add-destination">
         <label for="quick-add-destination">{{ $t("quickAdd.destination") }}</label>
         <planner-select ref="destinationPicker" id="quick-add-destination" :label="$t('quickAdd.destination')"
@@ -208,8 +207,17 @@ export default {
     cancel() {
       if (!this.busy && !this.submitted) this.$emit("cancel");
     },
-    ignoreComposingEnter(event) {
-      if (event.isComposing || this.composing) event.preventDefault();
+    cancelFromKeyboard() {
+      if (!this.composing) this.cancel();
+    },
+    guardComposingKey(event) {
+      // Enter and Escape belong to the input method while candidates are
+      // being composed, not to the form or an open date/time sub-editor.
+      if ((event.key === "Enter" || event.key === "Escape") &&
+          (event.isComposing || this.composing || event.keyCode === 229)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
     },
     async save() {
       if (this.busy || this.submitted || this.composing || !this.parsed.title) return;

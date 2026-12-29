@@ -128,6 +128,7 @@
     "backup": "Backup:",
     "restoreBackupDetails": "Restoring this backup replaces your current tasks, lists and settings. Export a backup first if you want to keep them.",
     "backupError": "Backup operation failed. Please try again.",
+    "clearError": "Could not clear local data. Wait for any sync to finish and try again.",
     "invalidFile": "This backup couldn’t be opened. Choose a valid WeekToDo Next backup (.wtdb).",
     "releaseUpdates": {
       "title": "App updates",
@@ -415,6 +416,8 @@
     "print": "PDF / Print",
     "newCustomList": "New Custom List",
     "reorderCustomLists": "Reorder Custom lists",
+    "listOrderChangedElsewhere": "List order changed elsewhere. Refresh before reordering.",
+    "listChangedElsewhere": "This list changed elsewhere. Refresh before renaming it.",
     "invalidListName": "Enter a list name (1–120 characters).",
     "reorderListHint": "Use the arrows or drag a list to change its order.",
     "moveListUp": "Move {list} up",

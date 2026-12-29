@@ -13,7 +13,7 @@
     <button class="rail-control rail-search" type="button" :disabled="!quickAddReady"
       :title="$t('workspaceSearch.title') + ' (' + shortcutModifier + '+K)'" :aria-label="$t('workspaceSearch.title')"
       aria-keyshortcuts="Control+K Meta+K" @click="$emit('search')"><i class="bi bi-search" aria-hidden="true"></i></button>
-    <button v-if="showCustomList" class="rail-control rail-new-list" type="button"
+    <button v-if="showCustomList" class="rail-control rail-new-list" type="button" :disabled="creatingList || !quickAddReady"
       :title="$t('ui.newCustomList')" :aria-label="$t('ui.newCustomList')" @click="newCustomTodoList">
       <i class="bi bi-clipboard-plus" aria-hidden="true"></i>
     </button>
@@ -32,9 +32,9 @@
 
 <script>
 import moment from "moment";
+import { Toast } from "bootstrap";
 import { profileStorage } from "../../platform/workspaceProfile.js";
 import customToDoListIdsRepository from "../../repositories/customToDoListIdsRepository";
-import toDoListRepository from "../../repositories/toDoListRepository";
 import plannerCalendar from "../plannerCalendar.vue";
 
 export default {
@@ -47,6 +47,7 @@ export default {
   data() {
     return {
       calendarOpen: false,
+      creatingList: false,
       pickedDate: new Date(),
     };
   },
@@ -71,12 +72,17 @@ export default {
     setTodayDate: function () {
       this.$emit("changeDate", moment().format("YYYYMMDD"));
     },
-    newCustomTodoList: function () {
-      const customTodoListId = { listId: moment().format("YYYYMMDDTHHmmssS"), listName: "" };
-      this.$store.commit("actionsCListCreatedUpdate", true);
-      this.$store.commit("newCustomTodoList", customTodoListId);
-      customToDoListIdsRepository.update(this.$store.getters.cTodoListIds);
-      toDoListRepository.update(customTodoListId.listId, this.$store.getters.todoLists[customTodoListId.listId]);
+    async newCustomTodoList() {
+      if (this.creatingList || !this.quickAddReady) return;
+      this.creatingList = true;
+      try {
+        const descriptor = await customToDoListIdsRepository.create(this.$store, moment().format("YYYYMMDDTHHmmssSSS"), "");
+        this.$store.commit("actionsCListCreatedUpdate", true);
+        this.$store.commit("newCustomTodoList", descriptor);
+      } catch {
+        const error = document.getElementById("taskCompletionSaveError");
+        if (error) Toast.getOrCreateInstance(error).show();
+      } finally { this.creatingList = false; }
     },
     print: function () {
       window.print();

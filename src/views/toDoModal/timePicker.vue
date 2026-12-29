@@ -1,20 +1,20 @@
 <template>
-  <div class="task-time-picker">
+  <div class="task-time-picker" @keydown.esc="escapePicker">
     <div class="task-time-line">
       <label :for="id">{{ $t("todoDetails.schedule") }}</label>
-      <button :id="id" type="button" :aria-expanded="showPicker" :aria-controls="id + '-chooser'"
-        @click="showPicker = !showPicker"><i class="bi-clock" aria-hidden="true"></i> {{ time || '--:--' }}</button>
+      <button :id="id" ref="timeTrigger" type="button" :aria-expanded="showPicker" :aria-controls="id + '-chooser'"
+        @click="togglePicker"><i class="bi-clock" aria-hidden="true"></i> {{ time || '--:--' }}</button>
       <button v-if="time" type="button" class="task-time-clear" :title="$t('todoDetails.clearTime')"
-        :aria-label="$t('todoDetails.clearTime')" @click="selectTime('')"><i class="bi-x-lg" aria-hidden="true"></i></button>
-      <button v-if="compact" class="task-time-more" type="button" :aria-expanded="showPresets"
-        :aria-controls="id + '-presets'" @click="showPresets = !showPresets">{{ $t('todoDetails.timePresets') }}
+        :aria-label="$t('todoDetails.clearTime')" @click="clearTime"><i class="bi-x-lg" aria-hidden="true"></i></button>
+      <button v-if="compact" ref="presetsTrigger" class="task-time-more" type="button" :aria-expanded="showPresets"
+        :aria-controls="id + '-presets'" @click="togglePresets">{{ $t('todoDetails.timePresets') }}
         <i :class="showPresets ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
       </button>
     </div>
-    <Transition name="time-picker-reveal">
+    <Transition name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
       <quick-time-picker v-if="showPicker" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
     </Transition>
-    <Transition name="time-picker-reveal">
+    <Transition name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
     <div v-show="!compact || showPresets" :id="id + '-presets'" class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
       <button v-for="preset in presets" :key="preset" type="button"
         :aria-pressed="time === preset" @click="selectPreset(preset)">{{ preset }}</button>
@@ -31,14 +31,48 @@ export default {
   props: { id: { type: String, required: true }, time: { type: String, default: null }, compact: { type: Boolean, default: false } },
   data() { return { showPresets: false, showPicker: false, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
   methods: {
+    restore(el) { el.inert = false; el.removeAttribute("aria-hidden"); },
+    retire(el) { el.inert = true; el.setAttribute("aria-hidden", "true"); },
+    focusTrigger(kind = "time") {
+      this.$nextTick(() => this.$refs[kind === "time" ? "timeTrigger" : "presetsTrigger"]?.focus({ preventScroll: true }));
+    },
+    togglePicker() {
+      this.showPicker = !this.showPicker;
+      if (this.showPicker && this.compact) this.showPresets = false;
+    },
+    togglePresets() {
+      this.showPresets = !this.showPresets;
+      if (this.showPresets) this.showPicker = false;
+    },
+    escapePicker(event) {
+      if (event.isComposing || event.defaultPrevented || !(this.showPicker || (this.compact && this.showPresets))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.showPicker) {
+        this.showPicker = false;
+        this.focusTrigger();
+      } else {
+        this.showPresets = false;
+        this.focusTrigger("presets");
+      }
+    },
     confirmPicker(value) {
       this.selectTime(value);
       this.showPicker = false;
-      this.$nextTick(() => this.$el.querySelector("#" + this.id)?.focus({ preventScroll: true }));
+      this.focusTrigger();
+    },
+    clearTime() {
+      this.selectTime("");
+      this.showPicker = false;
+      this.focusTrigger();
     },
     selectPreset(preset) {
       this.selectTime(preset);
-      if (this.compact) this.showPresets = false;
+      this.showPicker = false;
+      if (this.compact) {
+        this.showPresets = false;
+        this.focusTrigger("presets");
+      }
     },
     selectTime(value) {
       const next = value || null;

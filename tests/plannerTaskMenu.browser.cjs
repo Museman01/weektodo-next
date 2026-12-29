@@ -11,6 +11,22 @@ async function focused(locator){
  await locator.waitFor({state:"visible"});
  await locator.page().waitForFunction(el=>document.activeElement===el,await locator.elementHandle());
 }
+// Exercise the actual focused field while the IME candidate window is in use.
+async function imeKeys(field,enter="Enter"){
+ const value=await field.inputValue();
+ await focused(field);
+ await field.dispatchEvent("compositionstart",{data:""});
+ await field.press(enter);
+ await field.press("Escape");
+ await focused(field);
+ assert.equal(await field.inputValue(),value,"candidate action changed draft");
+ await field.dispatchEvent("compositionend",{data:""});
+ for(const key of ["Enter","Escape"]){
+  assert.equal(await field.evaluate((el,key)=>el.dispatchEvent(new KeyboardEvent("keydown",{key,keyCode:229,bubbles:true,cancelable:true})),key),false);
+ }
+ await focused(field);
+ assert.equal(await field.inputValue(),value,"legacy IME event changed draft");
+}
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
  try {
@@ -32,6 +48,86 @@ async function focused(locator){
    await origin.focus();await page.keyboard.press("Enter");
    const modal=page.locator("#toDoModal"),trigger=modal.locator("#btnTaskOptionMenu"),menu=modal.getByRole("menu"),items=menu.getByRole("menuitem");
    await modal.waitFor({state:"visible"});
+   if(mobile){
+    const titleButton=modal.locator(".task-title-display"),titleField=modal.locator("#task-title-field");
+    await titleButton.focus();await page.keyboard.press("Enter");await focused(titleField);
+    await titleField.fill("Discarded title draft");await imeKeys(titleField);await titleField.press("Escape");
+    await focused(titleButton);assert.equal(await titleButton.innerText(),"Menu keyboard test");
+    assert.ok(await modal.isVisible());
+    await titleButton.press("Enter");await focused(titleField);
+    await titleField.fill("Menu keyboard test revised");await titleField.press("Enter");
+    await focused(titleButton);assert.equal(await titleButton.innerText(),"Menu keyboard test revised");
+    await titleButton.press("Enter");await focused(titleField);
+    await titleField.fill("Menu keyboard test");await titleField.press("Enter");await focused(titleButton);
+   }else{
+    const titleField=modal.locator("#task-title-field");await titleField.focus();
+    await titleField.press("Enter");await focused(titleField);
+    await titleField.fill("Discarded desktop title");await imeKeys(titleField);await titleField.press("Escape");
+    assert.equal(await titleField.inputValue(),"Menu keyboard test");await focused(titleField);
+    assert.ok(await modal.isVisible());
+   }
+   const note=modal.locator("#task-note-field"),noteSummary=modal.locator(".task-note-summary");
+   if(mobile){await noteSummary.click();await focused(note);}
+   await note.fill("Discarded note");await imeKeys(note,"Control+Enter");await note.press("Escape");
+   assert.ok(await modal.isVisible());
+   if(mobile){
+    await focused(noteSummary);await note.waitFor({state:"hidden"});
+    await noteSummary.click();await focused(note);
+   }else await focused(note);
+   assert.equal(await note.inputValue(),"");
+   await note.fill("**First line**");await note.press("End");await note.press("Enter");await note.press("End");await page.keyboard.insertText("b");
+   assert.equal(await note.inputValue(),"**First line**\nb");
+   await note.press("Control+Enter");
+   if(mobile){
+    await focused(noteSummary);await note.waitFor({state:"hidden"});
+    await noteSummary.click();await focused(note);
+   }else await focused(note);
+   await note.fill("Discarded after commit");await note.press("Escape");
+   if(mobile){
+    await focused(noteSummary);await note.waitFor({state:"hidden"});
+    await noteSummary.click();await focused(note);
+   }else await focused(note);
+   assert.equal(await note.inputValue(),"**First line**\nb");
+   const previewButton=modal.getByRole("button",{name:"Preview notes",exact:true}),editButton=modal.getByRole("button",{name:"Edit notes",exact:true});
+   await previewButton.click();await modal.locator(".todo-description strong").waitFor();await focused(editButton);
+   await editButton.press("Enter");await focused(note);
+   await note.fill("");await note.press("Control+Enter");
+   if(mobile){await focused(noteSummary);await note.waitFor({state:"hidden"});}
+   else await focused(note);
+   console.log("Note keyboard commit, multiline entry, local Escape cancellation and Markdown preview focus verified",mobile);
+   const addButton=modal.locator(".task-add-subtask"),childDraft=modal.locator("#new-sub-task");
+   if(mobile)await addButton.click();
+   await childDraft.fill("Discarded new child");await imeKeys(childDraft);assert.equal(await modal.getByText("Discarded new child",{exact:true}).count(),0);await childDraft.press("Escape");
+   if(mobile){await focused(addButton);await childDraft.waitFor({state:"hidden"});}
+   else{await focused(childDraft);assert.equal(await childDraft.inputValue(),"");}
+   assert.ok(await modal.isVisible());
+   if(mobile)await modal.locator(".task-schedule-summary button").click();
+   const time=modal.locator("#task-time-field"),picker=modal.locator("#task-time-field-chooser"),
+     manual=picker.locator("input"),presets=modal.locator("#task-time-field-presets"),more=modal.locator(".task-time-more");
+   await time.click();await picker.waitFor({state:"visible"});
+   await manual.fill("29:90");await manual.press("Enter");
+   await picker.locator('[role="alert"]').waitFor();
+   await manual.fill("23:59");await focused(manual);
+   await page.waitForFunction(el=>[...el.querySelectorAll(".time-options")].every(list=>{
+    const selected=list.querySelector('[aria-selected="true"]');
+    if(!selected)return false;
+    const r=selected.getBoundingClientRect(),b=list.getBoundingClientRect();
+    return r.top>=b.top-1&&r.bottom<=b.bottom+1;
+   }),await picker.elementHandle());
+   assert.deepEqual(await picker.locator('[aria-selected="true"]').allTextContents(),["23","59"]);
+   await manual.press("Escape");await picker.waitFor({state:"hidden"});await focused(time);
+   assert.ok(await modal.isVisible());assert.match(await time.innerText(),/--:--/);
+   await time.click();await manual.fill("23:59");await manual.press("Enter");await picker.waitFor({state:"hidden"});await focused(time);
+   assert.match(await time.innerText(),/23:59/);
+   await modal.locator(".task-time-clear").click();await focused(time);assert.match(await time.innerText(),/--:--/);
+   if(mobile){
+    await more.click();await presets.waitFor({state:"visible"});await presets.getByRole("button",{name:"09:00",exact:true}).click();
+    await presets.waitFor({state:"hidden"});await focused(more);assert.match(await time.innerText(),/09:00/);
+    await more.click();await presets.getByRole("button",{name:"12:00",exact:true}).focus();await page.keyboard.press("Escape");
+    await presets.waitFor({state:"hidden"});await focused(more);assert.match(await time.innerText(),/09:00/);
+    await modal.locator(".task-time-clear").click();await focused(time);
+    await modal.locator(".task-schedule-summary button").click();
+   }
    assert.equal(await trigger.getAttribute("aria-expanded"),"false");
    assert.equal(await trigger.getAttribute("aria-haspopup"),"menu");
    await trigger.focus();await page.keyboard.press("Enter");
@@ -64,6 +160,14 @@ async function focused(locator){
    if(mobile) await modal.locator(".task-add-subtask").click();
    await modal.locator("#new-sub-task").fill("Clipboard subtask");
    await modal.locator("#new-sub-task").press("Enter");
+   const clipboardChild=modal.locator(".sub-task").filter({hasText:"Clipboard subtask"});
+   const editChild=clipboardChild.getByRole("button",{name:"Edit subtask",exact:true});
+   await editChild.focus();await editChild.press("Enter");
+   const childEditor=modal.locator(".edit-sub-task:visible");
+   await focused(childEditor);await childEditor.fill("Uncommitted IME child");
+   await imeKeys(childEditor);await childEditor.press("Escape");
+   await clipboardChild.getByText("Clipboard subtask",{exact:true}).waitFor();
+   await modal.locator("#new-sub-task").fill("Pending clipboard child");
    if(mobile) await modal.locator(".task-note-summary").click();
    await modal.locator("#task-note-field").fill("Private note");
    await trigger.click();await menu.waitFor({state:"visible"});
@@ -74,6 +178,7 @@ async function focused(locator){
    assert.match(copied,/Menu keyboard test/);
    assert.match(copied,/Private note/);
    assert.match(copied,/Clipboard subtask/);
+   assert.match(copied,/Pending clipboard child/);
    await page.evaluate(()=>Object.defineProperty(navigator.clipboard,"writeText",{configurable:true,value:()=>Promise.reject(new DOMException("Denied","NotAllowedError"))}));
    await trigger.click();await menu.waitFor({state:"visible"});
    await menu.getByRole("menuitem",{name:"Copy",exact:true}).click();
@@ -92,12 +197,85 @@ async function focused(locator){
    await fallback.getByRole("button",{name:"Close",exact:true}).click();
    await fallback.waitFor({state:"hidden"});await focused(trigger);
    await page.waitForFunction(el=>el.value==="",await area.elementHandle());
+   if(mobile && await modal.locator(".task-add-subtask").isVisible()) await modal.locator(".task-add-subtask").click();
+   await modal.locator("#new-sub-task").fill("Pending duplicate child");
+   // Another tab can persist a task without replacing this view's list.
+   // Exercise the real drawer menu against that latest IndexedDB record.
+   const injectOtherTabTask=title=>page.evaluate(title=>new Promise((resolve,reject)=>{
+    const now=new Date(),id=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("");
+    const request=indexedDB.open("weekToDo",4);request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{const db=request.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),req=store.get(id);
+     tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+     req.onsuccess=()=>{const list=req.result;list.push({text:title,checked:false,listId:id,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
+    };
+   }),title);
+   await injectOtherTabTask("Concurrent saved row");
    await trigger.focus();await page.keyboard.press("Enter");await menu.waitFor({state:"visible"});
    await page.keyboard.press("End");await page.keyboard.press("ArrowUp");await focused(menu.getByRole("menuitem",{name:"Duplicate",exact:true}));
    await page.keyboard.press("Enter");await modal.waitFor({state:"hidden"});await page.waitForFunction(sel=>document.querySelectorAll(sel).length>0,mobile?".phone-task-detail":".inline-todo-item");
    assert.equal(await rows.count(),2);
+   const duplicate=mobile?rows.last():rows.last().locator(".inline-task-details");
+   await duplicate.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
+   await modal.getByText("Pending duplicate child",{exact:true}).waitFor();
+   await modal.getByText("Pending clipboard child",{exact:true}).waitFor();
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   const rowFor=name=>page.locator(mobile?".phone-task-detail":".desktop-planner .inline-todo-item").filter({hasText:name});
+   const openRow=async name=>{const row=rowFor(name);await row.waitFor({state:"visible"});const button=mobile?row:row.locator(".inline-task-details");await button.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});};
+   await openRow("Concurrent saved row");
+   if(mobile)await modal.locator(".task-add-subtask").click();
+   await modal.locator("#new-sub-task").fill("Child restored on undo");
+   await injectOtherTabTask("Unseen before delete");
+   await trigger.click();await menu.waitFor({state:"visible"});await menu.getByRole("menuitem",{name:"Delete",exact:true}).click();
+   await modal.waitFor({state:"hidden"});
+   await rowFor("Concurrent saved row").waitFor({state:"detached"});
+   await rowFor("Unseen before delete").waitFor({state:"visible"});
+   const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.waitFor({state:"visible"});
+   await injectOtherTabTask("Unseen before undo");
+   // An unrelated existing row must retain its actual DOM identity when
+   // the latest stored snapshot is published after undo.
+   const retained=await rowFor("Unseen before delete").elementHandle();
+   await undo.click();
+   await rowFor("Concurrent saved row").waitFor({state:"visible"});
+   await rowFor("Unseen before delete").waitFor({state:"visible"});
+   assert.equal(await rowFor("Unseen before delete").count(),1);
+   assert.ok(await retained.evaluate(el=>el.isConnected),"unchanged task should not be replaced");
+   await rowFor("Unseen before undo").waitFor({state:"visible"});
+   await openRow("Concurrent saved row");await modal.getByText("Child restored on undo",{exact:true}).waitFor();
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   await page.reload();await rowFor("Unseen before delete").waitFor({state:"visible"});
+   await rowFor("Unseen before undo").waitFor({state:"visible"});
+   assert.equal(await rowFor("Concurrent saved row").count(),1);
+   // Direct completion inside the detail view must not replace the entire
+   // stale list. Undo also rebinds the still-open view to the restored row.
+   await openRow("Unseen before undo");
+   const done=modal.locator("#todo-header");
+   assert.equal(await done.isChecked(),false);
+   await injectOtherTabTask("Unseen before detail completion");
+   await done.focus();await page.keyboard.press("Space");
+   await page.locator(".task-undo-notice:visible .task-undo-apply").waitFor();
+   assert.equal(await done.isChecked(),true);
+   assert.ok(await modal.isVisible());
+   await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+   await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
+   assert.ok(await modal.isVisible());
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   await rowFor("Unseen before detail completion").waitFor({state:"visible"});
+   await openRow("Unseen before undo");
+   await done.focus();await page.keyboard.press("Space");
+   await page.locator(".task-undo-notice:visible .task-undo-apply:not(.task-undo-apply--spacer)").waitFor();
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   await page.reload();
+   await rowFor("Unseen before detail completion").waitFor({state:"visible"});
+   if(mobile) {
+     const completed=page.locator(".phone-completed");
+     await completed.waitFor({state:"visible"});
+     if(!await completed.evaluate(el=>el.open)) await completed.locator("summary").click();
+   }
+   await openRow("Unseen before undo");assert.equal(await done.isChecked(),true);
+   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+   console.log("Detail parent completion retains unseen rows, supports Undo in the open editor, and persists after reload.");
    assert.deepEqual(errors,[]);
-   console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, and duplicate passed.");
+   console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, duplicate/delete/undo with unseen additions passed.");
    await context.close();
   }
  }finally{await browser.close()}

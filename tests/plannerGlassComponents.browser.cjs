@@ -56,6 +56,20 @@ async function glass(locator,layer=false){
    const signature=s=>[s.color,s.image,s.blur];
    const sameMaterial=async locator=>assert.deepEqual(signature(await glass(locator,true)),signature(reference));
    await glass(settings.locator(".settings-close"));await glass(settings.locator("#setting-darkTheme + .settings-switch-track"));
+   // A dropdown on a long settings page must track its live scrolling
+   // container and never remain active after the trigger scrolls away.
+   const settingsScroll=settings.locator(".settings-content"),font=settings.locator("#ui-font"),fontMenu=settings.locator("#ui-font-options");
+   await font.scrollIntoViewIfNeeded();await font.click();await fontMenu.waitFor({state:"visible"});
+   await page.waitForFunction(el=>{
+     const r=el.getBoundingClientRect(),clip=el.closest(".settings-content").getBoundingClientRect();
+     return r.top>=Math.max(0,clip.top)-1&&r.bottom<=Math.min(innerHeight,clip.bottom)+1;
+   },await fontMenu.elementHandle());
+   await settingsScroll.evaluate(el=>{el.scrollTop=0});
+   await fontMenu.waitFor({state:"hidden"});
+   assert.equal(await font.getAttribute("aria-expanded"),"false");
+   await font.scrollIntoViewIfNeeded();await font.click();await fontMenu.waitFor({state:"visible"});
+   await page.keyboard.press("Escape");await fontMenu.waitFor({state:"hidden"});
+   await page.waitForFunction(el=>document.activeElement===el,await font.elementHandle());
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
    await glass(add);
    await add.click();await sameMaterial(quick);

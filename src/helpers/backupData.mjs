@@ -5,7 +5,9 @@ export const backupStores = {
 };
 
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const id = (value) => typeof value === "string" && value.length > 0;
+// These IDs are used as keys in ordinary object-backed planner stores.
+const id = (value) => typeof value === "string" && value.length > 0 &&
+  value !== "prototype" && !Object.prototype.hasOwnProperty.call(Object.prototype, value);
 const invalid = () => { throw new Error("Invalid WeekToDo backup"); };
 
 export function parseBackup(text, validateRule) {
@@ -14,7 +16,8 @@ export function parseBackup(text, validateRule) {
   const config = JSON.parse(raw.config);
   const lists = raw.customTodoListIds == null ? [] : JSON.parse(raw.customTodoListIds);
   if (!record(config) || !Array.isArray(lists) ||
-      !lists.every((list) => record(list) && id(list.listId) && typeof list.listName === "string")) invalid();
+      !lists.every((list) => record(list) && id(list.listId) && typeof list.listName === "string") ||
+      new Set(lists.map(list => list.listId)).size !== lists.length) invalid();
 
   const stores = { todoLists: raw.todoLists };
   for (const [listId, tasks] of Object.entries(stores.todoLists)) {
@@ -38,8 +41,9 @@ export function parseBackup(text, validateRule) {
     if (validateRule) validateRule(entry.repeating_rule);
   }
 
-  for (const day of Object.values(stores.repeating_events_by_date)) {
-    if (!record(day) || !Object.values(day).every((value) => typeof value === "boolean")) invalid();
+  for (const [key, day] of Object.entries(stores.repeating_events_by_date)) {
+    if (!id(key) || !record(day) ||
+        !Object.entries(day).every(([rule, value]) => id(rule) && typeof value === "boolean")) invalid();
   }
 
   return { config, lists, stores };
@@ -47,19 +51,20 @@ export function parseBackup(text, validateRule) {
 
 function validTask(task) {
   return record(task) && typeof task.text === "string" &&
+    // Old exports may omit these fields; reject unsafe explicit identifiers.
+    (task.listId == null || id(task.listId)) &&
+    (task.repeatingEvent == null || id(String(task.repeatingEvent))) &&
     (task.subTaskList == null || (Array.isArray(task.subTaskList) &&
       task.subTaskList.every((subtask) => record(subtask) && typeof subtask.text === "string")));
 }
 
 export function readBackup(db, storage) {
   const snapshot = {};
-  for (const key of ["config", "customTodoListIds"]) {
-    snapshot[key] = storage.getItem(key);
-  }
-
   return new Promise((resolve, reject) => {
     const tx = db.transaction(Object.values(backupStores), "readonly");
-    tx.onabort = () => reject(tx.error || new Error("Backup read aborted"));
+    let failure;
+    let pending = Object.keys(backupStores).length;
+    tx.onabort = () => reject(failure || tx.error || new Error("Backup read aborted"));
     tx.oncomplete = () => resolve(snapshot);
     for (const [key, storeName] of Object.entries(backupStores)) {
       snapshot[key] = Object.create(null);
@@ -69,18 +74,24 @@ export function readBackup(db, storage) {
         if (cursor) {
           snapshot[key][cursor.key] = cursor.value;
           cursor.continue();
+        } else if (--pending === 0) {
+          // Read settings within the active database snapshot, rather than
+          // before a potentially queued transaction starts.
+          try {
+            for (const key of ["config", "customTodoListIds"]) snapshot[key] = storage.getItem(key);
+          } catch (error) { failure = error; tx.abort(); }
         }
       };
     }
   });
 }
 
-export function restoreBackup(db, storage, backup, canReplace) {
+export function restoreBackup(db, storage, backup, canReplace, { preserveConfig = false } = {}) {
   const settings = [
-    ["config", JSON.stringify({ ...backup.config, importing: true })],
+    ...(preserveConfig ? [] : [["config", JSON.stringify({ ...backup.config, importing: true })]]),
     ["customTodoListIds", JSON.stringify(backup.lists)],
   ];
-  const before = settings.map(([key]) => storage.getItem(key));
+  const before = [];
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(Object.values(backupStores), "readwrite");
@@ -115,6 +126,9 @@ export function restoreBackup(db, storage, backup, canReplace) {
       tx.objectStore(backupStores.todoLists).count().onsuccess = () => {
         try {
           for (const [key, value] of settings) {
+            // Capture the rollback value at the actual write, not before the
+            // transaction is scheduled. Another tab may have updated it.
+            before.push(storage.getItem(key));
             storage.setItem(key, value);
             written++;
           }
@@ -145,6 +159,39 @@ export function restoreBackup(db, storage, backup, canReplace) {
           } catch (error) { abort(error); }
         };
       }
+    } catch (error) { abort(error); }
+  });
+}
+
+
+// Keep the profile settings intact until all three database clears have
+// succeeded. A settings error must still be able to abort the transaction.
+export function clearProfileData(db, storage) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(Object.values(backupStores), "readwrite");
+    const removed = [];
+    let failure;
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => {
+      try {
+        for (const [key, value] of removed.reverse()) storage.setItem(key, value);
+      } catch (error) { reject(error); return; }
+      reject(failure || tx.error || new Error("Profile clear aborted"));
+    };
+    const abort = error => { failure = error; tx.abort(); };
+    try {
+      for (const name of Object.values(backupStores)) tx.objectStore(name).clear();
+      tx.objectStore(backupStores.todoLists).count().onsuccess = () => {
+        try {
+          // keys() is already scoped to the selected workspace profile.
+          const values = storage.keys().map(key => [key, storage.getItem(key)]);
+          for (const [key, value] of values) {
+            if (value === null) continue;
+            storage.removeItem(key);
+            removed.push([key, value]);
+          }
+        } catch (error) { abort(error); }
+      };
     } catch (error) { abort(error); }
   });
 }

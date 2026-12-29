@@ -1,3 +1,23 @@
+## 2.6.1
+
+### 更新内容
+
+- 更顺畅的日期与时间选择、任务详情及清单菜单，支持完整键盘操作和焦点恢复。
+- 优化中文输入法兼容性：候选词切换不会误提交、关闭编辑器或丢失草稿。
+- 改进手机长按多选、批量改期、子任务排序及撤销，搜索支持跨页键盘浏览。
+- 提升任务操作的可靠性：多标签页并行添加、勾选、移动、排序、删除及撤销时，保留其他标签页的独立变更；创建、重命名和排序清单也更稳妥。
+- 加强备份文件校验、WebDAV 同步保护及本地数据清理；升级时保留任务、子任务和离线访问。
+- 改进液态玻璃菜单边界、动画、对比度及键盘可访问性。
+
+### What's new
+
+- Refined date and time pickers, task editing, and list menus with keyboard navigation and focus restoration.
+- Improved Chinese input method handling; candidate selection no longer unexpectedly submits or dismisses drafts.
+- More reliable mobile long-press selection, batch rescheduling, subtask ordering, and undo; keyboard search navigation across result pages.
+- Safer task and list changes across tabs, preserving independently added or edited records when supported operations overlap.
+- Stronger backup validation, WebDAV safeguards, and local data cleanup; upgrades preserve tasks, subtasks, and offline access.
+- Refined Liquid Glass menu placement, contrast, transitions, and accessibility.
+
 ## 2.6.0
 
 ### 更新内容

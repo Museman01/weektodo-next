@@ -1,0 +1,91 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { indexedDB } from "fake-indexeddb";
+import { taskPosition, recordTaskChange, taskUndoProof, reuseUnchangedTaskRows } from "../src/helpers/taskUndoPlan.mjs";
+import { undoTaskTransaction } from "../src/repositories/taskUndoTransaction.mjs";
+
+let seq=0;
+const open=()=>new Promise((resolve,reject)=>{
+ const r=indexedDB.open("task-undo-tx-"+ ++seq,1);
+ r.onupgradeneeded=()=>r.result.createObjectStore("todo_lists");
+ r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+});
+const write=(db,lists)=>new Promise((resolve,reject)=>{
+ const tx=db.transaction("todo_lists","readwrite");tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+ for(const [id,list] of Object.entries(lists))tx.objectStore("todo_lists").put(list,id);
+});
+const read=(db,id)=>new Promise((resolve,reject)=>{
+ const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);
+ r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+});
+const task=(text,listId="20261228")=>({text,listId,checked:false,repeatingEvent:null});
+
+test("transactional completion undo preserves a later title edit and unseen additions",async()=>{
+ const db=await open();try {
+  const left=task("Left"),row=task("Original"),right=task("Right"),newRow=task("Other tab"),id=row.listId;
+  const position=taskPosition([left,row,right],1);
+  row.checked=true;const event=recordTaskChange("checked",position,id);
+  row.text="Later title";
+  const ui={[id]:[left,right,row]},proof=taskUndoProof(event,ui);
+  await write(db,{[id]:[newRow,left,right,row]});
+  const result=await undoTaskTransaction(db,event,proof);
+  assert.deepEqual(result.changes[id].map(x=>[x.text,x.checked]),[["Other tab",false],["Left",false],["Later title",false],["Right",false]]);
+  assert.deepEqual(await read(db,id),result.changes[id]);assert.equal(row.checked,true);
+ } finally{db.close();}
+});
+test("move undo reads both latest lists and retains independently added tasks",async()=>{
+ const db=await open();try{
+  const row=task("Move"),old=row.listId,dest="20261229",sibling=task("Anchor"),sourceNew=task("Source new"),targetNew=task("Target new",dest);
+  row.repeatingEvent=42;const position=taskPosition([row,sibling],0);
+  row.listId=dest;row.repeatingEvent=null;const event=recordTaskChange("moved",position,old,dest,row);
+  const proof=taskUndoProof(event,{[old]:[sibling],[dest]:[row]});
+  await write(db,{[old]:[sourceNew,sibling],[dest]:[row,targetNew]});
+  const result=await undoTaskTransaction(db,event,proof);
+  assert.deepEqual((await read(db,old)).map(x=>x.text),["Source new","Move","Anchor"]);
+  assert.equal(result.changes[old][result.index].repeatingEvent,42);assert.deepEqual(await read(db,dest),[targetNew]);
+ }finally{db.close();}
+});
+test("delete undo restores a single row while preserving new independent rows",async()=>{
+ const db=await open();try{
+  const row=task("Deleted"),other=task("Same"),id=row.listId;
+  const event=recordTaskChange("deleted",taskPosition([row,other],0),id);
+  const proof=taskUndoProof(event,{[id]:[other]});
+  await write(db,{[id]:[task("Other tab"),other]});
+  await undoTaskTransaction(db,event,proof);
+  assert.deepEqual((await read(db,id)).map(x=>x.text),["Other tab","Deleted","Same"]);
+ }finally{db.close();}
+});
+test("ambiguous or independently changed target and external restoration are rejected without mutation",async()=>{
+ const db=await open();try{
+  const row=task("Checked"),id=row.listId;const pos=taskPosition([row],0);
+  row.checked=true;const event=recordTaskChange("checked",pos,id);
+  const proof=taskUndoProof(event,{[id]:[row]});
+  for(const disk of [[{...row,text:"Other edit"}],[row,{...row}]]){
+   await write(db,{[id]:disk});await assert.rejects(undoTaskTransaction(db,event,proof));assert.deepEqual(await read(db,id),disk);
+  }
+  const del=recordTaskChange("deleted",taskPosition([row],0),id);
+  const dp=taskUndoProof(del,{[id]:[]});
+  await write(db,{[id]:[row]});await assert.rejects(undoTaskTransaction(db,del,dp));assert.deepEqual(await read(db,id),[row]);
+ }finally{db.close();}
+});
+test("same complete snapshot allows undoing a specifically selected identical row",async()=>{
+ const db=await open();try{
+  const row=task("Same"),other=task("Same"),id=row.listId;
+  const pos=taskPosition([other,row],1);row.checked=true;other.checked=true;
+  const event=recordTaskChange("checked",pos,id,id,row);
+  const ui={[id]:[other,row]},proof=taskUndoProof(event,ui);
+  await write(db,ui);
+  await undoTaskTransaction(db,event,proof);
+  assert.deepEqual((await read(db,id)).map(x=>x.checked),[true,false]);
+ }finally{db.close();}
+});
+
+test("refreshing after undo retains unique unchanged row identities but never guesses at duplicates",()=>{
+ const unchanged=task("Keep"),changed=task("Changed"),same1=task("Same"),same2=task("Same");
+ const old=[unchanged,changed,same1,same2];
+ const current=[{...changed,checked:true},{...unchanged},{...same1},{...same2},task("New")];
+ const result=reuseUnchangedTaskRows(old,current);
+ assert.equal(result[0],current[0]);assert.equal(result[1],unchanged);
+ assert.equal(result[2],current[2]);assert.equal(result[3],current[3]);assert.equal(result[4],current[4]);
+ assert.deepEqual(result,current);
+});
