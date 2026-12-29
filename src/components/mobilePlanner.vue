@@ -1,5 +1,5 @@
 <template>
-  <section class="phone-planner" :aria-label="$t('phone.planner')">
+  <section class="phone-planner" :data-phone-view="view" :aria-label="$t('phone.planner')">
     <header class="phone-top">
       <div class="phone-brand">
         <img :src="brandLogo" alt="" width="22" height="22">WeekToDo Next
@@ -16,9 +16,9 @@
     <div class="phone-content" :key="view">
       <p v-if="compactPreview" class="phone-demo-note phone-demo-note--compact">{{ $t('phone.compactPreviewLabel') }}</p>
       <p v-else-if="demoMode" class="phone-demo-note">{{ $t('sync.demoLabel') }} <a href="/mobile">{{ $t('sync.exitDemo') }}</a></p>
-      <div class="phone-title">
-        <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today, { weekday: 'long', month: 'long', day: 'numeric' }) }}</div>
+      <div class="phone-title" :class="{ 'visually-hidden': view === 'lists' && pickedList }">
         <h1>{{ $t('phone.' + view) }}</h1>
+        <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today, { weekday: 'long', month: 'long', day: 'numeric' }) }}</div>
       </div>
 
       <div v-if="view === 'today'" class="phone-summary phone-scene" :class="{ 'phone-summary--all': progress.total > 0 && percentage === 100 }">
