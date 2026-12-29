@@ -96,6 +96,12 @@ async function glass(locator,layer=false){
     await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
     const row=planner.locator(".phone-task").filter({hasText:"Glassy task"});
     await glass(row);
+    await planner.locator(".batch-start").tap();
+    const batchSurface=planner.locator(".batch-controls-active");
+    await sameMaterial(batchSurface);
+    await glass(batchSurface.locator("button[type=submit]"));
+    await batchSurface.getByRole("button",{name:"Cancel",exact:true}).tap();
+    await batchSurface.waitFor({state:"hidden"});
     await planner.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
    }else{
     const rail=planner.locator(".side-bar");await glass(rail.locator(".rail-search"));
