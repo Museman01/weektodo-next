@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {normalizedListName, planCustomListRename, availableCustomListId} from "../src/helpers/customListName.mjs";
+import {normalizedListName, planCustomListRename, availableCustomListId, planPersistedListRename} from "../src/helpers/customListName.mjs";
 
 test("custom list rename validates trimmed names and targets stable ID without mutating list order", () => {
   const lists = [{listId:"b",listName:"Other"},{listId:"a",listName:"Original",color:"blue"}];
@@ -27,4 +27,21 @@ test("repeated list creation at the same timestamp never reuses another list or 
   lists.push({ listId: seed + "-2", listName: "Second" });
   assert.equal(availableCustomListId(seed, lists, tasks), seed + "-3");
   assert.deepEqual(tasks[seed + "-1"], [{ text: "Keep me" }]);
+});
+
+test("stale list rename changes only the intended saved descriptor, and rejects a concurrent rename or deletion", () => {
+  const local = [{ listId: "a", listName: "A" }, { listId: "b", listName: "B" }];
+  const persisted = [{ listId: "c", listName: "New elsewhere" }, { listId: "b", listName: "B elsewhere" }, local[0]];
+  const plan = planPersistedListRename(local, persisted, "a", "A renamed");
+  assert.equal(plan.ui.index, 0);
+  assert.equal(plan.saved.index, 2);
+  assert.deepEqual(plan.saved.lists, [persisted[0], persisted[1], { listId: "a", listName: "A renamed" }]);
+  assert.equal(planPersistedListRename(local, persisted, "b", "Stale overwrite"), null);
+  assert.equal(planPersistedListRename(local, persisted.slice(0, 2), "a", "Missing"), null);
+  assert.equal(planPersistedListRename(local, [...persisted, local[0]], "a", "Ambiguous"), null);
+  const already = planPersistedListRename(local, persisted, "b", "B elsewhere");
+  assert.equal(already.saved.changed, false);
+  assert.equal(already.ui.changed, true);
+  assert.equal(local[0].listName, "A");
+  assert.equal(persisted[2].listName, "A");
 });

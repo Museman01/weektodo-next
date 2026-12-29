@@ -10,13 +10,24 @@ export function normalizedListName(value) {
 // Return a new descriptor array; no task rows or existing descriptors mutate.
 export function planCustomListRename(lists, id, draft) {
   const index = lists.findIndex(list => list.listId === id);
-  if (index < 0) return null;
+  if (index < 0 || lists.filter(list => list.listId === id).length !== 1) return null;
   const name = normalizedListName(draft);
   if (!name) return null;
   if (lists[index].listName === name) return { index, name, changed: false, lists };
   const renamed = [...lists];
   renamed[index] = { ...renamed[index], listName: name };
   return { index, name, changed: true, lists: renamed };
+}
+
+// A stale UI can rename one descriptor, but must not replace the saved
+// list array (which may contain lists added, reordered or renamed elsewhere).
+export function planPersistedListRename(local, persisted, id, draft) {
+  if (!Array.isArray(local) || !Array.isArray(persisted)) return null;
+  const ui = planCustomListRename(local, id, draft);
+  const saved = planCustomListRename(persisted, id, draft);
+  if (!ui || !saved) return null;
+  if (persisted[saved.index].listName !== local[ui.index].listName && saved.changed) return null;
+  return { ui, saved };
 }
 
 // A timestamp is only a candidate, never a unique identifier. Keep existing
