@@ -25,6 +25,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     // A real touch swipe on the date strip changes exactly one week
     // without activating the day button underneath the finger.
     const cdp=await context.newCDPSession(page);
+    await page.evaluate(()=>{
+      window.weekTouchTrace=[];
+      for(const kind of ["touchstart","touchmove","touchend","touchcancel","click"])document.addEventListener(kind,e=>{
+        window.weekTouchTrace.push({kind,target:e.target.closest(".phone-week-grid")?.className||e.target.className,cancelable:e.cancelable,
+          count:e.touches?.length,points:Array.from(e.changedTouches||[],t=>[t.clientX,t.clientY])});
+      },{capture:true,passive:true});
+    });
     async function swipe(dx,dy,{multi=false,cancel=false}={}){
       const box=await grid.boundingBox(), x=box.x+box.width/2,y=box.y+box.height/2;
       const step=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
@@ -34,10 +41,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       await step("touchMove",multi?[{x:x+dx,y:y+dy,id:1},{x:x+35,y:y+100,id:2}]:[{x:x+dx,y:y+dy,id:1}]);
       await step(cancel?"touchCancel":"touchEnd",[]);
     }
+    const selectedDate=key=>page.locator('.phone-week-grid button[aria-pressed="true"][data-week-day="'+key+'"]').waitFor({timeout:5000});
     await swipe(-88,3);
-    assert.equal(await active.getAttribute("data-week-day"),"20270107");
+    await selectedDate("20270107").catch(async e=>{console.log("Week touch trace",await page.evaluate(()=>window.weekTouchTrace));throw e;});
     await swipe(88,-3);
-    assert.equal(await active.getAttribute("data-week-day"),"20261231");
+    await selectedDate("20261231");
     await swipe(-88,3,{cancel:true});
     assert.equal(await active.getAttribute("data-week-day"),"20261231");
     await swipe(-88,3,{multi:true});
