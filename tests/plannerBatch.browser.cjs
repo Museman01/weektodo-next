@@ -185,7 +185,18 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     const hold=async target=>{
       await target.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-280));
       await page.waitForFunction(()=>window.scrollY>400);
+      // The gesture intentionally cancels on any scroll event. Let the
+      // programmatic positioning, Vue render and dock update settle first,
+      // then check the actual hit target before delivering a stationary hold.
+      await target.evaluate(el=>new Promise(resolve=>{
+        let timer;
+        const settled=()=>{clearTimeout(timer);timer=setTimeout(()=>{
+          window.removeEventListener("scroll",settled,true);resolve();
+        },100)};
+        window.addEventListener("scroll",settled,true);settled();
+      }));
       const rect=await target.boundingBox();
+      assert.ok(await target.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),JSON.stringify(rect));
       await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:rect.x+rect.width/2,y:rect.y+rect.height/2}]});
       await batch.waitFor({state:"visible"});
       await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
