@@ -260,7 +260,32 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     // An unsubmitted child draft is committed to the original task on moving next,
     // exactly like the existing Back action, and does not leak into the next task.
     await modal.locator(".task-add-subtask").click();
-    await modal.locator("#new-sub-task").fill("Browse draft child");
+    const childField=modal.locator("#new-sub-task");
+    await childField.fill("Browse draft child");
+    const setDetailViewport=async (height,offsetTop,scale=1)=>page.evaluate(({height,offsetTop,scale})=>{
+      const vv=window.visualViewport;
+      for(const [key,value] of Object.entries({height,offsetTop,scale}))Object.defineProperty(vv,key,{configurable:true,value});
+      vv.dispatchEvent(new Event("resize"));
+    },{height,offsetTop,scale});
+    const resetDetailViewport=async()=>page.evaluate(()=>{
+      const vv=window.visualViewport;
+      for(const key of ["height","offsetTop","scale"])delete vv[key];
+      vv.dispatchEvent(new Event("resize"));
+    });
+    await setDetailViewport(252,38);
+    await page.waitForFunction(()=>{
+      const modal=document.querySelector("#toDoModal"),r=modal.getBoundingClientRect(),
+        body=modal.querySelector(".modal-body").getBoundingClientRect(),
+        field=modal.querySelector("#new-sub-task").getBoundingClientRect(),
+        close=modal.querySelector(".task-details-close").getBoundingClientRect();
+      return Math.abs(r.top-38)<=2&&Math.abs(r.bottom-290)<=2&&
+        field.top>=body.top-1&&field.bottom<=body.bottom+1&&close.top>=r.top&&close.bottom<=body.top;
+    });
+    assert.equal(await childField.inputValue(),"Browse draft child");
+    await setDetailViewport(252,38,2);
+    await page.waitForFunction(()=>document.querySelector("#toDoModal").style.getPropertyValue("--task-viewport-height")==="");
+    await resetDetailViewport();
+    await page.waitForFunction(()=>Math.abs(document.querySelector("#toDoModal").getBoundingClientRect().bottom-innerHeight)<=2);
     await next.click();await page.waitForFunction(el=>el.textContent==="2/3",await position.elementHandle());
     assert.equal(await title.textContent(),order[1]);
     assert.equal(await modal.getByText("Browse draft child",{exact:true}).count(),0);
@@ -280,7 +305,39 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     if(await listCard.isVisible())await listCard.click();
     await rows.first().click();await modal.waitFor({state:"visible"});
     await modal.getByText("Browse draft child",{exact:true}).waitFor();
+    // Open notes near the bottom of a longer task, then emulate the mobile
+    // keyboard shrinking and shifting only visualViewport.
+    await modal.locator(".task-add-subtask").tap();
+    for(let i=0;i<5;i++){
+      await childField.fill("Viewport child "+ i);
+      await childField.press("Enter");
+      await modal.getByText("Viewport child "+i,{exact:true}).waitFor();
+    }
+    await modal.locator(".task-note-summary").tap();
+    const noteField=modal.locator("#task-note-field");
+    await noteField.fill("Draft retained above keyboard");
+    await modal.locator(".modal-body").evaluate(el=>{el.scrollTop=0;});
+    await setDetailViewport(290,35);
+    await page.waitForFunction(()=>{
+      const modal=document.querySelector("#toDoModal"),r=modal.getBoundingClientRect(),
+        body=modal.querySelector(".modal-body"),br=body.getBoundingClientRect(),
+        field=modal.querySelector("#task-note-field").getBoundingClientRect();
+      return Math.abs(r.top-35)<=2&&Math.abs(r.bottom-325)<=2&&
+        body.scrollTop>0&&field.top>=br.top-1&&field.bottom<=br.bottom+1;
+    });
+    assert.equal(await noteField.inputValue(),"Draft retained above keyboard");
+    assert.equal(await noteField.evaluate(el=>document.activeElement===el),true);
+    await resetDetailViewport();
+    await page.setViewportSize({width:320,height:390});
+    await page.waitForFunction(()=>Math.abs(document.querySelector("#toDoModal").getBoundingClientRect().bottom-innerHeight)<=2);
+    assert.equal(await noteField.inputValue(),"Draft retained above keyboard");
     await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    assert.equal(await modal.evaluate(el=>el.style.getPropertyValue("--task-viewport-height")),"");
+    await page.setViewportSize({width:320,height:820});
+    await rows.first().click();await modal.waitFor({state:"visible"});
+    assert.match(await modal.locator(".task-note-summary").innerText(),/Draft retained above keyboard/);
+    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    console.log("320px mobile task editor tracks shifted keyboard viewport, scrolls focused child/notes within body, preserves drafts, ignores pinch zoom, restores full height and removes tracking on close.");
     await mobile.locator(".phone-completed summary").click();
     await mobile.locator(".phone-completed .phone-task-detail").click();await modal.waitFor({state:"visible"});
     assert.equal(await modal.locator(".task-detail-navigation").count(),0,"single completed task must not show navigation");
