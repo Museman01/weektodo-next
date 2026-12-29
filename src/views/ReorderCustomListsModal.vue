@@ -22,7 +22,7 @@
                 @click="moveList(list.listId, index + 1, 1)"><i class="bi-chevron-down" aria-hidden="true"></i></button>
             </li>
           </ol>
-          <p v-if="error" role="alert">{{ $t('phone.saveError') }}</p>
+          <p v-if="error" role="alert">{{ $t(error) }}</p>
           <p class="visually-hidden" role="status">{{ announcement }}</p>
         </div>
       </div>
@@ -65,10 +65,12 @@ export default {
       const [list] = reordered.splice(from, 1);
       reordered.splice(to, 0, list);
       this.error = false;
-      try { customToDoListIdsRepository.update(reordered); }
-      catch { this.error = true; return; }
-      // Keep the array reference held by the desktop planner.
-      this.$store.commit("reorderCustomTodoLists", reordered);
+      try {
+        if (!customToDoListIdsRepository.reorder(this.$store, reordered)) {
+          this.error = "ui.listOrderChangedElsewhere";
+          return;
+        }
+      } catch { this.error = "phone.saveError"; return; }
       this.announcement = this.$t('ui.listPosition', { list: list.listName || this.$t('phone.untitled'), position: to + 1, total: lists.length });
       this.$emit("resetCustomList");
       if (direction) this.$nextTick(() => {

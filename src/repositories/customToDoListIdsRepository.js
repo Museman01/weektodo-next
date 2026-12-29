@@ -1,5 +1,5 @@
 import storageRepository from "./storageRepository";
-import { planPersistedListRename } from "../helpers/customListName.mjs";
+import { planPersistedListRename, planPersistedListOrder } from "../helpers/customListName.mjs";
 
 export default {
     load() {
@@ -17,6 +17,13 @@ export default {
         // Persist the latest descriptor array first; update only the live row.
         if (plan.saved.changed) this.update(plan.saved.lists);
         if (plan.ui.changed) store.commit("updateCustomTodoList", { index: plan.ui.index, name: plan.ui.name });
+        return true;
+    },
+    reorder(store, reordered) {
+        const plan = planPersistedListOrder(store.getters.cTodoListIds, storageRepository.get('customTodoListIds'), reordered);
+        if (!plan) return false;
+        if (plan.changed) this.update(plan.lists);
+        store.commit("reorderCustomTodoLists", reordered);
         return true;
     },
     update(customToDoList) {
