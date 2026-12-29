@@ -557,6 +557,7 @@
   "quickCapture": {
     "title": "快速添加",
     "inbox": "收件箱",
+    "openTask": "打开任务",
     "saved": "已添加到{destination}"
   },
   "overview": {

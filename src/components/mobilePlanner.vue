@@ -296,6 +296,7 @@ import customListRepository from "../repositories/customToDoListIdsRepository.js
 import tasksHelper from "../helpers/tasksHelper.js";
 import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
 import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
+import { findLiveTaskIndex } from "../helpers/liveTaskSelection.mjs";
 
 export default {
   components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar, listClipboard },
@@ -709,7 +710,9 @@ export default {
         return true;
       }
       const tasks = this.tasksFor(target.id);
-      const index = findSearchTaskIndex(tasks, result);
+      const index = result.capturedTask
+        ? findLiveTaskIndex(tasks, result.capturedList, result.capturedTask)
+        : findSearchTaskIndex(tasks, result);
       if (index < 0) return false;
       // A completed task can be inside a collapsed disclosure. Reveal it so
       // that dismissing details lands on the actual search result.
