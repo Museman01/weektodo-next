@@ -121,6 +121,12 @@ async function glass(locator,layer=false){
     await rail.locator(".rail-search").click();
    }
    await sameMaterial(search);await glass(search.locator(".search-close"));
+   if(mobile){
+    const scope=search.locator(".search-scope");
+    await glass(scope);await scope.tap();
+    assert.equal(await scope.getAttribute("aria-pressed"),"true");await glass(scope);
+    await scope.tap();assert.equal(await scope.getAttribute("aria-pressed"),"false");
+   }
    await search.locator("input").fill("Glassy task");await search.getByRole("option").waitFor();
    await glass(search.locator(".search-filters button").first());await glass(search.getByRole("option"));
    await search.locator("input").press("Enter");await search.waitFor({state:"hidden"});

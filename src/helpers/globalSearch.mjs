@@ -76,7 +76,7 @@ function snippet(note, terms) {
   const end = start + 180;
   return (start ? "…" : "") + compact.slice(start, end) + (end < compact.length ? "…" : "");
 }
-export function rankWorkspace(index, text, filter = "all") {
+export function rankWorkspace(index, text, filter = "all", scopeId = null) {
   const query = fold(text).trim().replace(/\s+/gu, " ");
   const counts = { all: 0, pending: 0, completed: 0, lists: 0 };
   if (!query) return { rows: [], total: 0, counts, query, terms: [] };
@@ -85,6 +85,9 @@ export function rankWorkspace(index, text, filter = "all") {
   let total = 0;
   const ranked = Array.from({ length: 24 }, () => []);
   for (const row of index) {
+    // A visible day/list scope includes task records only. Count and rank
+    // within the scope before pagination, without changing the stored index.
+    if (scopeId && (row.kind !== "task" || row.id !== scopeId)) continue;
     const { foldedTitle: title, foldedContext: context, foldedNote: note, subtasks = [] } = row;
     if (!terms.every(term => title.includes(term) || context.includes(term) || note.includes(term) || subtasks.some(subtask => subtask.folded.includes(term)))) continue;
     const kind = row.kind === "list" ? "lists" : row.checked ? "completed" : "pending";

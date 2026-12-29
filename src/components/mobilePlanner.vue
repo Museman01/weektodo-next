@@ -691,15 +691,27 @@ export default {
       }
     },
     captureContext() { return mobileCaptureContext(this.view, this.activeId); },
+    searchScope() {
+      if (!this.activeId) return null;
+      const dated = this.view !== "lists";
+      return { id: this.activeId, dated, label: dated
+        ? this.displayDate(this.activeId, { year: "numeric", month: "short", day: "numeric" })
+        : this.selectedList?.listName || this.$t("phone.untitled") };
+    },
     async navigateSearchResult(result) {
       const target = mobileSearchTarget(result, this.today, this.lists);
       if (!target) return false;
       // Navigate first, then resolve the current task; a search snapshot can be stale.
-      this.changeView(target.view);
-      if (target.view === "lists") this.selectList(target.id);
-      else this.pickedDay = target.id;
+      // A result in the page already visible should not switch Today/Week
+      // or lose the custom-list index's return position.
+      if (result.kind !== "task" || this.activeId !== target.id) {
+        this.changeView(target.view);
+        if (target.view === "lists") this.selectList(target.id);
+        else this.pickedDay = target.id;
+      }
+      this.sortingTasks = false;
       await this.$nextTick();
-      if (target.view !== "lists") await this.loadCurrent();
+      if (this.view !== "lists") await this.loadCurrent();
       else if (!Array.isArray(this.$store.getters.todoLists[target.id])) {
         await this.$store.dispatch("loadTodoLists", target.id);
       }
