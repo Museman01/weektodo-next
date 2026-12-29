@@ -139,6 +139,42 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     // Three entries, one opening. A date/time override is local to the
     // current task; the next entry returns to the original list context.
     await page.setViewportSize({width:320,height:820});
+    // The phone composer opens within thumb reach and remains above a
+    // keyboard that reduces only the visual viewport, without losing input.
+    await begin("Keyboard viewport draft");
+    const sheet=await form.elementHandle();
+    await page.waitForFunction(el=>Math.abs(el.getBoundingClientRect().bottom-(innerHeight-8))<=2,sheet);
+    assert.equal(await titleInput.inputValue(),"Keyboard viewport draft");
+    await page.evaluate(()=>{
+      const vv=window.visualViewport;
+      Object.defineProperty(vv,"height",{configurable:true,value:320});
+      Object.defineProperty(vv,"offsetTop",{configurable:true,value:36});
+      vv.dispatchEvent(new Event("resize"));
+    });
+    await page.waitForFunction(el=>{
+      const r=el.getBoundingClientRect(),field=el.querySelector("#quick-add-title").getBoundingClientRect();
+      return r.top>=36&&Math.abs(r.bottom-348)<=2&&field.top>=r.top&&field.bottom<=r.bottom;
+    },sheet);
+    assert.equal(await titleInput.inputValue(),"Keyboard viewport draft");
+    assert.ok(await sheet.evaluate(el=>el.open&&el===document.querySelector(".quick-add")));
+    await page.evaluate(()=>{
+      const vv=window.visualViewport;delete vv.height;delete vv.offsetTop;vv.dispatchEvent(new Event("resize"));
+    });
+    await page.waitForFunction(el=>Math.abs(el.getBoundingClientRect().bottom-(innerHeight-8))<=2,sheet);
+    // Also exercise actual layout-viewport resizing (mobile browser keyboard
+    // resizing the whole viewport or a short landscape/split-screen window).
+    await page.setViewportSize({width:320,height:390});
+    await page.waitForFunction(el=>el.getBoundingClientRect().top>=0&&Math.abs(el.getBoundingClientRect().bottom-(innerHeight-8))<=2,sheet);
+    await form.locator(".quick-add-chip").first().locator("button").first().click();
+    await form.locator("#quick-add-date-editor").waitFor({state:"visible"});
+    await form.locator(".quick-add-continue").scrollIntoViewIfNeeded();
+    await form.locator(".quick-add-continue").click();
+    await page.waitForFunction(el=>el.value===""&&document.activeElement===el,await titleInput.elementHandle());
+    assert.equal(await form.evaluate(el=>el.scrollTop),0);
+    assert.equal(await destination.locator("span").textContent(),"ContextListUnique");
+    await form.locator(".quick-add-close").click();await form.waitFor({state:"hidden"});
+    await page.setViewportSize({width:320,height:820});
+    await mobile.getByText("Keyboard viewport draft",{exact:true}).waitFor();
     await begin("Sequential timed tomorrow at 3 pm");
     const originalDialog=await form.elementHandle();
     assert.equal(await destination.getAttribute("data-selected-value"),"date:");
@@ -203,8 +239,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await mobile.getByText("Sequential list three",{exact:true}).waitFor();
     console.log("320px repeat capture saves three tasks with one opening, resets overrides, restores focus, survives failure, IME and rapid taps.");
     // Review the tasks in their actual visible order without returning to the list.
-    await begin("Browse completed task");await save();
-    const completedTask=mobile.locator(".phone-task").filter({hasText:"Browse completed task"});
+    const completedTask=mobile.locator(".phone-task").filter({hasText:"Keyboard viewport draft"});
     await completedTask.locator(".phone-check input").check();
     await mobile.locator(".phone-completed").waitFor({state:"visible"});
     const rows=mobile.locator(".phone-tasks > .phone-task-list .phone-task-detail");
