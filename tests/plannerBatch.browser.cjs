@@ -114,6 +114,61 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await mobile.getByText("BatchSecond",{exact:true}).waitFor();
     assert.ok(await retainedCompleted.evaluate(el=>el.isConnected));
     assert.ok(await retainedUnseen.evaluate(el=>el.isConnected));
+    // A deliberate horizontal swipe reveals actions but does not delete or
+    // move a task; reverse swipe, the explicit menu, and Escape close it.
+    const swipeRow=mobile.locator(".phone-task").filter({hasText:"BatchFirst"});
+    const detail=swipeRow.locator(".phone-task-detail"),more=swipeRow.locator(".phone-row-action-toggle"),actions=swipeRow.locator(".phone-row-actions");
+    async function swipe(dx,dy,multitouch=false) {
+      await detail.scrollIntoViewIfNeeded();
+      const rect=await detail.boundingBox(),x=rect.x+rect.width*.6,y=rect.y+rect.height/2;
+      const step=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+      await step("touchStart",[{x,y,id:1}]);
+      await step("touchMove",[{x:x+dx/2,y:y+dy/2,id:1}]);
+      if(multitouch)await step("touchStart",[{x:x+dx/2,y:y+dy/2,id:1},{x:x+20,y:y+80,id:2}]);
+      await step("touchMove",multitouch?[{x:x+dx,y:y+dy,id:1},{x:x+20,y:y+80,id:2}]:[{x:x+dx,y:y+dy,id:1}]);
+      await step("touchEnd",[]);
+    }
+    await swipe(-65,1,true);assert.equal(await actions.isVisible(),false,"pinch must not reveal actions");
+    await swipe(2,60);assert.equal(await actions.isVisible(),false,"vertical scroll must not reveal actions");
+    await swipe(-65,1);await actions.waitFor({state:"visible"});
+    assert.equal(await more.getAttribute("aria-expanded"),"true");
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    assert.equal(await page.locator("#toDoModal.show").count(),0);
+    assert.equal(await batch.isVisible(),false);
+    const hitTargets=await actions.locator("button").evaluateAll(els=>els.every(el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.left>=0&&r.right<=innerWidth}));
+    assert.ok(hitTargets);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await swipe(65,1);await actions.waitFor({state:"hidden"});
+    await more.focus();await page.keyboard.press("Enter");await actions.waitFor({state:"visible"});
+    await actions.locator(".phone-row-action-danger").focus();await page.keyboard.press("Escape");await actions.waitFor({state:"hidden"});
+    await page.waitForFunction(el=>document.activeElement===el,await more.elementHandle());
+    // Failed delete remains visible and retry is explicit. A rapid repeat
+    // activation is guarded, the database transaction supports Undo.
+    await more.click();await actions.waitFor({state:"visible"});
+    await page.evaluate(()=>{
+      const original=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(value,key){
+        if(this.name==="todo_lists"&&Array.isArray(value)&&!value.some(x=>x.text==="BatchFirst")){
+          IDBObjectStore.prototype.put=original;
+          throw new DOMException("Injected delete failure","QuotaExceededError");
+        }
+        return original.call(this,value,key);
+      };
+    });
+    const remove=actions.locator(".phone-row-action-danger");
+    await remove.click();await actions.getByRole("alert").waitFor();
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    await remove.evaluate(el=>{el.click();el.click()});
+    await swipeRow.waitFor({state:"detached"});await undo.waitFor({state:"visible"});await undo.click();
+    await swipeRow.waitFor({state:"visible"});
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    // Quick rescheduling uses the same atomic move/Undo as the task editor.
+    await more.click();await actions.getByRole("button",{name:"Move to tomorrow"}).click();
+    await swipeRow.waitFor({state:"detached"});await undo.waitFor({state:"visible"});await undo.click();
+    await swipeRow.waitFor({state:"visible"});
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    await page.reload();await mobile.getByText("BatchFirst",{exact:true}).waitFor();
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    console.log("320px mobile task swipe reveals explicit actions, vertical/multitouch cancel, keyboard menu/Escape, delete failure/retry, move and Undo verified.");
     assert.deepEqual(errors,[]);
     console.log("320px batch selection, partial deselection, cancel focus, reschedule excluding completed and undo passed.");
     await context.close();

@@ -570,6 +570,7 @@
     "noTasksToday": "No tasks scheduled for today"
   },
   "phone": {
+    "taskQuickActions": "Quick actions for {task}",
     "sortTasks": "Reorder pending tasks",
     "planner": "Weekly planner",
     "today": "Today",
