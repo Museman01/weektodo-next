@@ -47,7 +47,7 @@
           <button class="phone-icon" type="button" :aria-label="$t('phone.nextWeek')" @click="shiftWeek(1)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
         </div>
         <div ref="weekGrid" :key="weekKey" class="phone-week-grid phone-scene" :style="weekSceneStyle" role="toolbar" :aria-label="$t('phone.chooseDate')" @keydown="weekKeys"
-          @touchstart.passive="startWeekSwipe" @touchmove.passive="moveWeekSwipe" @touchend="finishWeekSwipe" @touchcancel="weekTouch = null">
+          @touchstart="startWeekSwipe" @touchmove="moveWeekSwipe" @touchend="finishWeekSwipe" @touchcancel="weekTouch = null">
           <button v-for="day in days" :key="day" type="button" :aria-label="weekDayLabel(day)"
             :aria-current="day === today ? 'date' : undefined" :aria-pressed="day === pickedDay" :data-week-day="day"
             :tabindex="day === pickedDay ? 0 : -1" aria-keyshortcuts="ArrowLeft ArrowRight Home End PageUp PageDown" @click="pickDay(day, $event)">
@@ -399,7 +399,14 @@ export default {
       if (!start) return;
       const touch = event.touches[0];
       if (event.touches.length !== 1 || touch.identifier !== start.id ||
-          weekSwipeCancelled(start, { x: touch.clientX, y: touch.clientY })) this.weekTouch = null;
+          weekSwipeCancelled(start, { x: touch.clientX, y: touch.clientY })) {
+        this.weekTouch = null;
+        return;
+      }
+      const x = Math.abs(touch.clientX - start.x), y = Math.abs(touch.clientY - start.y);
+      // Once the finger clearly travels horizontally, stop the synthetic
+      // click from being generated; vertical travel remains native scrolling.
+      if (x >= 12 && x >= y * 1.5 && event.cancelable) event.preventDefault();
     },
     finishWeekSwipe(event) {
       const start = this.weekTouch;
@@ -408,10 +415,10 @@ export default {
       const touch = Array.from(event.changedTouches).find(t => t.identifier === start.id);
       if (!touch) return;
       const direction = weekSwipe(start, { x: touch.clientX, y: touch.clientY });
-      if (!direction || !event.cancelable) return;
+      if (!direction) return;
       // Suppress the synthetic tap on a day button only for a decided swipe.
       // Do not intercept scrolling, pinch zoom, mouse clicks or keyboard.
-      event.preventDefault();
+      if (event.cancelable) event.preventDefault();
       this.shiftWeek(direction);
     },
     weekKeys(event) {
