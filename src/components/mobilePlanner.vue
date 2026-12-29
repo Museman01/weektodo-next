@@ -205,7 +205,7 @@
 <script>
 import plannerCalendar from "./plannerCalendar.vue";
 import listClipboard from "./listClipboard.vue";
-import { normalizedListName, MAX_LIST_NAME_LENGTH } from "../helpers/customListName.mjs";
+import { normalizedListName, MAX_LIST_NAME_LENGTH, availableCustomListId } from "../helpers/customListName.mjs";
 import { filterListNames } from "../helpers/filterListNames.mjs";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import taskCardMeta from "./taskCardMeta.vue";
@@ -622,8 +622,7 @@ export default {
         if (this.mode === "rename") {
           if (!customListRepository.rename(this.$store, this.pickedList, text)) throw new Error("Unable to rename list");
         } else if (this.mode === "list") {
-          let listId = moment().format("YYYYMMDDTHHmmssSSS");
-          while (this.lists.some((list) => list.listId === listId)) listId += "0";
+          const listId = availableCustomListId(moment().format("YYYYMMDDTHHmmssSSS"), this.lists, this.$store.getters.todoLists);
           await this.persistTasks(listId, []);
           this.$store.commit("newCustomTodoList", { listId, listName: text });
           customListRepository.update(this.lists);

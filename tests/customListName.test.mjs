@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {normalizedListName, planCustomListRename} from "../src/helpers/customListName.mjs";
+import {normalizedListName, planCustomListRename, availableCustomListId} from "../src/helpers/customListName.mjs";
 
 test("custom list rename validates trimmed names and targets stable ID without mutating list order", () => {
   const lists = [{listId:"b",listName:"Other"},{listId:"a",listName:"Original",color:"blue"}];
@@ -16,4 +16,15 @@ test("custom list rename validates trimmed names and targets stable ID without m
   assert.equal(planCustomListRename(lists,"a","  "),null);
   assert.equal(normalizedListName("x".repeat(120)),"x".repeat(120));
   assert.equal(normalizedListName("x".repeat(121)),null);
+});
+
+test("repeated list creation at the same timestamp never reuses another list or cached task key", () => {
+  const seed = "20261229T090000000";
+  const lists = [{ listId: seed, listName: "Original" }];
+  const tasks = { [seed + "-1"]: [{ text: "Keep me" }] };
+  assert.equal(availableCustomListId(seed, [], {}), seed);
+  assert.equal(availableCustomListId(seed, lists, tasks), seed + "-2");
+  lists.push({ listId: seed + "-2", listName: "Second" });
+  assert.equal(availableCustomListId(seed, lists, tasks), seed + "-3");
+  assert.deepEqual(tasks[seed + "-1"], [{ text: "Keep me" }]);
 });

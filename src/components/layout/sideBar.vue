@@ -32,6 +32,7 @@
 
 <script>
 import moment from "moment";
+import { availableCustomListId } from "../../helpers/customListName.mjs";
 import { profileStorage } from "../../platform/workspaceProfile.js";
 import customToDoListIdsRepository from "../../repositories/customToDoListIdsRepository";
 import toDoListRepository from "../../repositories/toDoListRepository";
@@ -72,7 +73,9 @@ export default {
       this.$emit("changeDate", moment().format("YYYYMMDD"));
     },
     newCustomTodoList: function () {
-      const customTodoListId = { listId: moment().format("YYYYMMDDTHHmmssS"), listName: "" };
+      const { cTodoListIds, todoLists } = this.$store.getters;
+      const listId = availableCustomListId(moment().format("YYYYMMDDTHHmmssSSS"), cTodoListIds, todoLists);
+      const customTodoListId = { listId, listName: "" };
       this.$store.commit("actionsCListCreatedUpdate", true);
       this.$store.commit("newCustomTodoList", customTodoListId);
       customToDoListIdsRepository.update(this.$store.getters.cTodoListIds);
