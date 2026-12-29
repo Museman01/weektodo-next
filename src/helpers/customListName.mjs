@@ -38,3 +38,24 @@ export function availableCustomListId(seed, lists, tasks = {}) {
   while (occupied.has(candidate)) candidate = seed + "-" + (++sequence);
   return candidate;
 }
+
+// Reorder only the lists known to the UI. Keep unseen descriptors in their
+// saved slots and use the saved names/metadata, not cached copies.
+export function planPersistedListOrder(local, persisted, reordered) {
+  if (![local, persisted, reordered].every(Array.isArray)) return null;
+  const ids = lists => lists.map(list => list.listId);
+  const original = ids(local), desired = ids(reordered), saved = ids(persisted);
+  const known = new Set(original), equal = (a, b) => a.length === b.length && a.every((id, index) => id === b[index]);
+  if (known.size !== original.length || new Set(desired).size !== desired.length ||
+      new Set(saved).size !== saved.length || desired.length !== original.length ||
+      desired.some(id => !known.has(id))) return null;
+  const savedKnown = saved.filter(id => known.has(id));
+  if (equal(savedKnown, desired)) return { lists: persisted, changed: false };
+  if (!equal(savedKnown, original)) return null;
+  const descriptors = new Map(persisted.map(list => [list.listId, list]));
+  let cursor = 0;
+  return {
+    lists: persisted.map(list => known.has(list.listId) ? descriptors.get(desired[cursor++]) : list),
+    changed: true,
+  };
+}
