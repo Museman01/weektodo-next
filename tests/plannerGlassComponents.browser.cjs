@@ -98,6 +98,11 @@ async function glass(locator,layer=false){
     await glass(row);
     await planner.locator(".batch-start").tap();
     const batchSurface=planner.locator(".batch-controls-active");
+    await batchSurface.waitFor({state:"visible"});
+    await page.waitForFunction(({color,blur})=>{
+      const surface=document.querySelector(".batch-controls-active"),s=getComputedStyle(surface);
+      return s.backgroundColor===color&&s.backdropFilter===blur;
+    },{color:reference.color,blur:reference.blur});
     await sameMaterial(batchSurface);
     await glass(batchSurface.locator("button[type=submit]"));
     await batchSurface.getByRole("button",{name:"Cancel",exact:true}).tap();

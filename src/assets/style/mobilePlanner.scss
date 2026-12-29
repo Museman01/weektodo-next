@@ -109,6 +109,7 @@
     position: sticky; top: max(4px, env(safe-area-inset-top)); z-index: 12;
     padding: 6px; border-radius: 14px; border: 1px solid var(--phone-line);
     background: var(--phone-card); box-shadow: 0 4px 14px #0b16251f;
+    transition-property: none;
   }
   .phone-planner .batch-controls-active .batch-button { min-height: 44px; font-size: 13px; padding-inline: 8px; }
   .phone-planner .batch-controls-active .batch-selection-tools { font-size: 13px; gap: 4px; }
