@@ -457,6 +457,10 @@
     "showAll": "显示全部"
   },
   "todoDetails": {
+    "taskNavigation": "浏览任务",
+    "previousTask": "上一项任务",
+    "nextTask": "下一项任务",
+    "taskPosition": "第 {current} 项，共 {total} 项",
     "quickDates": "快捷日期",
     "moveToday": "移至今天",
     "moveTomorrow": "移至明天",

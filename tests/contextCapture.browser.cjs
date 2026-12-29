@@ -202,6 +202,55 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await mobile.getByText("Sequential list two",{exact:true}).waitFor();
     await mobile.getByText("Sequential list three",{exact:true}).waitFor();
     console.log("320px repeat capture saves three tasks with one opening, resets overrides, restores focus, survives failure, IME and rapid taps.");
+    // Review the tasks in their actual visible order without returning to the list.
+    await begin("Browse completed task");await save();
+    const completedTask=mobile.locator(".phone-task").filter({hasText:"Browse completed task"});
+    await completedTask.locator(".phone-check input").check();
+    await mobile.locator(".phone-completed").waitFor({state:"visible"});
+    const rows=mobile.locator(".phone-tasks > .phone-task-list .phone-task-detail");
+    // The list is slotted into the task batch component; its rows remain direct children.
+    const order=await rows.locator(".task-title-ink").allTextContents();
+    assert.equal(order.length,3);
+    const modal=page.locator("#toDoModal"),previous=modal.getByRole("button",{name:"Previous task"}),next=modal.getByRole("button",{name:"Next task"});
+    const position=modal.locator(".task-detail-position"),title=modal.locator(".task-title-display");
+    await rows.first().click();await modal.waitFor({state:"visible"});
+    await position.waitFor();
+    assert.equal(await title.textContent(),order[0]);assert.equal(await position.textContent(),"1/3");
+    assert.equal(await previous.getAttribute("aria-disabled"),"true");
+    assert.equal(await next.getAttribute("aria-disabled"),"false");
+    const fit=await modal.locator(".task-details-header").evaluate(el=>{
+      const controls=[...el.querySelectorAll(".task-detail-nav-button,.task-details-close,.task-menu-trigger")].map(node=>node.getBoundingClientRect());
+      return controls.every(r=>r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth)&&el.scrollWidth<=el.clientWidth+1;
+    });assert.ok(fit,"320px header navigation must fit without reducing touch targets");
+    // An unsubmitted child draft is committed to the original task on moving next,
+    // exactly like the existing Back action, and does not leak into the next task.
+    await modal.locator(".task-add-subtask").click();
+    await modal.locator("#new-sub-task").fill("Browse draft child");
+    await next.click();await page.waitForFunction(el=>el.textContent==="2/3",await position.elementHandle());
+    assert.equal(await title.textContent(),order[1]);
+    assert.equal(await modal.getByText("Browse draft child",{exact:true}).count(),0);
+    await next.focus();await page.keyboard.press("Enter");
+    await page.waitForFunction(el=>el.textContent==="3/3",await position.elementHandle());
+    assert.equal(await title.textContent(),order[2]);
+    assert.equal(await next.getAttribute("aria-disabled"),"true");
+    await next.evaluate(el=>el.click());assert.equal(await title.textContent(),order[2]);
+    assert.equal(await previous.getAttribute("aria-disabled"),"false");
+    await previous.click();await page.waitForFunction(el=>el.textContent==="2/3",await position.elementHandle());
+    await previous.click();await page.waitForFunction(el=>el.textContent==="1/3",await position.elementHandle());
+    await modal.getByText("Browse draft child",{exact:true}).waitFor();
+    await next.click();await page.waitForFunction(el=>el.textContent==="2/3",await position.elementHandle());
+    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    await page.waitForFunction(el=>document.activeElement===el,await rows.nth(1).elementHandle());
+    await page.reload();await mobile.locator(".phone-add").waitFor();await tabs.nth(2).click();
+    if(await listCard.isVisible())await listCard.click();
+    await rows.first().click();await modal.waitFor({state:"visible"});
+    await modal.getByText("Browse draft child",{exact:true}).waitFor();
+    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    await mobile.locator(".phone-completed summary").click();
+    await mobile.locator(".phone-completed .phone-task-detail").click();await modal.waitFor({state:"visible"});
+    assert.equal(await modal.locator(".task-detail-navigation").count(),0,"single completed task must not show navigation");
+    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    console.log("320px task detail navigation stays within pending/completed groups, preserves drafts, fits touch targets, returns to latest row, and persists across reload.");
     assert.ok(pickedLabel);
     assert.deepEqual(errors, []);
     console.log("Mobile UI contextual capture, explicit selection, task/list search navigation passed.");
