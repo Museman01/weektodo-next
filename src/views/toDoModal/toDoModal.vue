@@ -460,7 +460,10 @@ export default {
         const originList = document.querySelector(".phone-tasks");
         const origin = originList?.dataset.taskListId === this.navigationListId
           ? originList.querySelector(`.phone-task-detail[data-task-index="${index}"]`) : null;
-        if (origin) this.detailReturnFocus = origin;
+        if (origin) {
+          this.detailReturnFocus = origin;
+          this.mobileDetailReturn = this.captureMobileDetailReturn(origin);
+        }
         this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: target, index });
         await this.$nextTick();
         const body = this.$refs.taskDialog?.querySelector(".modal-body");
@@ -473,6 +476,7 @@ export default {
       const origin = event.relatedTarget || document.activeElement;
       if (origin instanceof HTMLElement && !event.currentTarget.contains(origin)) this.detailReturnFocus = origin;
       this.suppressDetailFocus = false;
+      this.mobileDetailReturn = this.narrowTask ? this.captureMobileDetailReturn(origin) : null;
       this.navigationListId = this.narrowTask && origin instanceof Element
         ? origin.closest(".phone-tasks")?.dataset.taskListId || null : null;
       if (!this.canShowPanel()) { this.startTaskViewportTracking(); return; }
@@ -482,10 +486,61 @@ export default {
       this.panelOpen = true;
       this.$nextTick(() => this.$refs.taskDialog?.focus({ preventScroll: true }));
     },
-    returnDetailFocus(origin) {
+    captureMobileDetailReturn(origin) {
+      const section = origin instanceof Element && origin.closest(".phone-tasks");
+      const button = origin instanceof Element && origin.closest(".phone-task-detail");
+      const id = section?.dataset.taskListId;
+      const list = this.$store.getters.todoLists[id];
+      const task = list?.[Number(button?.dataset.taskIndex)];
+      if (!section || !button || !Array.isArray(list) || !task) return null;
+      const group = list.filter(row => !!row.checked === !!task.checked);
+      const at = group.indexOf(task);
+      const rect = button.getBoundingClientRect();
+      const bottom = document.querySelector(".phone-bottom")?.getBoundingClientRect().top ?? window.innerHeight;
+      return {
+        id, previous: [...list], task, checked: !!task.checked,
+        neighbors: [group[at + 1], group[at - 1]].filter(Boolean),
+        // Preserve the on-screen position, not just a task index that may
+        // point to a different record after completing, moving or deleting.
+        top: rect.top >= 8 && rect.bottom <= bottom - 8 ? rect.top : null,
+      };
+    },
+    restoreMobileDetailReturn(request) {
+      const section = document.querySelector(".phone-tasks");
+      if (!section || section.dataset.taskListId !== request.id) return false;
+      const list = this.$store.getters.todoLists[request.id];
+      const usable = el => el?.isConnected && !el.disabled && !el.closest("[inert], details:not([open]) .phone-task") && el.getClientRects().length;
+      const buttonFor = (task, checked) => {
+        const index = findLiveTaskIndex(list, request.previous, task);
+        if (index < 0 || !!list[index].checked !== checked) return null;
+        // Outgoing animated rows can still have the same index. Only use
+        // a live button in the intended completion group.
+        return [...section.querySelectorAll(`.phone-task-detail[data-task-index="${index}"]`)]
+          .find(button => !!button.closest(".phone-completed") === checked && usable(button));
+      };
+      const original = buttonFor(request.task, request.checked);
+      const target = original || request.neighbors.map(task => buttonFor(task, request.checked)).find(Boolean) ||
+        buttonFor(request.task, !request.checked) ||
+        section.querySelector(".phone-completed summary") || section.querySelector(".phone-section-title h2");
+      if (!usable(target)) return false;
+      target.focus({ preventScroll: true });
+      if (document.activeElement !== target) return false;
+      const rect = target.getBoundingClientRect();
+      const bottom = Math.min(window.innerHeight, document.querySelector(".phone-bottom")?.getBoundingClientRect().top ?? window.innerHeight) - 8;
+      const maxTop = Math.max(8, bottom - rect.height);
+      // An offscreen search/next task should be brought into view. Ordinary
+      // Back, or a removed task with a surviving neighbor, stays at its old
+      // reading position rather than scrolling to the top of the list.
+      const top = request.top == null ? Math.max(8, Math.min(rect.top, maxTop))
+        : Math.max(8, Math.min(request.top, maxTop));
+      if (Math.abs(rect.top - top) > 1) window.scrollTo({ top: window.scrollY + rect.top - top, behavior: "instant" });
+      return true;
+    },
+    returnDetailFocus(origin, mobileReturn = null) {
       this.$nextTick(() => {
         // A confirmation or another dialog may have taken over. Do not steal focus.
         if (this.panelOpen || document.querySelector(".modal.show, dialog[open]")) return;
+        if (this.narrowTask && mobileReturn && this.restoreMobileDetailReturn(mobileReturn)) return;
         const list = document.getElementById("list" + this.todo?.listId);
         const candidates = [origin, document.querySelector(".phone-section-title h2"),
           list?.querySelector(".new-todo-input"), document.querySelector(".phone-add"), document.querySelector(".desktop-quick-add")];
@@ -502,11 +557,13 @@ export default {
       this.endSubtaskDrag();
       const origin = this.detailReturnFocus;
       const restore = !this.suppressDetailFocus;
+      const mobileReturn = this.mobileDetailReturn;
+      this.mobileDetailReturn = null;
       this.detailReturnFocus = null;
       this.navigationListId = null;
       this.suppressDetailFocus = false;
       this.resetLayout();
-      if (restore) this.returnDetailFocus(origin);
+      if (restore) this.returnDetailFocus(origin, mobileReturn);
     },
     closeDetails(restoreFocus = true) {
       if (this.actionPending) return;

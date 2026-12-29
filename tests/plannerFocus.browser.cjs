@@ -127,8 +127,58 @@ async function search(page, title, mobile=false) {
     await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
     assert.notEqual(await disclosure.getAttribute("open"),null);
     await focused(disclosure.locator(".phone-task-detail").filter({hasText:"FocusCompletedTask"}));
+    // Long list: Back retains the reading position; completing or deleting
+    // a task focuses its surviving neighbour rather than the distant heading.
+    await page.setViewportSize({width:320,height:560});
+    await mobile.locator(".phone-add").tap();
+    const capture=page.locator(".quick-add");
+    for(let i=0;i<22;i++){
+      await capture.locator("#quick-add-title").fill("Return position "+i);
+      if(i<21){
+        await capture.locator(".quick-add-continue").tap();
+        await page.waitForFunction(()=>document.querySelector("#quick-add-title").value==="");
+      }else await capture.locator(".quick-add-submit").tap();
+    }
+    await capture.waitFor({state:"hidden"});
+    const row=n=>mobile.locator(".phone-task-detail").filter({has:page.getByText("Return position "+n,{exact:true})});
+    const center=async target=>target.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-180));
+    const top=async target=>(await target.boundingBox()).y;
+    const atReadingPosition=async(target,expected)=>{
+      await focused(target);
+      const actual=await top(target);
+      assert.ok(Math.abs(actual-expected)<5,JSON.stringify({actual,expected}));
+      const dock=await mobile.locator(".phone-bottom").boundingBox();
+      assert.ok(actual>=0&&actual+(await target.boundingBox()).height<dock.y,JSON.stringify({actual,dock}));
+    };
+    await center(row(13));
+    const originalTop=await top(row(13));
+    assert.ok(await page.evaluate(()=>scrollY)>400);
+    await row(13).tap();await modal.waitFor({state:"visible"});
+    await modal.locator(".task-title-display").tap();
+    await modal.locator(".task-title-editor").fill("Return position edited");
+    await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
+    const edited=mobile.locator(".phone-task-detail").filter({hasText:"Return position edited"});
+    await atReadingPosition(edited,originalTop);
+    // The pending task leaves the group. Do not jump to collapsed Completed.
+    await edited.tap();await modal.waitFor({state:"visible"});
+    await modal.locator("#todo-header").check();
+    await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
+    await atReadingPosition(row(14),originalTop);
+    // Deleting uses a fresh persisted list; match the surviving neighbour
+    // by record identity, not the old numeric array index.
+    await row(14).tap();await modal.waitFor({state:"visible"});
+    await modal.locator("#btnTaskOptionMenu").tap();
+    await modal.locator("#task-actions-menu").getByRole("menuitem",{name:"Delete",exact:true}).tap();
+    await modal.waitFor({state:"hidden"});
+    await atReadingPosition(row(15),originalTop);
+    // Search result well outside the current viewport still becomes visible.
+    await search(page,"Return position 0",true);await modal.waitFor({state:"visible"});
+    await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
+    await focused(row(0));
+    const first=await row(0).boundingBox(),dock=await mobile.locator(".phone-bottom").boundingBox();
+    assert.ok(first.y>=0&&first.y+first.height<=dock.y,JSON.stringify({first,dock}));
     assert.deepEqual(errors,[]);
     await context.close();
-    console.log("Mobile task details restores origin and reveals completed search result for return focus.");
+    console.log("Mobile task details restores origin and reveals completed search result for return focus; long list edit/complete/delete keeps reading position and offscreen search shows the row.");
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
