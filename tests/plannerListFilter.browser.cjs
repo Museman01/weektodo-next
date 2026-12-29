@@ -60,6 +60,68 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await mobile.locator(".phone-save").click();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
    await mobile.locator(".phone-section-title .bi-arrow-left").click();
   }
+  // List creation/rename use a native bottom sheet. Simulate Android's
+  // visual viewport shrinking and moving independently from the layout.
+  const composer=mobile.locator(".phone-composer"),draft=mobile.locator("#phone-draft"),save=mobile.locator(".phone-save");
+  const createButton=mobile.locator(".phone-new-list"),close= composer.getByRole("button",{name:"Close",exact:true});
+  const setViewport=async(height,offsetTop,scale=1)=>page.evaluate(({height,offsetTop,scale})=>{
+    const vv=window.visualViewport;
+    for(const [key,value] of Object.entries({height,offsetTop,scale}))Object.defineProperty(vv,key,{configurable:true,value});
+    vv.dispatchEvent(new Event("resize"));vv.dispatchEvent(new Event("scroll"));
+  },{height,offsetTop,scale});
+  const resetViewport=()=>page.evaluate(()=>{
+    const vv=window.visualViewport;
+    for(const key of ["height","offsetTop","scale"])delete vv[key];
+    vv.dispatchEvent(new Event("resize"));
+  });
+  const checkSheet=async(top,bottom)=>page.waitForFunction(({top,bottom})=>{
+    const d=document.querySelector(".phone-composer"),r=d.getBoundingClientRect();
+    return d.open&&r.top>=top-1&&r.bottom<=bottom+1&&d.scrollWidth<=d.clientWidth+1;
+  },{top,bottom});
+  await createButton.scrollIntoViewIfNeeded();
+  const beforeCreate=await page.evaluate(()=>scrollY);
+  assert.ok(beforeCreate>200);
+  await createButton.tap();await draft.fill("Unsaved draft");
+  await setViewport(252,38);await checkSheet(38,290);
+  assert.equal(await draft.evaluate(el=>document.activeElement===el),true);
+  assert.ok((await save.boundingBox()).y+(await save.boundingBox()).height<=291);
+  await draft.dispatchEvent("compositionstart",{data:""});
+  await draft.press("Enter");await draft.press("Escape");
+  assert.ok(await composer.isVisible());assert.equal(await draft.inputValue(),"Unsaved draft");
+  await draft.dispatchEvent("compositionend",{data:""});
+  await setViewport(180,42);await checkSheet(42,222);
+  await save.scrollIntoViewIfNeeded();
+  assert.ok((await save.boundingBox()).y+(await save.boundingBox()).height<=223);
+  await setViewport(252,38,2);
+  await page.waitForFunction(()=>!document.querySelector(".phone-composer").style.getPropertyValue("--composer-viewport-height"));
+  await resetViewport();
+  await page.setViewportSize({width:320,height:390});await checkSheet(0,390);
+  await page.setViewportSize({width:320,height:840});
+  await close.tap();await composer.waitFor({state:"hidden"});
+  await page.waitForFunction(el=>document.activeElement===el,await createButton.elementHandle());
+  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-beforeCreate)<=3);
+  assert.equal(await composer.evaluate(el=>el.style.getPropertyValue("--composer-viewport-height")),"");
+  // A filtered index stays intact on Cancel; a successful create opens
+  // the actual new list with a visible heading, not a stale index offset.
+  await field.fill("Navigation");
+  await createButton.tap();await draft.fill("Discard this");await draft.press("Escape");
+  await composer.waitFor({state:"hidden"});assert.equal(await field.inputValue(),"Navigation");
+  await createButton.tap();await draft.fill("Created from filtered index");
+  await setViewport(252,38);await checkSheet(38,290);
+  await save.tap();await composer.waitFor({state:"hidden"});await resetViewport();
+  await heading.getByText("Created from filtered index",{exact:true}).waitFor();
+  await page.waitForFunction(()=>scrollY===0&&document.activeElement?.tagName==="H2");
+  const rename=mobile.getByRole("button",{name:"Rename list",exact:true});
+  await rename.tap();await draft.fill("Renamed in compact viewport");
+  await setViewport(252,38);await checkSheet(38,290);
+  await save.tap();await composer.waitFor({state:"hidden"});await resetViewport();
+  await heading.getByText("Renamed in compact viewport",{exact:true}).waitFor();
+  await page.waitForFunction(el=>document.activeElement===el,await rename.elementHandle());
+  await mobile.getByRole("button",{name:"All lists",exact:true}).tap();
+  const createdCard=mobile.locator(".phone-list-card").filter({hasText:"Renamed in compact viewport"});
+  await page.waitForFunction(el=>document.activeElement===el,await createdCard.elementHandle());
+  assert.equal(await field.inputValue(),"");
+  console.log("Mobile list composer: shifted keyboard, short viewport, pinch, IME, cancellation/scroll restoration, new list and rename focus passed.");
   const card=mobile.locator(".phone-list-card").filter({has:page.getByText("Navigation list 7",{exact:true})});
   await card.evaluate(el=>window.scrollTo({top:el.getBoundingClientRect().top+scrollY-220,behavior:"instant"}));
   const toggle=mobile.locator(".phone-dock-toggle");
