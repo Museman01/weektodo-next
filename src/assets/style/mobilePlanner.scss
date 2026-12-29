@@ -88,9 +88,10 @@
     padding: 3px; margin-bottom: 7px;
   }
   .phone-week-heading { display: flex; align-items: center; justify-content: space-between; text-align: center; gap: 3px; }
-  .phone-week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 2px 0 1px; }
+  .phone-week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 2px 0 1px; touch-action: pan-y pinch-zoom; }
   .phone-week-grid button {
     min-width: 0; min-height: 50px; background: transparent; border-radius: 12px; padding: 2px 0;
+    touch-action: pan-y pinch-zoom;
     display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px;
   }
   .phone-week-grid button span { font-size: 10px; }

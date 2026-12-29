@@ -46,7 +46,8 @@
           </planner-calendar>
           <button class="phone-icon" type="button" :aria-label="$t('phone.nextWeek')" @click="shiftWeek(1)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
         </div>
-        <div ref="weekGrid" :key="weekKey" class="phone-week-grid phone-scene" :style="weekSceneStyle" role="toolbar" :aria-label="$t('phone.chooseDate')" @keydown="weekKeys">
+        <div ref="weekGrid" :key="weekKey" class="phone-week-grid phone-scene" :style="weekSceneStyle" role="toolbar" :aria-label="$t('phone.chooseDate')" @keydown="weekKeys"
+          @touchstart.passive="startWeekSwipe" @touchmove.passive="moveWeekSwipe" @touchend="finishWeekSwipe" @touchcancel="weekTouch = null">
           <button v-for="day in days" :key="day" type="button" :aria-label="weekDayLabel(day)"
             :aria-current="day === today ? 'date' : undefined" :aria-pressed="day === pickedDay" :data-week-day="day"
             :tabindex="day === pickedDay ? 0 : -1" aria-keyshortcuts="ArrowLeft ArrowRight Home End PageUp PageDown" @click="pickDay(day, $event)">
@@ -221,6 +222,7 @@ import { listProgress } from "../helpers/listProgress.mjs";
 import { plannerDateRange, readWeekSummaries, dayWorkload } from "../helpers/plannerOverview.mjs";
 import { withDb } from "../repositories/withDb.js";
 import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
+import { weekSwipe, weekSwipeCancelled } from "../helpers/weekSwipe.mjs";
 import repeatingEvents from "../helpers/repeatingEvents.js";
 import { taskPosition } from "../helpers/taskUndo.js";
 import { persistQuickCompletion } from "../helpers/quickTaskCompletion.js";
@@ -247,7 +249,7 @@ export default {
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completionFocus: null,
-      weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false,
+      weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null,
       weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
     };
   },
@@ -330,6 +332,7 @@ export default {
     this.dockY = this.scrollPosition();
     this.refreshToday();
     document.addEventListener("visibilitychange", this.refreshToday);
+    document.addEventListener("touchstart", this.cancelWeekMultiTouch, { capture: true, passive: true });
     window.addEventListener("focus", this.refreshToday);
     window.addEventListener("focus", this.loadWeekOverview);
     window.addEventListener("scroll", this.onDockScroll, { passive: true });
@@ -340,6 +343,7 @@ export default {
     clearTimeout(this.listCopyTimer);
     clearTimeout(this.dayTimer);
     document.removeEventListener("visibilitychange", this.refreshToday);
+    document.removeEventListener("touchstart", this.cancelWeekMultiTouch, true);
     window.removeEventListener("focus", this.refreshToday);
     window.removeEventListener("focus", this.loadWeekOverview);
     this.weekSummaryGeneration++;
@@ -381,6 +385,34 @@ export default {
     },
     pickCalendarDay(date) {
       if (date instanceof Date && Number.isFinite(date.getTime())) this.selectWeekDate(moment(date).format("YYYYMMDD"));
+    },
+    cancelWeekMultiTouch(event) {
+      if (event.touches.length !== 1) this.weekTouch = null;
+    },
+    startWeekSwipe(event) {
+      if (event.touches.length !== 1) { this.weekTouch = null; return; }
+      const touch = event.touches[0];
+      this.weekTouch = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+    },
+    moveWeekSwipe(event) {
+      const start = this.weekTouch;
+      if (!start) return;
+      const touch = event.touches[0];
+      if (event.touches.length !== 1 || touch.identifier !== start.id ||
+          weekSwipeCancelled(start, { x: touch.clientX, y: touch.clientY })) this.weekTouch = null;
+    },
+    finishWeekSwipe(event) {
+      const start = this.weekTouch;
+      this.weekTouch = null;
+      if (!start || event.touches.length || this.view !== "week") return;
+      const touch = Array.from(event.changedTouches).find(t => t.identifier === start.id);
+      if (!touch) return;
+      const direction = weekSwipe(start, { x: touch.clientX, y: touch.clientY });
+      if (!direction || !event.cancelable) return;
+      // Suppress the synthetic tap on a day button only for a decided swipe.
+      // Do not intercept scrolling, pinch zoom, mouse clicks or keyboard.
+      event.preventDefault();
+      this.shiftWeek(direction);
     },
     weekKeys(event) {
       const day = event.target?.dataset.weekDay;
@@ -512,6 +544,7 @@ export default {
     changeView(id) {
       if (id === "lists" && this.view === "lists" && this.pickedList) this.selectList("");
       if (id !== this.view) {
+        this.weekTouch = null;
         this.weekSceneDirection = 0;
         this.taskSceneDirection = 0;
         this.returningToLists = false;
