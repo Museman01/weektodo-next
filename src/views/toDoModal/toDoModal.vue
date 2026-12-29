@@ -205,12 +205,14 @@
             <i class="bi-plus-lg" aria-hidden="true"></i><span>{{ $t('todoDetails.addSubTask') }}</span>
           </button>
           <Transition name="task-local" :css="narrowTask" @before-leave="retireSection">
-          <form v-if="!narrowTask || addingSubtask" class="new-sub-task d-flex align-items-center" @submit.prevent="addSubTask">
+          <form v-if="!narrowTask || addingSubtask" class="new-sub-task d-flex align-items-center" @submit.prevent="submitSubtask">
             <label for="new-sub-task" class="visually-hidden">{{ $t('todoDetails.addSubTask') }}</label>
             <input type="text" id="new-sub-task" :placeholder="$t('todoDetails.addSubTask')" autocomplete="off"
               enterkeyhint="done" v-model="newSubTask.text" ref="newSubTask" @keydown.esc="cancelAddSubTask" />
-            <button class="task-editor-action" type="submit" :disabled="!newSubTask.text.trim()" :aria-label="$t('todoDetails.addSubTask')">
-              <i class="bi-plus-lg" aria-hidden="true"></i>
+            <button class="task-editor-action task-child-submit" type="submit" :disabled="actionPending || (!narrowTask && !newSubTask.text.trim())"
+              :aria-label="$t(narrowTask && !newSubTask.text.trim() ? 'todoDetails.done' : 'todoDetails.addSubTask')"
+              :title="$t(narrowTask && !newSubTask.text.trim() ? 'todoDetails.done' : 'todoDetails.addSubTask')">
+              <i :class="narrowTask && !newSubTask.text.trim() ? 'bi-check-lg' : 'bi-plus-lg'" aria-hidden="true"></i>
             </button>
           </form>
           </Transition>
@@ -709,6 +711,21 @@ export default {
       this.saveTextEdits();
       this.doneEditSubTask(this.editingSubtask);
       this.addSubTask();
+    },
+    submitSubtask(event) {
+      if (this.actionPending || this.composingField && event.target?.contains(this.composingField)) return;
+      if (this.narrowTask && !this.newSubTask.text.trim()) {
+        // Empty input switches the same trailing action to Done: no new row
+        // or second button is needed to dismiss consecutive entry on touch.
+        this.newSubTask.text = "";
+        this.addingSubtask = false;
+        this.$nextTick(() => this.$refs.addSubtaskButton?.focus({ preventScroll: true }));
+        return;
+      }
+      this.addSubTask(event);
+      if (this.narrowTask && !this.newSubTask.text) {
+        this.$nextTick(() => this.$refs.newSubTask?.focus({ preventScroll: true }));
+      }
     },
     addSubTask(event) {
       if (event && this.composingField && event.target?.contains(this.composingField)) return;
@@ -1719,6 +1736,9 @@ export default {
   #toDoModal .task-subtask-edit { display: flex; align-items: center; gap: 3px; }
   #toDoModal .edit-sub-task { flex: 1; min-width: 0; margin-inline-start: 28px; font-size: 16px; }
   #toDoModal .task-add-subtask { color: var(--week-primary, inherit); }
+  #toDoModal .new-sub-task input, #toDoModal .edit-sub-task { min-height: 44px; font-size: 16px; }
+  #toDoModal .task-child-submit { flex: 0 0 44px; width: 44px; height: 44px; }
+  #toDoModal .task-child-submit i { color: inherit; }
 }
 </style>
 
