@@ -457,6 +457,10 @@
     "showAll": "Show All"
   },
   "todoDetails": {
+    "taskNavigation": "Browse tasks",
+    "previousTask": "Previous task",
+    "nextTask": "Next task",
+    "taskPosition": "Task {current} of {total}",
     "quickDates": "Quick schedule",
     "moveToday": "Move to today",
     "moveTomorrow": "Move to tomorrow",

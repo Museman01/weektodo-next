@@ -53,6 +53,16 @@
               </li>
             </ul>
           </div>
+          <div v-if="narrowTask && adjacentTasks.length > 1 && adjacentIndex >= 0" class="task-detail-navigation" role="group"
+            :aria-label="$t('todoDetails.taskNavigation')">
+            <button v-for="direction in [-1, 1]" :key="direction" type="button" class="task-editor-action task-detail-nav-button"
+              :data-task-direction="direction" :aria-label="$t(direction < 0 ? 'todoDetails.previousTask' : 'todoDetails.nextTask')"
+              :aria-disabled="navigationPending || actionPending || movingTask || undoPending || !adjacentTasks[adjacentIndex + direction]"
+              @click="navigateTask(direction)">
+              <i :class="direction < 0 ? 'bi-chevron-left' : 'bi-chevron-right'" aria-hidden="true"></i>
+            </button>
+            <span class="task-detail-position" role="status" aria-live="polite" :aria-label="$t('todoDetails.taskPosition', { current: adjacentIndex + 1, total: adjacentTasks.length })">{{ adjacentIndex + 1 }}/{{ adjacentTasks.length }}</span>
+          </div>
           <button type="button" class="close-modal task-details-close" ref="closeModal" :disabled="actionPending" @click="closeDetails()"
             :aria-label="$t(narrowTask ? 'todoDetails.back' : 'todoDetails.close')">
             <i :class="narrowTask ? 'bi-arrow-left' : 'bi-x-lg'" aria-hidden="true"></i>
@@ -284,6 +294,8 @@ export default {
       editorRevision: 0,
       movingTask: false,
       actionPending: false,
+      navigationPending: false,
+      navigationListId: null,
       moveError: false,
       rebindingTask: false,
       rebindingLiveList: false,
@@ -375,12 +387,37 @@ export default {
       this.rebindingLiveList = true;
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.todo, index });
     },
+    async navigateTask(direction) {
+      if (!this.narrowTask || this.navigationPending || this.actionPending || this.movingTask ||
+          this.undoPending || this.composingField || !this.currentTaskList()) return;
+      const target = this.adjacentTasks[this.adjacentIndex + direction];
+      if (!target) return;
+      this.navigationPending = true;
+      try {
+        // Apply the same draft-commit behavior as Back, without closing the
+        // modal or re-rendering the underlying list.
+        this.saveTaskEdits();
+        const list = this.currentTaskList();
+        const index = list?.indexOf(target) ?? -1;
+        if (index < 0) return;
+        const originList = document.querySelector(".phone-tasks");
+        const origin = originList?.dataset.taskListId === this.navigationListId
+          ? originList.querySelector(`.phone-task-detail[data-task-index="${index}"]`) : null;
+        if (origin) this.detailReturnFocus = origin;
+        this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: target, index });
+        await this.$nextTick();
+        const body = this.$refs.taskDialog?.querySelector(".modal-body");
+        if (body) body.scrollTop = 0;
+      } finally { this.navigationPending = false; }
+    },
     openWideDetails(event) {
       clearTimeout(this.panelLeaveTimer);
       this.panelLeaving = false;
       const origin = event.relatedTarget || document.activeElement;
       if (origin instanceof HTMLElement && !event.currentTarget.contains(origin)) this.detailReturnFocus = origin;
       this.suppressDetailFocus = false;
+      this.navigationListId = this.narrowTask && origin instanceof Element
+        ? origin.closest(".phone-tasks")?.dataset.taskListId || null : null;
       if (!this.canShowPanel()) return;
       event.preventDefault();
       if (this.panelOpen) return;
@@ -408,6 +445,7 @@ export default {
       const origin = this.detailReturnFocus;
       const restore = !this.suppressDetailFocus;
       this.detailReturnFocus = null;
+      this.navigationListId = null;
       this.suppressDetailFocus = false;
       this.resetLayout();
       if (restore) this.returnDetailFocus(origin);
@@ -1165,6 +1203,13 @@ export default {
     undoPending() { return taskUndoInProgress.value; },
     liveSelectedList() { return this.$store.getters.todoLists[this.todo?.listId]; },
     liveTaskPresent() { return this.liveSelectedList?.includes(this.todo) ?? false; },
+    adjacentTasks() {
+      if (!this.liveTaskPresent || this.navigationListId !== this.todo.listId) return [];
+      // The phone list displays pending and completed tasks separately;
+      // navigation stays within the group the user is currently reviewing.
+      return this.liveSelectedList.filter(task => !!task.checked === !!this.todo.checked);
+    },
+    adjacentIndex() { return this.adjacentTasks.indexOf(this.todo); },
     destinationValue() { return this.showingCalendar ? "date:" : "list:" + this.pickedCList; },
     destinationChoices() {
       const choices = [];
@@ -1546,6 +1591,14 @@ export default {
     margin: 0; gap: 4px; align-items: center; flex-shrink: 0; border: 0;
   }
   #toDoModal .task-header-actions { order: 2; margin: 0; min-height: 44px; }
+  #toDoModal .task-detail-navigation {
+    order: 1; display: flex; align-items: center; gap: 0; min-width: 0;
+  }
+  #toDoModal .task-detail-nav-button { min-width: 44px; min-height: 44px; border-radius: 50%; }
+  #toDoModal .task-detail-nav-button[aria-disabled="true"] { opacity: .38; cursor: default; }
+  #toDoModal .task-detail-nav-button[data-task-direction="-1"] { order: -1; }
+  #toDoModal .task-detail-nav-button[data-task-direction="1"] { order: 1; }
+  #toDoModal .task-detail-position { order: 0; color: var(--week-muted, inherit); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; margin-inline-end: 3px; }
   #app-container #toDoModal.narrow-task .task-details-close, #toDoModal .task-menu-trigger {
     min-width: 44px; min-height: 44px; border-radius: 100%; background: transparent; color: inherit;
   }
