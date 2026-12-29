@@ -33,6 +33,7 @@
     "error": "Could not add the task. Try again.",
     "ambiguous": "More than one date or time was found. Choose the schedule to use.",
     "hint": "Try “Send the draft tomorrow at 3 pm”.",
+    "addAndContinue": "Add & continue",
     "saving": "Adding…",
     "add": "Add task"
   },

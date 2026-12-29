@@ -52,7 +52,7 @@
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger,
   .workspace-today-button, .batch-button, .inline-task-details, .todo-item-menu,
   .phone-icon, .phone-new-list, .phone-reorder-lists, .phone-list-filter-field, .custom-todo-input, .phone-week-today, .list-order-control, .list-clipboard-select,
-  .date-field-close, .sync-confirm-cancel, .quick-add-close, .search-close, .search-filters button, .search-page-controls button,
+  .date-field-close, .sync-confirm-cancel, .quick-add-close, .quick-add-continue, .search-close, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
   .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
   .quick-time .time-footer button, .weekday-grid label {
@@ -247,15 +247,15 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
 }
 // Same frosted underlay for the custom destination menu in quick add.
 #app-container[data-background-family="glass"] .quick-add {
-  :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-submit) {
+  :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-actions) {
     transition: filter 180ms var(--motion-standard);
   }
   &:has(.quick-add-destination .planner-select[data-picker-open], .quick-add-destination .anchored-menu-leave-active) {
-    :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-submit) { filter: blur(5px); }
+    :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-actions) { filter: blur(5px); }
   }
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  #app-container[data-background-family="glass"] .quick-add :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-submit) {
+  #app-container[data-background-family="glass"] .quick-add :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-actions) {
     filter: none !important;
   }
 }

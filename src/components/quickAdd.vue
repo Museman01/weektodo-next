@@ -1,6 +1,6 @@
 <template>
   <dialog ref="dialog" class="quick-add app-native-dialog" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancel">
-    <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save" @keydown.capture="guardComposingKey" @keydown.esc="escapeEditor"
+    <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save(false)" @keydown.capture="guardComposingKey" @keydown.esc="escapeEditor"
       @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
       <header class="quick-add-header">
         <h2 id="quick-add-heading">{{ $t("quickAdd.heading") }}</h2>
@@ -51,10 +51,16 @@
       </div>
       <p v-if="error" class="quick-add-error" role="alert">{{ $t("quickAdd.error") }}</p>
       <p v-else-if="parsed.ambiguousDate || parsed.ambiguousTime" class="quick-add-hint" role="status">{{ $t("quickAdd.ambiguous") }}</p>
+      <p v-else-if="continuedFeedback && !raw.trim()" class="quick-add-hint quick-add-saved" role="status">{{ continuedFeedback }}</p>
       <p v-else class="quick-add-hint">{{ $t("quickAdd.hint") }}</p>
-      <button type="submit" class="quick-add-submit" :disabled="busy || !parsed.title">
-        {{ $t(busy ? "quickAdd.saving" : "quickAdd.add") }}
-      </button>
+      <footer class="quick-add-actions">
+        <button type="button" class="quick-add-continue" :disabled="busy || !parsed.title" @click="save(true)">
+          {{ $t("quickAdd.addAndContinue") }}
+        </button>
+        <button type="submit" class="quick-add-submit" :disabled="busy || !parsed.title">
+          {{ $t(busy ? "quickAdd.saving" : "quickAdd.add") }}
+        </button>
+      </footer>
     </form>
   </dialog>
 </template>
@@ -76,6 +82,8 @@ export default {
     visible: Boolean,
     busy: Boolean,
     error: Boolean,
+    continuedFeedback: { type: String, default: "" },
+    captureRevision: { type: Number, default: 0 },
     context: { type: Object, default: () => ({}) },
     lists: { type: Array, default: () => [] },
   },
@@ -110,7 +118,18 @@ export default {
   },
   mounted() { this.syncDialog(); },
   beforeUnmount() { this.editorMotion?.cancel(); },
-  watch: { visible() { this.syncDialog(); } },
+  watch: {
+    visible() { this.syncDialog(); },
+    async captureRevision() {
+      if (!this.visible || !this.$refs.dialog?.open) return;
+      // The parent only advances this revision after a successful save.
+      // Restore the opening context and clear per-task choices, not the dialog.
+      this.$refs.destinationPicker?.close(false);
+      this.resetDraft();
+      await nextTick();
+      if (this.visible && this.$refs.dialog?.open && !this.busy) this.$refs.title?.focus({ preventScroll: true });
+    },
+  },
   methods: {
     async syncDialog() {
       const dialog = this.$refs.dialog;
@@ -124,16 +143,22 @@ export default {
         return;
       }
       if (dialog.open) return;
-      this.raw = "";
-      this.destinationOverride = this.timeOverride = null;
-      this.activeEditor = "";
-      this.composing = this.submitted = false;
-      this.now = new Date();
+      this.resetDraft();
       await nextTick();
       if (this.visible && dialog.isConnected && !dialog.open) {
         dialog.showModal();
         this.$refs.title?.focus();
       }
+    },
+    resetDraft() {
+      this.editorRequest = (this.editorRequest || 0) + 1;
+      this.editorMotion?.cancel();
+      this.editorMotion = null;
+      this.raw = "";
+      this.destinationOverride = this.timeOverride = null;
+      this.activeEditor = "";
+      this.composing = this.submitted = false;
+      this.now = new Date();
     },
     toggleEditor(kind) {
       this.resizeEditor(() => { this.activeEditor = this.activeEditor === kind ? "" : kind; });
@@ -219,10 +244,10 @@ export default {
         event.stopPropagation();
       }
     },
-    async save() {
+    async save(continueCapture = false) {
       if (this.busy || this.submitted || this.composing || !this.parsed.title) return;
       this.submitted = true;
-      this.$emit("submit", { title: this.parsed.title, ...this.destination, time: this.time });
+      this.$emit("submit", { title: this.parsed.title, ...this.destination, time: this.time, continueCapture });
       await nextTick();
       this.submitted = false;
     },
@@ -280,7 +305,10 @@ export default {
 .quick-add-hint, .quick-add-error { margin: 0; font-size: 13px; }
 .quick-add-hint { color: var(--week-muted, #526674); }
 .quick-add-error { color: var(--week-danger, #a51a30); }
-.quick-add-submit { justify-self: end; min-height: 44px; border-radius: 999px; padding: 0 18px; color: var(--quick-accent-text); background: var(--quick-accent); }
+.quick-add-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.quick-add-continue, .quick-add-submit { min-height: 44px; max-width: 100%; border-radius: 999px; padding: 0 14px; }
+.quick-add-continue { color: var(--quick-ink); background: var(--quick-tint); }
+.quick-add-submit { color: var(--quick-accent-text); background: var(--quick-accent); }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
   .quick-add { inset: 0 0 auto; margin: max(8px, env(safe-area-inset-top)) auto 0; }
 }
