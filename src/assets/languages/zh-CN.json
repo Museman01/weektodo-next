@@ -570,6 +570,7 @@
     "noTasksToday": "今天没有计划任务"
   },
   "phone": {
+    "taskQuickActions": "{task}的快捷操作",
     "sortTasks": "调整待办顺序",
     "planner": "周计划",
     "today": "今天",
