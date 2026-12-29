@@ -122,11 +122,42 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     assert.equal(await destination.locator("span").textContent(), "ContextListUnique");
     await save();
     await mobile.getByText("ContextListTaskUnique", { exact: true }).waitFor();
-    await begin("ContextInboxUnique tomorrow");
-    assert.equal(await destination.getAttribute("data-selected-value"), "date:");
-    await destination.click();await form.locator("#quick-add-destination-options").getByRole("option",{name:"Inbox",exact:true}).click();
-    assert.equal(await destination.getAttribute("data-selected-value"),"list:weektodo-inbox");
-    await save();
+    const openCapture=page.locator(".quick-capture-open");
+    assert.equal(await openCapture.count(),0,"same visible destination needs no extra action");
+    await page.setViewportSize({width:320,height:820});
+    async function captureIntoInbox(){
+      await begin("ContextInboxUnique tomorrow");
+      assert.equal(await destination.getAttribute("data-selected-value"), "date:");
+      await destination.click();await form.locator("#quick-add-destination-options").getByRole("option",{name:"Inbox",exact:true}).click();
+      assert.equal(await destination.getAttribute("data-selected-value"),"list:weektodo-inbox");
+      await save();
+      await openCapture.waitFor();
+      assert.match(await page.locator(".quick-capture-feedback").innerText(),/Added to Inbox/);
+      const r=await openCapture.boundingBox();assert.ok(r.width>=44&&r.height>=44&&r.x>=0&&r.x+r.width<=321);
+    }
+    await captureIntoInbox();
+    await openCapture.tap();
+    await page.locator("#toDoModal.show").waitFor();
+    assert.equal(await page.locator(".task-title-display").textContent(),"ContextInboxUnique");
+    assert.equal(await mobile.locator(".phone-tasks").getAttribute("data-task-list-id"),"weektodo-inbox");
+    assert.equal(await openCapture.count(),0);
+    // Bootstrap activates the focus trap after the opening transition.
+    await page.waitForFunction(()=>document.querySelector("#toDoModal")?.contains(document.activeElement));
+    await page.keyboard.press("Escape");
+    await page.locator("#toDoModal").waitFor({ state: "hidden" });
+    await search("ContextListUnique");
+    await mobile.locator(".phone-section-title h2").getByText("ContextListUnique").waitFor();
+    // Identical task contents do not make the just-saved object ambiguous
+    // while its actual row is still in the store.
+    await captureIntoInbox();
+    await openCapture.press("Enter");
+    await page.locator("#toDoModal.show").waitFor();
+    const identical=mobile.locator(".phone-task-detail").filter({hasText:"ContextInboxUnique"});
+    assert.equal(await identical.count(),2);
+    await page.locator("#toDoModal .task-details-close").click();
+    await page.locator("#toDoModal").waitFor({state:"hidden"});
+    await page.waitForFunction(el=>document.activeElement===el,await identical.last().elementHandle());
+    console.log("320px cross-destination capture opens exact saved task by touch or keyboard, duplicate titles retain row identity and focus; same-list capture remains compact.");
     await search("ContextInboxUnique");
     await page.locator("#toDoModal.show").waitFor();
     // Bootstrap activates the focus trap after the opening transition.

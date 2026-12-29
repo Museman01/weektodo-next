@@ -55,7 +55,7 @@
   .date-field-close, .sync-confirm-cancel, .quick-add-close, .quick-add-continue, .search-close, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
   .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
-  .quick-time .time-footer button, #toDoModal .task-note-actions button, .weekday-grid label {
+  .quick-time .time-footer button, #toDoModal .task-note-actions button, .quick-capture-open, .weekday-grid label {
     @include liquid-control;
     &:hover:not(:disabled), &:focus-visible:not(:disabled) { @include liquid-selected; }
   }
@@ -162,7 +162,7 @@
     backdrop-filter: var(--liquid-floating-filter);
   }
   .dropdown-menu, .modal-content .dropdown-menu,
-  .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time, .toast {
+  .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time, .toast, .quick-capture-feedback.has-feedback {
     @include liquid-panel;
     // Legacy dark Bootstrap popovers/toasts use !important; replace just those
     // material colors, not their geometry or interactive behavior.
@@ -281,7 +281,7 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
     .modal-content, #toDoModal.narrow-task .modal-content, #welcomeModal .modal-content,
     #configModal .week-settings-surface, .quick-add, .global-search, .phone-composer,
     .list-clipboard-dialog, .app-date-dialog, .sync-confirm-dialog, .dropdown-menu, .modal-content .dropdown-menu, .planner-date-popover,
-    .planner-select-list, .task-undo-notice, .quick-time, .toast, #todo-item-active.task-pill {
+    .planner-select-list, .task-undo-notice, .quick-time, .toast, .quick-capture-feedback.has-feedback, #todo-item-active.task-pill {
       background-image: none; background-color: var(--week-floor) !important;
       box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none;
       transition: none !important;

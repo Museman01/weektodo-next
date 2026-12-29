@@ -557,6 +557,7 @@
   "quickCapture": {
     "title": "Quick add",
     "inbox": "Inbox",
+    "openTask": "Open task",
     "saved": "Added to {destination}"
   },
   "overview": {
