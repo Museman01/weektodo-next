@@ -94,8 +94,15 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await begin("ContextWeekUnique");
     assert.equal(await destination.getAttribute("data-selected-value"), "date:");
     const pickedLabel = await destination.locator("span").textContent();
+    const continueButton=form.locator(".quick-add-continue");
+    await continueButton.click();
+    await page.waitForFunction(el=>el.value===""&&document.activeElement===el,await titleInput.elementHandle());
+    assert.equal(await form.isVisible(),true);
+    assert.equal(await destination.locator("span").textContent(),pickedLabel);
+    await titleInput.fill("ContextWeekSecond");
     await save();
     await mobile.getByText("ContextWeekUnique", { exact: true }).waitFor();
+    await mobile.getByText("ContextWeekSecond", { exact: true }).waitFor();
     await tabs.nth(0).click();
     await search("ContextWeekUnique");
     await page.locator("#toDoModal.show").waitFor();
@@ -129,6 +136,71 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await search("ContextListUnique");
     await mobile.locator(".phone-section-title h2").getByText("ContextListUnique").waitFor();
     await mobile.getByText("ContextListTaskUnique", { exact: true }).waitFor();
+    // Three entries, one opening. A date/time override is local to the
+    // current task; the next entry returns to the original list context.
+    await page.setViewportSize({width:320,height:820});
+    await begin("Sequential timed tomorrow at 3 pm");
+    const originalDialog=await form.elementHandle();
+    assert.equal(await destination.getAttribute("data-selected-value"),"date:");
+    assert.match(await form.locator(".quick-add-chip").nth(1).innerText(),/15:00/);
+    const box=await continueButton.boundingBox();assert.ok(box.height>=44);
+    assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    // Both immediate activations share one submission, and the open
+    // dialog's title regains focus once the saved task is committed.
+    await continueButton.evaluate(button=>{button.click();button.click();});
+    await page.waitForFunction(el=>el.value===""&&document.activeElement===el,await titleInput.elementHandle());
+    assert.ok(await originalDialog.evaluate(el=>el.open&&el===document.querySelector(".quick-add")));
+    assert.equal(await destination.locator("span").textContent(),"ContextListUnique");
+    assert.equal(await form.locator(".quick-add-chip").nth(1).innerText(),"Time");
+    await form.locator(".quick-add-saved").waitFor();
+    await titleInput.fill("Sequential list two");
+    // Simulate one failed task-store save: keep the sheet and the draft,
+    // do not clear a task simply because the user clicked continue.
+    await page.evaluate(()=>{
+      const old=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(value,key){
+        if(this.name==="todo_lists"&&Array.isArray(value)&&value.some(x=>x.text==="Sequential list two")){
+          IDBObjectStore.prototype.put=old;
+          throw new DOMException("Injected write failure","QuotaExceededError");
+        }
+        return old.call(this,value,key);
+      };
+    });
+    await continueButton.click();
+    await form.getByRole("alert").filter({hasText:"Could not add the task. Try again."}).waitFor();
+    assert.equal(await titleInput.inputValue(),"Sequential list two");
+    assert.equal(await form.isVisible(),true);
+    assert.equal(await destination.locator("span").textContent(),"ContextListUnique");
+    await titleInput.focus();await titleInput.dispatchEvent("compositionstart",{data:""});
+    await titleInput.press("Enter");
+    assert.equal(await titleInput.inputValue(),"Sequential list two");
+    assert.equal(await form.isVisible(),true);
+    await titleInput.dispatchEvent("compositionend",{data:""});
+    await continueButton.click();
+    await page.waitForFunction(el=>el.value===""&&document.activeElement===el,await titleInput.elementHandle());
+    assert.equal(await form.getByRole("alert").count(),0);
+    await titleInput.fill("Sequential list three");
+    await titleInput.press("Enter"); // regular Enter still saves and closes
+    await form.waitFor({state:"hidden"});
+    await mobile.getByText("Sequential list two",{exact:true}).waitFor();
+    await mobile.getByText("Sequential list three",{exact:true}).waitFor();
+    const captured=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+      try{return (await new Promise((resolve,reject)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})).flat().filter(x=>x.text.startsWith("Sequential "));}
+      finally{db.close();}
+    });
+    assert.equal(captured.length,3);
+    const timed=captured.find(x=>x.text==="Sequential timed");
+    assert.equal(timed.time,"15:00");
+    const second=captured.find(x=>x.text==="Sequential list two"),third=captured.find(x=>x.text==="Sequential list three");
+    assert.equal(second.listId,third.listId);assert.notEqual(second.listId,timed.listId);
+    assert.equal(second.time,null);assert.equal(third.time,null);
+    await page.reload();await mobile.locator(".phone-add").waitFor();await tabs.nth(2).click();
+    const listCard=mobile.locator(".phone-list-card").filter({hasText:"ContextListUnique"});
+    if(await listCard.isVisible())await listCard.click();
+    await mobile.getByText("Sequential list two",{exact:true}).waitFor();
+    await mobile.getByText("Sequential list three",{exact:true}).waitFor();
+    console.log("320px repeat capture saves three tasks with one opening, resets overrides, restores focus, survives failure, IME and rapid taps.");
     assert.ok(pickedLabel);
     assert.deepEqual(errors, []);
     console.log("Mobile UI contextual capture, explicit selection, task/list search navigation passed.");

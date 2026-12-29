@@ -85,7 +85,7 @@ async function glass(locator,layer=false){
    if(mobile){
     const tabs=planner.locator(".phone-dock-destinations button");
     await tabs.nth(0).click();
-    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));
+    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));await glass(quick.locator(".quick-add-continue"));
     await glass(quick.locator(".quick-add-chip").first());
     await quick.locator("#quick-add-title").fill("Glassy task");
     await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
@@ -97,7 +97,7 @@ async function glass(locator,layer=false){
     await rail.locator(".rail-new-list").click();
     const listEditor=planner.locator(".custom-todo-input:visible");
     await listEditor.fill("Sample custom projects");await listEditor.press("Enter");await listEditor.waitFor({state:"hidden"});
-    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));
+    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));await glass(quick.locator(".quick-add-continue"));
     await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
     const today=page.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
     const entry=today.locator(".new-todo-input");await entry.fill("Glassy task");await entry.press("Enter");

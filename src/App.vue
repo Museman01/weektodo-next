@@ -158,7 +158,7 @@
       <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport"
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
       <quick-add :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
-        @submit="saveQuickTask" @cancel="closeQuickAdd" />
+        :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" />
       <div class="quick-capture-feedback" role="status" aria-live="polite">{{ quickAddFeedback }}</div>
       <recurrent-events-modal></recurrent-events-modal>
       <importing-modal :id="'importingModal'" :text="$t('settings.importing')"></importing-modal>
@@ -281,6 +281,8 @@ export default {
       quickAddContext: {},
       quickAddSaving: false,
       quickAddError: false,
+      quickAddRevision: 0,
+      quickAddInlineFeedback: "",
       quickAddFeedback: "",
       quickAddFeedbackTimer: 0,
       dividerDragging: false,
@@ -450,6 +452,7 @@ export default {
     openQuickAdd(context) {
       if (!this.initialLoadCompleted || this.quickAddSaving) return;
       this.quickAddError = false;
+      this.quickAddInlineFeedback = "";
       // Desktop shortcut and global action remain context-free.
       this.quickAddContext = context?.date || context?.listId ? context : {};
       this.quickAddVisible = true;
@@ -486,10 +489,16 @@ export default {
         }
         this.$store.commit("loadTodoLists", { todoListId: task.listId, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[task.listId], saved) });
         notifications.refreshDayNotifications(this, task.listId);
-        this.quickAddVisible = false;
-        clearTimeout(this.quickAddFeedbackTimer);
-        this.quickAddFeedback = this.$t("quickCapture.saved", { destination });
-        this.quickAddFeedbackTimer = setTimeout(() => { this.quickAddFeedback = ""; }, 2800);
+        const feedback = this.$t("quickCapture.saved", { destination });
+        if (payload.continueCapture === true) {
+          this.quickAddInlineFeedback = feedback;
+          this.quickAddRevision++;
+        } else {
+          this.quickAddVisible = false;
+          clearTimeout(this.quickAddFeedbackTimer);
+          this.quickAddFeedback = feedback;
+          this.quickAddFeedbackTimer = setTimeout(() => { this.quickAddFeedback = ""; }, 2800);
+        }
       } catch {
         this.quickAddError = true;
       } finally {
