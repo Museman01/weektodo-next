@@ -3,8 +3,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
  try {
-  const context=await browser.newContext({viewport:{width:320,height:800},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  const context=await browser.newContext({viewport:{width:320,height:800},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await page.clock.install({time:new Date("2026-12-31T04:00:00Z")});
   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   const welcome=page.locator("#welcomeModal");
   await welcome.getByRole("button",{name:/Next/}).waitFor();
@@ -78,6 +79,50 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await row.count(),1);await row.click();await modal.waitFor({state:"visible"});
   await modal.getByText("Keep this child",{exact:true}).waitFor();
   await modal.getByText("Pending child travels with task",{exact:true}).waitFor();
+  // Common rescheduling is now one tap after expanding Schedule.
+  await openSchedule();
+  const presets=modal.locator(".task-quick-dates");
+  const today=presets.getByRole("button",{name:"Move to today"}),tomorrow=presets.getByRole("button",{name:"Move to tomorrow"});
+  assert.equal(await today.getAttribute("aria-disabled"),"true");
+  assert.ok((await tomorrow.boundingBox()).height>=44);
+  await page.evaluate(()=>{
+    const old=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(value,key){
+      if(this.name==="todo_lists"&&key==="20270101"&&Array.isArray(value)&&value.some(x=>x.text==="Destination task")){
+        IDBObjectStore.prototype.put=old;
+        throw new DOMException("Injected move failure","QuotaExceededError");
+      }
+      return old.call(this,value,key);
+    };
+  });
+  await tomorrow.tap();
+  await modal.getByRole("alert").waitFor();
+  assert.equal(await today.getAttribute("aria-disabled"),"true");
+  assert.equal(await row.count(),1);
+  await tomorrow.evaluate(button=>{button.click();button.click();});
+  await page.waitForFunction(()=>document.querySelector(".task-quick-date:last-child")?.getAttribute("aria-disabled")==="true");
+  assert.equal(await row.count(),0);
+  await modal.getByText("Keep this child",{exact:true}).waitFor();
+  await undo.waitFor({state:"visible"});await undo.click();
+  await page.locator(".task-undo-notice").getByText("Undone",{exact:true}).waitFor();
+  await row.waitFor({state:"attached"});
+  await page.waitForFunction(()=>document.querySelector(".task-quick-date:first-child")?.getAttribute("aria-disabled")==="true");
+  // A list task can also be rescheduled without first selecting Calendar.
+  await moveToLongList();
+  await tomorrow.tap();
+  await page.waitForFunction(()=>document.querySelector(".task-quick-date:last-child")?.getAttribute("aria-disabled")==="true");
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  const saved=await page.evaluate(async()=>{
+    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+    try{return (await new Promise((resolve,reject)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})).flat().filter(t=>t.text==="Destination task");}
+    finally{db.close();}
+  });
+  assert.equal(saved.length,1);assert.equal(saved[0].listId,"20270101");assert.equal(saved[0].subTaskList.length,2);
+  await page.reload();await mobile.locator(".phone-add").waitFor();await tab(1);
+  const week=mobile.locator(".phone-week");
+  await week.locator('[data-week-day="20270101"]').click();
+  await row.waitFor();assert.equal(await row.count(),1);
+  console.log("320px quick date move crosses year, rollback/retry, rapid double activation, undo, custom list move and persisted subtask identity passed.");
   assert.deepEqual(errors,[]);
   console.log("320px long list destination keyboard selection, wrap, transactional move/undo, calendar choice without move, move back and reload passed.");
   await context.close();

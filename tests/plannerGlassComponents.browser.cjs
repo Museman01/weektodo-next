@@ -116,7 +116,7 @@ async function glass(locator,layer=false){
    }
    const details=page.locator("#toDoModal");await details.waitFor({state:"visible"});
    await sameMaterial(details.locator(".modal-content"));await glass(details.locator("#btnTaskOptionMenu"));
-   if(mobile)await details.locator(".task-schedule-summary .task-section-trigger").click();
+   if(mobile){await details.locator(".task-schedule-summary .task-section-trigger").click();await glass(details.locator(".task-quick-date").last());}
    if(!mobile){
     const repeat=details.locator("#reDropDown");await glass(repeat);
     const shape=await repeat.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {radius:s.borderRadius,width:r.width,height:r.height,style:s.borderStyle}});

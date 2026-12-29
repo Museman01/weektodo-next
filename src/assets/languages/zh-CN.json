@@ -457,6 +457,9 @@
     "showAll": "显示全部"
   },
   "todoDetails": {
+    "quickDates": "快捷日期",
+    "moveToday": "移至今天",
+    "moveTomorrow": "移至明天",
     "destination": "移动到",
     "calendarDestination": "日历日期",
     "noColor": "无颜色",
