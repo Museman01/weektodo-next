@@ -103,6 +103,19 @@
   .phone-section-title { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
   .phone-copy-feedback { color: var(--phone-accent); margin: 4px 0 8px; font-size: 14px; }
   .phone-section-heading { flex: 1; min-width: 0; }
+  // Keep the selection count and reschedule/cancel actions reachable when
+  // a long press begins far down a list. Idle mode retains its compact layout.
+  .phone-planner .batch-controls-active {
+    position: sticky; top: max(4px, env(safe-area-inset-top)); z-index: 12;
+    padding: 6px; border-radius: 14px; border: 1px solid var(--phone-line);
+    background: var(--phone-card); box-shadow: 0 4px 14px #0b16251f;
+  }
+  .phone-planner .batch-controls-active .batch-button { min-height: 44px; font-size: 13px; padding-inline: 8px; }
+  .phone-planner .batch-controls-active .batch-selection-tools { font-size: 13px; gap: 4px; }
+  .phone-planner .batch-controls-active .planner-date-trigger { min-height: 44px; font-size: 13px; padding-inline: 7px; }
+  .phone-planner .batch-controls-active .batch-form { gap: 4px; }
+  .phone-planner .batch-controls-active ~ .phone-task-list :is(button,input),
+  .phone-planner .batch-controls-active ~ .phone-completed :is(button,input,summary) { scroll-margin-top: 190px; }
   .phone-section-title h2 { font-size: 17px; font-weight: 680; margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .phone-section-title h2:focus-visible { outline: 2px solid var(--phone-accent); outline-offset: 3px; border-radius: 4px; }
   .phone-day-workload { margin: 1px 0 0; color: var(--phone-muted); font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; }
