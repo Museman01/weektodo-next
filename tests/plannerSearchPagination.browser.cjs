@@ -63,6 +63,57 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   await input.press("PageUp");await checkActive("PageMatch 060","61–120 of 137");
   await input.press("PageUp");await checkActive("PageMatch 000","1–60 of 137");
   assert.equal(await search.evaluate(el=>el.scrollTop),0);
+  // Android browsers can keep the layout viewport tall while the onscreen
+  // keyboard shrinks and shifts only visualViewport. Preserve query, scope,
+  // current page and focused result; keep navigation above the keyboard.
+  const setViewport=async(height,offsetTop,scale=1)=>page.evaluate(({height,offsetTop,scale})=>{
+    const vv=window.visualViewport;
+    for(const [key,value] of Object.entries({height,offsetTop,scale}))Object.defineProperty(vv,key,{configurable:true,value});
+    vv.dispatchEvent(new Event("resize"));vv.dispatchEvent(new Event("scroll"));
+  },{height,offsetTop,scale});
+  const resetViewport=()=>page.evaluate(()=>{
+    const vv=window.visualViewport;
+    for(const key of ["height","offsetTop","scale"])delete vv[key];
+    vv.dispatchEvent(new Event("resize"));
+  });
+  const checkCompact=async(top,bottom)=>{
+    await page.waitForFunction(({top,bottom})=>{
+      const d=document.querySelector(".global-search"),r=d.getBoundingClientRect(),panel=d.querySelector(".global-search-panel"),
+        list=d.querySelector(".search-results"),lr=list.getBoundingClientRect();
+      const controls=[d.querySelector(".search-field"),d.querySelector(".search-scope"),d.querySelector(".search-close"),d.querySelector(".search-filters"),d.querySelector(".search-footer")].filter(Boolean);
+      return d.classList.contains("search-compact")&&r.top>=top-1&&r.bottom<=bottom+1&&lr.height>=48
+        &&d.scrollHeight-d.clientHeight<=2&&panel.scrollWidth<=panel.clientWidth+1
+        &&controls.every(el=>{const b=el.getBoundingClientRect();return b.top>=r.top-1&&b.bottom<=r.bottom+1&&b.left>=r.left-1&&b.right<=r.right+1});
+    },{top,bottom});
+    assert.equal(await input.inputValue(),"PageMatch");
+    assert.equal(await input.evaluate(el=>document.activeElement===el),true);
+  };
+  await input.press("PageDown");await checkActive("PageMatch 060","61–120 of 137");
+  await input.press("ArrowDown");await input.press("ArrowDown");await checkActive("PageMatch 062","61–120 of 137");
+  await setViewport(252,38);await checkCompact(38,290);
+  await checkActive("PageMatch 062","61–120 of 137");
+  await input.press("PageDown");await checkActive("PageMatch 122","121–137 of 137");
+  await input.dispatchEvent("compositionstart",{data:""});
+  await input.press("Enter");await input.press("Escape");
+  assert.equal(await search.isVisible(),true);assert.equal(await selected.innerText(),"PageMatch 122");
+  await input.dispatchEvent("compositionend",{data:""});
+  await setViewport(180,42);
+  await page.waitForFunction(()=>{
+    const d=document.querySelector(".global-search"),r=d.getBoundingClientRect(),list=d.querySelector(".search-results");
+    return d.classList.contains("search-tiny")&&r.top>=41&&r.bottom<=223&&list.clientHeight>=53&&d.scrollHeight>d.clientHeight;
+  });
+  assert.equal(await input.inputValue(),"PageMatch");
+  await setViewport(252,38,2);
+  await page.waitForFunction(()=>!document.querySelector(".global-search").classList.contains("search-compact")&&document.querySelector(".global-search").style.getPropertyValue("--search-viewport-height")==="");
+  await resetViewport();
+  await page.setViewportSize({width:320,height:390});await checkCompact(0,390);
+  await checkActive("PageMatch 122","121–137 of 137");
+  await page.setViewportSize({width:320,height:800});
+  await page.waitForFunction(()=>!document.querySelector(".global-search").classList.contains("search-compact"));
+  await input.press("PageUp");await input.press("PageUp");
+  await input.press("ArrowUp");await input.press("ArrowUp");await checkActive("PageMatch 000","1–60 of 137");
+  assert.equal(await search.evaluate(el=>el.scrollTop),0);
+  console.log("320px search keyboard viewport: simulated 252px/38px and 180px/42px, actual 390px height, filtered results and pagination stay reachable; IME, pinch and restoration pass.");
   const all=[];
   for(let i=0;i<3;i++){
    assert.equal(await range.innerText(),["1–60 of 137","61–120 of 137","121–137 of 137"][i]);
@@ -89,6 +140,7 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   await input.fill("PageMatch");assert.equal(await range.innerText(),"1–60 of 65");
   await next.click();assert.equal(await range.innerText(),"61–65 of 65");
   await options.last().click();await search.waitFor({state:"hidden"});
+  assert.equal(await search.evaluate(el=>el.style.getPropertyValue("--search-viewport-height")),"");
   await page.locator("#toDoModal .task-title-display").getByText("PageMatch 136",{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log("10,412 synthetic tasks; 137 matching results across three pages; no duplicates, filters reset, keyboard and task navigation, index + first results in "+elapsed+" ms.");
