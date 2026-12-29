@@ -73,6 +73,7 @@ import plannerSelect from "./plannerSelect.vue";
 import { dayAt, keyOf } from "../helpers/calendarGrid.mjs";
 import { nextTick } from "vue";
 import { allowsMotion } from "../helpers/uiMotion.mjs";
+import { captureViewport } from "../helpers/captureViewport.mjs";
 import { inboxId, captureDestination } from "../helpers/quickCapture.mjs";
 import { parseQuickAdd, stripQuickAddTokens } from "../helpers/quickAdd.mjs";
 
@@ -119,13 +120,19 @@ export default {
     },
   },
   mounted() { this.syncDialog(); },
-  beforeUnmount() { this.editorMotion?.cancel(); },
+  beforeUnmount() {
+    this.editorMotion?.cancel();
+    this.stopViewportTracking();
+  },
   watch: {
     visible() { this.syncDialog(); },
     async error(value) {
       if (!value) return;
       await nextTick();
-      if (this.visible && this.$refs.dialog?.open && !this.busy) this.$refs.title?.focus({ preventScroll: true });
+      if (this.visible && this.$refs.dialog?.open && !this.busy) {
+        this.$refs.dialog.scrollTop = 0;
+        this.$refs.title?.focus({ preventScroll: true });
+      }
     },
     async captureRevision() {
       if (!this.visible || !this.$refs.dialog?.open) return;
@@ -134,14 +141,41 @@ export default {
       this.$refs.destinationPicker?.close(false);
       this.resetDraft();
       await nextTick();
-      if (this.visible && this.$refs.dialog?.open && !this.busy) this.$refs.title?.focus({ preventScroll: true });
+      if (this.visible && this.$refs.dialog?.open && !this.busy) {
+        this.$refs.dialog.scrollTop = 0;
+        this.$refs.title?.focus({ preventScroll: true });
+      }
     },
   },
   methods: {
+    updateCaptureViewport() {
+      const dialog = this.$refs.dialog;
+      if (!dialog) return;
+      const viewport = window.visualViewport;
+      const usable = captureViewport(window.innerHeight, viewport?.height, viewport?.offsetTop);
+      dialog.style.setProperty("--quick-viewport-height", usable.height + "px");
+      dialog.style.setProperty("--quick-viewport-bottom", usable.bottom + "px");
+    },
+    startViewportTracking() {
+      this.updateCaptureViewport();
+      if (this.trackingViewport) return;
+      this.trackingViewport = true;
+      window.addEventListener("resize", this.updateCaptureViewport);
+      window.visualViewport?.addEventListener("resize", this.updateCaptureViewport);
+      window.visualViewport?.addEventListener("scroll", this.updateCaptureViewport);
+    },
+    stopViewportTracking() {
+      if (!this.trackingViewport) return;
+      this.trackingViewport = false;
+      window.removeEventListener("resize", this.updateCaptureViewport);
+      window.visualViewport?.removeEventListener("resize", this.updateCaptureViewport);
+      window.visualViewport?.removeEventListener("scroll", this.updateCaptureViewport);
+    },
     async syncDialog() {
       const dialog = this.$refs.dialog;
       if (!dialog) return;
       if (!this.visible) {
+        this.stopViewportTracking();
         this.editorRequest = (this.editorRequest || 0) + 1;
         this.editorMotion?.cancel();
         this.editorMotion = null;
@@ -153,8 +187,10 @@ export default {
       this.resetDraft();
       await nextTick();
       if (this.visible && dialog.isConnected && !dialog.open) {
+        this.startViewportTracking();
         dialog.showModal();
-        this.$refs.title?.focus();
+        dialog.scrollTop = 0;
+        this.$refs.title?.focus({ preventScroll: true });
       }
     },
     resetDraft() {
@@ -324,7 +360,24 @@ export default {
 .quick-add-continue { color: var(--quick-ink); background: var(--quick-tint); }
 .quick-add-submit { color: var(--quick-accent-text); background: var(--quick-accent); }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
-  .quick-add { inset: 0 0 auto; margin: max(8px, env(safe-area-inset-top)) auto 0; }
+  .quick-add {
+    position: fixed;
+    inset: auto 0 calc(var(--quick-viewport-bottom, 0px) + max(8px, env(safe-area-inset-bottom)));
+    width: min(calc(100% - 16px), 510px);
+    max-height: calc(var(--quick-viewport-height, 100dvh) - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom)));
+    margin: 0 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 12px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (transition-behavior: allow-discrete) {
+      #app-container .quick-add.app-native-dialog:not([open]) { translate: 0 14px; }
+      @starting-style {
+        #app-container .quick-add.app-native-dialog[open] { translate: 0 14px; }
+      }
+    }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .quick-add-chip, .quick-editor-enter-active, .quick-editor-leave-active { transition: none; }
