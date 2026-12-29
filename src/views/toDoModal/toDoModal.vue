@@ -1,6 +1,6 @@
 <template>
   <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
-    @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
+    @focusin="queueTaskFieldVisibility" @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
     ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
@@ -241,6 +241,7 @@ import { persistQuickCompletion } from "../../helpers/quickTaskCompletion.js";
 import { findLiveTaskIndex } from "../../helpers/liveTaskSelection.mjs";
 import { canUseTaskPanel, taskPanelQuery } from "../../helpers/taskDetailsLayout.mjs";
 import { mobilePlannerQuery } from "../../helpers/plannerLayout.mjs";
+import { captureViewport } from "../../helpers/captureViewport.mjs";
 import plannerCalendar from "../../components/plannerCalendar.vue";
 import plannerSelect from "../../components/plannerSelect.vue";
 import listClipboard from "../../components/listClipboard.vue";
@@ -338,6 +339,7 @@ export default {
   },
   beforeUnmount() {
     clearTimeout(this.panelLeaveTimer);
+    this.stopTaskViewportTracking();
     this.taskViewport?.removeEventListener?.("change", this.updateTaskViewport);
     this.panelViewport?.removeEventListener?.("change", this.updatePanelViewport);
     this.$refs.taskDialog?.removeEventListener("show.bs.modal", this.openWideDetails);
@@ -348,6 +350,59 @@ export default {
     this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   methods: {
+    startTaskViewportTracking() {
+      if (!this.narrowTask) return;
+      if (!this.trackingTaskViewport) {
+        this.trackingTaskViewport = true;
+        window.addEventListener("resize", this.updateTaskVisualViewport);
+        window.visualViewport?.addEventListener("resize", this.updateTaskVisualViewport);
+        window.visualViewport?.addEventListener("scroll", this.updateTaskVisualViewport);
+      }
+      this.updateTaskVisualViewport();
+    },
+    stopTaskViewportTracking() {
+      this.trackingTaskViewport = false;
+      window.removeEventListener("resize", this.updateTaskVisualViewport);
+      window.visualViewport?.removeEventListener("resize", this.updateTaskVisualViewport);
+      window.visualViewport?.removeEventListener("scroll", this.updateTaskVisualViewport);
+      cancelAnimationFrame(this.taskViewportFrame);
+      this.taskViewportFrame = null;
+      const style = this.$refs.taskDialog?.style;
+      style?.removeProperty("--task-viewport-height");
+      style?.removeProperty("--task-viewport-top");
+    },
+    updateTaskVisualViewport() {
+      const dialog = this.$refs.taskDialog;
+      if (!dialog || !this.trackingTaskViewport || !this.narrowTask) return;
+      const viewport = window.visualViewport;
+      // Pinch zoom intentionally exposes just a portion of the layout;
+      // do not resize the editor to the zoomed region.
+      if (viewport?.scale > 1.01) {
+        dialog.style.removeProperty("--task-viewport-height");
+        dialog.style.removeProperty("--task-viewport-top");
+        return;
+      }
+      const usable = captureViewport(window.innerHeight, viewport?.height, viewport?.offsetTop);
+      dialog.style.setProperty("--task-viewport-height", usable.height + "px");
+      dialog.style.setProperty("--task-viewport-top", (window.innerHeight - usable.height - usable.bottom) + "px");
+      this.queueTaskFieldVisibility();
+    },
+    queueTaskFieldVisibility() {
+      if (!this.trackingTaskViewport || this.taskViewportFrame != null) return;
+      this.taskViewportFrame = requestAnimationFrame(() => {
+        this.taskViewportFrame = null;
+        if (!this.trackingTaskViewport || !this.narrowTask || window.visualViewport?.scale > 1.01) return;
+        const body = this.$refs.taskDialog?.querySelector(".modal-body");
+        const field = document.activeElement;
+        if (!body?.contains(field) || !field.matches("textarea,input:not([type=checkbox]):not([type=radio])") || !field.getClientRects().length) return;
+        const area = body.getBoundingClientRect(), rect = field.getBoundingClientRect();
+        const top = area.top + 8, bottom = area.bottom - 8;
+        // Scroll only the editor body, not the planner or visual viewport.
+        // A tall textarea uses its own scrolling for the caret.
+        if (rect.top < top || rect.height > bottom - top && rect.bottom > bottom) body.scrollTop += rect.top - top;
+        else if (rect.bottom > bottom) body.scrollTop += rect.bottom - bottom;
+      });
+    },
     canShowPanel() {
       return canUseTaskPanel(this.fullscreenToDoModal);
     },
@@ -418,7 +473,7 @@ export default {
       this.suppressDetailFocus = false;
       this.navigationListId = this.narrowTask && origin instanceof Element
         ? origin.closest(".phone-tasks")?.dataset.taskListId || null : null;
-      if (!this.canShowPanel()) return;
+      if (!this.canShowPanel()) { this.startTaskViewportTracking(); return; }
       event.preventDefault();
       if (this.panelOpen) return;
       event.currentTarget.removeAttribute("aria-hidden");
@@ -441,6 +496,7 @@ export default {
       });
     },
     onDetailsHidden() {
+      this.stopTaskViewportTracking();
       this.endSubtaskDrag();
       const origin = this.detailReturnFocus;
       const restore = !this.suppressDetailFocus;
@@ -561,6 +617,8 @@ export default {
       this.editingTitle = false;
       this.extraTool = "";
       this.narrowTask = this.taskViewport.matches;
+      if (!this.narrowTask) this.stopTaskViewportTracking();
+      else if (this.$refs.taskDialog?.classList.contains("show")) this.startTaskViewportTracking();
       this.sortingSubtasks = false;
       this.updatePanelViewport();
     },
@@ -1511,7 +1569,7 @@ export default {
 #toDoModal .task-details-header { gap: 6px; }
 #toDoModal .task-action-menu {
   max-width: calc(100dvw - 24px);
-  max-height: min(340px, calc(100dvh - 84px));
+  max-height: min(340px, calc(var(--task-viewport-height, 100dvh) - 84px));
   overflow-y: auto; overscroll-behavior: contain;
 }
 #toDoModal .task-action-menu .dropdown-item {
@@ -1577,9 +1635,14 @@ export default {
 #toDoModal .task-extra-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 #toDoModal .task-extra-heading h3 { font-size: 16px; margin: 0; }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  #toDoModal.narrow-task:not(.task-details-panel) {
+    top: var(--task-viewport-top, 0px);
+    height: var(--task-viewport-height, 100dvh);
+    overflow: hidden;
+  }
   #toDoModal .modal-dialog, #toDoModal.fullscreen .modal-dialog {
     display: flex; align-items: stretch; position: relative; inset: auto;
-    width: 100%; max-width: none; min-height: 0; max-height: none; height: 100dvh; margin: 0; padding: 0;
+    width: 100%; max-width: none; min-height: 0; max-height: none; height: 100%; margin: 0; padding: 0;
   }
   #app-container #toDoModal.narrow-task .modal-content {
     max-height: 100%; min-height: 0; height: 100%; padding: 0; margin: 0;
