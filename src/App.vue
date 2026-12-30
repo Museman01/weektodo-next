@@ -161,7 +161,7 @@
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
       <quick-add :mobile="!isDesktop && mobileViewport" :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
         :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" />
-      <div :class="['quick-capture-feedback', { 'has-feedback': quickAddFeedback, 'quick-capture-actionable': quickAddTarget && !isDesktop && mobileViewport }]"
+      <div :class="['quick-capture-feedback', { 'has-feedback': quickAddFeedback, 'quick-capture-phone': !isDesktop && mobileViewport, 'quick-capture-actionable': quickAddTarget && !isDesktop && mobileViewport }]"
         @focusin="pauseQuickFeedback" @focusout="resumeQuickFeedback">
         <span role="status" aria-live="polite">{{ quickAddFeedback }}</span>
         <button v-if="quickAddTarget && !isDesktop && mobileViewport" type="button" class="quick-capture-open" @click="openCapturedTask">
@@ -239,6 +239,7 @@ import toastMessage from "./components/toastMessage";
 import activeToDo from "./components/activeToDo.vue";
 import tasksHelper from "./helpers/tasksHelper";
 import taskUndoNotice from "./components/taskUndoNotice.vue";
+import { taskUndo } from "./helpers/taskUndo.js";
 import quickAdd from "./components/quickAdd.vue";
 import globalSearch from "./components/globalSearch.vue";
 import { findSearchTaskIndex, isSearchDay, plannerShortcut } from "./helpers/globalSearch.mjs";
@@ -334,6 +335,11 @@ export default {
     );
   },
   watch: {
+    activeTaskUndo(action) {
+      // A new task action supersedes an earlier quick-capture confirmation.
+      // Keep its Undo available and avoid competing notifications.
+      if (action) this.clearQuickFeedback();
+    },
     usesOptionalFont: {
       immediate: true,
       handler(active) {
@@ -872,6 +878,7 @@ export default {
     },
   },
   computed: {
+    activeTaskUndo() { return taskUndo.value; },
     backgroundName() {
       return getBackgroundName(this.$store.getters.config.backgroundTheme);
     },
@@ -1282,6 +1289,17 @@ body {
   display: flex; align-items: center; gap: 8px; padding: 4px 5px 4px 14px;
   z-index: 40; left: 12px; right: 12px; margin-inline: auto; transform: none;
   width: fit-content; max-width: min(360px, calc(100vw - 24px)); box-sizing: border-box;
+}
+/* On phones, show confirmation near the thumb controls, not over the
+   header's search/settings buttons. A prior Undo stays visible; a subsequent
+   capture confirmation occupies a separate position directly above it. */
+.quick-capture-feedback.quick-capture-phone.has-feedback {
+  top: auto; bottom: calc(82px + env(safe-area-inset-bottom));
+  z-index: 40; left: 12px; right: 12px; margin-inline: auto; transform: none;
+  width: fit-content; max-width: min(360px, calc(100vw - 24px)); box-sizing: border-box;
+}
+#app-container:has(.task-undo-notice:not([aria-hidden="true"])) .quick-capture-feedback.quick-capture-phone.has-feedback {
+  bottom: calc(156px + env(safe-area-inset-bottom));
 }
 .quick-capture-actionable > span { min-width: 0; overflow-wrap: anywhere; }
 .quick-capture-open {
