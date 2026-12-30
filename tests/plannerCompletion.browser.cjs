@@ -150,6 +150,35 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       await stale.waitFor({state:"visible"});assert.equal(await stale.isChecked(),false);
       stored=await latest();assert.equal(stored.find(t=>t.text==="Remotely changed completion").checked,false);
       await page.reload();await mobile.getByText("Remotely changed completion",{exact:true}).waitFor();
+      // Completed tasks remain in the store and search index, but a closed
+      // disclosure must not mount all of its hidden rows on the phone.
+      await page.evaluate(id=>new Promise((resolve,reject)=>{
+        const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{
+          const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+          tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+          q.onsuccess=()=>{const list=q.result;for(let i=0;i<80;i++)list.push({text:"Archived performance item "+String(i).padStart(2,"0"),listId:id,checked:true,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
+        };
+      }),id);
+      const archivedTotal=(await latest()).filter(t=>t.checked).length;
+      await page.reload();await summary.waitFor({state:"visible"});
+      assert.equal(await completed.evaluate(el=>el.open),false);
+      assert.equal(await done.count(),0);
+      await summary.click();await page.waitForFunction(n=>document.querySelectorAll(".phone-completed input[data-completion-index]").length===n,archivedTotal);
+      await summary.click();await page.waitForFunction(()=>document.querySelectorAll(".phone-completed .phone-task").length===0);
+      const search=page.locator(".global-search");
+      await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
+      await search.locator("input").fill("Archived performance item 79");
+      const result=search.getByRole("option").filter({hasText:"Archived performance item 79"});
+      await result.click();
+      const taskModal=page.locator("#toDoModal");await taskModal.waitFor({state:"visible"});
+      assert.ok(await completed.evaluate(el=>el.open));
+      await taskModal.locator(".task-details-close").click();await taskModal.waitFor({state:"hidden"});
+      const restoredRow=completed.locator(".phone-task-detail").filter({hasText:"Archived performance item 79"});
+      await restoredRow.waitFor({state:"visible"});
+      assert.ok(await restoredRow.evaluate(el=>el===document.activeElement||el.contains(document.activeElement)));
+      assert.equal((await latest()).filter(t=>t.checked).length,archivedTotal);
+      await summary.click();await page.waitForFunction(()=>document.querySelectorAll(".phone-completed .phone-task").length===0);
+      console.log("Closed disclosure mounts zero hidden archive rows; expanding and searching a completed task retains all "+archivedTotal+" completed records.");
       assert.deepEqual(errors,[]);
       console.log("Mobile continuous keyboard completion/reopen, cross-tab addition, stale-check rollback and persistent disclosure passed ("+reducedMotion+").");
       await context.close();
