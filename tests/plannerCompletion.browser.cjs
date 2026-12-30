@@ -156,7 +156,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       await page.keyboard.press("Enter");
       await page.waitForFunction(()=>document.querySelector(".phone-completed")?.open);
       const done=completed.locator("input[data-completion-index]");
+      // The last completed row can remain in the moving list until its
+      // linear transition ends. Capture the final order, not a partial DOM.
+      await page.waitForFunction(()=>document.querySelectorAll(".phone-completed input[data-completion-index]").length===3);
       const doneOrder=await done.evaluateAll(nodes=>nodes.map(n=>n.getAttribute("aria-label")));
+      assert.equal(doneOrder.length,3);
       await done.first().focus();
       for(let i=0;i<3;i++) {
         await focusEquals(completed.getByRole("checkbox",{name:doneOrder[i],exact:true}));
