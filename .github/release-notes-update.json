@@ -1,0 +1,197 @@
+[
+  {
+    "id": 503871862,
+    "tag_name": "v2.6.2",
+    "name": "WeekToDo Next v2.6.2",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "digest": "sha256:78b13a33c2acb3864312640f80055258f329f426fd979cbe8631ab9bd1f561e9",
+        "name": "weektodo-next-v2.6.2-web.zip",
+        "size": 21279810
+      },
+      {
+        "digest": "sha256:12f527b1cab1c544b93dd148726bbd375fa2c2f23384cb8be3e96b5e211eb068",
+        "name": "weektodo-next-v2.6.2-web.zip.sha256",
+        "size": 95
+      }
+    ],
+    "old_body": "## 2.6.2\n\n### 更新内容\n\n- 重新区分经典与现代主题：经典恢复原版配色和传统控件，现代使用清晰的任务列表、圆形完成按钮和独立液态玻璃样式。\n- 优化手机端性能，减少隐藏界面与折叠任务的渲染负担，降低滚动和动画开销；完成任务时使用线性位移动画，避免连续点击误勾相邻任务。\n- 更便捷的手机任务操作：支持周视图滑动、快捷改期、列表内排序、左右滑动操作、详情上一条/下一条，以及返回时恢复滚动位置。\n- 快速添加支持连续录入、键盘快捷键和打开新建任务；搜索可限定当前日期或清单，批量操作更容易触达。\n- 改善手机键盘弹出后的编辑布局、子任务与备注操作、日期时间选择，以及窄屏和横屏上的控件位置。\n- 保留既有任务、清单、备份、离线使用和 WebDAV 同步功能。\n\n### What's new\n\n- Distinct Classic and Modern appearances: Classic restores traditional colors and controls, while Modern offers a clear list-first layout, circular completion controls, and dedicated Liquid Glass styling.\n- Lighter mobile rendering, scrolling, and animation workloads, with linear task-completion motion and protection against accidentally completing an adjacent task during repeated taps.\n- Easier mobile task actions: swipe between weeks, reschedule quickly, reorder lists of tasks, reveal row actions by swiping, navigate adjacent tasks in details, and return to the previous scroll position.\n- Quick Add supports sequential capture, keyboard shortcuts, and opening the new task. Search can be scoped to the current date or list, with more reachable batch actions.\n- Improved keyboard-aware mobile editing, subtasks and notes, date and time controls, and narrow or landscape layouts.\n- Existing tasks, lists, backups, offline access, and WebDAV sync are preserved.\n\n",
+    "body": "## 更新内容\n\n- 经典主题恢复原版外观，现代主题保留独立的列表与液态玻璃样式。\n- 手机端滚动、切换和完成任务更流畅；任务移至底部时不易误触相邻任务。\n- 滑动切换周计划或打开任务操作，快速改期、排序，并在详情中查看上一条或下一条任务。返回列表时保留原来的位置。\n- 快速添加支持连续录入和键盘快捷键；搜索可限定日期或清单，批量操作更加便捷。\n- 改善窄屏、横屏和键盘弹出时的布局；日期、时间、备注和子任务更容易编辑。\n- 升级后仍可使用已有任务、清单、备份、离线功能和 WebDAV 同步。\n\n## What's new\n\n- Classic restores the original look; Modern keeps its own list layout and Liquid Glass style.\n- Smoother scrolling, navigation, and task completion on phones, with fewer accidental taps when completed tasks move to the bottom.\n- Swipe between weeks or reveal task actions, reschedule and reorder tasks, and browse adjacent tasks in details. Return to the same place in your list.\n- Capture several tasks in succession with Quick Add and keyboard shortcuts. Search within a date or list, and reach batch actions more easily.\n- Easier editing of dates, times, notes, and subtasks on small screens, in landscape, and when the keyboard is open.\n- Keep your existing tasks, lists, backups, offline access, and WebDAV sync.\n"
+  },
+  {
+    "id": 501864036,
+    "tag_name": "v2.6.1",
+    "name": "WeekToDo Next v2.6.1",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "digest": "sha256:b81e37438f2cc3aab5f3f31b91e0cdd23e964f0fe741bd8f5ab6872e470dd7c3",
+        "name": "weektodo-next-v2.6.1-web.zip",
+        "size": 21263556
+      },
+      {
+        "digest": "sha256:400b93c0b76b730153460aa898d2501d105c1c42f9a2596172d483d38cee2474",
+        "name": "weektodo-next-v2.6.1-web.zip.sha256",
+        "size": 95
+      }
+    ],
+    "old_body": "## 2.6.1\n\n### 更新内容\n\n- 更顺畅的日期与时间选择、任务详情及清单菜单，支持完整键盘操作和焦点恢复。\n- 优化中文输入法兼容性：候选词切换不会误提交、关闭编辑器或丢失草稿。\n- 改进手机长按多选、批量改期、子任务排序及撤销，搜索支持跨页键盘浏览。\n- 提升任务操作的可靠性：多标签页并行添加、勾选、移动、排序、删除及撤销时，保留其他标签页的独立变更；创建、重命名和排序清单也更稳妥。\n- 加强备份文件校验、WebDAV 同步保护及本地数据清理；升级时保留任务、子任务和离线访问。\n- 改进液态玻璃菜单边界、动画、对比度及键盘可访问性。\n\n### What's new\n\n- Refined date and time pickers, task editing, and list menus with keyboard navigation and focus restoration.\n- Improved Chinese input method handling; candidate selection no longer unexpectedly submits or dismisses drafts.\n- More reliable mobile long-press selection, batch rescheduling, subtask ordering, and undo; keyboard search navigation across result pages.\n- Safer task and list changes across tabs, preserving independently added or edited records when supported operations overlap.\n- Stronger backup validation, WebDAV safeguards, and local data cleanup; upgrades preserve tasks, subtasks, and offline access.\n- Refined Liquid Glass menu placement, contrast, transitions, and accessibility.\n\n",
+    "body": "## 更新内容\n\n- 日期和时间选择、任务详情、清单菜单更易操作，支持键盘浏览。\n- 中文输入法选词时不再意外提交任务、关闭窗口或丢失草稿。\n- 改善手机长按多选、批量改期、子任务排序和撤销；搜索结果支持键盘翻页。\n- 多个浏览器标签页中同时修改任务或清单时，更可靠地保留各自的更改。\n- 改善备份、同步与数据清理，升级后保留任务、子任务和离线使用。\n- 液态玻璃菜单的位置、动画和文字对比度更加舒适。\n\n## What's new\n\n- Easier date and time selection, task editing, and list navigation with the keyboard.\n- Chinese input method candidate selection no longer accidentally submits or closes drafts.\n- Improved mobile selection, batch rescheduling, subtask ordering, undo, and keyboard browsing of search results.\n- Changes made in multiple browser tabs are preserved more reliably.\n- Improved backup, sync, and data cleanup; keep tasks, subtasks, and offline access when upgrading.\n- Clearer Liquid Glass menus with smoother transitions and better contrast.\n"
+  },
+  {
+    "id": 500123519,
+    "tag_name": "v2.6.0",
+    "name": "WeekToDo Next v2.6.0",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "digest": "sha256:6331a8e3c5f588fdc1bf6717540b736d18095ac9f6bf6a50aa25c1969780a497",
+        "name": "weektodo-next-v2.6.0-web.zip",
+        "size": 21255544
+      },
+      {
+        "digest": "sha256:87d98da8c7cc57ce664a2a87f42af5398df3963ed1d11820996472eca4a35659",
+        "name": "weektodo-next-v2.6.0-web.zip.sha256",
+        "size": 95
+      }
+    ],
+    "old_body": "\n### 更新内容\n\n- 更紧凑的手机周计划与底部导航，收起、展开更流畅；桌面任务详情改为覆盖式右侧栏，点击左侧空白处即可关闭。\n- 全新液态玻璃外观，包含十款材质；菜单、设置、日期选择、快捷添加、同步确认等窗口统一半透明风格，主题切换更自然。\n- 更清晰的任务卡片、今日标记、空清单和操作菜单，修复三点按钮与删除按钮冲突、子任务勾选重影及日历溢出。\n- 改善清单排序、快速重命名、搜索与复制；更便捷地添加、移动和批量改期任务。\n- 更准确的重复任务结束日期与月末规则，改进同步状态提示及离线使用体验。\n- 改善中英文界面、键盘操作、焦点反馈及减少动态效果设置。\n\n### What's new\n\n- A more compact mobile planner and smoothly collapsing navigation bar. Desktop task details slide over the workspace and close when clicking empty space.\n- Ten Liquid Glass finishes and consistent translucent panels, settings, date pickers, menus, Quick Add, and sync confirmations.\n- Clearer task cards and daily layout; corrected conflicting task controls, overlapping subtask text, and overflowing date pickers.\n- Easier list ordering, renaming, filtering, copying, quick capture, task moves, and batch rescheduling.\n- More accurate recurring end dates and month-end rules, clearer sync feedback, and improved offline usability.\n- Improved English and Chinese interfaces, keyboard access, focus behavior, and reduced-motion support.\n\n",
+    "body": "## 更新内容\n\n- 更紧凑的手机周计划和底部导航，收起和展开更自然。桌面任务详情覆盖在列表上方，点击空白处即可关闭。\n- 十款液态玻璃材质，设置、菜单、日期选择和弹窗统一半透明风格。\n- 修复任务菜单与删除按钮冲突、子任务重影和日历越界。\n- 清单排序、重命名、搜索、复制及批量改期更加方便。\n- 重复任务的结束日期和月末安排更准确；同步提示与离线使用体验改善。\n- 改善中英文显示、键盘操作，并尊重减少动态效果设置。\n\n## What's new\n\n- A compact mobile week view and smoother navigation. Desktop task details slide over the list and close when you click empty space.\n- Ten Liquid Glass finishes, with translucent settings, menus, calendars, and dialogs.\n- Fixed conflicting task buttons, overlapping subtask text, and calendars extending beyond the screen.\n- Easier list ordering, renaming, searching, copying, and batch rescheduling.\n- More accurate recurring task end dates and month-end schedules, clearer sync feedback, and better offline use.\n- Improved English and Chinese labels, keyboard controls, and reduced-motion support.\n"
+  },
+  {
+    "id": 499558381,
+    "tag_name": "v2.6.0-beta.1",
+    "name": "WeekToDo Next v2.6.0 Beta 1",
+    "draft": false,
+    "prerelease": true,
+    "assets": [
+      {
+        "digest": "sha256:572a9ce638c6ad2af2ad73aeb3f64fd86918ce009034990b899f00dfcc61f9fe",
+        "name": "weektodo-next-v2.6.0-beta.1-web.zip",
+        "size": 21246381
+      },
+      {
+        "digest": "sha256:22009a0bf6f003a60ddeb231aa72b733201fc4bf930c879fcf2964d4a0c6d6ab",
+        "name": "weektodo-next-v2.6.0-beta.1-web.zip.sha256",
+        "size": 102
+      }
+    ],
+    "old_body": "- 桌面周计划、今日标记和空清单布局更清晰，日期跨午夜自动更新，不打断编辑。\r\n- 手机周计划显示每天待办数量，可直接跳转日期；横屏时底部导航与新增按钮并排。\r\n- 快速添加跟随当前日期或清单；任务卡片统一显示时间、子任务等关键信息，任务操作菜单更易点击。\r\n- 全局搜索覆盖任务、备注、子任务和清单，支持待办/已完成筛选、准确计数及分页浏览。\r\n- 批量改期支持全选未完成、取消选择与撤销；任务完成、搜索结果和详情关闭后保持正确键盘焦点。\r\n- 任务移动统一日历与清单选择，支持键盘操作、长名称换行和撤销。\r\n- 重复任务自定义星期、结束日期和月末规则更准确，修复部分时区结束日期问题。\r\n- 同步状态更清楚，保留离线使用；改善加载体积与中英文界面一致性。\r\n- 主题按钮不再弹跳；液态玻璃拥有独立边栏、设置菜单与手机导航，新增月光、翡翠、琥珀、烟晶、蔷薇五款玻璃材质。\r\n\r\n- Clearer desktop week layout, current-day indicator, and empty list states; midnight rollover preserves editing.\r\n- Mobile workload badges, date navigation, and a compact landscape dock.\r\n- Contextual Quick Add, consistent task metadata, and touch- and keyboard-friendly task actions.\r\n- Workspace search across titles, notes, subtasks, and lists, with status filters, exact counts, and pagination.\r\n- Improved batch rescheduling, undo, and keyboard focus after completion and navigation.\r\n- Unified calendar/list destination picker with long-name wrapping and undo.\r\n- More accurate recurring task weekdays, inclusive end dates, and month-end rules.\r\n- Clear sync status, offline support, smaller loading footprint, and consistent bilingual UI.\r\n- Stationary theme controls and dedicated liquid-glass navigation and settings; five new glass finishes: Moon Pearl, Jade, Amber, Smoked Quartz, and Rose Satin.\r\n\r\n",
+    "body": "**测试版 / Beta**：适合提前体验，日常使用建议选择正式版。 / For early access; choose a stable release for daily use.\n\n## 更新内容\n\n- 桌面周计划和手机今日任务更清晰，手机显示每天待办数量，支持直接跳转日期。跨午夜不打断编辑。\n- 横屏导航更紧凑；快速添加跟随当前日期或清单，任务操作更易点击。\n- 可搜索任务、备注、子任务和清单，按完成状态筛选并翻页。\n- 支持批量改期、选择未完成任务及撤销；移动任务时可选日期或清单。\n- 重复任务的自定义星期、结束日期和月末规则更准确。\n- 改进同步提示、离线体验、加载速度及中英文界面。新增月光、翡翠、琥珀、烟晶、蔷薇五款玻璃材质，主题切换按钮不再弹跳。\n\n## What's new\n\n- Clearer weekly planning and mobile daily task counts, with direct date navigation and uninterrupted editing at midnight.\n- Compact landscape navigation, Quick Add for the current date or list, and easier task controls.\n- Search tasks, notes, subtasks, and lists; filter by completion status and browse results.\n- Select unfinished tasks for batch rescheduling, undo changes, and move tasks to dates or lists.\n- More accurate custom weekdays, end dates, and month-end recurring schedules.\n- Clearer sync feedback, offline use, faster loading, and refined bilingual labels. Five new glass finishes: Moon Pearl, Jade, Amber, Smoked Quartz, and Rose Satin. Theme buttons no longer bounce.\n"
+  },
+  {
+    "id": 498811694,
+    "tag_name": "v2.5.0",
+    "name": "WeekToDo Next v2.5.0",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "digest": "sha256:9fd7c1ddb0e6674cc5c63f2fb9027cc89877831cf364e1f9b94beafaf7f986bb",
+        "name": "WeekToDo-Next-2.5.0-web.zip",
+        "size": 21324568
+      },
+      {
+        "digest": "sha256:896a11abb686807ca75b6a3512f442461de973f0c019a421e650931b2fe49fce",
+        "name": "WeekToDo-Next-2.5.0-web.zip.sha256",
+        "size": 94
+      }
+    ],
+    "old_body": "## 更新内容\n\n- WebDAV 同步支持在当前打开的页面中开启自动同步。每分钟检查一次本机和服务器的变化。\n- 本机独立修改可自动上传；服务器有新任务或两端存在冲突时，暂停并提示手动处理，避免编辑过程中突然刷新。\n- 改进强 ETag 文件版本校验，并阻止重复同步、过期写入和远程文件意外重建。\n- 同步密码不进入持久存储，重新打开页面时需要再次输入。原有备份和冲突审查流程保留。\n\n## Changes\n\n- Opt-in foreground WebDAV sync checks for changes every minute while the page is visible.\n- Local-only edits upload automatically. Incoming changes and conflicts pause sync for manual review, avoiding unexpected reloads while editing.\n- Stronger revision checks and protection against overlapping syncs, stale writes, and accidental recreation of a missing server snapshot.\n- Passwords remain session-only. Existing backups and conflict review remain available.\n\n## 本地运行 / Run locally\n\n完整解压网页包。需要 Python 3：Windows 双击 `Start WeekToDo Next.cmd`，macOS 或 Linux 运行 `python3 start.py`。沿用之前的浏览器和本地地址即可保留已有任务。升级前可在「设置 → 数据」导出备份。\n\nExtract the full archive and use Python 3. On Windows, double-click `Start WeekToDo Next.cmd`; on macOS or Linux, run `python3 start.py`. Keep the same browser profile and local address to retain tasks, and export a backup before upgrading.\n",
+    "body": "## 更新内容\n\n- 可选择开启 WebDAV 自动同步；页面打开且可见时，每分钟检查一次变化。\n- 仅本机有更改时自动上传。服务器有更新或两边都修改过时暂停同步，避免覆盖任务或打断编辑。\n- 改善同步保护，防止旧数据覆盖较新的任务或意外重建已丢失的同步文件。\n- 关闭或刷新页面后需要重新输入同步密码；仍可手动同步、备份及处理冲突。\n\n## What's new\n\n- Optional WebDAV automatic sync checks for changes every minute while the page is open and visible.\n- Local-only changes upload automatically. Sync pauses when changes arrive from the server or both devices have made edits, protecting tasks and ongoing editing.\n- Improved sync safeguards protect newer tasks and avoid accidentally recreating a missing sync file.\n- Enter your sync password again after closing or refreshing the page; manual sync, backups, and conflict review remain available.\n\n## 下载与使用 / Getting started\n\n下载并完整解压网页包，需安装 Python 3。Windows 双击 `Start WeekToDo Next.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。升级或更换浏览器前，请导出备份。沿用原浏览器和原网址可继续使用已有任务。\n\nExtract the complete web package and install Python 3. On Windows, double-click `Start WeekToDo Next.cmd`. On macOS or Linux, run `python3 start.py` in the extracted folder. Export a backup before upgrading or switching browsers; keep the same browser and address to retain existing tasks.\n"
+  },
+  {
+    "id": 484360256,
+    "tag_name": "v2.4.0",
+    "name": "WeekToDo Next v2.4.0",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "digest": "sha256:9c49641a48e89fd37d1b0378ed4974ee214a5f20906a3efcfc9aceb30cacac1b",
+        "name": "WeekToDo-Next-2.4.0-web.zip",
+        "size": 21322321
+      },
+      {
+        "digest": "sha256:606804e9894c036b74cce0abfeae0f0789d668ad6b2662dd63777b794e4e47ff",
+        "name": "WeekToDo-Next-2.4.0-web.zip.sha256",
+        "size": 94
+      }
+    ],
+    "old_body": "## 更新内容\n\n- 快速添加支持识别中英文日期和时间，也可手动选择。周计划支持批量改期和撤销。\n- 全局搜索可查找任务、备注和子任务。勾完最后一项子任务时会自动完成父任务。\n- 改进页面、日历、菜单和任务详情的切换动效，支持系统的「减少动态效果」设置。\n- 首次引导可选外观；「纯白」在深色模式下显示为「纯黑」。设置中可检查更新。\n- 加宽桌面任务完成按钮的点击区，修复快速连点时可能误勾下一条的问题。\n\n## Changes\n\n- Quick Add recognizes dates and times in Chinese and English. The week view supports batch rescheduling and undo.\n- Search tasks, notes, and subtasks. Checking the last subtask completes its parent task.\n- Smoother transitions across views, calendars, menus, and task details, with support for reduced motion.\n- Choose an appearance during setup, switch between Pure White and Pure Black, and check for updates in Settings.\n- Larger desktop completion targets prevent rapid clicks from affecting a neighboring task.\n\n## 本地运行 / Run locally\n\n完整解压网页包。需要 Python 3：Windows 双击 `Start WeekToDo Next.cmd`，macOS 或 Linux 运行 `python3 start.py`。沿用原浏览器和原地址即可保留已有任务。\n\nExtract the full archive and use Python 3. On Windows, double-click `Start WeekToDo Next.cmd`; on macOS or Linux, run `python3 start.py`. Keep the same browser profile and local address to retain your tasks.\n",
+    "body": "## 更新内容\n\n- 快速添加可识别中英文日期和时间；周计划支持批量改期及撤销。\n- 搜索任务、备注和子任务；勾完全部子任务后自动完成主任务。\n- 页面、菜单、日历和详情切换更平滑，支持减少动态效果。\n- 首次使用可选择外观，纯白主题在深色模式下变为纯黑；可在设置中检查更新。\n- 桌面任务完成按钮更易点击，减少快速连点导致的误操作。\n\n## What's new\n\n- Quick Add recognizes dates and times in Chinese and English; reschedule several tasks at once and undo changes.\n- Search tasks, notes, and subtasks. Completing all subtasks completes the main task.\n- Smoother page, menu, calendar, and detail transitions, with reduced-motion support.\n- Choose an appearance during setup, use Pure White or Pure Black, and check for updates in Settings.\n- Larger desktop completion buttons help prevent accidental clicks.\n\n## 下载与使用 / Getting started\n\n下载并完整解压网页包，需安装 Python 3。Windows 双击 `Start WeekToDo Next.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。升级或更换浏览器前，请导出备份。沿用原浏览器和原网址可继续使用已有任务。\n\nExtract the complete web package and install Python 3. On Windows, double-click `Start WeekToDo Next.cmd`. On macOS or Linux, run `python3 start.py` in the extracted folder. Export a backup before upgrading or switching browsers; keep the same browser and address to retain existing tasks.\n"
+  },
+  {
+    "id": 483527601,
+    "tag_name": "v2.3.2",
+    "name": "WeekToDo Next v2.3.2",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "digest": "sha256:61a1201d4225a23693f00cbc7dd766d7d2e302d81ed93957296382f9273f0025",
+        "name": "WeekToDo-Next-2.3.2-web.zip",
+        "size": 21292494
+      },
+      {
+        "digest": "sha256:a69765660982989264061348d04a5abb30d7631bdb5c8a86f6e5482d451e90f6",
+        "name": "WeekToDo-Next-2.3.2-web.zip.sha256",
+        "size": 94
+      }
+    ],
+    "old_body": "## 更新内容\n- 手机上的任务详情更简洁：长标题自然换行，时间和提醒集中设置，备注和子任务更易读。\n- 菜单、弹窗和开关的动效更平滑。可在设置中开启礼花，完成当天最后一项任务时播放。\n- 修复了多标签页新增任务时可能丢失内容、重复任务漏掉今天，以及午夜后「今天」视图未更新的问题。\n\n下载 ZIP 并完整解压。需要 Python 3：Windows 双击 `Start WeekToDo Next.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。沿用原来的浏览器和本地地址即可继续使用已有任务。\n\n## Changes\n- A simpler task editor on phones, with wrapping titles, grouped scheduling controls, and more room for notes and subtasks.\n- Smoother menus, dialogs, and switches, plus optional confetti when you finish your last task of the day.\n- Fixed issues with adding tasks from multiple tabs, generating recurring tasks for today, and refreshing the Today view at midnight.\n",
+    "body": "## 更新内容\n\n- 手机任务详情更简洁，长标题自动换行，时间、提醒、备注和子任务更易编辑。\n- 菜单、弹窗及开关动画更平滑；可选择完成当天最后一项任务时播放礼花。\n- 修复多个标签页新增任务、改期、重复任务漏掉今天、午夜日期更新以及复制子任务等问题。\n- 改进日期选择。\n\n## What's new\n\n- A simpler phone task editor, with wrapping titles and easier access to scheduling, notes, and subtasks.\n- Smoother menus, dialogs, and switches; optional confetti after finishing the last task of the day.\n- Fixed issues with adding tasks in multiple tabs, postponing tasks, recurring tasks for today, midnight rollover, and copied subtasks.\n- Improved date selection.\n\n## 下载与使用 / Getting started\n\n下载并完整解压网页包，需安装 Python 3。Windows 双击 `Start WeekToDo Next.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。升级或更换浏览器前，请导出备份。沿用原浏览器和原网址可继续使用已有任务。\n\nExtract the complete web package and install Python 3. On Windows, double-click `Start WeekToDo Next.cmd`. On macOS or Linux, run `python3 start.py` in the extracted folder. Export a backup before upgrading or switching browsers; keep the same browser and address to retain existing tasks.\n"
+  },
+  {
+    "id": 483271685,
+    "tag_name": "v2.3.1",
+    "name": "WeekToDo Next v2.3.1",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "digest": "sha256:5c0eac5e9199cc953f96ec8098067c25b4497de51ce3a1c953f6b916a627605e",
+        "name": "WeekToDo-Next-2.3.1-web.zip",
+        "size": 21276440
+      }
+    ],
+    "old_body": "## 更新内容\n- 可撤销刚完成、删除或移动的任务。\n- 手机任务详情更宽松：长标题可换行，常用时间可收起，子任务更易读。\n- 新增四套配色，恢复从主题卡片向全屏展开的动画；深浅模式平滑切换。\n- 开关状态更清楚，字体设置位于「外观」底部，WebDAV 标题对齐，更新提示打开 GitHub 发布页。\n\n下载 ZIP 后完整解压。Windows 双击 `Start WeekToDo Next.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。需要 Python 3。沿用原浏览器和本地地址，可继续访问同一份本地任务。\n\n## Changes\n- Undo recent task completion, deletion, or moves.\n- Roomier mobile task editing, four new palettes, and a full-screen theme reveal.\n- Clearer settings, an aligned WebDAV panel, and update notices that open GitHub Releases.\n",
+    "body": "## 更新内容\n\n- 支持撤销刚完成、删除或移动的任务。\n- 手机任务详情更加宽松，长标题可换行，时间选项可收起。\n- 新增四套配色，主题展开和明暗切换更平滑。\n- 设置开关、字体和同步选项更清晰；更新提示可打开发布页面。\n\n## What's new\n\n- Undo recent task completion, deletion, or moves.\n- Roomier mobile editing with wrapping titles and collapsible time options.\n- Four new palettes, smoother theme transitions, and light and dark modes.\n- Clearer settings, typography and sync options; update notices open the release page.\n\n## 下载与使用 / Getting started\n\n下载并完整解压网页包，需安装 Python 3。Windows 双击 `Start WeekToDo Next.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。升级或更换浏览器前，请导出备份。沿用原浏览器和原网址可继续使用已有任务。\n\nExtract the complete web package and install Python 3. On Windows, double-click `Start WeekToDo Next.cmd`. On macOS or Linux, run `python3 start.py` in the extracted folder. Export a backup before upgrading or switching browsers; keep the same browser and address to retain existing tasks.\n"
+  },
+  {
+    "id": 483144823,
+    "tag_name": "v2.3.0",
+    "name": "WeekToDo Next 2.3.0",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "digest": "sha256:0c52b4f03a54e7d87f5d28be3399727697cc1da86052588914afe129f8f84ac5",
+        "name": "WeekToDo-Next-2.3.0-web.zip",
+        "size": 21270798
+      }
+    ],
+    "old_body": "## 更新内容\r\n\r\n- 手机端新增「今天」「周计划」「清单」视图，桌面任务列随窗口宽度调整。\r\n- 网页可安装并离线使用；任务默认保存在本机，可手动通过 WebDAV 与自托管服务器同步。\r\n- 新增现代与经典配色、平滑明暗切换、任务显示密度，以及独立的界面和任务字体。\r\n- 在任务详情里直接修改标题、日期、时间、备注和子任务；提示按用途分组。\r\n\r\n## 下载与运行\r\n\r\n下载并解压 `WeekToDo-Next-2.3.0-web.zip`。需要 Python 3：Windows 双击 `Start WeekToDo Next.cmd`，macOS 或 Linux 运行 `python3 start.py`。这是网页包，无需原生安装程序。\r\n\r\n继续使用原浏览器和同一个本地地址可保留已有任务；换浏览器前请在「设置 → 数据」导出备份。\r\n\r\nSHA-256: `0c52b4f03a54e7d87f5d28be3399727697cc1da86052588914afe129f8f84ac5`",
+    "body": "## 更新内容\n\n- 手机新增今天、周计划和清单视图；桌面任务列随窗口宽度调整。\n- 网页可安装并离线使用，任务默认保存在本机，可选择 WebDAV 手动同步。\n- 经典与现代外观、深浅模式、任务显示密度以及独立的界面和任务字体。\n- 直接编辑任务标题、日期、时间、备注和子任务；改善中英文提示和帮助信息。\n\n## What's new\n\n- Today, Week, and Lists on phones, with flexible task columns on desktop.\n- Install the web app for offline use, keep tasks on your own device, or connect WebDAV for manual sync.\n- Classic and Modern appearances, light and dark modes, display density, and separate interface and task fonts.\n- Edit task titles, dates, times, notes, and subtasks directly, with clearer English and Chinese help.\n\n## 下载与使用 / Getting started\n\n下载并完整解压网页包，需安装 Python 3。Windows 双击 `Start WeekToDo Next.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。升级或更换浏览器前，请导出备份。沿用原浏览器和原网址可继续使用已有任务。\n\nExtract the complete web package and install Python 3. On Windows, double-click `Start WeekToDo Next.cmd`. On macOS or Linux, run `python3 start.py` in the extracted folder. Export a backup before upgrading or switching browsers; keep the same browser and address to retain existing tasks.\n\n下载文件校验值 / SHA-256: `0c52b4f03a54e7d87f5d28be3399727697cc1da86052588914afe129f8f84ac5`\n"
+  },
+  {
+    "id": 482828161,
+    "tag_name": "v2.2.1",
+    "name": "WeekToDo 2.2.1",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "digest": "sha256:8f5c73d7fe61fda4340bbcb4d0f13df1d3ef8b766741c690638673e99f3699c3",
+        "name": "WeekToDo-2.2.1-web.zip",
+        "size": 995884
+      }
+    ],
+    "old_body": "## 更新内容\r\n\r\n- 新增彩色、玻璃质感和经典主题，包含米色纸张主题。浅色和深色模式均沿用所选配色。\r\n- 任务条采用圆角设计，列表显示已完成任务数和任务总数。\r\n- 提供简体中文和英文界面，重新编写首次使用引导，并在导入备份前提示数据替换。\r\n\r\n## 使用网页版\r\n\r\n下载并解压 `WeekToDo-2.2.1-web.zip`。需安装 Python 3。Windows 双击 `Start WeekToDo.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。也可将 `site/` 部署到静态网站。\r\n\r\n任务保存在当前浏览器中，不会跨设备同步。换浏览器或网址前，请导出备份，再在新环境导入。\r\n\r\n原作者：Manuel Ernesto García。项目采用 GPL-3.0 许可证。",
+    "body": "## 更新内容\n\n- 新增彩色、玻璃质感和经典主题，包括米色纸张样式；支持深浅模式。\n- 圆角任务条，显示清单已完成任务数和任务总数。\n- 提供简体中文和英文，改进首次使用引导，导入备份前提示数据将被替换。\n- 任务保存在当前浏览器中，本版本不支持跨设备同步。\n\n## What's new\n\n- Colorful, glass, and classic themes, including a beige paper style, with light and dark modes.\n- Rounded task rows and completed/total counts in lists.\n- Simplified Chinese and English, improved onboarding, and a warning before replacing data with a backup.\n- Tasks stay in the current browser; this version does not sync across devices.\n\n## 下载与使用 / Getting started\n\n下载并完整解压网页包，需安装 Python 3。Windows 双击 `Start WeekToDo.cmd`；macOS 或 Linux 在解压目录运行 `python3 start.py`。升级或更换浏览器前，请导出备份。沿用原浏览器和原网址可继续使用已有任务。\n\nExtract the complete web package and install Python 3. On Windows, double-click `Start WeekToDo.cmd`. On macOS or Linux, run `python3 start.py` in the extracted folder. Export a backup before upgrading or switching browsers; keep the same browser and address to retain existing tasks.\n\n原作者 / Original author: Manuel Ernesto García. GNU GPL v3.0.\n\n如需托管网页，可将 `site/` 文件夹作为网站目录。 / To host the app on your own server, use the `site/` folder as your website directory.\n"
+  }
+]
