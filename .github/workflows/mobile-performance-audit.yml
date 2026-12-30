@@ -1,4 +1,4 @@
-name: Mobile preview controlled performance audit
+name: Mobile exact-source motion performance audit
 on:
   push:
     branches: ["qa/mobile-performance-20261230"]
@@ -7,13 +7,38 @@ permissions:
 jobs:
   performance:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Install isolated browser test dependency
+      - uses: actions/checkout@v4
+        with:
+          ref: 92c1fe0e8ef53fc00052df785548e76f6ba73ab3
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 102e2a70fe84a0cbcd15d576cf8d64502d0513c5
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build exact product source revisions
+        run: |
+          for d in baseline candidate; do
+            (cd "$d" && git rev-parse HEAD && npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive && NODE_OPTIONS=--openssl-legacy-provider npm run build:web)
+          done
+      - name: Install isolated browser dependency
         run: npm install --prefix /tmp/weektodo-perf playwright@1.62.1 --no-audit --no-fund
-      - name: Compare bounded visible-region FLIP motion in isolated test contexts
+      - name: Compare identical synthetic data and native gestures
         env:
           PLAYWRIGHT_MODULE: /tmp/weektodo-perf/node_modules/playwright
           CHROMIUM_PATH: /usr/bin/google-chrome
-        run: node tests/mobilePreviewBoundedMotion.browser.cjs
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory baseline/dist >/tmp/baseline-web.log 2>&1 &
+          a=$!
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory candidate/dist >/tmp/candidate-web.log 2>&1 &
+          b=$!
+          trap 'kill "$a" "$b" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && curl -fsS http://127.0.0.1:8766/ >/dev/null && break; sleep 1; done
+          node tests/mobileSourceMotionPerformance.browser.cjs
