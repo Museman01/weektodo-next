@@ -162,6 +162,8 @@ async function glass(locator,layer=false){
     await panel.getByRole("option",{name:"Daily",exact:true}).tap();
     const interval=await glass(panel.locator("#repeat-interval")),apply=await glass(panel.getByRole("button",{name:"Done",exact:true}));
     assert.ok(interval.alpha<255&&interval.height>=44&&apply.alpha<255&&apply.height>=44,JSON.stringify({interval,apply}));
+    const numeric=await panel.locator("#repeat-interval").evaluate(el=>({radius:parseFloat(getComputedStyle(el).borderRadius),align:getComputedStyle(el).textAlign}));
+    assert.ok(numeric.radius>=10&&numeric.align==="center",JSON.stringify(numeric));
     await panel.locator(".task-extra-heading button").tap();await panel.waitFor({state:"hidden"});
     console.log("Advanced liquid glass task panel, selected swatch and recurrence controls retain translucent paint and 44px touch targets.");
    }

@@ -139,9 +139,12 @@
   #toDoModal .drop-container .form-control {
     background: var(--liquid-control-wash), var(--liquid-input);
     box-shadow: var(--liquid-control-rim);
-    border-color: var(--liquid-control-line);
+    border: 1px solid transparent;
+    border-radius: 12px;
+    padding-inline: 10px;
     color: var(--week-ink);
   }
+  #toDoModal .drop-container .counter { text-align: center; }
   #toDoModal .drop-container .re-form-row > button {
     @include liquid-primary;
     background: var(--liquid-control-wash), color-mix(in srgb, var(--liquid-primary) 88%, transparent);
