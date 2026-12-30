@@ -64,3 +64,39 @@ test("the compact visual preview cannot access the beta or regular storage profi
   assert.equal(values["weektodo-demo:task-preview:config"],"other preview");
   delete process.env.VUE_APP_COMPACT_PREVIEW;
 });
+
+test("next review preserves separate beta, compact, and user data", async () => {
+  const values = {
+    config: "regular", "weektodo-webdav-preview:config": "beta",
+    "weektodo-demo:compact-preview:config": "compact",
+    "weektodo-demo:next-preview-20261230-perf:config": "integrated",
+    "weektodo-demo:integrated-preview:config": "older integrated review",
+    "weektodo-demo:next-preview-20261229:config": "previous frozen review",
+    "weektodo-demo:next-preview-20261230:config": "first mobile review",
+  };
+  globalThis.window = { location: { pathname: "/next-preview-20261230-perf/review", href: "https://test.example/next-preview-20261230-perf/review" } };
+  globalThis.localStorage = Object.assign(values, {
+    getItem: key => values[key] ?? null, setItem: (key,value) => {values[key]=value;},
+    removeItem: key => {delete values[key];},
+  });
+  for(const key of ["getItem","setItem","removeItem"]) Object.defineProperty(values,key,{enumerable:false});
+  process.env.BASE_URL = "/next-preview-20261230-perf/";
+  process.env.VUE_APP_NEXT_REVIEW_PREVIEW = "1";
+  const integrated = await import("../src/platform/workspaceProfile.js?integrated-profile");
+  assert.equal(integrated.nextReviewPreview,true);
+  assert.equal(integrated.compactPreview,true);
+  assert.equal(integrated.demoMode,true);
+  assert.equal(integrated.syncPreview,false);
+  assert.equal(integrated.profileStorage.getItem("config"),"integrated");
+  integrated.profileStorage.setItem("sample","true");
+  assert.deepEqual(integrated.profileStorage.keys().sort(),["config","sample"]);
+  integrated.profileStorage.clear();
+  assert.equal(values.config,"regular");
+  assert.equal(values["weektodo-webdav-preview:config"],"beta");
+  assert.equal(values["weektodo-demo:compact-preview:config"],"compact");
+  assert.equal(values["weektodo-demo:next-preview-20261230-perf:config"],undefined);
+  assert.equal(values["weektodo-demo:integrated-preview:config"],"older integrated review");
+  assert.equal(values["weektodo-demo:next-preview-20261229:config"],"previous frozen review");
+  assert.equal(values["weektodo-demo:next-preview-20261230:config"],"first mobile review");
+  delete process.env.VUE_APP_NEXT_REVIEW_PREVIEW;
+});
