@@ -1,23 +1,21 @@
 const assert=require("node:assert/strict");const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
-(async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});
-try{
- for(const [width,height] of [[390,800],[667,375]]){
- const ctx=await browser.newContext({viewport:{width,height},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"no-preference"});
- const page=await ctx.newPage();await page.goto("http://127.0.0.1:8765/");
- const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
- const mobile=page.locator(".phone-planner"),quick=page.locator(".quick-add"),modal=page.locator("#toDoModal");
- await mobile.locator(".phone-add").tap();await quick.locator("#quick-add-title").fill("Long task controls");await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});
- await mobile.locator(".phone-task-detail").filter({hasText:"Long task controls"}).tap();await modal.waitFor({state:"visible"});await page.waitForTimeout(400);
- await modal.locator(".task-add-subtask").tap();for(let i=1;i<=22;i++){await modal.locator("#new-sub-task").fill("Step "+i);await modal.locator("#new-sub-task").press("Enter");await modal.locator(".task-subtask-row").nth(i-1).waitFor();}
- await modal.locator("#new-sub-task").press("Escape");await page.waitForTimeout(300);
- const body=modal.locator(".modal-body"),metric=()=>modal.evaluate(el=>{const b=el.querySelector(".modal-body"),r=b.getBoundingClientRect();const bounds=sel=>{const n=el.querySelector(sel);if(!n)return null;const x=n.getBoundingClientRect();return {top:x.top,bottom:x.bottom,height:x.height,visible:Math.max(0,Math.min(x.bottom,r.bottom)-Math.max(x.top,r.top))}};return{body:{top:r.top,bottom:r.bottom,scroll:b.scrollTop},pageScroll:scrollY,panel:bounds(".task-extra-panel"),heading:bounds(".task-extra-heading"),close:bounds(".task-extra-heading button"),lastChild:bounds(".sub-tasks .sub-task:last-child"),focus:document.activeElement?.getAttribute("aria-label")};});
- for(const name of ["Color","Recurring tasks"]){
- await body.evaluate(el=>el.scrollTop=el.scrollHeight);await page.waitForTimeout(100);const before=await metric();
- await modal.locator(".task-menu-trigger").tap();await modal.getByRole("menuitem",{name,exact:true}).tap();await modal.locator(".task-extra-panel").waitFor({state:"visible"});await page.waitForTimeout(850);const opened=await metric();assert.ok(opened.heading.visible>=opened.heading.height-1&&opened.close.visible>=opened.close.height-1,JSON.stringify(opened));assert.equal(opened.pageScroll,before.pageScroll);
- // Use the fixed menu to close again; do not let Playwright scroll an offscreen close button into view.
- if(name==="Color"){await modal.locator(".task-palette").getByRole("button",{name:"#06b6d4",exact:true}).tap();}else{await modal.locator(".task-extra-panel .planner-select-trigger").first().tap();await modal.locator(".task-extra-panel").getByRole("option",{name:"Daily",exact:true}).tap();await modal.locator(".task-extra-panel").getByRole("button",{name:"Done",exact:true}).tap();}await modal.locator(".task-extra-panel").waitFor({state:"hidden"});await page.waitForTimeout(850);const closed=await metric();assert.ok(Math.abs(closed.lastChild.top-before.lastChild.top)<=2,JSON.stringify({before,closed}));assert.equal(closed.pageScroll,before.pageScroll);console.log("UX_EXTRA_TOOL_APPLY_SCROLL",JSON.stringify({width,height,name,before,opened,closed}));
+(async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});try{
+ for(const [width,dark,finish] of [[320,true,"glassClear"],[390,false,"glassJade"]]){
+  const ctx=await browser.newContext({viewport:{width,height:800},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});const page=await ctx.newPage();await page.goto("http://127.0.0.1:8765/");
+  const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+  const phone=page.locator(".phone-planner"),settings=page.locator("#configModal"),modal=page.locator("#toDoModal"),quick=page.locator(".quick-add");
+  await phone.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).click();await settings.locator("#config-display-tab").click();const modern=settings.locator(".background-picker .theme-categories button").first();if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
+  await settings.locator('.choice-card[data-week-background="'+finish+'"]').click();await page.waitForFunction(f=>document.querySelector("#app-container").dataset.weekBackground===f,finish);
+  if(await settings.locator("#setting-darkTheme").isChecked()!==dark)await settings.locator("#setting-darkTheme").setChecked(dark);
+  await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+  await phone.locator(".phone-add").tap();await quick.locator("#quick-add-title").fill("Glass task advanced controls");await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});
+  await phone.locator(".phone-task-detail").filter({hasText:"Glass task advanced controls"}).tap();await modal.waitFor({state:"visible"});
+  for(const name of ["Color","Recurring tasks"]){
+   await modal.locator(".task-menu-trigger").tap();await modal.getByRole("menuitem",{name,exact:true}).tap();await modal.locator(".task-extra-panel").waitFor({state:"visible"});
+   const metrics=await modal.evaluate(el=>{const inspect=selector=>{const n=el.querySelector(selector);if(!n)return null;const c=getComputedStyle(n),r=n.getBoundingClientRect();return{bg:c.backgroundColor,image:c.backgroundImage,filter:c.backdropFilter,edge:c.borderColor,shadow:c.boxShadow,fg:c.color,w:r.width,h:r.height}};return{panel:inspect(".task-extra-panel"),body:inspect(".modal-content"),close:inspect(".task-extra-heading button"),firstSwatch:inspect(".colors-menu-icons"),firstInput:inspect(".task-extra-panel .planner-select-trigger"),done:inspect(".task-extra-panel .re-form-row button")};});
+   console.log("UX_GLASS_ADVANCED",JSON.stringify({width,dark,finish,name,metrics}));
+   await modal.locator(".task-extra-heading button").tap();await modal.locator(".task-extra-panel").waitFor({state:"hidden"});
+  }
+  await ctx.close();
  }
- await ctx.close();
- }
-}finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
