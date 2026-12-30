@@ -1,8 +1,8 @@
 <template>
   <section class="phone-planner" :data-phone-view="view" :aria-label="$t('phone.planner')">
     <header class="phone-top">
-      <div class="phone-brand">
-        <img :src="brandLogo" alt="" width="22" height="22"><span>WeekToDo Next</span>
+      <div class="phone-brand" :class="{ 'phone-brand-week': view === 'week' }">
+        <img :src="brandLogo" alt="" width="22" height="22"><span :style="view === 'week' ? { fontSize: '.75rem', letterSpacing: '0' } : null">WeekToDo Next</span>
       </div>
       <div class="phone-toolbar">
         <button v-if="ready" class="phone-icon" type="button" :aria-label="$t('workspaceSearch.title')" @click="$emit('search')"><i class="bi-search" aria-hidden="true"></i></button>
@@ -173,6 +173,7 @@
                 <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow">
                   <div v-if="quickActionTask === row.task" class="phone-row-actions" role="group"
                     :aria-label="$t('phone.taskQuickActions', { task: row.task.text })" @keydown.esc.stop.prevent="closeQuickActions(true)">
+                    <div class="phone-row-action-clip"><div class="phone-row-action-content">
                     <button v-for="destination in quickDateChoices(row.task)" :key="destination" type="button" class="phone-row-action"
                       :aria-label="$t(destination === 'today' ? 'todoDetails.moveToday' : 'todoDetails.moveTomorrow')"
                       :aria-disabled="quickActionPending || undoPending" @click="applyQuickAction(row.task, destination)">
@@ -181,6 +182,7 @@
                     <button type="button" class="phone-row-action phone-row-action-danger" :aria-disabled="quickActionPending || undoPending"
                       @click="applyQuickAction(row.task, 'delete')"><i class="bi-trash" aria-hidden="true"></i>{{ $t('ui.remove') }}</button>
                     <p v-if="quickActionError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
+                    </div></div>
                   </div>
                 </Transition>
               </template>
@@ -214,6 +216,7 @@
                 <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow">
                   <div v-if="quickActionTask === row.task" class="phone-row-actions" role="group"
                     :aria-label="$t('phone.taskQuickActions', { task: row.task.text })" @keydown.esc.stop.prevent="closeQuickActions(true)">
+                    <div class="phone-row-action-clip"><div class="phone-row-action-content">
                     <button v-for="destination in quickDateChoices(row.task)" :key="destination" type="button" class="phone-row-action"
                       :aria-label="$t(destination === 'today' ? 'todoDetails.moveToday' : 'todoDetails.moveTomorrow')"
                       :aria-disabled="quickActionPending || undoPending" @click="applyQuickAction(row.task, destination)">
@@ -222,6 +225,7 @@
                     <button type="button" class="phone-row-action phone-row-action-danger" :aria-disabled="quickActionPending || undoPending"
                       @click="applyQuickAction(row.task, 'delete')"><i class="bi-trash" aria-hidden="true"></i>{{ $t('ui.remove') }}</button>
                     <p v-if="quickActionError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
+                    </div></div>
                   </div>
                 </Transition>
               </template>

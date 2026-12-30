@@ -154,6 +154,20 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await page.emulateMedia({reducedMotion:"no-preference"});
     await page.waitForFunction(el=>!el.isConnected,reducedRow);
     await swipe(-65,1,false,true);await actions.waitFor({state:"visible"});
+    await page.waitForFunction(el=>!el.classList.contains("phone-actions-enter-active"),await actions.elementHandle());
+    async function traceMenuHeight() {
+      return swipeRow.evaluate(async el=>{
+        const start=performance.now(),heights=[el.getBoundingClientRect().height];el.querySelector(".phone-row-action-toggle").click();
+        do{await new Promise(r=>requestAnimationFrame(r));heights.push(el.getBoundingClientRect().height)}while(performance.now()-start<400);
+        const lo=Math.min(...heights),hi=Math.max(...heights);
+        return {start:heights[0],end:heights.at(-1),middle:heights.filter(h=>h>lo+1&&h<hi-1).length};
+      });
+    }
+    const collapsed=await traceMenuHeight();await actions.waitFor({state:"hidden"});
+    assert.ok(collapsed.start-collapsed.end>=44&&collapsed.middle>=3,JSON.stringify(collapsed));
+    const expanded=await traceMenuHeight();await actions.waitFor({state:"visible"});
+    assert.ok(expanded.end-expanded.start>=44&&expanded.middle>=3,JSON.stringify(expanded));
+    console.log("Mobile action row continuous collapse/expand "+JSON.stringify({collapsed,expanded}));
     await swipe(65,1,false,true);await actions.waitFor({state:"hidden"});
     const animatedRow=await swipeRow.elementHandle();
     await page.emulateMedia({reducedMotion:"reduce"});

@@ -60,7 +60,7 @@
   .phone-toolbar { gap: 4px; flex: none; }
   // Week has one additional toolbar action, so keep its brand compact.
   // Allow natural wrapping on very narrow screens rather than clipping it.
-  #app-container .phone-planner[data-phone-view="week"] .phone-brand {
+  #app-container .phone-planner .phone-brand.phone-brand-week {
     font-size: .75rem; gap: 3px; padding-inline: 0; letter-spacing: 0;
   }
 
@@ -209,7 +209,7 @@
   @media (pointer: coarse) {
     .phone-task-detail:active { background-color: color-mix(in srgb, var(--phone-tint) 45%, transparent); border-radius: 8px; }
   }
-  .phone-task-actions-open, .phone-task:has(.phone-row-actions) { flex-wrap: wrap; }
+  .phone-task-actions-open, .phone-task:has(.phone-row-actions) { flex-wrap: wrap; row-gap: 0; }
   .phone-task[data-phone-swipe-preview] {
     translate: var(--phone-task-swipe-offset, 0px) 0;
   }
@@ -217,7 +217,9 @@
     color: var(--phone-accent); background: var(--phone-tint);
   }
   .phone-planner .phone-row-action-toggle { flex: 0 0 44px; min-height: 44px; margin-inline-end: 2px; }
-  .phone-row-actions { flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; padding: 0 5px 5px; }
+  .phone-row-actions { flex: 1 0 100%; display: grid; grid-template-rows: 1fr; min-width: 0; min-height: 0; }
+  .phone-row-action-clip { min-height: 0; overflow: hidden; }
+  .phone-row-action-content { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; padding: 4px 5px 5px; }
   .phone-row-actions .phone-error { flex: 1 0 100%; margin: 0 3px; }
   .phone-planner .phone-row-action {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -226,10 +228,16 @@
   }
   .phone-planner .phone-row-action[aria-disabled="true"] { opacity: .5; cursor: default; }
   .phone-planner .phone-row-action-danger { color: var(--week-danger, #a51a30); background: transparent; }
-  .phone-actions-enter-active, .phone-actions-leave-active { transition: opacity 160ms ease, translate 200ms cubic-bezier(.22,.68,.32,1); }
-  .phone-actions-enter-from, .phone-actions-leave-to { opacity: 0; translate: 6px 0; }
+  // The outgoing controls remain inert while their reserved height shrinks.
+  // Adjacent tasks follow that height continuously, rather than jumping
+  // once the fade transition finishes.
+  .phone-actions-enter-active, .phone-actions-leave-active {
+    transition: grid-template-rows 220ms cubic-bezier(.22,.68,.32,1), opacity 190ms ease, translate 200ms cubic-bezier(.22,.68,.32,1);
+  }
+  .phone-actions-enter-from, .phone-actions-leave-to { grid-template-rows: 0fr; opacity: 0; translate: 6px 0; }
   @media (prefers-reduced-motion: reduce) {
     .phone-actions-enter-active, .phone-actions-leave-active { transition: none; }
+    .phone-actions-enter-from, .phone-actions-leave-to { grid-template-rows: 1fr; opacity: 1; translate: 0 0; }
   }
   .phone-task-done .phone-task-detail > span { color: var(--phone-muted); }
   .phone-completed { margin-top: 5px; }
