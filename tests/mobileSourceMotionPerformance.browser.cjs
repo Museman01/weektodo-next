@@ -67,13 +67,13 @@ async function observe(page,session,action) {
    await nav.nth(0).click();
    await page.evaluate(()=>document.fonts.ready);
    await page.waitForTimeout(650);
-   if(label==="after")await page.waitForFunction(()=>document.querySelectorAll(".phone-task[data-phone-motion-offscreen]").length>=50);
+   await page.waitForTimeout(200);
    assert.equal(await rows.count(),80);
    const counts=await page.evaluate(()=>{
     const d=document.querySelector(".desktop-planner"),p=document.querySelector(".phone-planner");
     return {total:document.querySelectorAll("*").length,hiddenDesktop:d.querySelectorAll("*").length,hiddenRows:d.querySelectorAll(".inline-todo-item").length,phoneRows:p.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length,archiveRows:p.querySelectorAll(".phone-completed .phone-task").length,theme:document.querySelector("#app-container").dataset.weekBackground,blur:getComputedStyle(p.querySelector(".phone-navigation")).backdropFilter,offscreenRows:p.querySelectorAll(".phone-task[data-phone-motion-offscreen]").length,scrollHeight:document.documentElement.scrollHeight};
    });
-   assert.equal(counts.theme,"glassJade");assert.equal(counts.archiveRows,0);assert.ok(label==="before"?counts.offscreenRows===0:counts.offscreenRows>=50);
+   assert.equal(counts.theme,"glassJade");assert.equal(counts.archiveRows,0);assert.equal(counts.offscreenRows,0);
    const session=await ctx.newCDPSession(page);
    await session.send("Performance.enable");
    await session.send("Emulation.setCPUThrottlingRate",{rate:4});
@@ -101,11 +101,21 @@ async function observe(page,session,action) {
    });
    await detail.locator(".task-details-close").tap();await detail.waitFor({state:"hidden"});
    await page.waitForTimeout(350);
+   await page.evaluate(()=>{
+    const marked=new Set();window.__motionAuditMarks=marked;
+    const observer=new MutationObserver(records=>{
+     for(const entry of records)if(entry.target.hasAttribute("data-phone-motion-offscreen"))marked.add(entry.target);
+    });
+    observer.observe(document.querySelector(".phone-tasks"),{attributes:true,subtree:true,attributeFilter:["data-phone-motion-offscreen"]});
+    window.__motionAuditObserver=observer;
+   });
    const complete=await observe(page,session,async()=>{
     await row.locator(".phone-check").tap();
     await page.waitForFunction(()=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===79);
     await page.waitForTimeout(500);
    });
+   complete.marked=await page.evaluate(()=>{window.__motionAuditObserver.disconnect();return window.__motionAuditMarks.size});
+   assert.ok(label==="before"?complete.marked===0:complete.marked>=50,JSON.stringify(complete));
    assert.deepEqual(errors,[]);
    const result={label,theme,counts,scroll,open,complete};
    results.push(result);console.log("PERF_SAMPLE "+JSON.stringify(result));
