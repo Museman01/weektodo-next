@@ -67,7 +67,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const undo=modal.locator(".task-undo-notice");
   await undo.getByText("Subtask order changed",{exact:true}).waitFor();
   assert.ok(await childBefore.evaluate(el=>el===document.querySelector("#toDoModal .task-subtask-row")));
-  await undo.locator(".task-undo-apply").tap();await undo.getByText("Undone",{exact:true}).waitFor();
+  await page.evaluate(() => {
+    window.__subtaskUndoTrace = [];
+    for (const type of ["pointerdown","pointerup","click","focusin"]) document.addEventListener(type, event => {
+      const target = event.target?.closest?.("button, [role=button], input") || event.target;
+      window.__subtaskUndoTrace.push({type, className: typeof target?.className === "string" ? target.className : "", label: target?.getAttribute?.("aria-label"), text: target?.textContent?.trim().slice(0,80)});
+    }, true);
+  });
+  await undo.locator(".task-undo-apply").tap();
+  try {
+    await undo.getByText("Undone",{exact:true}).waitFor({timeout:10000});
+  } catch (error) {
+    console.error("Subtask first undo trace",JSON.stringify(await page.evaluate(() => ({
+      events: window.__subtaskUndoTrace, notice: document.querySelector("#toDoModal .task-undo-notice")?.textContent,
+      active: document.activeElement?.className, children: [...document.querySelectorAll("#toDoModal .task-subtask-row")].map(row=>row.textContent.trim())
+    }))));
+    throw error;
+  }
   assert.match(await rows.first().innerText(),/Buy fresh pears/);
   assert.ok(await childBefore.evaluate(el=>el===document.querySelectorAll("#toDoModal .task-subtask-row")[1]));
   await undo.locator(".task-undo-close").tap();
