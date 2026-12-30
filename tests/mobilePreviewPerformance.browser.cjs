@@ -66,10 +66,20 @@ async function observe(page,session,action) {
    await session.send("Performance.enable");
    await session.send("Emulation.setCPUThrottlingRate",{rate:4});
    const scroll=await observe(page,session,async()=>{
-    await session.send("Input.synthesizeScrollGesture",{x:200,y:550,yDistance:-1400,speed:850,gestureSourceType:"touch",preventFling:true});
-    await page.waitForTimeout(450);
+    for(let swipe=0;swipe<3;swipe++){
+     await session.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:210,y:650}]});
+     for(let j=1;j<=12;j++){
+      await session.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:210,y:650-j*36}]});
+      await page.waitForTimeout(24);
+     }
+     await page.waitForTimeout(150);
+     await session.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+     await page.waitForTimeout(200);
+    }
+    await page.waitForTimeout(350);
    });
    scroll.distance=await page.evaluate(()=>scrollY);
+   console.log("SCROLL_CHECK "+label+" "+JSON.stringify({distance:scroll.distance,counts,scrollHeight:await page.evaluate(()=>document.documentElement.scrollHeight)}));
    assert.ok(scroll.distance>700,JSON.stringify(scroll));
    await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(500);
    const row=rows.filter({hasText:"Performance sample 000"}).first(),detail=page.locator("#toDoModal");
