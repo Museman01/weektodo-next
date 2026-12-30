@@ -39,6 +39,7 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     await search.getByRole("option").first().tap();
     const details=page.locator("#toDoModal");await details.waitFor({state:"visible"});await details.locator(".task-details-close").tap();await details.waitFor({state:"hidden"});
     await launch();const repeat=search.locator(".search-repeat");await repeat.waitFor();
+    assert.equal(await search.locator("input").getAttribute("placeholder"),"搜索任务或清单");
     const geometry=await repeat.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {
       top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height,label:el.getAttribute("aria-label"),image:s.backgroundImage,shadow:s.boxShadow
     }});
