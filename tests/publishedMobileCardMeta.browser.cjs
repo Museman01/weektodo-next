@@ -1,0 +1,48 @@
+const assert=require("node:assert/strict");
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+ try{
+  const ctx=await browser.newContext({viewport:{width:320,height:800},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+  const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
+  await welcome.getByRole("button",{name:/Next/}).click();
+  await welcome.locator('.welcome-style-card[data-style="lagoon"]').click();
+  await page.locator('#app-container[data-background-family="m3e"]').waitFor();
+  for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();
+  await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+  const mobile=page.locator(".phone-planner"),tabs=mobile.locator(".phone-dock-destinations button"),quick=page.locator(".quick-add"),add=mobile.locator(".phone-add");
+  await add.waitFor();await tabs.nth(0).click();
+  // Populate a fresh synthetic list with rich metadata. Reopening actions
+  // must not recompute accessible text for all the unrelated rows.
+  await page.evaluate(async()=>{
+    const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("");
+    const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});
+    try{await new Promise((ok,fail)=>{const tx=db.transaction("todo_lists","readwrite");tx.oncomplete=ok;tx.onabort=()=>fail(tx.error);
+      tx.objectStore("todo_lists").put(Array.from({length:80},(_,i)=>({text:"Metadata task "+String(i).padStart(2,"0"),listId:date,checked:false,desc:"Reference note",time:"09:30",alarm:false,color:"none",subTaskList:Array.from({length:8},(_,j)=>({text:"Metadata fixture child "+i+" "+j,checked:false,editing:false})),repeatingEvent:null})),date);
+    });}finally{db.close()}
+  });
+  await page.reload();await mobile.locator(".phone-add").waitFor();await tabs.nth(0).click();await page.evaluate(()=>scrollTo(0,0));
+  const synthetic=mobile.locator(".phone-task").filter({hasText:"Metadata task 00"}),syntheticDetail=synthetic.locator(".phone-task-detail");
+  await synthetic.waitFor();assert.equal(await mobile.locator(".phone-task").count(),80);
+  assert.match(await syntheticDetail.getAttribute("aria-description"),/0 of 8 subtasks complete/);
+  await page.evaluate(()=>{
+    const original=Array.prototype.filter;window.cardMetadataFilters=0;
+    Array.prototype.filter=function(...args){
+      if(typeof this[0]?.text==="string"&&this[0].text.startsWith("Metadata fixture child "))window.cardMetadataFilters++;
+      return original.apply(this,args);
+    };
+  });
+  const more=synthetic.locator(".phone-row-action-toggle"),actions=synthetic.locator(".phone-row-actions");
+  for(let i=0;i<3;i++){
+    await more.tap();await actions.waitFor({state:"visible"});
+    await more.tap();await actions.waitFor({state:"hidden"});
+  }
+  const filters=await page.evaluate(()=>window.cardMetadataFilters);
+  assert.ok(filters>0,"published baseline must repeat child metadata counts");
+  console.log("PUBLISHED_CARD_METADATA_FILTERS "+filters);
+
+  assert.deepEqual(errors,[]);await ctx.close();
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
