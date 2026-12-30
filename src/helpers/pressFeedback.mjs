@@ -78,7 +78,12 @@ export function installPressFeedback(root) {
   const keyboardKey = (e) => "key:" + e.key;
   const pointerDown = (e) => {
     if (e.button !== 0 || !e.isPrimary) return;
-    start(pointerKey(e), surfaceFor(e.target), { x: e.clientX, y: e.clientY }, e.pointerType !== "mouse");
+    const surface = surfaceFor(e.target);
+    // A finger down on a scrollable mobile row is more often the start of a
+    // scroll than a tap. Native :active styling gives feedback without
+    // allocating a ripple layer or running layout reads before scrolling.
+    if (e.pointerType === "touch" && surface?.matches(".phone-task-detail, .phone-list-card")) return;
+    start(pointerKey(e), surface, { x: e.clientX, y: e.clientY }, e.pointerType !== "mouse");
   };
   const pointerEnd = (e) => end(pointerKey(e), e.type === "pointercancel");
   const pointerMove = (e) => {

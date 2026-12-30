@@ -51,9 +51,12 @@ const zh=["月光","翡翠","琥珀","烟晶","蔷薇"];
      const ui=await page.evaluate(mobile=>{
       const root=document.querySelector("#app-container"),rail=root.querySelector(mobile?".phone-navigation":".desktop-planner > .side-bar"),surface=root.querySelector("#configModal .week-settings-surface");
       const s=getComputedStyle(root);
-      return {coat:s.getPropertyValue("--glass-coat").trim(),filter:getComputedStyle(rail).backdropFilter,rail:getComputedStyle(rail).backgroundImage,surface:getComputedStyle(surface).backgroundImage};
+      return {coat:s.getPropertyValue("--glass-coat").trim(),filter:getComputedStyle(rail).backdropFilter,fullFilter:s.getPropertyValue("--glass-filter").trim(),mobileFilter:s.getPropertyValue("--glass-mobile-filter").trim(),rail:getComputedStyle(rail).backgroundImage,surface:getComputedStyle(surface).backgroundImage};
      },mobile);
      assert.ok(ui.coat.includes("gradient")&&ui.rail.includes("gradient")&&ui.surface.includes("gradient"),JSON.stringify(ui));
+     const radius=value=>Number(value.match(/blur\(([.0-9]+)px\)/)[1]);
+     assert.equal(radius(ui.filter),radius(mobile?ui.mobileFilter:ui.fullFilter),JSON.stringify(ui));
+     if(mobile)assert.ok(radius(ui.filter)<radius(ui.fullFilter),JSON.stringify(ui));
      signature.push(ui);
     }
     for(const prop of ["coat","filter","rail","surface"])assert.equal(new Set(signature.map(s=>s[prop])).size,5,prop);
