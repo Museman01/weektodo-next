@@ -157,11 +157,21 @@
             </button>
           </div>
           <ul class="sub-tasks">
-            <li v-for="(subTask, subTaskPosition) in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
-              <div v-show="editingSubtask !== subTask" draggable="true" @dragstart="startDrag($event, subTask)" @dragend="endSubtaskDrag">
+            <li v-for="(subTask, subTaskPosition) in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task"
+              :data-subtask-sort-index="narrowTask && sortingSubtasks ? subTaskPosition : undefined">
+              <div v-show="editingSubtask !== subTask" :draggable="!narrowTask || !sortingSubtasks" @dragstart="startDrag($event, subTask)" @dragend="endSubtaskDrag">
                 <div class="task-subtask-row" :class="{ checked: subTask.checked, 'sort-subtasks': sortingSubtasks }"
                   @dragenter="onDragenter" @dragleave="onDragleave" @dragover.prevent @drop.prevent="onDrop($event, subTask)">
-                  <div class="task-subtask-completion">
+                  <button v-if="narrowTask && sortingSubtasks" type="button" class="task-editor-action task-subtask-sort-handle"
+                    :aria-label="$t('phone.dragTask', { task: subTask.text })" :title="$t('phone.dragTask', { task: subTask.text })"
+                    :aria-disabled="actionPending || movingTask || undoPending" aria-keyshortcuts="ArrowUp ArrowDown"
+                    @pointerdown="startSubtaskPointerDrag($event, subTask)" @pointermove="moveSubtaskPointerDrag"
+                    @pointerup="finishSubtaskPointerDrag" @pointercancel="cancelSubtaskPointerDrag" @lostpointercapture="cancelSubtaskPointerDrag"
+                    @keydown.up.prevent.stop="moveSubtask(subTask, -1, $event)"
+                    @keydown.down.prevent.stop="moveSubtask(subTask, 1, $event)" @keydown.esc="exitSubtaskSort">
+                    <i class="bi-grip-vertical" aria-hidden="true"></i>
+                  </button>
+                  <div v-else class="task-subtask-completion">
                   <input class="form-check-input task-subtask-check" type="checkbox" :checked="subTask.checked"
                     :id="subtaskKey(subTask)" :disabled="sortingSubtasks" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
                   <label v-if="narrowTask" class="task-subtask-hit" :for="subtaskKey(subTask)" aria-hidden="true"></label>
@@ -177,7 +187,7 @@
                   <div v-if="sortingSubtasks" class="task-subtask-sort-actions" @keydown.esc="exitSubtaskSort">
                     <button v-for="direction in [-1, 1]" :key="direction" type="button" class="task-editor-action"
                       :aria-label="$t(direction < 0 ? 'ui.moveListUp' : 'ui.moveListDown', { list: subTask.text })"
-                      :aria-disabled="actionPending || movingTask || !todo.subTaskList[subTaskPosition + direction]"
+                      :aria-disabled="actionPending || movingTask || undoPending || !todo.subTaskList[subTaskPosition + direction]"
                       @click="moveSubtask(subTask, direction, $event)">
                       <i :class="direction < 0 ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
                     </button>
@@ -255,7 +265,8 @@ import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
 import { reuseUnchangedTaskRows } from "../../helpers/taskUndoPlan.mjs";
 import { taskEditorMoveDraft, subtaskMarkupMap } from "../../helpers/taskEditorDraft.mjs";
-import { offerTaskUndo, taskPosition, taskUndo, taskUndoInProgress } from "../../helpers/taskUndo.js";
+import { offerTaskUndo, offerSubtaskOrderUndo, taskPosition, taskUndo, taskUndoInProgress } from "../../helpers/taskUndo.js";
+import { createPointerReorder, reorderDestination } from "../../helpers/pointerReorder.mjs";
 import { Toast, Modal, Dropdown } from "bootstrap";
 import toastMessage from "../../components/toastMessage";
 import colorPicker from "./colorPicker";
@@ -331,6 +342,24 @@ export default {
     descriptionTextArea
   },
   mounted() {
+    this.subtaskPointerController = createPointerReorder({
+      enabled: () => this.narrowTask && this.sortingSubtasks && !this.actionPending && !this.movingTask && !this.undoPending &&
+        !!this.$refs.taskDialog?.classList.contains("show"),
+      context: () => this.todo, rows: () => (this.todo.subTaskList || []).map((task, index) => ({ task, index })),
+      rowSelector: ".sub-task[data-subtask-sort-index]", listSelector: ".sub-tasks",
+      rowIndex: row => Number(row.dataset.subtaskSortIndex),
+      bounds: () => this.subtaskPointerBounds(),
+      scrollBy: delta => {
+        const body = this.$refs.taskDialog?.querySelector(".modal-body");
+        if (!body) return 0;
+        const before = body.scrollTop;
+        body.scrollTop += delta;
+        return body.scrollTop - before;
+      },
+      drop: (task, target, after, origin) => this.dropSubtaskPointer(task, target.task, after, origin),
+    });
+    document.addEventListener("touchstart", this.cancelSubtaskMultiTouch, { capture: true, passive: true });
+    window.addEventListener("blur", this.cancelSubtaskPointerDrag);
     this.taskViewport = window.matchMedia(mobilePlannerQuery);
     this.panelViewport = window.matchMedia(taskPanelQuery);
     this.panelViewport.addEventListener?.("change", this.updatePanelViewport);
@@ -343,6 +372,9 @@ export default {
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   beforeUnmount() {
+    this.cancelSubtaskPointerDrag();
+    document.removeEventListener("touchstart", this.cancelSubtaskMultiTouch, true);
+    window.removeEventListener("blur", this.cancelSubtaskPointerDrag);
     clearTimeout(this.panelLeaveTimer);
     this.stopTaskViewportTracking();
     this.taskViewport?.removeEventListener?.("change", this.updateTaskViewport);
@@ -679,6 +711,7 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
+      this.cancelSubtaskPointerDrag();
       this.saveTextEdits();
       this.editingTitle = false;
       this.extraTool = "";
@@ -689,6 +722,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.cancelSubtaskPointerDrag();
       this.composingField = null;
       this.sortingSubtasks = false;
       this.endSubtaskDrag();
@@ -878,7 +912,8 @@ export default {
       this.titleDraft = name;
     },
     toggleSubtaskSort() {
-      if (this.actionPending || this.movingTask) return;
+      if (this.actionPending || this.movingTask || this.undoPending) return;
+      this.cancelSubtaskPointerDrag();
       this.doneEditSubTask(this.editingSubtask);
       this.sortingSubtasks = !this.sortingSubtasks;
     },
@@ -886,14 +921,15 @@ export default {
       if (!this.sortingSubtasks) return;
       event.preventDefault();
       event.stopPropagation();
-      if (this.actionPending || this.movingTask) return;
+      if (this.actionPending || this.movingTask || this.undoPending) return;
+      if (this.subtaskPointerController?.active) { this.cancelSubtaskPointerDrag(); return; }
       this.sortingSubtasks = false;
       this.$nextTick(() => this.$refs.subtaskSortToggle?.focus({ preventScroll: true }));
     },
     async moveSubtask(child, direction, event) {
       const children = this.todo.subTaskList;
       const index = children?.indexOf(child) ?? -1;
-      if (index < 0 || this.actionPending || this.movingTask || !this.sortingSubtasks) return;
+      if (index < 0 || this.actionPending || this.movingTask || this.undoPending || !this.sortingSubtasks || this.subtaskPointerController?.active) return;
       const anchor = children[index + direction];
       if (!anchor) return;
       const control = event?.currentTarget;
@@ -907,6 +943,28 @@ export default {
         control.focus({ preventScroll: true });
       }
     },
+    startSubtaskPointerDrag(event, task) { this.subtaskPointerController?.start(event, task); },
+    moveSubtaskPointerDrag(event) { this.subtaskPointerController?.move(event); },
+    finishSubtaskPointerDrag(event) { return this.subtaskPointerController?.finish(event); },
+    cancelSubtaskPointerDrag(event) { return this.subtaskPointerController?.cancel(event); },
+    cancelSubtaskMultiTouch(event) { if (event.touches.length !== 1) this.cancelSubtaskPointerDrag(); },
+    subtaskPointerBounds() {
+      const body = this.$refs.taskDialog?.querySelector(".modal-body")?.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const top = Math.max(0, body?.top ?? 0, viewport?.offsetTop ?? 0) + 4;
+      const bottom = Math.min(innerHeight, body?.bottom ?? innerHeight,
+        (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight)) - 4;
+      return { top, bottom };
+    },
+    async dropSubtaskPointer(child, anchor, after, origin) {
+      const parent = this.todo, restoreFocus = document.activeElement === origin;
+      await this.reorderSubtasks(child, anchor, after);
+      await this.$nextTick();
+      if (restoreFocus && parent === this.todo && this.sortingSubtasks && origin?.isConnected &&
+          (document.activeElement === document.body || document.activeElement === this.$refs.taskDialog)) {
+        origin.focus({ preventScroll: true });
+      }
+    },
     startDrag(event, task) {
       if (this.actionPending || this.movingTask || !this.currentTaskList() ||
           !this.todo.subTaskList.includes(task)) { event.preventDefault(); return; }
@@ -916,6 +974,7 @@ export default {
       event.dataTransfer.setData("application/x-weektodo-subtask", this.subtaskKey(task));
     },
     endSubtaskDrag() {
+      this.cancelSubtaskPointerDrag();
       this.draggedSubtask = null;
       this.draggedParent = null;
       this.$refs.taskDialog?.querySelectorAll(".drag-hover").forEach(el => el.classList.remove("drag-hover"));
@@ -934,10 +993,11 @@ export default {
           token !== this.subtaskKey(dragged)) return;
       return this.reorderSubtasks(dragged, anchor);
     },
-    async reorderSubtasks(dragged, anchor) {
-      if (this.actionPending || this.movingTask) return;
+    async reorderSubtasks(dragged, anchor, after = null, offerUndo = this.narrowTask) {
+      if (this.actionPending || this.movingTask || this.undoPending) return;
       const task = this.todo, list = this.currentTaskList(), children = task.subTaskList;
-      const fromIndex = children?.indexOf(dragged) ?? -1, toIndex = children?.indexOf(anchor) ?? -1;
+      const fromIndex = children?.indexOf(dragged) ?? -1, anchorIndex = children?.indexOf(anchor) ?? -1;
+      const toIndex = after === null ? anchorIndex : reorderDestination(fromIndex, anchorIndex, after);
       if (!list || fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
       const id = task.listId, before = taskPosition(list, list.indexOf(task));
       if (!before) return;
@@ -958,6 +1018,7 @@ export default {
         this.$store.commit("loadTodoLists",{todoListId:id,todoList:merged});
         notifications.refreshDayNotifications(this,id);
         this.currentTaskList();
+        if (offerUndo) offerSubtaskOrderUndo(this, id, this.$store.getters.todoLists[id][saved.index], fromIndex, toIndex);
       } catch { this.moveError = true; }
       finally { this.actionPending = false; this.$nextTick(this.reconcileLiveTask); }
     },
@@ -1803,6 +1864,16 @@ export default {
   #toDoModal .task-subtask-row { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; min-height: 46px; }
   #toDoModal .task-subtask-row.sort-subtasks { grid-template-columns: 44px minmax(0, 1fr) auto; }
   #toDoModal .task-subtask-sort-actions .task-editor-action { width: 44px; height: 44px; }
+  #toDoModal .task-subtask-sort-handle { width: 44px; height: 44px; touch-action: none; cursor: grab; }
+  #toDoModal .task-subtask-sort-handle:active { cursor: grabbing; scale: none !important; }
+  #toDoModal .sub-task[data-sort-dragging] { opacity: .72; }
+  #toDoModal .sub-task[data-sort-drop] { position: relative; }
+  #toDoModal .sub-task[data-sort-drop]::after {
+    content: ""; position: absolute; inset-inline: 4px; height: 3px; border-radius: 2px;
+    background: var(--week-primary, #315e79); pointer-events: none; z-index: 2;
+  }
+  #toDoModal .sub-task[data-sort-drop="before"]::after { top: 0; }
+  #toDoModal .sub-task[data-sort-drop="after"]::after { bottom: 0; }
   #toDoModal .task-subtask-completion { min-height: 44px; }
   @media not (forced-colors: active) {
     #app-container:not([data-background-family="flat"]) #toDoModal #todo-header, #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-row .task-subtask-check {

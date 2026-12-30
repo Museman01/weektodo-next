@@ -323,6 +323,7 @@ import { plannerDateRange, readWeekSummaries, dayWorkload } from "../helpers/pla
 import { withDb } from "../repositories/withDb.js";
 import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
 import { weekSwipe, weekSwipeCancelled } from "../helpers/weekSwipe.mjs";
+import { createPointerReorder } from "../helpers/pointerReorder.mjs";
 import repeatingEvents from "../helpers/repeatingEvents.js";
 import { taskPosition, offerTaskUndo, taskUndoInProgress } from "../helpers/taskUndo.js";
 import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
@@ -364,7 +365,7 @@ export default {
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       dockNavigationRevision: 0, dockPagePositions: new Map(),
-      sortingTasks: false, sortPending: false, sortError: false, sortDrag: null,
+      sortingTasks: false, sortPending: false, sortError: false,
       quickActionTask: null, quickActionOrigin: null, quickActionPending: false, quickActionError: false,
       taskTouch: null, swipeClick: null,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedLeaving: false, completedManualMotion: false, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null,
@@ -481,6 +482,19 @@ export default {
     },
   },
   mounted() {
+    this.sortDragController = createPointerReorder({
+      enabled: () => this.sortingTasks && this.canSortTasks && !this.sortPending && !this.undoPending,
+      context: () => this.activeId, rows: () => this.sortableRows,
+      rowSelector: ".phone-task[data-phone-row-index]", listSelector: ".phone-task-list",
+      rowIndex: row => Number(row.dataset.phoneRowIndex),
+      bounds: () => this.sortDragBounds(),
+      scrollBy: delta => {
+        const before = window.scrollY;
+        window.scrollBy({ top: delta, behavior: "instant" });
+        return window.scrollY - before;
+      },
+      drop: (task, target, after, origin) => this.reorderPhoneTask(task, target, after, origin),
+    });
     this.dockY = this.scrollPosition();
     this.refreshToday();
     document.addEventListener("visibilitychange", this.refreshToday);
@@ -1341,7 +1355,7 @@ export default {
       if (!this.sortingTasks || this.sortPending || this.undoPending) return;
       event.preventDefault();
       event.stopPropagation();
-      if (this.sortDrag) { this.cancelSortDrag(); return; }
+      if (this.sortDragController?.active) { this.cancelSortDrag(); return; }
       this.sortingTasks = this.sortError = false;
       this.$nextTick(() => this.$refs.sortTasksToggle?.focus({ preventScroll: true }));
     },
@@ -1349,124 +1363,16 @@ export default {
       const at = this.sortableRows.findIndex(row => row.task === task);
       return at < 0 ? null : this.sortableRows[at + direction];
     },
-    startSortDrag(event, task) {
-      if (!this.sortingTasks || !this.canSortTasks || this.sortPending || this.undoPending || this.sortDrag ||
-          event.isPrimary === false || event.button !== 0) return;
-      const handle = event.currentTarget, row = handle.closest(".phone-task");
-      if (!row || !this.sortableRows.some(item => item.task === task)) return;
-      const rect = row.getBoundingClientRect();
-      this.sortDrag = { pointerId: event.pointerId, task, id: this.activeId, handle, row,
-        x: rect.left + rect.width / 2, startY: event.clientY, y: event.clientY, clientX: event.clientX,
-        started: false, target: null, marker: null, after: false, frame: 0 };
-      try { handle.setPointerCapture(event.pointerId); } catch { this.cancelSortDrag(); }
-    },
+    startSortDrag(event, task) { this.sortDragController?.start(event, task); },
+    moveSortDrag(event) { this.sortDragController?.move(event); },
+    cancelSortDrag(event) { return this.sortDragController?.cancel(event); },
+    finishSortDrag(event) { return this.sortDragController?.finish(event); },
     sortDragBounds() {
       const dock = this.$refs.dock?.closest(".phone-bottom")?.getBoundingClientRect();
       return { top: 4, bottom: Math.min(innerHeight - 4, (dock?.top ?? innerHeight) - 4) };
     },
-    previewSortDrop(drag) {
-      const { top, bottom } = this.sortDragBounds();
-      const list = drag.row.closest(".phone-task-list");
-      let marker = null, target = null, after = false;
-      if (list && drag.clientX >= 0 && drag.clientX <= innerWidth && drag.y >= top && drag.y <= bottom) {
-        const point = document.elementFromPoint(drag.x, drag.y);
-        marker = point?.closest(".phone-task[data-phone-row-index]");
-        if (!marker || !list.contains(marker)) {
-          // In the few pixels between rows, use the nearest actual row,
-          // but never turn a release in the header or blank space into a drop.
-          const bounds = list.getBoundingClientRect();
-          if (drag.y >= bounds.top && drag.y <= bounds.bottom) {
-            let distance = 6;
-            for (const row of list.children) {
-              const rect = row.getBoundingClientRect();
-              const gap = Math.max(rect.top - drag.y, drag.y - rect.bottom, 0);
-              if (gap < distance) { marker = row; distance = gap; }
-            }
-          }
-        }
-        if (marker && marker !== drag.row && list.contains(marker)) {
-          target = this.sortableRows.find(row => row.index === Number(marker.dataset.phoneRowIndex));
-          const rect = marker.getBoundingClientRect();
-          after = drag.y > rect.top + rect.height / 2;
-          const from = this.sortableRows.findIndex(row => row.task === drag.task);
-          const at = this.sortableRows.indexOf(target);
-          const insert = at + Number(after);
-          if (from < 0 || at < 0 || insert - Number(from < insert) === from) target = null;
-        }
-      }
-      if (drag.marker && (drag.marker !== marker || !target)) drag.marker.removeAttribute("data-sort-drop");
-      drag.marker = target ? marker : null;
-      drag.target = target;
-      drag.after = after;
-      if (drag.marker) drag.marker.dataset.sortDrop = after ? "after" : "before";
-    },
-    sortScrollStep(drag) {
-      const { top, bottom } = this.sortDragBounds();
-      const edge = 62;
-      if (drag.y < top + edge) return -Math.min(20, Math.max(0, (top + edge - drag.y) * .32));
-      if (drag.y > bottom - edge) return Math.min(20, Math.max(0, (drag.y - bottom + edge) * .32));
-      return 0;
-    },
-    queueSortScroll(drag) {
-      if (drag.frame || !this.sortScrollStep(drag)) return;
-      drag.frame = requestAnimationFrame(() => {
-        drag.frame = 0;
-        if (this.sortDrag !== drag || !drag.started || drag.id !== this.activeId) return;
-        const delta = this.sortScrollStep(drag);
-        const before = window.scrollY;
-        if (delta) window.scrollBy({ top: delta, behavior: "instant" });
-        this.previewSortDrop(drag);
-        if (delta && Math.abs(window.scrollY - before) > .5) this.queueSortScroll(drag);
-      });
-    },
-    moveSortDrag(event) {
-      const drag = this.sortDrag;
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      if (!this.sortingTasks || drag.id !== this.activeId || this.sortPending || this.undoPending || !drag.row.isConnected) {
-        this.cancelSortDrag(); return;
-      }
-      drag.y = event.clientY;
-      drag.clientX = event.clientX;
-      if (!drag.started && Math.abs(drag.y - drag.startY) < 8) return;
-      event.preventDefault();
-      drag.started = true;
-      drag.row.dataset.sortDragging = "true";
-      // Stop a queued edge scroll immediately when the finger leaves the
-      // edge area. The insertion marker then remains stable under the finger.
-      if (drag.frame && !this.sortScrollStep(drag)) {
-        cancelAnimationFrame(drag.frame);
-        drag.frame = 0;
-      }
-      this.previewSortDrop(drag);
-      this.queueSortScroll(drag);
-    },
-    cancelSortDrag(event) {
-      const drag = this.sortDrag;
-      if (!drag || (event?.pointerId != null && drag.pointerId !== event.pointerId)) return;
-      this.sortDrag = null;
-      if (drag.frame) cancelAnimationFrame(drag.frame);
-      drag.marker?.removeAttribute("data-sort-drop");
-      drag.row.removeAttribute("data-sort-dragging");
-      try { if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId); } catch { /* already retired */ }
-      return drag;
-    },
-    finishSortDrag(event) {
-      const drag = this.sortDrag;
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      // Commit the displayed insertion marker, not a newly hit-tested
-      // location on pointerup. Browser scroll/dock motion can otherwise
-      // change the anchor between the last visible preview and release.
-      const { top, bottom } = this.sortDragBounds();
-      const inside = event.clientX >= 0 && event.clientX <= innerWidth &&
-        event.clientY >= top && event.clientY <= bottom;
-      const target = inside && drag.marker?.isConnected ? drag.target : null, after = drag.after;
-      this.cancelSortDrag(event);
-      if (!drag.started || !target || drag.id !== this.activeId) return;
-      event.preventDefault();
-      this.reorderPhoneTask(drag.task, target, after, drag.handle);
-    },
     async movePhoneTask(task, direction, origin) {
-      if (this.sortDrag) return;
+      if (this.sortDragController?.active) return;
       return this.reorderPhoneTask(task, this.sortNeighbor(task, direction), direction > 0, origin, direction);
     },
     async reorderPhoneTask(task, target, afterAnchor, origin, direction = 0) {
