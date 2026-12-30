@@ -174,7 +174,7 @@
                     <button v-for="destination in quickDateChoices(row.task)" :key="destination" type="button" class="phone-row-action"
                       :aria-label="$t(destination === 'today' ? 'todoDetails.moveToday' : 'todoDetails.moveTomorrow')"
                       :aria-disabled="quickActionPending || undoPending" @click="applyQuickAction(row.task, destination)">
-                      <i :class="destination === 'today' ? 'bi-calendar3' : 'bi-calendar-plus'" aria-hidden="true"></i>{{ $t('phone.' + destination) }}
+                      <i :class="destination === 'today' ? 'bi-calendar3' : 'bi-calendar-plus'" aria-hidden="true"></i>{{ $t('ui.' + destination) }}
                     </button>
                     <button type="button" class="phone-row-action phone-row-action-danger" :aria-disabled="quickActionPending || undoPending"
                       @click="applyQuickAction(row.task, 'delete')"><i class="bi-trash" aria-hidden="true"></i>{{ $t('ui.remove') }}</button>
@@ -215,7 +215,7 @@
                     <button v-for="destination in quickDateChoices(row.task)" :key="destination" type="button" class="phone-row-action"
                       :aria-label="$t(destination === 'today' ? 'todoDetails.moveToday' : 'todoDetails.moveTomorrow')"
                       :aria-disabled="quickActionPending || undoPending" @click="applyQuickAction(row.task, destination)">
-                      <i :class="destination === 'today' ? 'bi-calendar3' : 'bi-calendar-plus'" aria-hidden="true"></i>{{ $t('phone.' + destination) }}
+                      <i :class="destination === 'today' ? 'bi-calendar3' : 'bi-calendar-plus'" aria-hidden="true"></i>{{ $t('ui.' + destination) }}
                     </button>
                     <button type="button" class="phone-row-action phone-row-action-danger" :aria-disabled="quickActionPending || undoPending"
                       @click="applyQuickAction(row.task, 'delete')"><i class="bi-trash" aria-hidden="true"></i>{{ $t('ui.remove') }}</button>
