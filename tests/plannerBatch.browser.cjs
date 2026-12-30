@@ -169,33 +169,40 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await swipeRow.waitFor({state:"detached"});await undo.waitFor({state:"visible"});await undo.click();
     await swipeRow.waitFor({state:"visible"});
     assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
-    // Return a scheduled task to today directly from the next day's list.
+    // View jumps to the exact moved task without opening an inspector;
+    // Undo remains available on the destination page.
     await more.tap();await actions.getByRole("button",{name:"Move to tomorrow",exact:true}).tap();
     await swipeRow.waitFor({state:"detached"});await undo.waitFor({state:"visible"});
-    await page.locator(".task-undo-notice .task-undo-close").tap();
-    const tomorrowId=await page.evaluate(()=>{
-      const d=new Date();d.setDate(d.getDate()+1);
-      return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("");
-    });
+    const notice=page.locator(".task-undo-notice");
+    await notice.getByText("Moved to tomorrow",{exact:true}).waitFor();
+    const viewMoved=notice.getByRole("button",{name:"View moved task",exact:true});
+    const noticeFit=await notice.evaluate(el=>({
+      fits:el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().left>=0&&el.getBoundingClientRect().right<=innerWidth,
+      targets:[...el.querySelectorAll("button")].every(b=>b.getBoundingClientRect().width>=44&&b.getBoundingClientRect().height>=44),
+    }));assert.ok(noticeFit.fits&&noticeFit.targets,JSON.stringify(noticeFit));
+    await viewMoved.tap();await swipeRow.waitFor({state:"visible"});
+    assert.equal(await mobile.getAttribute("data-phone-view"),"week");
+    await page.waitForFunction(el=>document.activeElement===el,await detail.elementHandle());
+    assert.equal(await page.locator("#toDoModal.show").count(),0);
+    assert.equal(await undo.isVisible(),true);await undo.tap();await swipeRow.waitFor({state:"detached"});
     const tabs=mobile.locator(".phone-dock-destinations button");
     if(await mobile.locator(".phone-dock-toggle").getAttribute("aria-expanded")==="false")await mobile.locator(".phone-dock-toggle").tap();
-    await tabs.nth(1).tap();
-    const tomorrow=mobile.locator('[data-week-day="'+tomorrowId+'"]');
-    if(!await tomorrow.count())await mobile.getByRole("button",{name:"Next week",exact:true}).tap();
-    await tomorrow.tap();await swipeRow.waitFor({state:"visible"});
+    await tabs.nth(0).tap();await swipeRow.waitFor({state:"visible"});
+    await more.tap();await actions.getByRole("button",{name:"Move to tomorrow",exact:true}).tap();
+    await swipeRow.waitFor({state:"detached"});await viewMoved.waitFor();await viewMoved.tap();await swipeRow.waitFor({state:"visible"});
+    await notice.locator(".task-undo-close").tap();
     await more.tap();await actions.waitFor({state:"visible"});
     assert.equal(await actions.getByRole("button",{name:"Move to tomorrow",exact:true}).count(),0);
     assert.equal(await actions.getByRole("button",{name:"Move to today",exact:true}).innerText(),"Today");
     await actions.getByRole("button",{name:"Move to today",exact:true}).tap();
-    await swipeRow.waitFor({state:"detached"});await undo.waitFor({state:"visible"});
-    await undo.tap();await swipeRow.waitFor({state:"visible"});
-    await more.tap();await actions.getByRole("button",{name:"Move to today",exact:true}).tap();
-    await swipeRow.waitFor({state:"detached"});await undo.waitFor({state:"visible"});
-    await page.locator(".task-undo-notice .task-undo-close").tap();
-    if(await mobile.locator(".phone-dock-toggle").getAttribute("aria-expanded")==="false")await mobile.locator(".phone-dock-toggle").tap();
-    await tabs.nth(0).tap();await swipeRow.waitFor({state:"visible"});
+    await swipeRow.waitFor({state:"detached"});await notice.getByText("Moved to today",{exact:true}).waitFor();
+    await viewMoved.tap();await swipeRow.waitFor({state:"visible"});
+    assert.equal(await mobile.getAttribute("data-phone-view"),"today");
+    await page.waitForFunction(el=>document.activeElement===el,await detail.elementHandle());
+    assert.equal(await undo.isVisible(),true);
+    await notice.locator(".task-undo-close").tap();
     assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
-    console.log("Mobile quick move to today and tomorrow, contextual omission, touch and Undo passed.");
+    console.log("Mobile quick move feedback names today/tomorrow, View locates exact row and preserves Undo at 320px.");
     await page.reload();await mobile.getByText("BatchFirst",{exact:true}).waitFor();
     assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
     console.log("320px mobile task swipe reveals explicit actions, vertical/multitouch cancel, keyboard menu/Escape, delete failure/retry, move and Undo verified.");

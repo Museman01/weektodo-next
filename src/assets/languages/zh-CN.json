@@ -38,6 +38,11 @@
     "add": "添加任务"
   },
   "undo": {
+    "movedToday": "已移至今天",
+    "movedTomorrow": "已移至明天",
+    "reveal": "查看",
+    "revealTask": "查看已移动的任务",
+    "revealFailed": "未能定位任务",
     "completed": "已完成任务",
     "reopened": "已恢复为未完成",
     "deleted": "已删除任务",

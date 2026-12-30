@@ -3,10 +3,12 @@
     <Transition name="undo-notice" @before-enter="prepareNotice" @before-leave="retireNotice">
       <aside v-if="action || pending || feedback" ref="notice" class="task-undo-notice" @pointerenter="pointerEnter" @pointerleave="pointerLeave"
         @focusin="focusEnter" @focusout="focusLeave">
-        <span role="status">{{ $t(feedback || action?.label || pending?.label) }}</span>
+        <span role="status">{{ $t(feedback || revealError || action?.label || pending?.label) }}</span>
+        <button v-if="action?.reveal && !feedback && !pending" type="button" class="task-undo-reveal"
+          :aria-label="$t('undo.revealTask')" :aria-disabled="revealing ? 'true' : undefined" @click="reveal">{{ $t("undo.reveal") }}</button>
         <button ref="applyButton" type="button" class="task-undo-apply" :class="{ 'task-undo-apply--spacer': !!feedback }"
           :aria-hidden="feedback ? 'true' : undefined" :tabindex="feedback ? -1 : undefined"
-          :aria-disabled="pending ? 'true' : undefined" @click="undo">{{ $t("ui.undo") }}</button>
+          :aria-disabled="pending || revealing ? 'true' : undefined" @click="undo">{{ $t("ui.undo") }}</button>
         <button ref="closeButton" type="button" class="task-undo-close" :aria-label="$t('phone.close')" @click="dismiss">
           <i class="bi-x-lg" aria-hidden="true"></i>
         </button>
@@ -23,7 +25,8 @@ export default {
   setup() {
     const host = ref(null);
     const feedback = ref("");
-    const pending = shallowRef(null);
+    const pending = shallowRef(null), revealing = shallowRef(null);
+    const revealError = ref("");
     const notice = ref(null), applyButton = ref(null), closeButton = ref(null);
     let timeout;
     let hovered = false, focused = false, focusOrigin = null;
@@ -41,7 +44,8 @@ export default {
       const origin = focused ? focusOrigin : null;
       taskUndo.value = null;
       pending.value = null;
-      feedback.value = "";
+      revealing.value = null;
+      revealError.value = feedback.value = "";
       hovered = false;
       focused = false;
       focusOrigin = null;
@@ -50,7 +54,7 @@ export default {
     };
     const updateTimer = () => {
       clearTimeout(timeout);
-      if (!hovered && !focused && (taskUndo.value || feedback.value))
+      if (!hovered && !focused && !revealing.value && (taskUndo.value || feedback.value))
         timeout = setTimeout(dismiss, feedback.value ? 3600 : 8000);
     };
     const pointerEnter = () => { hovered = true; updateTimer(); };
@@ -68,9 +72,22 @@ export default {
     };
     const prepareNotice = el => { el.inert = false; el.removeAttribute("aria-hidden"); };
     const retireNotice = el => { el.inert = true; el.setAttribute("aria-hidden", "true"); };
+    const reveal = async () => {
+      const action = taskUndo.value;
+      if (!action?.reveal || pending.value || revealing.value) return;
+      revealing.value = action;
+      revealError.value = "";
+      clearTimeout(timeout);
+      let success = false;
+      try { success = await action.reveal(); } catch { /* Keep Undo available even if navigation fails. */ }
+      if (!alive || revealing.value !== action || taskUndo.value !== action) return;
+      revealing.value = null;
+      if (!success) revealError.value = "undo.revealFailed";
+      updateTimer();
+    };
     const undo = async event => {
       const action = taskUndo.value;
-      if (!action || pending.value) return;
+      if (!action || pending.value || revealing.value) return;
       pending.value = action;
       taskUndo.value = null;
       clearTimeout(timeout);
@@ -88,7 +105,8 @@ export default {
     };
     watch(taskUndo, (action) => {
       if (action) pending.value = null;
-      feedback.value = "";
+      revealing.value = null;
+      revealError.value = feedback.value = "";
       updateTimer();
     }, { flush: "sync" });
     onMounted(() => {
@@ -104,7 +122,7 @@ export default {
       document.removeEventListener("hidden.bs.modal", updateHost);
       window.removeEventListener("resize", resizeHost);
     });
-    return { host, action: taskUndo, pending, feedback, notice, applyButton, closeButton, dismiss,
+    return { host, action: taskUndo, pending, revealing, revealError, feedback, notice, applyButton, closeButton, dismiss, reveal,
       pointerEnter, pointerLeave, focusEnter, focusLeave, prepareNotice, retireNotice, undo };
   },
 };
@@ -123,7 +141,8 @@ export default {
 .task-undo-notice button { color: inherit; background: transparent; border: 0; min-height: 44px; padding: 0 9px; border-radius: 12px; }
 .task-undo-notice button:focus-visible { outline: 2px solid var(--week-primary, #377295); }
 .task-undo-notice .task-undo-apply { background: var(--week-petal, #dce8f0); color: var(--week-onPetal, #24435a); font-weight: 700; }
-.task-undo-notice .task-undo-apply[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.task-undo-notice .task-undo-reveal { color: var(--week-primary, #285d7e); font-weight: 650; }
+.task-undo-notice :is(.task-undo-apply, .task-undo-reveal)[aria-disabled="true"] { opacity: .65; cursor: wait; }
 .task-undo-notice .task-undo-apply--spacer { visibility: hidden; }
 .task-undo-close { min-width: 40px; }
 .undo-notice-enter-active { transition: opacity 245ms cubic-bezier(.24,.24,.36,1), transform 280ms cubic-bezier(.25,.44,.33,1.07); }
