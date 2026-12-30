@@ -69,6 +69,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await filters.getByRole("button",{name:"Lists: 1",exact:true}).count(),0);
   await filters.getByRole("button",{name:"Completed: 1",exact:true}).tap();
   assert.equal(await results.count(),1);assert.match(await results.first().innerText(),/FilterTestCompleted/);
+  // A deliberate clear discards the old result filter, keeps the chosen
+  // date/list scope, and returns focus to the query without closing search.
+  const clearSearch=search.getByRole("button",{name:"Clear search text",exact:true});
+  const clearBox=await clearSearch.boundingBox();assert.ok(clearBox.width>=44&&clearBox.height>=44&&clearBox.x>=0&&clearBox.x+clearBox.width<=320,JSON.stringify(clearBox));
+  await clearSearch.tap();assert.equal(await input.inputValue(),"");assert.equal(await results.count(),0);
+  assert.equal(await scope.getAttribute("aria-pressed"),"true");
+  await page.waitForFunction(()=>document.activeElement===document.querySelector(".global-search input"));
+  await input.fill("FilterTest");await filters.getByRole("button",{name:"All: 2",exact:true}).waitFor();
+  assert.equal(await filters.getByRole("button",{name:"All: 2",exact:true}).getAttribute("aria-pressed"),"true");
+  assert.equal(await results.count(),2);
+  await clearSearch.focus();await page.keyboard.press("Enter");
+  assert.equal(await input.inputValue(),"");
+  await page.waitForFunction(()=>document.activeElement===document.querySelector(".global-search input"));
+  await input.fill("FilterTest");await filters.getByRole("button",{name:"Completed: 1",exact:true}).tap();
+  console.log("Search Clear touch/keyboard resets filter, retains scope and restores input focus.");
   await scope.tap();await filters.getByRole("button",{name:"All: 3",exact:true}).waitFor();
   assert.equal(await results.count(),1,"toggling scope keeps the completion filter");
   await filters.getByRole("button",{name:"Lists: 1",exact:true}).tap();

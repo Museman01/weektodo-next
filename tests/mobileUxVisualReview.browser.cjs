@@ -71,6 +71,23 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     await step("touchMove",[{x:x-65,y:y+1,id:1}]);await step("touchEnd",[]);
     await row.locator(".phone-row-actions").waitFor({state:"visible"});
     await shot("swipe-actions");
+    // Quantify visible row-height changes across the close and open motion,
+    // not CPU throughput. A single height jump is visually abrupt.
+    const collapseTrace=await row.evaluate(async el=>{
+      const btn=el.querySelector(".phone-row-action-toggle"),start=performance.now(),frames=[{at:0,height:el.getBoundingClientRect().height}];btn.click();
+      do{await new Promise(r=>requestAnimationFrame(r));frames.push({at:performance.now()-start,height:el.getBoundingClientRect().height})}while(performance.now()-start<430);
+      const lo=Math.min(...frames.map(f=>f.height)),hi=Math.max(...frames.map(f=>f.height));
+      return {start:frames[0].height,end:frames.at(-1).height,middle:frames.filter(f=>f.height>lo+1&&f.height<hi-1).length,frames};
+    });
+    console.log("UX_ROW_COLLAPSE "+JSON.stringify({width,...collapseTrace}));
+    const expandTrace=await row.evaluate(async el=>{
+      const btn=el.querySelector(".phone-row-action-toggle"),start=performance.now(),frames=[{at:0,height:el.getBoundingClientRect().height}];btn.click();
+      do{await new Promise(r=>requestAnimationFrame(r));frames.push({at:performance.now()-start,height:el.getBoundingClientRect().height})}while(performance.now()-start<430);
+      const lo=Math.min(...frames.map(f=>f.height)),hi=Math.max(...frames.map(f=>f.height));
+      return {start:frames[0].height,end:frames.at(-1).height,middle:frames.filter(f=>f.height>lo+1&&f.height<hi-1).length,frames};
+    });
+    console.log("UX_ROW_EXPAND "+JSON.stringify({width,...expandTrace}));
+    await row.locator(".phone-row-actions").waitFor({state:"visible"});
     const animatedRow=await row.elementHandle();
     await page.emulateMedia({reducedMotion:"reduce"});
     await page.waitForFunction(el=>!el.isConnected,animatedRow);
@@ -110,6 +127,17 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     assert.equal(await quick.locator("#quick-add-title").inputValue(),"阅读研究报告");
     await shot("protected-draft");
     console.log("UX_DRAFT_PROTECTED "+width);
+    await quick.locator(".quick-add-close").tap();await quick.waitFor({state:"hidden"});
+    await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).tap();
+    const search=page.locator(".global-search"),input=search.locator("input");
+    await input.fill("核对");await search.getByRole("option").first().waitFor();
+    const clear=search.getByRole("button",{name:"清除搜索内容",exact:true});
+    const rect=await clear.boundingBox();assert.ok(rect.width>=44&&rect.height>=44&&rect.x>=0&&rect.x+rect.width<=width+1);
+    await shot("search-clear");
+    await clear.tap();assert.equal(await input.inputValue(),"");
+    await page.waitForFunction(()=>document.activeElement===document.querySelector(".global-search input"));
+    await shot("search-cleared");
+    console.log("UX_SEARCH_CLEAR "+width);
     assert.deepEqual(errors,[]);
    }finally{await ctx.close()}
   }
