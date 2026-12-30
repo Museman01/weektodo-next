@@ -252,6 +252,42 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await childRows.last().locator(".task-subtask-sort-actions button").last().getAttribute("aria-disabled"),"true");
   const childScans=await page.evaluate(()=>window.subtaskStressScans);
   assert.equal(childScans,0);console.log("MOBILE_SUBTASK_SORT_SCANS "+childScans);
+  // Long subtask drag must scroll the editor's body, not the planner
+  // behind the modal, and commit exactly the visible marker at release.
+  const childName=()=>detail.locator(".task-subtask-label > span").allTextContents();
+  const originalChildren=await childName();
+  const body=detail.locator(".modal-body"),firstGrip=childRows.first().locator(".task-subtask-sort-handle");
+  await firstGrip.scrollIntoViewIfNeeded();
+  const grip=await firstGrip.boundingBox(),b=await body.boundingBox();
+  const childX=grip.x+grip.width/2,childY=grip.y+grip.height/2,childEdge=b.y+b.height-16;
+  const startBody=await body.evaluate(el=>el.scrollTop),startWindow=await page.evaluate(()=>scrollY);
+  await send("touchStart",[{x:childX,y:childY,id:1}]);
+  await send("touchMove",[{x:childX,y:childEdge,id:1}]);
+  await page.waitForFunction(start=>document.querySelector("#toDoModal .modal-body").scrollTop>start+80,startBody);
+  await page.evaluate(()=>{
+    window.childPointerY=null;window.childDrop=null;
+    document.addEventListener("pointermove",e=>{window.childPointerY=e.clientY},{capture:true,once:true});
+    document.addEventListener("pointerup",()=>{
+      const el=document.querySelector("#toDoModal .sub-task[data-sort-drop]");
+      window.childDrop=el?{title:el.querySelector(".task-subtask-label > span").textContent,side:el.dataset.sortDrop}:null;
+    },{capture:true,once:true});
+  });
+  await send("touchMove",[{x:childX,y:childEdge-90,id:1}]);
+  await page.waitForFunction(y=>Math.abs(window.childPointerY-y)<2,childEdge-90);
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .sub-task[data-sort-drop]"));
+  await send("touchEnd",[]);
+  const childDrop=await page.evaluate(()=>window.childDrop);
+  assert.ok(childDrop);
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .task-subtask-label > span")?.textContent!=="Sort stress child 0");
+  const afterChildren=await childName(),movedIndex=afterChildren.indexOf("Sort stress child 0"),anchorIndex=afterChildren.indexOf(childDrop.title);
+  assert.ok(movedIndex>0&&movedIndex===anchorIndex+(childDrop.side==="after"?1:-1)&&afterChildren.length===50,JSON.stringify({childDrop,movedIndex,anchorIndex}));
+  assert.equal(await page.evaluate(()=>scrollY),startWindow,"nested drag must not scroll underlying planner");
+  const childUndo=detail.locator(".task-undo-notice");
+  await childUndo.getByText("Subtask order changed",{exact:true}).waitFor();await childUndo.locator(".task-undo-apply").tap();
+  await childUndo.getByText("Undone",{exact:true}).waitFor();
+  assert.deepEqual(await childName(),originalChildren);
+  await childUndo.locator(".task-undo-close").tap();
+  console.log("50-subtask direct drag scrolls only the editor body, exact release marker and undo preserve all children.");
   await detail.locator(".task-details-close").tap();await detail.waitFor({state:"hidden"});
   assert.deepEqual(errors,[]);
   console.log("Mobile 320px touch and keyboard list reorder, long text wrapping, persisted order, desktop modal and boundary controls passed.");

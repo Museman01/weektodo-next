@@ -48,6 +48,7 @@
     "reopened": "Task reopened",
     "deleted": "Task deleted",
     "moved": "Task moved",
+    "subtasksReordered": "Subtask order changed",
     "reordered": "Task order changed",
     "restored": "Undone",
     "failed": "Could not undo because the task or list changed"
