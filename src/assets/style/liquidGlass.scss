@@ -123,6 +123,32 @@
     &:hover:not(:disabled), &:focus-visible:not(:disabled), &[aria-expanded="true"] { @include liquid-selected; }
   }
   #toDoModal .task-menu-trigger[aria-expanded="true"] { @include liquid-selected; }
+  /* Inline advanced controls sit inside an already blurred editor.
+     Retain a distinctly translucent panel and quiet rim without adding
+     a second heavy blur or an opaque block over the glass surface. */
+  #toDoModal .task-extra-panel {
+    background: var(--glass-coat, none), var(--liquid-control-wash), color-mix(in srgb, var(--week-raised) 54%, transparent);
+    box-shadow: var(--liquid-control-rim);
+    border-color: var(--liquid-control-line);
+    color: var(--week-ink);
+  }
+  #toDoModal .task-palette .colors-menu-icons {
+    @include liquid-control;
+    &[aria-pressed="true"], &:hover:not(:disabled), &:focus-visible:not(:disabled) { @include liquid-selected; }
+  }
+  #toDoModal .drop-container .form-control {
+    background: var(--liquid-control-wash), var(--liquid-input);
+    box-shadow: var(--liquid-control-rim);
+    border-color: var(--liquid-control-line);
+    color: var(--week-ink);
+  }
+  #toDoModal .drop-container .re-form-row > button {
+    @include liquid-primary;
+    background: var(--liquid-control-wash), color-mix(in srgb, var(--liquid-primary) 88%, transparent);
+    &:hover:not(:disabled), &:focus-visible:not(:disabled) {
+      background: var(--liquid-control-wash), color-mix(in srgb, var(--liquid-primary) 94%, transparent);
+    }
+  }
   #configModal .settings-icon-button, #configModal .settings-startup-picker .planner-select-trigger {
     @include liquid-control;
     &:hover:not(:disabled), &:focus-visible:not(:disabled) { @include liquid-selected; }
