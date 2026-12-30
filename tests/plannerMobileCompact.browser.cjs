@@ -52,6 +52,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       addLeft:box(".phone-add").left, navRight:box(".phone-navigation").right, width:innerWidth};
    });
    console.log("Compact portrait",width,JSON.stringify(m));
+   const syncIndicator=mobile.locator("#phone-sync-status-host .sync-indicator");await syncIndicator.waitFor();
+   const titleAndSync=await mobile.locator(".phone-heading-row").evaluate(el=>{
+     const t=el.querySelector(".phone-title").getBoundingClientRect(),s=el.querySelector(".sync-indicator").getBoundingClientRect(),r=el.getBoundingClientRect();
+     return {height:r.height,overlap:Math.min(t.bottom,s.bottom)-Math.max(t.top,s.top),separate:t.right<=s.left+1,hit:s.height>=44,aria:el.querySelector(".sync-indicator").getAttribute("aria-label")};
+   });
+   assert.ok(titleAndSync.height<=65&&titleAndSync.overlap>0&&titleAndSync.separate&&titleAndSync.hit&&titleAndSync.aria,JSON.stringify(titleAndSync));
    assert.ok(m.top<=54&&m.title<=55&&m.summary<=48&&m.title+m.summary<=100&&m.row<=55&&m.detail>=44&&m.check>=44&&m.dock<=72&&m.visible>=9&&m.add>=44&&m.tab>=44&&m.tabHeight>=44&&m.addLeft>=m.navRight,JSON.stringify(m));
    const appearance=await mobile.evaluate(el=>{
     const title=el.querySelector(".phone-title h1"),date=el.querySelector(".phone-kicker"),rows=el.querySelectorAll(".phone-task");

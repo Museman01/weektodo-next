@@ -42,6 +42,12 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     });
     assert.ok(geometry.top>geometry.header&&geometry.bottom<geometry.dock&&geometry.spanHeight<=25&&geometry.scroll<=geometry.client+1,JSON.stringify(geometry));
     console.log("UX_CAPTURE_POSITION "+JSON.stringify({width,...geometry}));
+    const heading=await mobile.locator(".phone-heading-row").evaluate(el=>{
+      const t=el.querySelector(".phone-title").getBoundingClientRect(),s=el.querySelector(".sync-indicator").getBoundingClientRect(),r=el.getBoundingClientRect();
+      return {height:r.height,overlap:Math.min(t.bottom,s.bottom)-Math.max(t.top,s.top),separate:t.right<=s.left+1,hit:s.height>=44,label:el.querySelector(".sync-indicator").getAttribute("aria-label")};
+    });
+    assert.ok(heading.height<=65&&heading.overlap>0&&heading.separate&&heading.hit&&heading.label,JSON.stringify(heading));
+    console.log("UX_HEADING_SYNC "+JSON.stringify({width,...heading}));
     await shot("today");
     const row=mobile.locator(".phone-task").filter({hasText:"准备周会"});
     await row.locator(".phone-row-action-toggle").tap();
