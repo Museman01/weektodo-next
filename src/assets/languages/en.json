@@ -676,6 +676,7 @@
     "changeView": "Change calendar view, currently {period}"
   },
   "workspaceSearch": {
+    "clear": "Clear search text",
     "tapHint": "Tap a result to open it",
     "title": "Search workspace",
     "close": "Close search",

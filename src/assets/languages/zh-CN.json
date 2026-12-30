@@ -676,6 +676,7 @@
     "changeView": "切换日期视图，当前为 {period}"
   },
   "workspaceSearch": {
+    "clear": "清除搜索内容",
     "tapHint": "点击结果即可打开",
     "title": "搜索工作区",
     "close": "关闭搜索",
