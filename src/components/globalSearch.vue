@@ -18,6 +18,9 @@
           :aria-expanded="Boolean(results.length)" aria-controls="workspace-search-results"
           :aria-activedescendant="results[active] ? 'workspace-search-option-' + active : undefined"
           :placeholder="$t('workspaceSearch.prompt')" @keydown="onKeydown" @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false" />
+        <button v-if="query" type="button" class="search-clear" :aria-label="$t('workspaceSearch.clear')" @click="clearQuery">
+          <i class="bi-x-lg" aria-hidden="true"></i>
+        </button>
       </div>
       </div>
       <div v-if="query.trim() && !loading && !failed" class="search-filters" role="group" :aria-label="$t('workspaceSearch.filters')">
@@ -192,6 +195,13 @@ export default {
     scrollToStart() {
       nextTick(() => { if (this.$refs.results) this.$refs.results.scrollTop = 0; });
     },
+    clearQuery() {
+      this.query = "";
+      this.filter = "all";
+      this.composing = false;
+      this.resetResults();
+      nextTick(() => this.$refs.input?.focus({ preventScroll: true }));
+    },
     resetResults() {
       this.page = 0;
       this.active = 0;
@@ -299,7 +309,12 @@ export default {
 .search-field { padding-inline: 12px; border: 1px solid var(--search-line); border-radius: 13px; }
 .search-field:focus-within { outline: 2px solid var(--search-accent); }
 .search-field i, .search-result > i { color: var(--search-accent); }
-.search-field input { border: 0; outline: 0; background: transparent; color: inherit; width: 100%; min-height: 48px; font-size: 16px; }
+.search-field input { border: 0; outline: 0; background: transparent; color: inherit; width: 100%; min-width: 0; flex: 1 1 auto; min-height: 48px; font-size: 16px; }
+.search-field input::-webkit-search-cancel-button { appearance: none; display: none; }
+.search-field:has(.search-clear) { padding-inline-end: 4px; }
+.search-clear { flex: 0 0 44px; min-width: 44px; min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--search-ink); }
+.search-clear:hover { background: var(--search-tint); }
+.search-clear:focus-visible { outline: 2px solid var(--search-accent); outline-offset: 1px; }
 /* The rounded wrapper already supplies the keyboard focus ring. */
 .global-search .search-field input:focus-visible { outline: none !important; box-shadow: none !important; }
 .search-filters { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
