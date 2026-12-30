@@ -1,0 +1,19 @@
+name: Mobile preview controlled performance audit
+on:
+  push:
+    branches: ["qa/mobile-performance-20261230"]
+permissions:
+  contents: read
+jobs:
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install isolated browser test dependency
+        run: npm install --prefix /tmp/weektodo-perf playwright@1.62.1 --no-audit --no-fund
+      - name: Compare fixed previews in one browser and runner
+        env:
+          PLAYWRIGHT_MODULE: /tmp/weektodo-perf/node_modules/playwright
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: node tests/mobilePreviewPerformance.browser.cjs
