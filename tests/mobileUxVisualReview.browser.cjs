@@ -79,14 +79,14 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
       const lo=Math.min(...frames.map(f=>f.height)),hi=Math.max(...frames.map(f=>f.height));
       return {start:frames[0].height,end:frames.at(-1).height,middle:frames.filter(f=>f.height>lo+1&&f.height<hi-1).length,frames};
     });
-    console.log("UX_ROW_COLLAPSE "+JSON.stringify({width,...collapseTrace}));
+    console.log("UX_ROW_COLLAPSE "+JSON.stringify({width,...collapseTrace}));assert.ok(collapseTrace.start-collapseTrace.end>=44&&collapseTrace.middle>=3);
     const expandTrace=await row.evaluate(async el=>{
       const btn=el.querySelector(".phone-row-action-toggle"),start=performance.now(),frames=[{at:0,height:el.getBoundingClientRect().height}];btn.click();
       do{await new Promise(r=>requestAnimationFrame(r));frames.push({at:performance.now()-start,height:el.getBoundingClientRect().height})}while(performance.now()-start<430);
       const lo=Math.min(...frames.map(f=>f.height)),hi=Math.max(...frames.map(f=>f.height));
       return {start:frames[0].height,end:frames.at(-1).height,middle:frames.filter(f=>f.height>lo+1&&f.height<hi-1).length,frames};
     });
-    console.log("UX_ROW_EXPAND "+JSON.stringify({width,...expandTrace}));
+    console.log("UX_ROW_EXPAND "+JSON.stringify({width,...expandTrace}));assert.ok(expandTrace.end-expandTrace.start>=44&&expandTrace.middle>=3);
     await row.locator(".phone-row-actions").waitFor({state:"visible"});
     const animatedRow=await row.elementHandle();
     await page.emulateMedia({reducedMotion:"reduce"});
