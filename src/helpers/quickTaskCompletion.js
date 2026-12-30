@@ -17,6 +17,7 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config, 
   const store = vm.$store, task = before.task;
   const list = store.getters.todoLists[id];
   const expectedAfter = JSON.stringify(list), rowAfter = JSON.stringify(task);
+  const childrenAfter = childChange ? JSON.stringify(task.subTaskList) : undefined;
   const action = ++latestAction, existingUndo = taskUndo.value;
   latestByRow.set(task,action);
   if (!queues.has(store)) queues.set(store,new Map());
@@ -42,9 +43,11 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config, 
         target = current[saved.index];
       }
       notifications.refreshDayNotifications(vm,id);
-      if (parentChanged && action === latestAction && taskUndo.value === existingUndo &&
-          current?.includes(target) && target.checked === options.checked) {
-        offerTaskUndo(vm,"checked",before,id,id,target,rebind,{childCompletion:!!childChange});
+      if ((parentChanged || childChange) && action === latestAction && taskUndo.value === existingUndo &&
+          current?.includes(target) && target.checked === options.checked &&
+          (!childChange || JSON.stringify(target.subTaskList) === childrenAfter)) {
+        offerTaskUndo(vm,parentChanged ? "checked" : "subtask-checked",before,id,id,target,rebind,
+          {childCompletion:childChange,childCompletionSignature:childrenAfter});
       }
     } catch {
       const current = store.getters.todoLists[id];
