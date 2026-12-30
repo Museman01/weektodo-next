@@ -13,10 +13,9 @@ try{
  const body=modal.locator(".modal-body"),metric=()=>modal.evaluate(el=>{const b=el.querySelector(".modal-body"),r=b.getBoundingClientRect();const bounds=sel=>{const n=el.querySelector(sel);if(!n)return null;const x=n.getBoundingClientRect();return {top:x.top,bottom:x.bottom,height:x.height,visible:Math.max(0,Math.min(x.bottom,r.bottom)-Math.max(x.top,r.top))}};return{body:{top:r.top,bottom:r.bottom,scroll:b.scrollTop},pageScroll:scrollY,panel:bounds(".task-extra-panel"),heading:bounds(".task-extra-heading"),close:bounds(".task-extra-heading button"),lastChild:bounds(".sub-tasks .sub-task:last-child"),focus:document.activeElement?.getAttribute("aria-label")};});
  for(const name of ["Color","Recurring tasks"]){
  await body.evaluate(el=>el.scrollTop=el.scrollHeight);await page.waitForTimeout(100);const before=await metric();
- await modal.locator(".task-menu-trigger").tap();await modal.getByRole("menuitem",{name,exact:true}).tap();await modal.locator(".task-extra-panel").waitFor({state:"visible"});await page.waitForTimeout(450);const opened=await metric();
+ await modal.locator(".task-menu-trigger").tap();await modal.getByRole("menuitem",{name,exact:true}).tap();await modal.locator(".task-extra-panel").waitFor({state:"visible"});await page.waitForTimeout(850);const opened=await metric();assert.ok(opened.heading.visible>=opened.heading.height-1&&opened.close.visible>=opened.close.height-1,JSON.stringify(opened));assert.equal(opened.pageScroll,before.pageScroll);
  // Use the fixed menu to close again; do not let Playwright scroll an offscreen close button into view.
- await modal.locator(".task-menu-trigger").tap();await modal.getByRole("menuitem",{name,exact:true}).tap();await modal.locator(".task-extra-panel").waitFor({state:"hidden"});await page.waitForTimeout(330);
- console.log("UX_EXTRA_TOOL_SCROLL",JSON.stringify({width,height,name,before,opened,closed:await metric()}));
+ await modal.locator(".task-extra-heading button").tap();await modal.locator(".task-extra-panel").waitFor({state:"hidden"});await page.waitForTimeout(850);const closed=await metric();assert.ok(Math.abs(closed.lastChild.top-before.lastChild.top)<=2,JSON.stringify({before,closed}));assert.equal(closed.pageScroll,before.pageScroll);console.log("UX_EXTRA_TOOL_SCROLL",JSON.stringify({width,height,name,before,opened,closed}));
  }
  await ctx.close();
  }

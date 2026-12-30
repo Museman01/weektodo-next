@@ -233,6 +233,43 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await search.getByRole("option").count(),1);
   assert.deepEqual(errors,[]);
   console.log("320px subtask search shows matched child and status, opens parent, and persists after reload.");
+  // A fixed toolbar remains available while reading a long task. Color
+  // and recurrence controls must reveal themselves, then return to the
+  // exact previous reading position when closed.
+  await search.getByRole("option").first().tap();await modal.waitFor({state:"visible"});
+  await modal.locator(".task-add-subtask").tap();
+  for(let i=0;i<20;i++){
+    await modal.locator("#new-sub-task").fill("Long reading step "+i);await modal.locator("#new-sub-task").press("Enter");
+    await modal.locator(".task-subtask-row").filter({hasText:"Long reading step "+i}).last().waitFor();
+  }
+  await modal.locator("#new-sub-task").press("Escape");
+  const detailBody=modal.locator(".modal-body"),toolMenu=modal.locator(".task-menu-trigger"),advanced=modal.locator(".task-extra-panel");
+  for(const [width,height,motion] of [[320,800,"no-preference"],[667,375,"reduce"]]){
+    await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:motion});
+    await page.waitForFunction(value=>matchMedia("(prefers-reduced-motion: "+value+")").matches,motion);
+    for(const name of ["Color","Recurring tasks"]){
+      await detailBody.evaluate(el=>el.scrollTop=el.scrollHeight);
+      const before=await detailBody.evaluate(el=>({scroll:el.scrollTop,offset:el.querySelector(".sub-task:last-child").getBoundingClientRect().top-el.getBoundingClientRect().top,page:scrollY}));
+      assert.ok(before.scroll>150);
+      await toolMenu.tap();await modal.getByRole("menuitem",{name,exact:true}).tap();
+      await advanced.waitFor({state:"visible"});
+      await page.waitForFunction(()=>{
+        const body=document.querySelector("#toDoModal .modal-body"),panel=body.querySelector(".task-extra-panel"),close=panel?.querySelector(".task-extra-heading button");
+        if(!close)return false;const a=body.getBoundingClientRect(),r=close.getBoundingClientRect();
+        return r.top>=a.top-1&&r.bottom<=a.bottom+1&&document.activeElement===close;
+      });
+      assert.equal(await page.evaluate(()=>scrollY),before.page);
+      await advanced.locator(".task-extra-heading button").tap();await advanced.waitFor({state:"hidden"});
+      await page.waitForFunction(expected=>{
+        const body=document.querySelector("#toDoModal .modal-body"),row=body.querySelector(".sub-task:last-child");
+        return Math.abs(row.getBoundingClientRect().top-body.getBoundingClientRect().top-expected)<=2;
+      },before.offset);
+      assert.equal(await page.evaluate(()=>scrollY),before.page);
+      assert.ok(await toolMenu.evaluate(el=>document.activeElement===el));
+    }
+    console.log("Advanced mobile task controls visible from long scrolled editor, exact reading position and focus restored",width,height,motion);
+  }
+  await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
   // Desktop formerly required drag-only reordering. The same on-demand
   // mode must offer a mouse and keyboard alternative without crowding normal rows.
   const wideContext=await browser.newContext({viewport:{width:1440,height:900},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});

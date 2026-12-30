@@ -70,7 +70,7 @@
         </div>
         <p v-if="moveError" class="small mx-3 my-2" role="alert">{{ $t("phone.saveError") }}</p>
         <div class="modal-body" :inert="actionPending" @touchmove.passive="cancelCalendarReveal" @wheel.passive="cancelCalendarReveal">
-          <Transition name="task-disclosure" @before-leave="retireSection">
+          <Transition name="task-disclosure" @before-leave="retireSection" @after-leave="restoreExtraToolPosition">
           <div v-if="narrowTask && extraTool" class="task-disclosure">
           <div>
           <section class="task-extra-panel" aria-labelledby="task-extra-heading">
@@ -456,7 +456,12 @@ export default {
     entryFocusTransfer(event) {
       return this.mobileEntryPending && event?.relatedTarget === this.$refs.taskDialog;
     },
-    cancelCalendarReveal() { this.calendarRevealPending = false; },
+    cancelCalendarReveal() {
+      this.calendarRevealPending = false;
+      // A person explicitly scrolling as a tool closes takes precedence
+      // over the saved reading position.
+      this.extraToolRestorePending = null;
+    },
     onTaskCalendarOpen(open) {
       this.calendarRevealPending = !!open && this.narrowTask;
       this.queueTaskFieldVisibility();
@@ -781,6 +786,7 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
+      this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
@@ -795,6 +801,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
       this.mobileEntryFocus = null;
       this.cancelSubtaskPointerDrag();
@@ -816,12 +823,53 @@ export default {
     openExtraTool(tool) {
       const closing = this.extraTool === tool;
       if (closing) { this.closeExtraTool(); return; }
+      const body = this.$refs.taskDialog?.querySelector(".modal-body");
+      if (!this.extraTool && this.narrowTask && body) {
+        const pending = this.extraToolRestorePending;
+        if (pending?.task === this.todo && pending.body === body) this.extraToolReturn = pending;
+        else {
+          const area = body.getBoundingClientRect();
+          const anchor = [...body.querySelectorAll(".task-edit-row,.task-schedule-summary,.sub-task,.task-add-subtask,.task-note-summary")]
+            .find(el => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > area.top && r.top < area.bottom; });
+          this.extraToolReturn = { task: this.todo, body, position: body.scrollTop, anchor,
+            offset: anchor?.getBoundingClientRect().top - area.top };
+        }
+      }
+      this.extraToolRestorePending = null;
       this.extraTool = tool;
-      this.$nextTick(() => this.$refs.extraToolClose?.focus({ preventScroll: true }));
+      this.$nextTick(() => {
+        if (this.extraTool !== tool || !body?.isConnected) return;
+        this.$refs.extraToolClose?.focus({ preventScroll: true });
+        // The toolbar is fixed, even far down the editor. Its newly opened
+        // panel lives above the title, so reveal it within the body instead
+        // of focusing an invisible control at a previous scroll position.
+        if (this.narrowTask && body.scrollTop > 1 && !(window.visualViewport?.scale > 1.01)) {
+          body.scrollTo({ top: 0, behavior: allowsMotion() ? "smooth" : "instant" });
+        }
+      });
     },
     closeExtraTool() {
-      if (this.extraTool) this.$refs.taskMenu?.focus({ preventScroll: true });
+      if (this.extraTool) {
+        this.$refs.taskMenu?.focus({ preventScroll: true });
+        this.extraToolRestorePending = this.extraToolReturn;
+        this.extraToolReturn = null;
+      }
       this.extraTool = "";
+    },
+    restoreExtraToolPosition() {
+      const request = this.extraToolRestorePending;
+      if (this.extraTool || !request) return;
+      this.extraToolRestorePending = null;
+      const { task, body, position, anchor, offset } = request;
+      if (!this.narrowTask || task !== this.todo || !body.isConnected ||
+          !this.$refs.taskDialog?.classList.contains("show") || window.visualViewport?.scale > 1.01) return;
+      // The panel has now left the layout. Restore the old visible row's
+      // offset, so changing a color or schedule doesn't lose one's place.
+      const target = anchor?.isConnected && body.contains(anchor) && Number.isFinite(offset)
+        ? body.scrollTop + anchor.getBoundingClientRect().top - body.getBoundingClientRect().top - offset
+        : position;
+      if (Math.abs(body.scrollTop - target) > 1)
+        body.scrollTo({ top: Math.max(0, target), behavior: allowsMotion() ? "smooth" : "instant" });
     },
     toggleSchedule() {
       if (this.scheduleOpen) this.$refs.scheduleTrigger?.focus({ preventScroll: true });
