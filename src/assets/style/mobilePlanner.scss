@@ -59,8 +59,8 @@
   .phone-brand span { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
   .phone-toolbar { gap: 4px; flex: none; }
   @media (max-width: 340px) {
-    .phone-planner[data-phone-view="week"] .phone-brand { font-size: .8rem; gap: 4px; padding-inline: 0; }
-    .phone-brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+    .phone-planner[data-phone-view="week"] .phone-brand { font-size: .75rem; gap: 3px; padding-inline: 0; letter-spacing: 0; }
+    // At the very narrowest widths, wrapping is preferable to clipping the name.
   }
   .phone-planner .phone-icon {
     width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center;
@@ -119,6 +119,16 @@
   }
   .phone-copy-feedback { color: var(--phone-accent); margin: 4px 0 8px; font-size: 14px; }
   .phone-section-heading { flex: 1; min-width: 0; }
+  // Keep the idle selection entry beside the task heading, not in an
+  // extra row. The active sticky batch toolbar and the legacy skin stay
+  // in ordinary document flow, including long-press focus restoration.
+  #app-container:not([data-background-family="flat"]) .phone-tasks:has(> .batch-controls:not(.batch-controls-active)) {
+    display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 6px; align-items: center;
+    > * { grid-column: 1 / -1; min-width: 0; }
+    > .phone-section-title { grid-column: 1; grid-row: 1; }
+    > .batch-controls:not(.batch-controls-active) { grid-column: 2; grid-row: 1; margin: 4px 0 6px; }
+    > .batch-controls .batch-start { padding-inline: 9px; font-size: 13px; }
+  }
   // Keep the selection count and reschedule/cancel actions reachable when
   // a long press begins far down a list. Idle mode retains its compact layout.
   .phone-planner .batch-controls-active {

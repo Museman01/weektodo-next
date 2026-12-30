@@ -58,6 +58,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      return {height:r.height,overlap:Math.min(t.bottom,s.bottom)-Math.max(t.top,s.top),separate:t.right<=s.left+1,hit:s.height>=44,aria:el.querySelector(".sync-indicator").getAttribute("aria-label")};
    });
    assert.ok(titleAndSync.height<=65&&titleAndSync.overlap>0&&titleAndSync.separate&&titleAndSync.hit&&titleAndSync.aria,JSON.stringify(titleAndSync));
+   const selectionLayout=async()=>mobile.locator(".phone-tasks").evaluate(el=>{
+     const title=el.querySelector(".phone-section-title").getBoundingClientRect(),button=el.querySelector(".batch-start").getBoundingClientRect(),row=el.querySelector(".phone-task").getBoundingClientRect();
+     return {separate:title.right<=button.left+1,overlap:Math.min(title.bottom,button.bottom)-Math.max(title.top,button.top),hit:button.height>=44&&button.width>=44,nextRow:row.top>=Math.max(title.bottom,button.bottom)-1};
+   });
+   const todaySelection=await selectionLayout();
+   assert.ok(todaySelection.separate&&todaySelection.overlap>0&&todaySelection.hit&&todaySelection.nextRow,JSON.stringify(todaySelection));
    assert.ok(m.top<=54&&m.title<=55&&m.summary<=48&&m.title+m.summary<=100&&m.row<=55&&m.detail>=44&&m.check>=44&&m.dock<=72&&m.visible>=9&&m.add>=44&&m.tab>=44&&m.tabHeight>=44&&m.addLeft>=m.navRight,JSON.stringify(m));
    const appearance=await mobile.evaluate(el=>{
     const title=el.querySelector(".phone-title h1"),date=el.querySelector(".phone-kicker"),rows=el.querySelectorAll(".phone-task");
@@ -70,6 +76,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    // The standard theme groups list rows; glass deliberately remains translucent.
    if(await page.locator("#app-container").getAttribute("data-background-family")!=="glass") assert.ok(appearance.gap===0&&appearance.rowRadius==="0px",JSON.stringify(appearance));
    await tabs.nth(1).click();
+   await mobile.locator(".phone-week").waitFor();
+   await mobile.locator(".phone-task").first().waitFor();
+   const weekSelection=await selectionLayout();
+   assert.ok(weekSelection.separate&&weekSelection.overlap>0&&weekSelection.hit&&weekSelection.nextRow,JSON.stringify(weekSelection));
+   console.log("Compact selection entry",width,JSON.stringify({today:todaySelection,week:weekSelection}));
    if(width===320){
     const heading=await mobile.locator(".phone-top").evaluate(el=>{
       const title=el.querySelector(".phone-brand span"),r=title.getBoundingClientRect(),
