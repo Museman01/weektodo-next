@@ -17,6 +17,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await mobile.locator(".phone-task-detail").filter({hasText:"Parent grocery plan"}).click();
   const modal=page.locator("#toDoModal");
   await modal.waitFor({state:"visible"});
+  const waitStoredParent=expected=>page.waitForFunction(async expected=>{
+    const id=document.querySelector(".phone-tasks")?.dataset.taskListId;
+    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+    try {
+      const list=await new Promise((resolve,reject)=>{const r=db.transaction("todo_lists","readonly").objectStore("todo_lists").get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+      const parent=list?.find(row=>row.text==="Parent grocery plan");
+      return !!parent && (expected.note === undefined || parent.desc === expected.note) &&
+        (expected.child === undefined || parent.subTaskList.some(task=>task.text===expected.child));
+    } finally {db.close();}
+  },expected);
   for(const item of ["Buy fresh pears","Pick up basil"]) {
     if(await modal.locator(".task-add-subtask").isVisible()) await modal.locator(".task-add-subtask").click();
     await modal.locator("#new-sub-task").fill(item);
@@ -28,7 +38,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const toggle=modal.locator(".task-subtask-sort-toggle");
   const rows=modal.locator(".task-subtask-row");
   assert.equal(await modal.locator(".task-subtask-sort-actions").count(),0);
+  await modal.locator("#new-sub-task").fill("Prepare shopping list");
   await toggle.tap();assert.equal(await toggle.getAttribute("aria-pressed"),"true");
+  await rows.filter({hasText:"Prepare shopping list"}).waitFor();
+  await waitStoredParent({child:"Prepare shopping list"});
+  assert.equal(await modal.locator(".task-add-subtask,#new-sub-task").count(),0,"sorting hides unrelated add controls without losing the draft");
   const handle=modal.getByRole("button",{name:"Drag Pick up basil to reorder",exact:true});
   const cdp=await context.newCDPSession(page);
   const send=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
@@ -63,21 +77,40 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.ok(await child.evaluate(el=>el===document.querySelector("#toDoModal .task-subtask-row")));
   assert.ok(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await toggle.tap();assert.equal(await modal.locator(".task-subtask-sort-actions").count(),0);
-  // Do not overwrite a parent edit made after the reorder just to undo
-  // the earlier child order. Show failure and preserve the later edit.
+  // A later parent note is unrelated to child order. Undo should retain it,
+  // but an actual intervening child edit must prevent a stale reversal.
   await undo.getByText("Subtask order changed",{exact:true}).waitFor();
   const notes=modal.locator(".task-note-summary");
   await notes.tap();await modal.locator("#task-note-field").fill("Later parent note");
   await modal.locator(".task-note-actions").getByRole("button",{name:"Done",exact:true}).tap();
+  await waitStoredParent({note:"Later parent note"});
+  await undo.locator(".task-undo-apply").tap();
+  await undo.getByText("Undone",{exact:true}).waitFor();
+  assert.match(await rows.first().innerText(),/Buy fresh pears/);
+  assert.match(await notes.innerText(),/Later parent note/);
+  await undo.locator(".task-undo-close").tap();
+  await toggle.tap();await up.tap();
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .task-subtask-row")?.textContent.includes("Pick up basil"));
+  await toggle.tap();
+  const editPears=async(oldText,newText)=>{
+    await rows.filter({hasText:oldText}).locator(".task-subtask-label > span").tap();
+    await modal.locator(".edit-sub-task").fill(newText);await modal.locator(".edit-sub-task").press("Enter");
+    await modal.locator(".task-subtask-label").getByText(newText,{exact:true}).waitFor();
+  };
+  await editPears("Buy fresh pears","Buy fresh pears edited");
+  await waitStoredParent({child:"Buy fresh pears edited"});
   await undo.locator(".task-undo-apply").tap();
   await undo.getByText("Could not undo because the task or list changed",{exact:true}).waitFor();
   assert.match(await rows.first().innerText(),/Pick up basil/);
-  assert.match(await notes.innerText(),/Later parent note/);
+  assert.match(await rows.nth(1).innerText(),/Buy fresh pears edited/);
   await undo.locator(".task-undo-close").tap();
+  await editPears("Buy fresh pears edited","Buy fresh pears");
+  console.log("Subtask order undo preserves later parent notes, rejects an intervening child edit without overwriting it.");
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   await page.reload();await mobile.locator(".phone-task-detail").filter({hasText:"Parent grocery plan"}).click();
   await modal.waitFor({state:"visible"});
   assert.match(await rows.first().innerText(),/Pick up basil/);
+  assert.equal(await rows.filter({hasText:"Prepare shopping list"}).count(),1);
   assert.equal(await toggle.getAttribute("aria-pressed"),"false");
   console.log("Mobile touch subtask reorder is compact, retains row identity and persists after reload.");
   await modal.locator(".task-subtask-row").filter({hasText:"Buy fresh pears"}).locator(".task-subtask-hit").click();
