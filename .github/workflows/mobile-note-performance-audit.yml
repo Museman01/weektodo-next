@@ -1,0 +1,34 @@
+name: Measure note excerpt parsing in published mobile task editor
+on:
+  push:
+    branches: ["qa/mobile-note-performance-20261230"]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download published v2.6.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/note-baseline/site
+          gh release download v2.6.2 --repo "$GITHUB_REPOSITORY" --pattern "weektodo-next-v2.6.2-web.zip" --dir /tmp/note-baseline
+          echo '78b13a33c2acb3864312640f80055258f329f426fd979cbe8631ab9bd1f561e9  /tmp/note-baseline/weektodo-next-v2.6.2-web.zip' | sha256sum -c -
+          unzip -q /tmp/note-baseline/weektodo-next-v2.6.2-web.zip -d /tmp/note-baseline/site
+          npm install --prefix /tmp/note-baseline playwright@1.62.1 --no-audit --no-fund
+          /tmp/note-baseline/node_modules/.bin/playwright install --with-deps chromium
+      - name: Record invisible excerpt parser invocations
+        env:
+          PLAYWRIGHT_MODULE: /tmp/note-baseline/node_modules/playwright
+          PREVIEW_URL: http://127.0.0.1:8765/
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory /tmp/note-baseline/site >/tmp/note-baseline.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node tests/publishedMobileNotePerformance.browser.cjs
