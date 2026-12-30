@@ -98,6 +98,13 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await page.keyboard.press("Escape");
     await form.waitFor({state:"hidden"});
     assert.equal(await mobile.getByText("IME draft",{exact:true}).count(),0);
+    // Clearing a date started from the calendar still creates an undated
+    // inbox draft, without changing its title.
+    await begin("Clear scheduled date");
+    await form.getByRole("button",{name:"Remove date",exact:true}).tap();
+    assert.equal(await destination.getAttribute("data-selected-value"),"list:weektodo-inbox");
+    assert.equal(await titleInput.inputValue(),"Clear scheduled date");
+    await form.locator(".quick-add-close").tap();await form.waitFor({state:"hidden"});
     await begin("ContextTodayUnique");
     assert.equal(await destination.getAttribute("data-selected-value"), "date:");
     await titleInput.press("Enter");
@@ -205,6 +212,23 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     // Three entries, one opening. A date/time override is local to the
     // current task; the next entry returns to the original list context.
     await page.setViewportSize({width:320,height:820});
+    // Temporarily parsing/choosing a date in a custom-list draft must not
+    // erase the original list destination. Explicitly selecting a different
+    // list changes the fallback for that draft, not the next new task.
+    await begin("Keep original list tomorrow");
+    assert.equal(await destination.getAttribute("data-selected-value"),"date:");
+    await form.getByRole("button",{name:"Remove date",exact:true}).tap();
+    assert.equal(await titleInput.inputValue(),"Keep original list");
+    assert.equal(await destination.locator("span").textContent(),"ContextListUnique");
+    await destination.tap();
+    await form.locator("#quick-add-destination-options").getByRole("option",{name:"Inbox",exact:true}).tap();
+    await dateButton.tap();await dateEditor.waitFor({state:"visible"});
+    await dateEditor.getByRole("button",{name:"Tomorrow",exact:true}).tap();await dateEditor.waitFor({state:"hidden"});
+    await form.getByRole("button",{name:"Remove date",exact:true}).tap();
+    assert.equal(await destination.getAttribute("data-selected-value"),"list:weektodo-inbox");
+    assert.equal(await titleInput.inputValue(),"Keep original list");
+    await form.locator(".quick-add-close").tap();await form.waitFor({state:"hidden"});
+    console.log("Removing a temporary date restores the previous custom list or explicit Inbox, title unchanged.");
     // The phone composer opens within thumb reach and remains above a
     // keyboard that reduces only the visual viewport, without losing input.
     await begin("Keyboard viewport draft");

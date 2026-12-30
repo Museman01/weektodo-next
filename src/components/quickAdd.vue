@@ -94,7 +94,7 @@ export default {
   },
   emits: ["submit", "cancel"],
   data: () => ({
-    raw: "", inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, now: new Date(),
+    raw: "", inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, now: new Date(),
   }),
   computed: {
     parsed() { return parseQuickAdd(this.raw, this.now); },
@@ -201,6 +201,7 @@ export default {
       this.editorMotion = null;
       this.raw = "";
       this.destinationOverride = this.timeOverride = null;
+      this.undatedListId = this.customLists.some(list => list.listId === this.context.listId) ? this.context.listId : inboxId;
       this.activeEditor = "";
       this.composing = this.submitted = false;
       this.now = new Date();
@@ -262,6 +263,7 @@ export default {
       if (listId !== inboxId && !this.customLists.some(list => list.listId === listId)) return;
       const token = this.parsed.dateToken;
       if (token) this.raw = stripQuickAddTokens(this.raw, [token]);
+      this.undatedListId = listId;
       this.destinationOverride = { listId };
       this.resizeEditor(() => { this.activeEditor = ""; });
     },
@@ -269,8 +271,12 @@ export default {
     choose(kind, value) {
       const token = this.parsed[kind + "Token"];
       if (token) this.raw = stripQuickAddTokens(this.raw, [token]);
-      if (kind === "date") this.destinationOverride = value ? { date: value } : { listId: inboxId };
-      else this.timeOverride = value || null;
+      if (kind === "date") {
+        // Removing a temporary date should return to the list chosen before
+        // scheduling, not silently move a custom-list draft into the inbox.
+        const listId = this.customLists.some(list => list.listId === this.undatedListId) ? this.undatedListId : inboxId;
+        this.destinationOverride = value ? { date: value } : { listId };
+      } else this.timeOverride = value || null;
       this.resizeEditor(() => { this.activeEditor = ""; });
       nextTick(() => this.$refs[kind + "Button"]?.focus({ preventScroll: true }));
     },
