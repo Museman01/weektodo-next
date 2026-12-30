@@ -2,7 +2,7 @@
   <section class="phone-planner" :data-phone-view="view" :aria-label="$t('phone.planner')">
     <header class="phone-top">
       <div class="phone-brand">
-        <img :src="brandLogo" alt="" width="22" height="22">WeekToDo Next
+        <img :src="brandLogo" alt="" width="22" height="22"><span>WeekToDo Next</span>
       </div>
       <div class="phone-toolbar">
         <button v-if="ready" class="phone-icon" type="button" :aria-label="$t('workspaceSearch.title')" @click="$emit('search')"><i class="bi-search" aria-hidden="true"></i></button>
