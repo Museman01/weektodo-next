@@ -552,6 +552,8 @@
     "time": "Time",
     "subtaskProgress": "{completed} of {total} subtasks complete",
     "reminder": "Reminder set",
+    "recurring": "Recurring task",
+    "hasNote": "Has notes",
     "delete": "Delete {task}"
   },
   "quickCapture": {

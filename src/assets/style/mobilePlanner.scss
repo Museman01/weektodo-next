@@ -173,7 +173,9 @@
   .phone-sort-toggle[aria-pressed="true"] { background: var(--phone-accent); color: var(--phone-accent-text); }
   .phone-task-detail > span { min-width: 0; max-width: 100%; }
   .phone-task-detail span { font-weight: 500; }
-  .phone-task-detail .task-card-meta { margin-top: 1px; color: var(--phone-muted); font-size: 11px; }
+  .phone-task-detail .task-title-ink { font-size: 16px; line-height: 1.35; }
+  .phone-task-detail .task-card-meta { margin-top: 2px; color: var(--phone-muted); font-size: 12px; gap: 3px 6px; }
+  .phone-task-detail .task-card-meta-part > i { font-size: 13px; }
   .phone-task-detail .task-card-meta span { font-weight: 400; }
   .phone-task-chevron, .phone-list-chevron { margin-inline: 3px 8px; color: var(--phone-muted); font-size: 12px; pointer-events: none; }
   .phone-task-detail { touch-action: pan-y pinch-zoom; }

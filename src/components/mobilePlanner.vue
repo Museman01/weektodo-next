@@ -155,7 +155,7 @@
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="clickTaskDetail($event, row, detailClick)" :disabled="quickActionPending || (active && (pending || !eligible(row.task)))">
                 <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
-                <task-card-meta :task="row.task" :show-alarm="$store.getters.config.notificationIndicator" show-color />
+                <task-card-meta :task="row.task" :show-alarm="$store.getters.config.notificationIndicator" show-color show-context />
               </button>
               <template v-if="!active && eligible(row.task)">
                 <button type="button" class="phone-icon phone-row-action-toggle"
@@ -195,7 +195,7 @@
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="clickTaskDetail($event, row, detailClick)" :disabled="quickActionPending || (active && (pending || !eligible(row.task)))">
                   <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
-                  <task-card-meta :task="row.task" :show-alarm="$store.getters.config.notificationIndicator" show-color />
+                  <task-card-meta :task="row.task" :show-alarm="$store.getters.config.notificationIndicator" show-color show-context />
                 </button>
                 <template v-if="!active && eligible(row.task)">
                 <button type="button" class="phone-icon phone-row-action-toggle"
@@ -761,7 +761,8 @@ export default {
       const meta = taskCardPresentation(task);
       return [meta.time && `${this.$t("taskCard.time")}: ${meta.time}`,
         meta.total && this.$t("taskCard.subtaskProgress", meta),
-        this.$store.getters.config.notificationIndicator && meta.alarm && this.$t("taskCard.reminder")]
+        this.$store.getters.config.notificationIndicator && meta.alarm && this.$t("taskCard.reminder"),
+        meta.recurring && this.$t("taskCard.recurring"), meta.hasNote && this.$t("taskCard.hasNote")]
         .filter(Boolean).join(" · ");
     },
     taskKey(task) {

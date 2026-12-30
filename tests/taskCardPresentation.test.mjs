@@ -4,19 +4,19 @@ import { taskCardPresentation, listMenuAvailability } from "../src/helpers/taskC
 
 test("task metadata uses the same 24-hour time and actual subtask progress for any card", () => {
   const task = Object.freeze({
-    time: "9:05", checked: true, color: "#ff8800", alarm: true,
+    time: "9:05", checked: true, color: "#ff8800", alarm: true, desc: "  note  ", repeatingEvent: "rule-1",
     subTaskList: Object.freeze([Object.freeze({ checked: true }), Object.freeze({ checked: false })]),
   });
   assert.deepEqual(taskCardPresentation(task), {
-    time: "09:05", color: "#ff8800", completed: 1, total: 2, alarm: true,
+    time: "09:05", color: "#ff8800", completed: 1, total: 2, alarm: true, hasNote: true, recurring: true,
   });
   assert.equal(task.time, "9:05");
 });
 
 test("untimed and uncolored tasks omit empty metadata; invalid time never appears", () => {
   for (const time of [null, "", "25:10", "9:60", undefined]) {
-    assert.deepEqual(taskCardPresentation({ time, color: "none" }), {
-      time: "", color: null, completed: 0, total: 0, alarm: false,
+    assert.deepEqual(taskCardPresentation({ time, color: "none", desc: "   ", repeatingEvent: null }), {
+      time: "", color: null, completed: 0, total: 0, alarm: false, hasNote: false, recurring: false,
     });
   }
   assert.equal(taskCardPresentation({ time: "00:00" }).time, "00:00");

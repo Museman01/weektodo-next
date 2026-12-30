@@ -12,6 +12,8 @@ export function taskCardPresentation(task = {}) {
     completed: subtasks.filter((subtask) => subtask?.checked).length,
     total: subtasks.length,
     alarm: Boolean(task.alarm),
+    hasNote: typeof task.desc === "string" && Boolean(task.desc.trim()),
+    recurring: Boolean(task.repeatingEvent),
   };
 }
 
