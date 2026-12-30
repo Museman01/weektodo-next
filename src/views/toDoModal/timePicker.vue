@@ -114,8 +114,7 @@ export default {
 .time-picker-disclosure { display: grid; grid-template-rows: 1fr; min-height: 0; }
 .time-picker-clip { min-height: 0; }
 .time-picker-reveal-enter-active, .time-picker-reveal-leave-active {
-  // Clip the height only: fading an ancestor would briefly change the
-  // backdrop root of the glass chooser and make its blur disappear.
+  /* Clip only height; fading an ancestor changes the glass backdrop root. */
   transition: grid-template-rows 220ms var(--motion-enter, cubic-bezier(.2,.7,.25,1));
 }
 .time-picker-reveal-enter-active > .time-picker-clip, .time-picker-reveal-leave-active > .time-picker-clip { overflow: hidden; }
