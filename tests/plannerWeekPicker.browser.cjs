@@ -120,10 +120,53 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await quick.locator(".quick-add-submit").click();
     await quick.waitFor({state:"hidden"});
     await mobile.getByText("JumpedDateTask",{exact:true}).waitFor();
+    // Same-day task mutations should update workload without formatting all
+    // fourteen weekday/date labels again. Count the real browser constructors.
+    await page.evaluate(()=>{
+      const Original=Intl.DateTimeFormat;
+      window.phoneDateFormatters=0;
+      const count=args=>{
+        const o=args[1];
+        if(o?.weekday==="short"&&Object.keys(o).length===1 || o?.weekday==="long"&&o?.month==="long"&&o?.day==="numeric")window.phoneDateFormatters++;
+      };
+      Intl.DateTimeFormat=new Proxy(Original,{
+        construct(target,args,newTarget){count(args);return Reflect.construct(target,args,newTarget)},
+        apply(target,thisArg,args){count(args);return Reflect.apply(target,thisArg,args)},
+      });
+    });
+    const check=mobile.getByRole("checkbox",{name:"Toggle completion for JumpedDateTask",exact:true});
+    const beforeLabel=await active.getAttribute("aria-label");
+    for(let i=0;i<2;i++){
+      await check.tap();
+      const notice=page.locator(".task-undo-notice:visible");await notice.waitFor();
+      await page.waitForFunction(el=>el.classList.contains("phone-day-badge--done")||!!el.querySelector(".bi-check2"),await active.locator(".phone-day-badge").elementHandle());
+      assert.notEqual(await active.getAttribute("aria-label"),beforeLabel);
+      await notice.locator(".task-undo-apply").tap();
+      await notice.getByText("Undone",{exact:true}).waitFor();
+      await notice.locator(".task-undo-close").tap();
+      await check.waitFor();assert.equal(await check.isChecked(),false);
+      await page.waitForFunction(({day,label})=>document.querySelector('[data-week-day="'+day+'"]')?.getAttribute("aria-label")===label,{day:previous,label:beforeLabel});
+    }
+    const repeatedDateFormatters=await page.evaluate(()=>window.phoneDateFormatters);
+    assert.equal(repeatedDateFormatters,0,"task mutations must not recreate unchanged date formatters");
+    console.log("PHONE_WEEK_DATE_FORMATTERS "+repeatedDateFormatters);
     await week.locator(".phone-week-today").click();
     assert.equal(await active.getAttribute("data-week-day"),"20261231");
     await page.waitForFunction(()=>document.activeElement?.dataset.weekDay==="20261231");
     await mobile.getByText("JumpedDateTask",{exact:true}).waitFor({state:"detached"});
+    // Switch language without reload. Cached labels must follow the new locale.
+    await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).tap();
+    const settings=page.locator("#configModal");
+    await settings.locator("#config-language-tab").tap();
+    await settings.locator('input[name="settings-language"][value="zh_cn"]').check();
+    await settings.locator(".settings-close").tap();await settings.waitFor({state:"hidden"});
+    const localized=await grid.locator("button[aria-pressed=true]").evaluate(el=>{
+      const expected=new Intl.DateTimeFormat("zh-CN",{weekday:"long",month:"long",day:"numeric"}).format(new Date(2026,11,31,12));
+      const expectedShort=new Intl.DateTimeFormat("zh-CN",{weekday:"short"}).format(new Date(2026,11,31,12));
+      return {label:el.getAttribute("aria-label"),short:el.querySelector("span").textContent,expected,expectedShort};
+    });
+    assert.ok(localized.label.startsWith(localized.expected),JSON.stringify(localized));
+    assert.equal(localized.short,localized.expectedShort);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     assert.deepEqual(errors,[]);
     console.log("320px mobile date picker jumps across months/year, returns focus, keyboard navigation crosses weeks, quick add targets picked date, Today restores focus.");
