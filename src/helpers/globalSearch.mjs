@@ -40,32 +40,62 @@ export function findSearchTaskIndex(tasks, result) {
   return same.length === 1 ? same[0] : -1;
 }
 
-export function makeSearchIndex(stored, customLists) {
+function* searchIndexRecords(stored, customLists) {
   const names = new Map(customLists
     .filter(item => typeof item?.listId === "string" && typeof item?.listName === "string")
     .map(item => [item.listId, item.listName]));
-  const records = [];
   for (const [id, name] of names) {
-    if (name.trim()) records.push({ kind: "list", id, title: name, foldedTitle: fold(name), foldedContext: "", foldedNote: "" });
+    if (name.trim()) yield { kind: "list", id, title: name, foldedTitle: fold(name), foldedContext: "", foldedNote: "" };
   }
   for (const [id, tasks] of stored) {
     const dated = isSearchDay(id);
     if (!dated && !names.has(id)) continue; // Not a live list in this workspace.
     const context = dated ? id.slice(0, 4) + "-" + id.slice(4, 6) + "-" + id.slice(6) : names.get(id);
-    tasks.forEach((task, index) => {
-      if (typeof task?.text !== "string" || !task.text.trim()) return;
+    const foldedContext = fold(context + (dated ? " " + id : ""));
+    for (let index=0;index<tasks.length;index++) {
+      const task = tasks[index];
+      if (typeof task?.text !== "string" || !task.text.trim()) { yield null; continue; }
       const note = typeof task.desc === "string" ? task.desc : "";
       const subtasks = (Array.isArray(task.subTaskList) ? task.subTaskList : [])
         .filter(subtask => typeof subtask?.text === "string" && subtask.text.trim())
         .map(subtask => ({ text: subtask.text, folded: fold(subtask.text), checked: !!subtask.checked }));
-      records.push({
+      yield {
         kind: "task", id, index, signature: taskSignature(task),
         title: task.text, note, subtasks, context, dated, checked: !!task.checked, time: task.time || "",
-        foldedTitle: fold(task.text), foldedNote: fold(note), foldedContext: fold(context + (dated ? " " + id : "")),
-      });
-    });
+        foldedTitle: fold(task.text), foldedNote: fold(note), foldedContext,
+      };
+    }
   }
+}
+
+export function makeSearchIndex(stored, customLists) {
+  const records = [];
+  for (const row of searchIndexRecords(stored, customLists)) if (row) records.push(row);
   return records;
+}
+
+// Yield between bounded chunks of a large snapshot so the open search field
+// stays responsive. Never expose a partial result or accept a superseded
+// generation; the same iterator produces the exact synchronous index.
+export async function makeSearchIndexIncremental(stored, customLists, {
+  cancelled = () => false,
+  yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)),
+  now = () => performance.now(),
+  budgetMs = 8, maxRows = 256,
+} = {}) {
+  const records = [];
+  if (cancelled()) return null;
+  let began = now(), count = 0;
+  for (const row of searchIndexRecords(stored, customLists)) {
+    if (row) records.push(row);
+    count++;
+    if (count >= maxRows || now() - began >= budgetMs) {
+      await yieldControl();
+      if (cancelled()) return null;
+      began = now(); count = 0;
+    }
+  }
+  return cancelled() ? null : records;
 }
 
 function snippet(note, terms) {

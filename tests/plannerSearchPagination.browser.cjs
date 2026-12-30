@@ -28,6 +28,30 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
     });
    }finally{db.close()}
   },base.pathname.startsWith("/webdav-auto-preview/")?"weekToDo-webdav-preview":"weekToDo");
+  // Close the search from the event loop while indexing the large archive.
+  // A superseded generation must stop and never publish partial results.
+  await page.evaluate(()=>{
+    const original=JSON.stringify;window.indexRecords=0;window.cancelledAt=null;
+    window.restoreSearchStringify=()=>{JSON.stringify=original};
+    JSON.stringify=function(value,...args){
+      if(Array.isArray(value)&&typeof value[0]==="string"&&/^(PageMatch|Archive entry)/.test(value[0])){
+        if(++window.indexRecords===1)setTimeout(()=>{
+          window.cancelledAt=window.indexRecords;
+          document.querySelector(".global-search .search-close")?.click();
+        },0);
+      }
+      return original(value,...args);
+    };
+  });
+  await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
+  await page.waitForFunction(()=>window.cancelledAt!==null);await search.waitFor({state:"hidden"});
+  await page.waitForTimeout(70);
+  const cancellation=await page.evaluate(()=>{window.restoreSearchStringify();return {at:window.cancelledAt,final:window.indexRecords}});
+  assert.ok(cancellation.at>0&&cancellation.at<10412,JSON.stringify(cancellation));
+  assert.equal(cancellation.final,cancellation.at,"cancelled index must stop rather than finish in background");
+  assert.equal(await search.getByRole("option").count(),0);
+  console.log("SEARCH_INDEX_CANCEL "+JSON.stringify(cancellation));
+  // A reopened dialog reads a fresh snapshot and returns all matches.
   const start=Date.now();
   await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
   await input.fill("PageMatch");

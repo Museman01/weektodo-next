@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { indexedDB } from "fake-indexeddb";
-import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, workspaceSearchPage, searchContextLabels } from "../src/helpers/globalSearch.mjs";
+import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, makeSearchIndexIncremental, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, workspaceSearchPage, searchContextLabels } from "../src/helpers/globalSearch.mjs";
 
 const fixture = [
   ["20261216", [{ text: "Ship résumé", desc: "Check with Casey", checked: true }, { text: "Send plan", desc: "Invoice" }]],
@@ -178,4 +178,18 @@ test("search context labels format each distinct date only once and retain local
   }, { list: "清单", pending: "待办", completed: "已完成" });
   assert.deepEqual(labels, ["1月3日 · 09:00 · 待办", "1月3日 · 已完成", "1月4日 · 待办", "收件箱 · 已完成", "清单"]);
   assert.deepEqual(calls, [3, 4]);
+});
+
+
+test("incremental indexing preserves result order and yields between bounded slices, with cancellation", async()=>{
+  const stored=[["20261216",Array.from({length:1000},(_,i)=>({text:i%13===0?"":"Task "+i,desc:"notes",checked:i%2===0,subTaskList:[{text:"Child "+i}]}))],...fixture];
+  let yields=0;
+  const result=await makeSearchIndexIncremental(stored,lists,{maxRows:100,now:()=>0,yieldControl:async()=>{yields++}});
+  assert.deepEqual(result,makeSearchIndex(stored,lists));assert.ok(yields>=10);
+  let cancelled=false,steps=0;
+  const stopped=await makeSearchIndexIncremental(stored,lists,{maxRows:20,now:()=>0,cancelled:()=>cancelled,yieldControl:async()=>{steps++;cancelled=true}});
+  assert.equal(stopped,null);assert.equal(steps,1);
+  let tinyYields=0;
+  assert.deepEqual(await makeSearchIndexIncremental(fixture,lists,{now:()=>0,yieldControl:async()=>{tinyYields++}}),makeSearchIndex(fixture,lists));
+  assert.equal(tinyYields,0);
 });
