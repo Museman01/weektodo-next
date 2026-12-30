@@ -1,5 +1,5 @@
 <template>
-  <div class="task-time-picker" @keydown.esc="escapePicker">
+  <div class="task-time-picker" :class="{ 'task-time-compact': compact }" @keydown.esc="escapePicker">
     <div class="task-time-line">
       <label :for="id">{{ $t("todoDetails.schedule") }}</label>
       <button :id="id" ref="timeTrigger" type="button" :aria-expanded="showPicker" :aria-controls="id + '-chooser'"
@@ -11,19 +11,26 @@
         <i :class="showPresets ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
       </button>
     </div>
-    <Transition name="time-picker-reveal" @before-enter="restore" @before-leave="retire" @after-enter="finishPickerReveal">
+    <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
       <div v-if="showPicker" class="time-picker-disclosure"><div class="time-picker-clip">
-        <quick-time-picker ref="chooser" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
+        <quick-time-picker :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
       </div></div>
     </Transition>
-    <Transition name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
-      <div v-show="!compact || showPresets" class="time-picker-disclosure"><div class="time-picker-clip">
+    <Transition v-else name="desktop-time-reveal" @before-enter="restore" @before-leave="retire">
+      <quick-time-picker v-if="showPicker" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
+    </Transition>
+    <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
+      <div v-show="showPresets" class="time-picker-disclosure"><div class="time-picker-clip">
         <div :id="id + '-presets'" class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
           <button v-for="preset in presets" :key="preset" type="button"
             :aria-pressed="time === preset" @click="selectPreset(preset)">{{ preset }}</button>
         </div>
       </div></div>
     </Transition>
+    <div v-else :id="id + '-presets'" class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
+      <button v-for="preset in presets" :key="preset" type="button"
+        :aria-pressed="time === preset" @click="selectPreset(preset)">{{ preset }}</button>
+    </div>
   </div>
 </template>
 
@@ -35,7 +42,6 @@ export default {
   props: { id: { type: String, required: true }, time: { type: String, default: null }, compact: { type: Boolean, default: false } },
   data() { return { showPresets: false, showPicker: false, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
   methods: {
-    finishPickerReveal() { this.$refs.chooser?.finishReveal(); },
     restore(el) { el.inert = false; el.removeAttribute("aria-hidden"); },
     retire(el) { el.inert = true; el.setAttribute("aria-hidden", "true"); },
     focusTrigger(kind = "time") {
@@ -88,7 +94,8 @@ export default {
 </script>
 
 <style scoped>
-.task-time-picker { display: grid; gap: 0; margin-block: 12px 8px; color: inherit; }
+.task-time-picker { display: grid; gap: 4px; margin-block: 12px 8px; color: inherit; }
+.task-time-picker.task-time-compact { gap: 0; }
 .task-time-line, .task-time-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; }
 .task-time-line label { font-size: 13px; color: var(--week-muted, inherit); }
 .task-time-line input, .task-time-picker button {
@@ -122,8 +129,14 @@ export default {
 .time-picker-reveal-enter-active > .time-picker-clip, .time-picker-reveal-leave-active > .time-picker-clip { overflow: hidden; }
 .time-picker-reveal-enter-from, .time-picker-reveal-leave-to { grid-template-rows: 0fr; }
 .time-picker-disclosure[inert] { pointer-events: none; }
+/* Retain the original desktop transition: the wheel must remain fully
+   laid out while a user enters time during its reveal. */
+.desktop-time-reveal-enter-active, .desktop-time-reveal-leave-active {
+  transition: opacity var(--m3-fast-effects-time) var(--m3-fast-effects), translate var(--m3-fast-spatial-time) var(--m3-fast-spatial);
+}
+.desktop-time-reveal-enter-from, .desktop-time-reveal-leave-to { opacity: 0; translate: 0 -5px; }
 @media (prefers-reduced-motion: reduce) {
-  .task-time-picker button, .time-picker-reveal-enter-active, .time-picker-reveal-leave-active { transition: none; }
+  .task-time-picker button, .time-picker-reveal-enter-active, .time-picker-reveal-leave-active, .desktop-time-reveal-enter-active, .desktop-time-reveal-leave-active { transition: none; }
   /* Vue keeps its enter class for a frame even without CSS motion. */
   .time-picker-reveal-enter-from, .time-picker-reveal-leave-to { grid-template-rows: 1fr; }
 }
