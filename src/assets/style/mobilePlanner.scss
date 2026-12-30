@@ -56,13 +56,14 @@
   .phone-planner .phone-brand { gap: 7px; min-width: 0; color: var(--phone-muted); font-size: .875rem; font-weight: 650;
     letter-spacing: .01em; background: transparent; min-height: 44px; border-radius: 12px; padding: 0 4px; }
   .phone-brand img { flex: none; }
-  .phone-brand span { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+  .phone-brand span { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; -webkit-text-size-adjust: none; text-size-adjust: none; }
   .phone-toolbar { gap: 4px; flex: none; }
   // Week has one additional toolbar action, so keep its brand compact.
   // Allow natural wrapping on very narrow screens rather than clipping it.
   #app-container .phone-planner .phone-brand.phone-brand-week {
-    font-size: .75rem; gap: 3px; padding-inline: 0; letter-spacing: 0;
+    font-size: 12px; gap: 3px; padding-inline: 0; letter-spacing: 0;
   }
+  #app-container .phone-planner .phone-brand.phone-brand-week span { font-size: 12px; }
 
   .phone-planner .phone-icon {
     width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center;
@@ -99,9 +100,13 @@
   .phone-week-heading { display: flex; align-items: center; justify-content: space-between; text-align: center; gap: 3px; }
   .phone-week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 2px 0 1px; touch-action: pan-y pinch-zoom; }
   .phone-week[data-week-swipe-preview] .phone-week-grid { translate: var(--phone-week-swipe-offset, 0px) 0; }
-  #app-container .phone-week[data-week-swipe-preview="previous"] .phone-week-heading > button:first-child,
-  #app-container .phone-week[data-week-swipe-preview="next"] .phone-week-heading > button:last-child {
-    color: var(--phone-accent); background: var(--phone-tint);
+  #app-container .phone-planner .phone-week[data-week-swipe-preview="previous"] .phone-week-heading > button:first-child,
+  #app-container .phone-planner .phone-week[data-week-swipe-preview="next"] .phone-week-heading > button:last-child {
+    color: var(--phone-accent);
+    // Some Classic palettes use the same card and tint color. Mix in the
+    // actual accent so the gesture remains visible without changing the idle skin.
+    background: color-mix(in srgb, var(--phone-accent) 18%, var(--phone-card));
+    transition: none;
   }
   .phone-week-grid button {
     min-width: 0; min-height: 50px; background: transparent; border-radius: 12px; padding: 2px 0;
@@ -495,7 +500,8 @@
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px;
     max-width: 540px; margin-inline: auto;
     .phone-top, .phone-heading-row { min-width: 0; max-width: none; margin: 0; }
-    .phone-brand { font-size: .75rem; gap: 3px; padding-inline: 0; letter-spacing: 0; }
+    .phone-brand { font-size: 12px; gap: 3px; padding-inline: 0; letter-spacing: 0; }
+    .phone-brand span { font-size: 12px; }
     .phone-heading-row { max-width: min(136px, 35vw); }
     #phone-sync-status-host:not(:empty) { margin: 0; max-width: 100%; }
     .sync-indicator { min-height: 44px; min-width: 44px; padding-inline: 7px; gap: 4px; }

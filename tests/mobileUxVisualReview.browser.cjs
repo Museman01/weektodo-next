@@ -97,7 +97,7 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     await shot("move-feedback");
     await notice.getByRole("button",{name:"查看已移动的任务",exact:true}).tap();await row.waitFor();
     await page.waitForFunction(el=>document.activeElement===el,await row.locator(".phone-task-detail").elementHandle());
-    const brand=await mobile.locator(".phone-brand span").evaluate(el=>({height:el.getBoundingClientRect().height,scroll:el.scrollWidth,client:el.clientWidth,font:getComputedStyle(el).fontSize,view:el.closest(".phone-planner").dataset.phoneView,viewport:innerWidth}));
+    const brand=await mobile.locator(".phone-brand span").evaluate(el=>({height:el.getBoundingClientRect().height,scroll:el.scrollWidth,client:el.clientWidth,font:getComputedStyle(el).fontSize,inline:el.style.fontSize,root:getComputedStyle(document.documentElement).fontSize,adjust:getComputedStyle(el).textSizeAdjust,view:el.closest(".phone-planner").dataset.phoneView,viewport:innerWidth}));
     assert.ok(brand.height<=21&&brand.scroll<=brand.client+1,JSON.stringify(brand));
     console.log("UX_BRAND_ONE_LINE "+JSON.stringify({width,...brand}));
     const weekSelection=await selection();assert.ok(weekSelection.separate&&weekSelection.overlap>0&&weekSelection.hit&&weekSelection.nextRow,JSON.stringify(weekSelection));
