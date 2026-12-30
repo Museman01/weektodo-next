@@ -232,6 +232,9 @@ body:has(.modal.fade[aria-modal="true"]:not(.show)) .modal-backdrop.fade.show::b
   .phone-task-list > .phone-task.week-row-move {
     transition: transform 220ms linear;
   }
+  .phone-task-list > .phone-task.week-row-move[data-phone-motion-offscreen] {
+    transition-duration: 1ms;
+  }
   .phone-task-list > .phone-task.week-row-enter-active {
     transition: translate 220ms linear, opacity 200ms linear;
   }

@@ -227,6 +227,42 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       assert.equal((await latest()).filter(t=>t.checked).length,archivedTotal);
       await summary.click();await page.waitForFunction(()=>document.querySelectorAll(".phone-completed .phone-task").length===0);
       console.log("Closed disclosure mounts zero hidden archive rows; expanding and searching a completed task retains all "+archivedTotal+" completed records.");
+      if(reducedMotion==="no-preference"){
+        // Long, variable-height pending list: only the actual far-offscreen
+        // rows shorten their movement. Near rows retain the linear animation,
+        // and scrolling to the bottom immediately restores their full time.
+        await page.evaluate(id=>new Promise((resolve,reject)=>{
+          const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{
+            const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+            tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>reject(tx.error);q.onsuccess=()=>{
+              const list=q.result;for(let i=0;i<80;i++)list.push({text:"Motion budget "+String(i).padStart(2,"0")+(i%11===5?" — Longer note for a variable-height task that wraps on the mobile screen.":""),listId:id,checked:false,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:i%7===3?"09:30":null,alarm:false,repeatingEvent:null});
+              store.put(list,id);
+            };
+          };
+        }),id);
+        await page.reload();
+        const group=mobile.locator(".phone-tasks > .phone-task-list"),first=group.locator(".phone-task").first(),last=group.locator(".phone-task").last();
+        await group.getByText("Motion budget 79",{exact:true}).waitFor({state:"attached"});
+        await page.waitForFunction(()=>document.querySelectorAll(".phone-tasks > .phone-task-list [data-phone-motion-offscreen]").length>=50);
+        const duration=el=>el.evaluate(row=>{row.classList.add("week-row-move");const s=getComputedStyle(row),result={duration:s.transitionDuration,timing:s.transitionTimingFunction};row.classList.remove("week-row-move");return result;});
+        assert.deepEqual(await duration(first),{duration:"0.22s",timing:"linear"});
+        assert.deepEqual(await duration(last),{duration:"0.001s",timing:"linear"});
+        const beforeHeight=await page.evaluate(()=>document.documentElement.scrollHeight);
+        await last.scrollIntoViewIfNeeded();
+        await page.waitForFunction(()=>{const list=document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task");return list[0]?.hasAttribute("data-phone-motion-offscreen")&&!list[list.length-1]?.hasAttribute("data-phone-motion-offscreen")});
+        assert.deepEqual(await duration(last),{duration:"0.22s",timing:"linear"});
+        assert.deepEqual(await duration(first),{duration:"0.001s",timing:"linear"});
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight),beforeHeight);
+        await last.locator(".phone-task-detail").click();await taskModal.waitFor({state:"visible"});
+        await taskModal.locator(".task-details-close").click();await taskModal.waitFor({state:"hidden"});
+        await first.scrollIntoViewIfNeeded();
+        await page.waitForFunction(()=>!document.querySelector(".phone-tasks > .phone-task-list .phone-task")?.hasAttribute("data-phone-motion-offscreen"));
+        const count=await group.locator(".phone-task").count();
+        await first.locator(".phone-check").tap();
+        await page.waitForFunction(n=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===n,count-1);
+        assert.equal(await group.locator(".phone-task").count(),count-1);
+        console.log("Viewport-bounded linear completion: visible 220ms, far rows 1ms; scrolling restores full motion at both ends without changing list height.");
+      }
       assert.deepEqual(errors,[]);
       console.log("Mobile continuous keyboard completion/reopen, cross-tab addition, stale-check rollback and persistent disclosure passed ("+reducedMotion+").");
       await context.close();
