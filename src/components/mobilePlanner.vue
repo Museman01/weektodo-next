@@ -99,22 +99,26 @@
 
       <section v-else :key="activeId || 'tasks'" class="phone-tasks" :data-task-list-id="activeId" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="escapeTaskMode">
         <div class="phone-section-title">
-          <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
-          <div class="phone-section-heading">
-            <h2 ref="sectionHeading" tabindex="-1">{{ sectionTitle }}</h2>
-            <p v-if="view === 'week' && selectedDayWorkload?.total" class="phone-day-workload" aria-live="polite" aria-atomic="true">
-              {{ $t("overview.dayWorkload", selectedDayWorkload) }}
-            </p>
+          <div class="phone-section-name">
+            <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
+            <div class="phone-section-heading">
+              <h2 ref="sectionHeading" tabindex="-1">{{ sectionTitle }}</h2>
+              <p v-if="view === 'week' && selectedDayWorkload?.total" class="phone-day-workload" aria-live="polite" aria-atomic="true">
+                {{ $t("overview.dayWorkload", selectedDayWorkload) }}
+              </p>
+            </div>
           </div>
-          <button v-if="canSortTasks" ref="sortTasksToggle" class="phone-icon phone-sort-toggle" type="button"
-            :aria-label="$t(sortingTasks ? 'todoDetails.done' : 'phone.sortTasks')" :title="$t(sortingTasks ? 'todoDetails.done' : 'phone.sortTasks')"
-            :aria-pressed="sortingTasks" :aria-disabled="sortPending || undoPending" @click="toggleTaskSort">
-            <i :class="sortingTasks ? 'bi-check-lg' : 'bi-arrow-down-up'" aria-hidden="true"></i>
-          </button>
-          <button v-if="!sortingTasks && view === 'lists' && selectedList && isLoaded && taskRows.length" class="phone-icon phone-copy-list" type="button"
-            :aria-label="$t('ui.copyTasks')" :title="$t('ui.copyTasks')" @click="copyList($event.currentTarget)"><i class="bi-clipboard" aria-hidden="true"></i></button>
-          <button v-if="!sortingTasks && view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
-            @click="openComposer('rename', $event.currentTarget)"><i class="bi-pencil" aria-hidden="true"></i></button>
+          <div v-if="view === 'lists' && selectedList" class="phone-section-tools">
+            <button v-if="canSortTasks" ref="sortTasksToggle" class="phone-icon phone-sort-toggle" type="button"
+              :aria-label="$t(sortingTasks ? 'todoDetails.done' : 'phone.sortTasks')" :title="$t(sortingTasks ? 'todoDetails.done' : 'phone.sortTasks')"
+              :aria-pressed="sortingTasks" :aria-disabled="sortPending || undoPending" @click="toggleTaskSort">
+              <i :class="sortingTasks ? 'bi-check-lg' : 'bi-arrow-down-up'" aria-hidden="true"></i>
+            </button>
+            <button v-if="!sortingTasks && view === 'lists' && selectedList && isLoaded && taskRows.length" class="phone-icon phone-copy-list" type="button"
+              :aria-label="$t('ui.copyTasks')" :title="$t('ui.copyTasks')" @click="copyList($event.currentTarget)"><i class="bi-clipboard" aria-hidden="true"></i></button>
+            <button v-if="!sortingTasks && view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
+              @click="openComposer('rename', $event.currentTarget)"><i class="bi-pencil" aria-hidden="true"></i></button>
+          </div>
         </div>
         <p v-if="sortError" class="phone-error" role="alert">{{ $t('phone.saveError') }}</p>
         <p v-if="listCopyFeedback" class="phone-copy-feedback" role="status">{{ $t('ui.tasksCopied') }}</p>
