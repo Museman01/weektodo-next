@@ -79,6 +79,9 @@ async function glass(locator,layer=false){
    if(mobile)assert.ok(capturePosition.bottom>=6&&capturePosition.bottom<=10,JSON.stringify(capturePosition));
    else assert.ok(capturePosition.center<=2,JSON.stringify(capturePosition));
    const destination=quick.locator("#quick-add-destination"),destMenu=quick.locator("#quick-add-destination-options");
+   assert.equal(await destination.locator(".planner-select-leading").count(),mobile?1:0);
+   assert.equal(await quick.evaluate(el=>el.classList.contains("quick-add-mobile")),mobile);
+   assert.equal(await quick.locator("#quick-add-title").evaluate(el=>parseFloat(getComputedStyle(el).fontSize)),mobile?18:16);
    const oldDestination=await destination.getAttribute("data-selected-value");
    await destination.click();await sameMaterial(destMenu);
    await page.keyboard.press("Escape");await destMenu.waitFor({state:"hidden"});

@@ -175,6 +175,29 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     // keyboard that reduces only the visual viewport, without losing input.
     await begin("Keyboard viewport draft");
     const sheet=await form.elementHandle();
+    // Mobile capture's typography, shared leading icon column and action
+    // hierarchy match the phone list/detail at portrait and landscape sizes.
+    for(const viewport of [{width:320,height:820},{width:390,height:840},{width:667,height:375}]){
+      await page.setViewportSize(viewport);
+      await page.waitForFunction(el=>el.classList.contains("quick-add-mobile"),sheet);
+      const layout=await form.evaluate(el=>{
+        const box=s=>el.querySelector(s).getBoundingClientRect(),style=s=>getComputedStyle(el.querySelector(s)),
+          midpoint=s=>{const b=box(s);return b.left+b.width/2;};
+        const add=box(".quick-add-submit"),again=box(".quick-add-continue"),
+          controls=["#quick-add-title","#quick-add-destination",".quick-add-header button",".quick-add-chip button",".quick-add-continue",".quick-add-submit"].map(box);
+        return {title:parseFloat(style("#quick-add-title").fontSize),heading:parseFloat(style("#quick-add-heading").fontSize),
+          iconCenters:[midpoint(".planner-select-leading"),midpoint(".quick-add-chip:first-child button i")],
+          hits:controls.every(b=>b.height>=44&&b.width>=44&&b.left>=-1&&b.right<=innerWidth+1),
+          addWidth:add.width,againWidth:again.width,aligned:Math.abs(add.top-again.top)<=1,
+          overflow:el.scrollWidth>el.clientWidth+1};
+      });
+      assert.ok(layout.title>=18&&layout.heading>=20&&layout.hits&&layout.addWidth>=layout.againWidth&&layout.aligned&&!layout.overflow,JSON.stringify(layout));
+      assert.ok(Math.abs(layout.iconCenters[0]-layout.iconCenters[1])<=2,JSON.stringify(layout));
+    }
+    await page.setViewportSize({width:320,height:820});
+    assert.equal(await destination.locator(".planner-select-leading").getAttribute("aria-hidden"),"true");
+    assert.match(await destination.getAttribute("aria-label"),/^Add to: /);
+    console.log("320/390 portrait and 667x375 landscape quick-add: larger title, aligned destination/date icons, 44px controls and full-width primary/continue actions passed.");
     await page.waitForFunction(el=>Math.abs(el.getBoundingClientRect().bottom-(innerHeight-8))<=2,sheet);
     assert.equal(await titleInput.inputValue(),"Keyboard viewport draft");
     await page.evaluate(()=>{
@@ -210,6 +233,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await begin("Sequential timed tomorrow at 3 pm");
     const originalDialog=await form.elementHandle();
     assert.equal(await destination.getAttribute("data-selected-value"),"date:");
+    assert.equal(await destination.locator(".planner-select-leading.bi-calendar3").count(),1);
     assert.match(await form.locator(".quick-add-chip").nth(1).innerText(),/15:00/);
     const box=await continueButton.boundingBox();assert.ok(box.height>=44);
     assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
