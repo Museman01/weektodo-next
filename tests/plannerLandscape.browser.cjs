@@ -65,6 +65,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    const apply=chooser.getByRole("button",{name:"Apply",exact:true});
    await apply.click();await chooser.waitFor({state:"hidden"});assert.match(await trigger.innerText(),/12:30/);
    console.log("Landscape time disclosure stays entirely visible without page scrolling",width,height);
+   const dateTrigger=modal.locator(".planner-date-trigger"),calendar=modal.locator("#task-date-popup");
+   await dateTrigger.tap();await calendar.waitFor({state:"visible"});
+   await page.waitForFunction(()=>{
+    const body=document.querySelector("#toDoModal .modal-body"),picker=body.querySelector("#task-date-popup");
+    const a=body.getBoundingClientRect(),p=picker.getBoundingClientRect();
+    return p.bottom<=a.bottom+1&&p.top>=a.top-1;
+   });
+   assert.equal(await page.evaluate(()=>scrollY),beforeScroll,"calendar also scrolls only editor body");
+   assert.ok(await calendar.evaluate(el=>el.contains(document.activeElement)),"calendar preserves selected-day focus");
+   await calendar.locator(".planner-date-footer").getByRole("button",{name:"Today",exact:true}).tap();
+   await calendar.waitFor({state:"hidden"});
+   console.log("Landscape calendar header, all dates, and quick date footer are visible",width,height);
    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
    await mobile.locator(".phone-add").click();await form.waitFor({state:"visible"});
    await form.locator("#quick-add-title").fill("landscape draft");
