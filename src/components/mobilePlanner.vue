@@ -101,7 +101,7 @@
         <button class="phone-new-list" type="button" @click="openComposer('list', $event.currentTarget)"><span class="phone-list-icon"><i class="bi-plus-lg" aria-hidden="true"></i></span><span>{{ $t('phone.newList') }}</span></button>
       </div>
 
-      <section v-else :key="activeId || 'tasks'" class="phone-tasks" :data-task-list-id="activeId" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="escapeTaskMode">
+      <section v-else :key="activeId || 'tasks'" class="phone-tasks" :data-task-list-id="activeId" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="escapeTaskMode" @focusin="revealBatchKeyboardFocus">
         <div class="phone-section-title">
           <div class="phone-section-name">
             <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
@@ -1372,6 +1372,28 @@ export default {
     moveSortDrag(event) { this.sortDragController?.move(event); },
     cancelSortDrag(event) { return this.sortDragController?.cancel(event); },
     finishSortDrag(event) { return this.sortDragController?.finish(event); },
+    revealBatchKeyboardFocus(event) {
+      const target = event.target;
+      const section = event.currentTarget;
+      if (!target?.closest?.(".phone-task") || !target.matches(":focus-visible") ||
+          !section.querySelector(".batch-controls-active")) return;
+      // The browser's focus scroll only sees the viewport; sticky selection
+      // controls and the fixed dock can cover part of it. Correct just that
+      // obscured portion after the native keyboard scroll has settled.
+      requestAnimationFrame(() => {
+        if (document.activeElement !== target || !target.isConnected) return;
+        const toolbar = section.querySelector(".batch-controls-active");
+        if (!toolbar) return;
+        const dock = section.closest(".phone-planner")?.querySelector(".phone-bottom");
+        const top = Math.max(4, toolbar.getBoundingClientRect().bottom + 4);
+        const bottom = Math.min(innerHeight - 4, (dock?.getBoundingClientRect().top ?? innerHeight) - 4);
+        if (bottom <= top) return;
+        const rect = target.getBoundingClientRect();
+        const delta = rect.top < top || rect.height > bottom - top ? rect.top - top
+          : rect.bottom > bottom ? rect.bottom - bottom : 0;
+        if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "instant" });
+      });
+    },
     sortDragBounds() {
       const dock = this.$refs.dock?.closest(".phone-bottom")?.getBoundingClientRect();
       return { top: 4, bottom: Math.min(innerHeight - 4, (dock?.top ?? innerHeight) - 4) };
