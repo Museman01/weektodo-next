@@ -11,15 +11,17 @@
         <button class="phone-icon" type="button" :aria-label="$t('settings.settings')" @click="openSettings"><i class="bi-gear" aria-hidden="true"></i></button>
       </div>
     </header>
-    <div id="phone-sync-status-host"></div>
+    <div class="phone-heading-row" :class="{ 'phone-heading-list-detail': view === 'lists' && pickedList }">
+      <div id="phone-sync-status-host"></div>
+      <div class="phone-title" :key="view" :class="{ 'visually-hidden': view === 'lists' && pickedList }">
+        <h1>{{ $t('phone.' + view) }}</h1>
+        <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today) }}</div>
+      </div>
+    </div>
 
     <div class="phone-content" :key="view">
       <p v-if="compactPreview" class="phone-demo-note phone-demo-note--compact">{{ $t('phone.compactPreviewLabel') }}</p>
       <p v-else-if="demoMode" class="phone-demo-note">{{ $t('sync.demoLabel') }} <a href="/mobile">{{ $t('sync.exitDemo') }}</a></p>
-      <div class="phone-title" :class="{ 'visually-hidden': view === 'lists' && pickedList }">
-        <h1>{{ $t('phone.' + view) }}</h1>
-        <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today) }}</div>
-      </div>
 
       <div v-if="view === 'today' && isLoaded && progress.total" class="phone-summary phone-scene" :class="{ 'phone-summary--all': progress.total > 0 && percentage === 100 }">
         <div>
