@@ -3,7 +3,7 @@
     <button ref="trigger" :id="id" class="planner-select-trigger" type="button"
       :aria-label="label + ': ' + selectedLabel" :aria-expanded="open" aria-haspopup="listbox" :data-selected-value="modelValue"
       :aria-controls="open ? id + '-options' : undefined" :disabled="disabled" @click="toggle">
-      <span>{{ selectedLabel }}</span><i class="bi-chevron-down" aria-hidden="true"></i>
+      <i v-if="leadingIcon" class="planner-select-leading" :class="leadingIcon" aria-hidden="true"></i><span>{{ selectedLabel }}</span><i class="bi-chevron-down" aria-hidden="true"></i>
     </button>
     <Transition name="anchored-menu" @before-enter="prepareMenu" @before-leave="retireMenu">
     <div v-if="hasOpened" v-show="open" ref="list" :id="id + '-options'" class="planner-select-list" :class="{ 'opens-up': above }"
@@ -23,6 +23,7 @@ export default {
   props: {
     id: { type: String, required: true },
     label: { type: String, required: true },
+    leadingIcon: { type: String, default: "" },
     modelValue: { type: String, default: "" },
     options: { type: Array, required: true },
     disabled: Boolean,
@@ -197,7 +198,8 @@ export default {
 .planner-select-trigger[aria-expanded=true] { border-color: var(--picker-focus); }
 .planner-select-trigger > span, .planner-select-list button > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .planner-select-trigger i { font-size: 12px; flex-shrink: 0; transition: transform 180ms var(--motion-standard); }
-.planner-select-trigger[aria-expanded=true] i { transform: rotate(180deg); }
+.planner-select-trigger[aria-expanded=true] i:last-child { transform: rotate(180deg); }
+.planner-select-trigger .planner-select-leading { font-size: 16px; color: var(--week-primary, inherit); }
 .planner-select button:focus-visible { outline: 2px solid var(--picker-focus); outline-offset: -2px; }
 .planner-select-list {
   position: absolute; inset: calc(100% + 6px) 0 auto;

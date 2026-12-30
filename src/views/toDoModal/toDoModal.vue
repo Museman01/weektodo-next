@@ -95,7 +95,7 @@
             </div>
             <div class="title-container">
               <label for="task-title-field" id="task-title-label" class="task-title-label" :class="{ 'visually-hidden': narrowTask }">{{ $t("todoDetails.taskTitle") }}</label>
-              <button v-if="narrowTask && !editingTitle" type="button" class="task-title-display" ref="taskTitleButton"
+              <button v-if="narrowTask && !editingTitle" type="button" class="task-title-display" :class="{ 'task-title-display--completed': todo.checked }" ref="taskTitleButton"
                 @click="beginTitle">{{ titleDraft || $t('todoDetails.taskTitle') }}</button>
               <textarea v-if="narrowTask && editingTitle" ref="taskTitleInput" id="task-title-field" class="task-title-editor" rows="2" v-model="titleDraft"
                 :placeholder="$t('todoDetails.taskTitle')" enterkeyhint="done"
@@ -128,7 +128,7 @@
             <planner-select v-if="destinationChoices.length > 1 || !showingCalendar"
               id="task-destination" class="task-destination-picker"
               :label="$t('todoDetails.destination')" :model-value="destinationValue"
-              :options="destinationChoices" :disabled="movingTask"
+              :options="destinationChoices" :disabled="movingTask" :leading-icon="narrowTask ? (showingCalendar ? 'bi-calendar3' : 'bi-list-task') : ''"
               @update:model-value="chooseTaskDestination" />
             <planner-calendar v-if="showingCalendar" id="task-date-popup" :key="editorRevision" v-model="pickedDate"
               :week-starts-on="weekStartOnMonday" />
@@ -146,7 +146,10 @@
           </Transition>
           <section class="task-subtasks-section" aria-labelledby="task-subtasks-label">
           <div class="task-subtasks-header">
-            <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
+            <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}
+              <span v-if="narrowTask && subtaskProgress.total" class="task-subtasks-progress" role="status"
+                :aria-label="$t('phone.progress', subtaskProgress)">{{ subtaskProgress.completed }}/{{ subtaskProgress.total }}</span>
+            </h3>
             <button v-if="todo.subTaskList?.length > 1" ref="subtaskSortToggle" type="button" class="task-editor-action task-subtask-sort-toggle"
               :aria-pressed="sortingSubtasks" :aria-disabled="actionPending || movingTask" @click="toggleSubtaskSort" @keydown.esc="exitSubtaskSort">
               <i :class="sortingSubtasks ? 'bi-check-lg' : 'bi-arrow-down-up'" aria-hidden="true"></i>
@@ -1351,6 +1354,10 @@ export default {
       }
       return choices;
     },
+    subtaskProgress() {
+      const steps = this.todo?.subTaskList || [];
+      return { total: steps.length, completed: steps.filter(step => step.checked).length };
+    },
     scheduleSummary() {
       const actual = moment(this.todo.listId, "YYYYMMDD", true);
       const location = actual.isValid()
@@ -1743,17 +1750,18 @@ export default {
     flex: 1 1 0; max-height: none; overflow-y: auto; min-height: 0; overscroll-behavior: contain;
     padding: 6px clamp(14px, 4vw, 34px) max(18px, env(safe-area-inset-bottom)); margin: 0;
   }
-  #toDoModal .task-edit-row { grid-template-columns: 36px minmax(0, 1fr); gap: 8px; align-items: start; }
+  #toDoModal .task-edit-row { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; align-items: start; }
   #toDoModal .task-completion { display: grid; place-items: center; min-height: 44px; padding: 0; position: relative; }
   #toDoModal .task-completion label {
     position: absolute !important; inset: 0; width: 100% !important; height: 100% !important;
     margin: 0 !important; clip: auto !important; clip-path: none; opacity: 0;
   }
   #toDoModal .task-title-display, #toDoModal .task-title-editor {
-    width: 100%; min-height: 44px; font-size: clamp(19px, 4.9vw, 24px); font-weight: 650; line-height: 1.3;
+    width: 100%; min-height: 44px; font-size: clamp(21px, 5.5vw, 26px); font-weight: 700; line-height: 1.25;
     padding: 6px 1px; display: block; color: inherit; text-align: start; overflow-wrap: anywhere;
   }
   #toDoModal .task-title-display { border: 0; border-radius: 8px; background: none; }
+  #toDoModal .task-title-display--completed { text-decoration: line-through; color: var(--week-muted, inherit); }
   #toDoModal .task-title-editor {
     resize: none; field-sizing: content; max-height: 10em; border: 0; border-radius: 8px;
     background: var(--week-raised, rgba(128,128,128,.12));
@@ -1762,14 +1770,17 @@ export default {
     outline: 2px solid var(--week-primary, #397899); outline-offset: 1px;
   }
   #toDoModal .task-section-trigger {
-    width: 100%; min-height: 46px; display: grid; grid-template-columns: 24px minmax(0,1fr) 16px;
-    gap: 10px; align-items: center; border: 0; border-radius: 10px; padding: 6px 4px;
+    width: 100%; min-height: 48px; display: grid; grid-template-columns: 44px minmax(0,1fr) 20px;
+    gap: 6px; align-items: center; border: 0; border-radius: 10px; padding: 5px 4px 5px 0;
     color: inherit; background: none; text-align: start;
   }
   #toDoModal .task-section-trigger span { overflow-wrap: anywhere; }
-  #toDoModal .task-schedule-summary { margin-top: 6px; }
-  #toDoModal .task-schedule-summary .task-section-trigger { color: var(--week-muted, inherit); }
-  #toDoModal .task-schedule-content { padding: 6px 5px 8px; }
+  #toDoModal .task-section-trigger > i:first-child { justify-self: center; font-size: 18px; color: var(--week-primary, inherit); }
+  #toDoModal .task-section-trigger > i:last-child:not(:first-child) { justify-self: center; color: var(--week-muted, inherit); }
+  #toDoModal .task-schedule-summary { margin-top: 10px; border-top: 1px solid var(--week-line, #a8b4c1); padding-top: 3px; }
+  #toDoModal .task-schedule-summary .task-section-trigger { color: var(--week-ink, inherit); font-weight: 550; }
+  #toDoModal .task-schedule-content { padding: 4px 0 8px; }
+  #toDoModal .todo-list-selector :deep(.planner-select-trigger), #toDoModal .todo-list-selector :deep(.planner-date-trigger) { border-radius: 10px; min-height: 44px; }
   #toDoModal .todo-list-selector :deep(.planner-date-trigger) { white-space: nowrap; padding-inline: 7px; }
   #toDoModal .todo-list-selector :deep(.planner-date-popover) { max-width: calc(100dvw - 38px); }
 
@@ -1780,22 +1791,49 @@ export default {
   }
 }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
-  #toDoModal .task-subtasks-section { margin-top: 5px; padding-top: 10px; }
-  #toDoModal .task-subtask-row { grid-template-columns: 36px minmax(0, 1fr); gap: 4px; min-height: 46px; }
-  #toDoModal .task-subtask-row.sort-subtasks { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  #toDoModal .task-subtasks-section { margin-top: 5px; padding-top: 8px; }
+  #toDoModal .task-subtasks-heading { font-size: 15px; font-weight: 680; margin: 0; display: flex; align-items: baseline; gap: 8px; }
+  #toDoModal .task-subtasks-progress { font-size: 12px; font-weight: 550; color: var(--week-muted, inherit); font-variant-numeric: tabular-nums; }
+  #toDoModal .task-subtask-row { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; min-height: 46px; }
+  #toDoModal .task-subtask-row.sort-subtasks { grid-template-columns: 44px minmax(0, 1fr) auto; }
   #toDoModal .task-subtask-sort-actions .task-editor-action { width: 44px; height: 44px; }
   #toDoModal .task-subtask-completion { min-height: 44px; }
+  @media not (forced-colors: active) {
+    #toDoModal #todo-header, #toDoModal .task-subtask-row .task-subtask-check {
+      appearance: none; -webkit-appearance: none; display: grid; place-items: center;
+      border: 1.5px solid var(--week-muted, #64748b); border-radius: 50%;
+      background: transparent; color: var(--week-onPrimary, white); box-shadow: none;
+    }
+    #toDoModal #todo-header { width: 24px !important; height: 24px !important; }
+    #toDoModal .task-subtask-row .task-subtask-check { width: 20px !important; height: 20px !important; }
+    #toDoModal #todo-header:checked, #toDoModal .task-subtask-row .task-subtask-check:checked {
+      border-color: var(--week-primary, #315e79); background: var(--week-primary, #315e79); opacity: 1;
+    }
+    #toDoModal #todo-header:checked::after, #toDoModal .task-subtask-row .task-subtask-check:checked::after {
+      content: ""; width: 6px; height: 10px; border: solid currentColor; border-width: 0 2px 2px 0;
+      transform: translateY(-1px) rotate(45deg);
+    }
+    #toDoModal #todo-header:focus-visible, #toDoModal .task-subtask-check:focus-visible {
+      outline: 2px solid var(--week-primary, #397899); outline-offset: 3px;
+    }
+  }
+
   #toDoModal .sub-task .task-subtask-hit { position: absolute; inset: 0; margin: 0; padding: 0; cursor: pointer; }
   #toDoModal .task-subtask-label { min-width: 0; overflow-wrap: anywhere; }
   #toDoModal .task-subtask-label > span { display: block; padding-block: 11px; cursor: text; }
   #toDoModal .task-subtask-row.sort-subtasks .task-subtask-label > span { cursor: default; }
   #toDoModal .task-subtask-row.checked .task-subtask-label > span { opacity: .66; text-decoration: line-through; }
   #toDoModal .task-subtask-edit { display: flex; align-items: center; gap: 3px; }
-  #toDoModal .edit-sub-task { flex: 1; min-width: 0; margin-inline-start: 28px; font-size: 16px; }
+  #toDoModal .edit-sub-task { flex: 1; min-width: 0; margin-inline-start: 50px; font-size: 16px; }
   #toDoModal .task-add-subtask { color: var(--week-primary, inherit); }
   #toDoModal .new-sub-task input, #toDoModal .edit-sub-task { min-height: 44px; font-size: 16px; }
   #toDoModal .task-child-submit { flex: 0 0 44px; width: 44px; height: 44px; }
   #toDoModal .task-child-submit i { color: inherit; }
+  #app-container:not([data-background-family="glass"]) #toDoModal.narrow-task .task-quick-date {
+    border: 0; border-radius: 8px; background: var(--week-petal, rgba(128,128,128,.13)); color: var(--week-onPetal, inherit);
+  }
+  #app-container:not([data-background-family="glass"]) #toDoModal.narrow-task .task-quick-date[aria-disabled="true"] { opacity: .48; }
+  #app-container:not([data-background-family="glass"]) #toDoModal.narrow-task .task-subtask-row:hover { background: transparent; }
 }
 </style>
 
