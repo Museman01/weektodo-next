@@ -35,16 +35,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await mobile.locator(".phone-task-detail").filter({hasText:"Task compact 0"}).waitFor();
   const restored=await counts();assert.equal(restored.desktopLists,0);assert.equal(restored.desktopRows,0);assert.equal(restored.phoneRows,12);
   console.log("Responsive render budget",JSON.stringify({narrow,wide,restored}));
-  // A real touch start / vertical move must not allocate a live ripple on
-  // a scrolling task row; ordinary taps still open the existing inspector.
-  const session=await ctx.newCDPSession(page),row=mobile.locator(".phone-task-detail").nth(3);
-  const rowBox=await row.boundingBox(),x=Math.round(rowBox.x+rowBox.width/2),y=Math.round(rowBox.y+rowBox.height/2);
-  await session.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
-  assert.equal(await row.locator(".week-press-layer").count(),0);
-  await session.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y-60}]});
-  await session.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-  assert.equal(await mobile.locator(".week-press-layer").count(),0);
-  await page.evaluate(()=>scrollTo(0,0));
   for(const width of [390,320]){
    await page.setViewportSize({width,height:800});await page.evaluate(()=>scrollTo(0,0));
    const toggle=mobile.locator(".phone-dock-toggle");
@@ -79,6 +69,24 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await mobile.locator("#phone-draft").fill("Compact list");await mobile.locator(".phone-save").click();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
   await mobile.locator(".phone-section-title .bi-arrow-left").click();
   const list=mobile.locator(".phone-list-card").filter({hasText:"Compact list"});const rect=await list.boundingBox();assert.ok(rect.height>=44&&rect.height<=59,JSON.stringify(rect));
+  // Finish with the real touch gesture; native momentum must not race a
+  // subsequent dock-tab click in the unrelated compact layout checks.
+  if(await mobile.locator(".phone-dock-toggle").getAttribute("aria-expanded")==="false")await mobile.locator(".phone-dock-toggle").click();
+  await tabs.nth(0).click();
+  await mobile.locator(".phone-task-detail").filter({hasText:"Task compact 0"}).waitFor();
+  await mobile.locator(".phone-task-detail").filter({hasText:"Task compact 0"}).tap();
+  const detail=page.locator("#toDoModal");await detail.waitFor({state:"visible"});
+  await detail.locator(".task-details-close").tap();await detail.waitFor({state:"hidden"});
+  await page.evaluate(()=>scrollTo(0,0));
+  // A real touch start / vertical move must not allocate a live ripple on
+  // a scrolling task row; ordinary taps still open the existing inspector.
+  const session=await ctx.newCDPSession(page),row=mobile.locator(".phone-task-detail").nth(3);
+  const rowBox=await row.boundingBox(),x=Math.round(rowBox.x+rowBox.width/2),y=Math.round(rowBox.y+rowBox.height/2);
+  await session.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
+  assert.equal(await row.locator(".week-press-layer").count(),0);
+  await session.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y-60}]});
+  await session.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  assert.equal(await mobile.locator(".week-press-layer").count(),0);
   assert.deepEqual(errors,[]);
   console.log("Compact 320/390px portrait and week layout, 44px touch controls, task visibility and list-card size verified.");
   await ctx.close();
