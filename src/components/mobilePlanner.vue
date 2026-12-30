@@ -141,6 +141,15 @@
           <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
             <li v-for="(row, rowPosition) in sortingTasks ? sortableRows : openRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
               <template v-if="sortingTasks">
+                <button type="button" class="phone-icon phone-sort-handle" :data-sort-handle-index="row.index"
+                  :aria-label="$t('phone.dragTask', { task: row.task.text })" :title="$t('phone.dragTask', { task: row.task.text })"
+                  :aria-disabled="sortPending || undoPending" aria-keyshortcuts="ArrowUp ArrowDown"
+                  @pointerdown="startSortDrag($event, row.task)" @pointermove="moveSortDrag" @pointerup="finishSortDrag"
+                  @pointercancel="cancelSortDrag" @lostpointercapture="cancelSortDrag"
+                  @keydown.up.prevent.stop="movePhoneTask(row.task, -1, $event.currentTarget)"
+                  @keydown.down.prevent.stop="movePhoneTask(row.task, 1, $event.currentTarget)">
+                  <i class="bi-grip-vertical" aria-hidden="true"></i>
+                </button>
                 <span class="phone-sort-task-name">{{ row.task.text }}</span>
                 <div class="phone-sort-actions">
                   <button v-for="direction in [-1, 1]" :key="direction" type="button" class="phone-icon"
@@ -355,7 +364,7 @@ export default {
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
       dockNavigationRevision: 0, dockPagePositions: new Map(),
-      sortingTasks: false, sortPending: false, sortError: false,
+      sortingTasks: false, sortPending: false, sortError: false, sortDrag: null,
       quickActionTask: null, quickActionOrigin: null, quickActionPending: false, quickActionError: false,
       taskTouch: null, swipeClick: null,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedLeaving: false, completedManualMotion: false, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null,
@@ -454,12 +463,12 @@ export default {
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
     canSortTasks(value) { if (!value) this.sortingTasks = false; },
-    activeId() { this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
+    activeId() { this.cancelSortDrag(); this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
     doneRows(rows) {
       if (!rows.length) this.completedLeaving = this.completedManualMotion = false;
       this.$nextTick(this.restoreCompletionFocus);
     },
-    sortingTasks(sorting) { if (sorting) this.completedLeaving = this.completedManualMotion = false; },
+    sortingTasks(sorting) { if (sorting) this.completedLeaving = this.completedManualMotion = false; else this.cancelSortDrag(); },
     taskRows(rows) {
       if (!this.quickActionPending && this.quickActionTask && !rows.some(row => row.task === this.quickActionTask)) this.closeQuickActions();
     },
@@ -484,6 +493,7 @@ export default {
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
   },
   beforeUnmount() {
+    this.cancelSortDrag();
     this.clearWeekSwipePreview(false);
     this.clearTaskSwipePreview(false);
     this.clearCompletionMotionWindow();
@@ -562,6 +572,7 @@ export default {
     },
     cancelWeekMultiTouch(event) {
       if (event.touches.length !== 1) {
+        this.cancelSortDrag();
         this.clearWeekSwipePreview(false);
         this.clearTaskSwipePreview(false);
       }
@@ -1321,6 +1332,7 @@ export default {
     },
     toggleTaskSort() {
       if (!this.canSortTasks || this.sortPending || this.undoPending || this.quickActionPending) return;
+      this.cancelSortDrag();
       this.closeQuickActions();
       this.sortError = false;
       this.sortingTasks = !this.sortingTasks;
@@ -1329,6 +1341,7 @@ export default {
       if (!this.sortingTasks || this.sortPending || this.undoPending) return;
       event.preventDefault();
       event.stopPropagation();
+      if (this.sortDrag) { this.cancelSortDrag(); return; }
       this.sortingTasks = this.sortError = false;
       this.$nextTick(() => this.$refs.sortTasksToggle?.focus({ preventScroll: true }));
     },
@@ -1336,10 +1349,124 @@ export default {
       const at = this.sortableRows.findIndex(row => row.task === task);
       return at < 0 ? null : this.sortableRows[at + direction];
     },
+    startSortDrag(event, task) {
+      if (!this.sortingTasks || !this.canSortTasks || this.sortPending || this.undoPending || this.sortDrag ||
+          event.isPrimary === false || event.button !== 0) return;
+      const handle = event.currentTarget, row = handle.closest(".phone-task");
+      if (!row || !this.sortableRows.some(item => item.task === task)) return;
+      const rect = row.getBoundingClientRect();
+      this.sortDrag = { pointerId: event.pointerId, task, id: this.activeId, handle, row,
+        x: rect.left + rect.width / 2, startY: event.clientY, y: event.clientY, clientX: event.clientX,
+        started: false, target: null, marker: null, after: false, frame: 0 };
+      try { handle.setPointerCapture(event.pointerId); } catch { this.cancelSortDrag(); }
+    },
+    sortDragBounds() {
+      const dock = this.$refs.dock?.closest(".phone-bottom")?.getBoundingClientRect();
+      return { top: 4, bottom: Math.min(innerHeight - 4, (dock?.top ?? innerHeight) - 4) };
+    },
+    previewSortDrop(drag) {
+      const { top, bottom } = this.sortDragBounds();
+      const list = drag.row.closest(".phone-task-list");
+      let marker = null, target = null, after = false;
+      if (list && drag.clientX >= 0 && drag.clientX <= innerWidth && drag.y >= top && drag.y <= bottom) {
+        const point = document.elementFromPoint(drag.x, drag.y);
+        marker = point?.closest(".phone-task[data-phone-row-index]");
+        if (!marker || !list.contains(marker)) {
+          // In the few pixels between rows, use the nearest actual row,
+          // but never turn a release in the header or blank space into a drop.
+          const bounds = list.getBoundingClientRect();
+          if (drag.y >= bounds.top && drag.y <= bounds.bottom) {
+            let distance = 6;
+            for (const row of list.children) {
+              const rect = row.getBoundingClientRect();
+              const gap = Math.max(rect.top - drag.y, drag.y - rect.bottom, 0);
+              if (gap < distance) { marker = row; distance = gap; }
+            }
+          }
+        }
+        if (marker && marker !== drag.row && list.contains(marker)) {
+          target = this.sortableRows.find(row => row.index === Number(marker.dataset.phoneRowIndex));
+          const rect = marker.getBoundingClientRect();
+          after = drag.y > rect.top + rect.height / 2;
+          const from = this.sortableRows.findIndex(row => row.task === drag.task);
+          const at = this.sortableRows.indexOf(target);
+          const insert = at + Number(after);
+          if (from < 0 || at < 0 || insert - Number(from < insert) === from) target = null;
+        }
+      }
+      if (drag.marker && (drag.marker !== marker || !target)) drag.marker.removeAttribute("data-sort-drop");
+      drag.marker = target ? marker : null;
+      drag.target = target;
+      drag.after = after;
+      if (drag.marker) drag.marker.dataset.sortDrop = after ? "after" : "before";
+    },
+    sortScrollStep(drag) {
+      const { top, bottom } = this.sortDragBounds();
+      const edge = 62;
+      if (drag.y < top + edge) return -Math.min(20, Math.max(0, (top + edge - drag.y) * .32));
+      if (drag.y > bottom - edge) return Math.min(20, Math.max(0, (drag.y - bottom + edge) * .32));
+      return 0;
+    },
+    queueSortScroll(drag) {
+      if (drag.frame || !this.sortScrollStep(drag)) return;
+      drag.frame = requestAnimationFrame(() => {
+        drag.frame = 0;
+        if (this.sortDrag !== drag || !drag.started || drag.id !== this.activeId) return;
+        const delta = this.sortScrollStep(drag);
+        const before = window.scrollY;
+        if (delta) window.scrollBy({ top: delta, behavior: "instant" });
+        this.previewSortDrop(drag);
+        if (delta && Math.abs(window.scrollY - before) > .5) this.queueSortScroll(drag);
+      });
+    },
+    moveSortDrag(event) {
+      const drag = this.sortDrag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      if (!this.sortingTasks || drag.id !== this.activeId || this.sortPending || this.undoPending || !drag.row.isConnected) {
+        this.cancelSortDrag(); return;
+      }
+      drag.y = event.clientY;
+      drag.clientX = event.clientX;
+      if (!drag.started && Math.abs(drag.y - drag.startY) < 8) return;
+      event.preventDefault();
+      drag.started = true;
+      drag.row.dataset.sortDragging = "true";
+      this.previewSortDrop(drag);
+      this.queueSortScroll(drag);
+    },
+    cancelSortDrag(event) {
+      const drag = this.sortDrag;
+      if (!drag || (event?.pointerId != null && drag.pointerId !== event.pointerId)) return;
+      this.sortDrag = null;
+      if (drag.frame) cancelAnimationFrame(drag.frame);
+      drag.marker?.removeAttribute("data-sort-drop");
+      drag.row.removeAttribute("data-sort-dragging");
+      try { if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId); } catch { /* already retired */ }
+      return drag;
+    },
+    finishSortDrag(event) {
+      const drag = this.sortDrag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      if (drag.started) {
+        drag.y = event.clientY;
+        drag.clientX = event.clientX;
+        this.previewSortDrop(drag);
+      }
+      const target = drag.target, after = drag.after;
+      this.cancelSortDrag(event);
+      if (!drag.started || !target || drag.id !== this.activeId) return;
+      event.preventDefault();
+      this.reorderPhoneTask(drag.task, target, after, drag.handle);
+    },
     async movePhoneTask(task, direction, origin) {
-      if (!this.sortingTasks || !this.canSortTasks || this.sortPending || this.undoPending) return;
+      if (this.sortDrag) return;
+      return this.reorderPhoneTask(task, this.sortNeighbor(task, direction), direction > 0, origin, direction);
+    },
+    async reorderPhoneTask(task, target, afterAnchor, origin, direction = 0) {
+      if (!this.sortingTasks || !this.canSortTasks || this.sortPending || this.undoPending || !target) return;
       const id = this.activeId, lists = this.$store.getters.todoLists, source = lists[id];
-      const index = source.indexOf(task), target = this.sortNeighbor(task, direction);
+      const index = source.indexOf(task);
+      target = this.sortableRows.find(row => row.task === target.task);
       const before = taskPosition(source, index);
       if (!before || !target) return;
       this.sortPending = true;
@@ -1347,7 +1474,7 @@ export default {
       try {
         const moved = await toDoListRepository.reorderTask(id, before, {
           sourceSignature: JSON.stringify(source), anchor: JSON.parse(JSON.stringify(target.task)),
-          anchorIndex: target.index, afterAnchor: direction > 0,
+          anchorIndex: target.index, afterAnchor,
         });
         const merged = reuseUnchangedTaskRows(lists[id], moved.list);
         if (lists[id].includes(task) && JSON.stringify(task) === JSON.stringify(moved.list[moved.index])) merged[moved.index] = task;
@@ -1359,7 +1486,10 @@ export default {
         offerTaskUndo(this, "moved", undoBefore, id, id, current[moved.index]);
         await this.$nextTick();
         if (this.activeId === id && this.sortingTasks && (document.activeElement === origin || document.activeElement === document.body)) {
-          this.$el.querySelector(`[data-sort-index="${moved.index}"][data-sort-direction="${direction}"]`)?.focus({ preventScroll: true });
+          const handle = origin?.classList?.contains("phone-sort-handle");
+          const selector = handle ? `[data-sort-handle-index="${moved.index}"]` :
+            `[data-sort-index="${moved.index}"][data-sort-direction="${direction}"]`;
+          this.$el.querySelector(selector)?.focus({ preventScroll: true });
         }
       } catch { if (this.activeId === id) this.sortError = true; } finally { this.sortPending = false; }
     },
