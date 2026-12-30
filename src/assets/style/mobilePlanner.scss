@@ -63,11 +63,7 @@
   #app-container .phone-planner[data-phone-view="week"] .phone-brand {
     font-size: .75rem; gap: 3px; padding-inline: 0; letter-spacing: 0;
   }
-  @media (min-width: 420px) {
-    #app-container .phone-planner[data-phone-view="week"] .phone-brand {
-      font-size: .875rem; gap: 7px; padding-inline: 4px; letter-spacing: .01em;
-    }
-  }
+
   .phone-planner .phone-icon {
     width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center;
     background: var(--phone-card); color: var(--phone-ink); border-radius: 13px; font-size: 18px;
