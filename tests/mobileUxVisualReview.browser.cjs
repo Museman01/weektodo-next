@@ -27,6 +27,13 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
   console.log("UX_SUBTASK_COMPLETION",JSON.stringify(result));
   assert.match(result.finalOrder.at(-1),/Alpha first/);assert.ok(motion==="reduce"?result.middle===0:result.middle>=3,JSON.stringify(result));
   const undoText=await modal.locator(".task-undo-notice").allTextContents();await first.locator(".task-subtask-hit").tap();await page.waitForTimeout(300);const final=await modal.locator(".sub-task .task-subtask-label > span").allTextContents();console.log("UX_SUBTASK_COMPLETION_UNDO",JSON.stringify({motion,undoText,manuallyReopenedOrder:final,checked:await modal.locator(".task-subtask-row.checked").count()}));
+  if(motion==="reduce"){
+   for(const label of ["Bravo second","Charlie third","Delta fourth","Alpha first"]){await modal.locator(".sub-task").filter({hasText:label}).locator(".task-subtask-hit").tap();await page.waitForTimeout(120);}
+   assert.ok(await modal.locator("#todo-header").isChecked());
+   const notice=modal.locator(".task-undo-notice");await notice.locator(".task-undo-apply").waitFor();
+   await notice.locator(".task-undo-apply").tap();await notice.getByText("Undone",{exact:true}).waitFor();
+   console.log("UX_LAST_CHILD_UNDO",JSON.stringify({parentChecked:await modal.locator("#todo-header").isChecked(),childrenChecked:await modal.locator(".task-subtask-row.checked").count(),order:await modal.locator(".sub-task .task-subtask-label > span").allTextContents()}));
+  }
   await ctx.close();
  }
  }finally{await browser.close()}
