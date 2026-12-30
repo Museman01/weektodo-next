@@ -121,11 +121,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     for(const [key,value] of Object.entries({height,offsetTop,scale:1}))Object.defineProperty(vv,key,{configurable:true,value});
     vv.dispatchEvent(new Event("resize"));
   },{height,offsetTop});
-  const visibleFocus=async()=>page.waitForFunction(()=>{
-    const body=document.querySelector("#toDoModal .modal-body"),field=document.activeElement;
-    const a=body.getBoundingClientRect(),b=field.getBoundingClientRect();
-    return body.contains(field)&&b.top>=a.top-1&&b.bottom<=a.bottom+1;
-  });
+  const visibleFocus=async()=>{
+    try {await page.waitForFunction(()=>{
+      const body=document.querySelector("#toDoModal .modal-body"),field=document.activeElement;
+      const a=body.getBoundingClientRect(),b=field.getBoundingClientRect();
+      return body.contains(field)&&b.top>=a.top-1&&b.bottom<=a.bottom+1;
+    },null,{timeout:5000});}
+    catch(error){console.log("Schedule focus diagnostic",await page.evaluate(()=>{
+      const body=document.querySelector("#toDoModal .modal-body"),field=document.activeElement,
+        r=field.getBoundingClientRect(),a=body.getBoundingClientRect();
+      return {field:field.outerHTML.slice(0,250),fieldTop:r.top,fieldBottom:r.bottom,bodyTop:a.top,bodyBottom:a.bottom,scroll:body.scrollTop,scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};
+    }));throw error;}
+  };
   await modal.locator(".task-title-display").click();
   await modal.locator("#task-title-field").fill(taskName);
   await viewport(252,38);await visibleFocus();

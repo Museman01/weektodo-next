@@ -131,7 +131,7 @@
               :options="destinationChoices" :disabled="movingTask" :leading-icon="narrowTask ? (showingCalendar ? 'bi-calendar3' : 'bi-list-task') : ''"
               @update:model-value="chooseTaskDestination" />
             <planner-calendar v-if="showingCalendar" id="task-date-popup" :key="editorRevision" v-model="pickedDate"
-              :week-starts-on="weekStartOnMonday" />
+              :week-starts-on="weekStartOnMonday" @open-change="queueTaskFieldVisibility" />
           </div>
               <time-picker :key="'task-time-' + editorRevision" id="task-time-field" :time="todo.time" :compact="narrowTask"
                 @time-selected="changeTime" />
@@ -1751,7 +1751,7 @@ export default {
     min-width: 44px; min-height: 44px; border-radius: 100%; background: transparent; color: inherit;
   }
   #toDoModal .modal-body {
-    flex: 1 1 0; max-height: none; overflow-y: auto; min-height: 0; overscroll-behavior: contain;
+    flex: 1 1 0; max-height: none; overflow-y: auto; min-height: 0; overscroll-behavior: contain; overflow-anchor: none;
     padding: 6px clamp(14px, 4vw, 34px) max(18px, env(safe-area-inset-bottom)); margin: 0;
   }
   #toDoModal .task-edit-row { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; align-items: start; }
