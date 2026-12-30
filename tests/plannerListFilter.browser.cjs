@@ -181,6 +181,30 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await mobile.getByRole("button",{name:"All lists",exact:true}).press("Enter");
   await page.waitForFunction(el=>document.activeElement===el,await card.elementHandle());
   assert.ok(Math.abs((await card.boundingBox()).y-offset)<=2);
+  // Keep the original list-index reading position even when the user
+  // temporarily consults Today before returning to the same list.
+  const dockOffset=(await card.boundingBox()).y,dockY=await page.evaluate(()=>scrollY);
+  await card.tap();await heading.getByText("Navigation list 7",{exact:true}).waitFor();
+  if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+  await tabs.nth(0).tap();await mobile.locator(".phone-tasks").waitFor();
+  if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+  await tabs.nth(2).tap();await heading.getByText("Navigation list 7",{exact:true}).waitFor();
+  await mobile.getByRole("button",{name:"All lists",exact:true}).tap();
+  await page.waitForFunction(el=>document.activeElement===el,await card.elementHandle());
+  const dockReturnOffset=(await card.boundingBox()).y,dockReturnY=await page.evaluate(()=>scrollY);
+  console.log("List index dock return visual anchor",JSON.stringify({dockOffset,dockY,dockReturnOffset,dockReturnY}));
+  assert.ok(dockReturnY>200&&Math.abs(dockReturnOffset-dockOffset)<=2);
+  assert.equal(await toggle.getAttribute("aria-expanded"),"false");
+  // A filtered index's query still clears when leaving the Lists tab.
+  await field.fill("Navigation list 7");await card.tap();
+  await heading.getByText("Navigation list 7",{exact:true}).waitFor();
+  if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+  await tabs.nth(0).tap();await mobile.locator(".phone-tasks").waitFor();
+  if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+  await tabs.nth(2).tap();await heading.getByText("Navigation list 7",{exact:true}).waitFor();
+  await mobile.getByRole("button",{name:"All lists",exact:true}).tap();
+  await field.waitFor();assert.equal(await field.inputValue(),"");
+  await page.waitForFunction(el=>document.activeElement===el,await card.elementHandle());
   assert.deepEqual(errors,[]);
   console.log("320px list navigation preserves filtered card focus, scroll offset and compact dock; keyboard return works.");
   console.log("320px mobile list-name filter, threshold, Unicode, exact live counts, long name wrapping, keyboard opening and focus, query clear, navigation and preserved ordering passed.");
