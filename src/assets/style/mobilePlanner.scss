@@ -209,13 +209,18 @@
     flex: 0 0 32px; height: 32px; display: grid; place-items: center; font-size: 18px;
     color: var(--phone-tint-text); background: var(--phone-tint); border-radius: 10px;
   }
-  .phone-list-card > span:nth-child(2) { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-  .phone-list-card strong, .phone-list-card small { display: block; }
-  .phone-list-card small { color: var(--phone-muted); margin-top: 0; font-size: 12px; }
+  .phone-list-name { min-width: 0; flex: 1; overflow-wrap: anywhere; position: relative; }
+  .phone-list-name strong { display: block; font-size: 16px; line-height: 1.35; }
+  .phone-list-count {
+    flex: 0 0 auto; min-width: 24px; text-align: end; color: var(--phone-muted);
+    font-size: 14px; font-weight: 550; font-variant-numeric: tabular-nums;
+  }
+  .phone-list-count .bi-check2 { color: var(--phone-accent); font-size: 17px; }
+  .phone-list-card .phone-list-chevron { margin-inline: 0 7px; }
   .phone-planner .phone-reorder-lists { min-height: 44px; color: var(--phone-accent); background: transparent; border: 1px solid var(--phone-line); border-radius: 14px; justify-self: end; padding: 0 12px; }
   .phone-planner .phone-new-list {
-    min-height: 44px; background: transparent; color: var(--phone-accent);
-    border: 1px dashed var(--phone-line); border-radius: 18px; font-weight: 620;
+    min-height: 48px; background: transparent; color: var(--phone-accent); display: flex; align-items: center;
+    gap: 8px; padding: 4px 8px; border: 1px dashed var(--phone-line); border-radius: 18px; font-weight: 620; text-align: start;
   }
 
   .phone-bottom {
@@ -472,6 +477,6 @@
     .phone-list-card strong { font-weight: 550; }
     .phone-list-filter { margin-bottom: 6px; }
     .phone-reorder-lists, .phone-new-list { border: 0; background: transparent; }
-    .phone-new-list { margin-top: 7px; text-align: start; padding-inline: 12px; }
+    .phone-new-list { margin-top: 7px; padding-inline: 8px; }
   }
 }

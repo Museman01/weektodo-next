@@ -22,6 +22,42 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await mobile.locator(".phone-section-title .bi-arrow-left").click();
   }
   const initial=await cards.allTextContents();await field.waitFor();assert.deepEqual(initial.slice(-names.length),names);
+  // To Do-style list rows: a readable name, a trailing count of pending
+  // tasks and a done icon; the complete/total wording remains accessible.
+  const listCard=name=>mobile.locator(".phone-list-card").filter({has:page.getByText(name,{exact:true})});
+  const quick=page.locator(".quick-add");
+  const addTask=async text=>{
+    await mobile.locator(".phone-add").tap();await quick.locator("#quick-add-title").fill(text);
+    await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});
+    await mobile.getByText(text,{exact:true}).waitFor();
+  };
+  await listCard("Home").tap();
+  await addTask("Home pending");await addTask("Home done");
+  await mobile.locator(".phone-task").filter({hasText:"Home done"}).locator(".phone-check").tap();
+  await mobile.locator(".phone-section-title .bi-arrow-left").tap();
+  await page.waitForFunction(()=>[...document.querySelectorAll(".phone-list-card")].find(el=>el.querySelector("strong").textContent==="Home")?.querySelector(".phone-list-count").textContent.trim()==="1");
+  assert.ok(await listCard("Home").getByText("1 of 2 complete",{exact:true}).count());
+  await listCard("Café").tap();await addTask("Cafe done");
+  await mobile.locator(".phone-task").filter({hasText:"Cafe done"}).locator(".phone-check").tap();
+  await mobile.locator(".phone-section-title .bi-arrow-left").tap();
+  await listCard("Café").locator(".phone-list-count .bi-check2").waitFor();
+  assert.ok(await listCard("Café").getByText("1 of 1 complete",{exact:true}).count());
+  assert.equal((await listCard("Garden").locator(".phone-list-count").innerText()).trim(),"");
+  for(const viewport of [{width:320,height:840},{width:390,height:840},{width:667,height:375}]){
+    await page.setViewportSize(viewport);
+    const check=await mobile.locator(".phone-list-index").evaluate(el=>{
+      const list=[...el.querySelectorAll(".phone-list-card")],newList=el.querySelector(".phone-new-list");
+      const x=n=>n.getBoundingClientRect().left, iconX=x(list[0].querySelector(".phone-list-icon"));
+      return {width:el.clientWidth,scroll:el.scrollWidth,rows:list.every(n=>{
+        const r=n.getBoundingClientRect(),title=n.querySelector("strong"),b=title.getBoundingClientRect(),c=n.querySelector(".phone-list-count").getBoundingClientRect();
+        return r.height>=44&&parseFloat(getComputedStyle(title).fontSize)>=16&&b.right<=c.left+1&&Math.abs(x(n.querySelector(".phone-list-icon"))-iconX)<=1;
+      }),plusAligned:Math.abs(x(newList.querySelector(".phone-list-icon"))-iconX)<=2};
+    });
+    assert.ok(check.rows&&check.plusAligned&&check.scroll<=check.width+1,JSON.stringify(check));
+  }
+  await page.setViewportSize({width:320,height:840});
+  console.log("320/390 portrait and landscape list rows: pending count, all-done icon, accessible progress, long titles and aligned new-list action passed.");
+
   await field.fill("research 北部");
   assert.deepEqual(await cards.allTextContents(),[names[0],longName]);
   assert.equal(await mobile.locator(".phone-list-filter-count").textContent(),`2 of ${initial.length} lists`);
