@@ -55,7 +55,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await sortNames.count(),0);
   const shortHeader=await mobile.locator(".phone-section-title").evaluate(el=>{
    const name=el.querySelector(".phone-section-name").getBoundingClientRect(),tools=el.querySelector(".phone-section-tools").getBoundingClientRect();
-   return {sameRow:Math.abs(name.top+name.height/2-tools.top-tools.height/2)<=2,head:el.getBoundingClientRect().height,tools:tools.width};
+   const title=el.querySelector("h2"),range=document.createRange();range.selectNodeContents(title);
+   return {sameRow:Math.abs(name.top+name.height/2-tools.top-tools.height/2)<=2,head:el.getBoundingClientRect().height,tools:tools.width,
+    headWidth:el.clientWidth,nameWidth:name.width,nameBasis:getComputedStyle(el.querySelector(".phone-section-name")).flexBasis,
+    titleFont:getComputedStyle(title).fontSize,textWidth:range.getBoundingClientRect().width};
   });
   console.log("Short list header",JSON.stringify(shortHeader));
   assert.ok(shortHeader.sameRow&&shortHeader.head<=50,JSON.stringify(shortHeader));
