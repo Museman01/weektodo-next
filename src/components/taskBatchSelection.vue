@@ -9,10 +9,12 @@
         <button type="button" class="batch-button" :aria-disabled="!indexes.length || pending ? 'true' : undefined" @click="clearSelection">{{ $t("batch.clear") }}</button>
       </div>
       <planner-date-field :id="'batch-date-' + id" ref="dateInput" v-model="date"
-        :label="$t('batch.destination')" :disabled="pending" />
+        :label="$t('batch.destination')" :disabled="pending"
+        :invalid="sameDate" :described-by="sameDate ? 'batch-same-date-' + id : undefined" />
       <button type="button" class="batch-button" :disabled="pending" @click="pickNextMonday">{{ $t("batch.nextMonday") }}</button>
       <button type="submit" class="batch-button" :disabled="pending || !indexes.length || !validDate">{{ $t("batch.move") }}</button>
       <button type="button" class="batch-button" :disabled="pending" @click="cancel">{{ $t("batch.cancel") }}</button>
+      <p v-if="sameDate" :id="'batch-same-date-' + id" class="batch-date-error" role="status">{{ $t("batch.sameDate") }}</p>
       <p v-if="error" role="alert">{{ $t("batch.failed") }}</p>
     </form>
   </div>
@@ -47,8 +49,9 @@ export default {
       return indexes;
     },
     canSelectPending() { return this.tasks.some(task => this.eligible(task) && !task.checked && !this.isSelected(task)); },
+    sameDate() { return !!this.date && this.date.replaceAll("-", "") === this.id; },
     validDate() {
-      return moment(this.date, "YYYY-MM-DD", true).isValid() && this.date.replaceAll("-", "") !== this.id;
+      return moment(this.date, "YYYY-MM-DD", true).isValid() && !this.sameDate;
     },
   },
   watch: {
@@ -230,6 +233,7 @@ export default {
 .batch-selection-tools [role="status"] { font-weight: 600; }
 .batch-button[aria-disabled="true"] { opacity: .52; cursor: default; }
 .batch-form p { margin: 0; width: 100%; }
+.batch-date-error { color: var(--bs-danger-text-emphasis, #b34848); font-size: 13px; line-height: 1.4; }
 .batch-button, input {
   border: 1px solid var(--week-line, #8796a3); border-radius: 8px;
   background: transparent; color: inherit; padding: 3px 8px; min-height: 32px;

@@ -5,6 +5,7 @@
     "selectPending": "全选未完成",
     "clear": "清除选择",
     "count": "已选 {count} 项",
+    "sameDate": "请选择与原任务日期不同的日期。",
     "destination": "新日期",
     "move": "改期",
     "cancel": "取消",
