@@ -56,6 +56,67 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.ok(await saved.getByRole("checkbox",{name:"Thursday",exact:true}).isChecked());
   assert.ok(await saved.getByRole("checkbox",{name:"Monday",exact:true}).isDisabled());
   assert.ok(!(await saved.getByRole("checkbox",{name:"Monday",exact:true}).isChecked()));
+  await saved.locator(".task-extra-heading button").click();await saved.waitFor({state:"hidden"});
+  // A real recurring task with several properties should still read like a
+  // task, not a cluster of competing badges. Use actual editors, not DOM mocks.
+  const title="整理本周会议纪要并核对各项任务进度"+"UnbrokenTitle".repeat(5);
+  await modal.locator(".task-title-display").click();
+  await modal.locator("#task-title-field").fill(title);await modal.locator("#task-title-field").press("Enter");
+  await modal.locator(".task-note-summary").click();
+  const note=modal.locator("#task-note-field");
+  await note.fill("周五核对数据");await note.press("Control+Enter");await note.waitFor({state:"hidden"});
+  await modal.locator(".task-add-subtask").click();
+  const child=modal.locator("#new-sub-task");
+  await child.fill("First step");await child.press("Enter");
+  await child.fill("Second step");await child.press("Enter");
+  await modal.locator(".new-sub-task").getByRole("button",{name:"Done",exact:true}).click();
+  await modal.locator(".sub-task").filter({hasText:"First step"}).locator("input").first().check();
+  await modal.locator(".task-schedule-summary button").click();
+  await modal.locator("#task-time-field").click();
+  const time=modal.locator("#task-time-field-chooser input");
+  await time.fill("09:30");await time.press("Enter");
+  await modal.locator("#task-time-field-chooser").waitFor({state:"hidden"});
+  await modal.locator(".task-alarm-button").click();
+  await modal.locator("#btnTaskOptionMenu").click();
+  await modal.getByRole("menuitem",{name:"Color",exact:true}).click();
+  await modal.locator(".task-palette").getByRole("button",{name:"#06b6d4",exact:true}).click();
+  await modal.locator(".task-extra-panel").waitFor({state:"hidden"});
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  const row=mobile.locator(".phone-task").filter({hasText:title}),
+    detail=row.locator(".phone-task-detail"),meta=row.locator(".task-card-meta");
+  await row.waitFor();
+  assert.ok(await meta.locator(".task-card-color").isVisible());
+  assert.equal(await meta.locator(".task-card-meta-part").count(),5);
+  assert.match(await detail.getAttribute("aria-description"),/Time: 09:30.*1 of 2 subtasks complete.*Reminder set.*Recurring task.*Has notes/);
+  for(const viewport of [{width:320,height:800},{width:390,height:840},{width:667,height:375}]){
+    await page.setViewportSize(viewport);
+    const layout=await row.evaluate(el=>{
+      const r=el.getBoundingClientRect(),check=el.querySelector(".phone-check").getBoundingClientRect(),
+        detail=el.querySelector(".phone-task-detail"),b=detail.getBoundingClientRect(),heading=detail.querySelector(".task-title-ink"),
+        title=heading.getBoundingClientRect(),meta=el.querySelector(".task-card-meta"),m=meta.getBoundingClientRect(),
+        end=el.querySelector(".phone-task-chevron").getBoundingClientRect();
+      return {rowRight:r.right,viewport:innerWidth,checkWidth:check.width,checkRight:check.right,detailLeft:b.left,detailRight:b.right,
+        detailHeight:b.height,titleBottom:title.bottom,metaTop:m.top,metaSize:parseFloat(getComputedStyle(meta).fontSize),
+        titleSize:parseFloat(getComputedStyle(heading).fontSize),endLeft:end.left,overflow:detail.scrollWidth-detail.clientWidth,
+        partsFit:[...meta.children].every(part=>{const p=part.getBoundingClientRect();return p.left>=b.left-1&&p.right<=b.right+1&&p.bottom<=m.bottom+1})};
+    });
+    assert.ok(layout.rowRight<=layout.viewport+1&&layout.checkWidth>=44&&layout.detailHeight>=44&&layout.checkRight<=layout.detailLeft&&
+      layout.detailRight<=layout.endLeft+1&&layout.metaTop>=layout.titleBottom-1&&layout.titleSize===16&&layout.metaSize===12&&
+      layout.overflow<=1&&layout.partsFit,JSON.stringify(layout));
+  }
+  await page.setViewportSize({width:320,height:800});
+  await row.locator(".phone-check input").check();
+  await mobile.locator(".phone-completed .phone-task").filter({hasText:title}).waitFor();
+  assert.equal(await row.locator(".task-title-ink--done").count(),1);
+  assert.equal(await row.locator(".task-card-meta-part").count(),5);
+  await row.locator(".phone-check input").click();
+  await mobile.locator(".phone-tasks > .phone-task-list .phone-task").filter({hasText:title}).waitFor();
+  await detail.click();await modal.waitFor({state:"visible"});
+  await modal.locator(".task-note-summary").click();await note.fill("   ");await note.press("Control+Enter");
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  assert.equal(await row.locator(".task-card-meta-part .bi-card-text").count(),0);
+  assert.equal(await row.locator(".task-card-meta-part .bi-arrow-repeat").count(),1);
+  console.log("320/390/667 recurring row: long Chinese and unbroken title, 16px/12px hierarchy, clock, steps, alarm, note, repeat, color, completion and note removal verified.");
   assert.deepEqual(errors,[]);
   console.log("Mobile recurring weekdays keyboard selection, 44px targets, invalid rules disabled and persisted custom schedule verified.");
   await context.close();

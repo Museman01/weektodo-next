@@ -552,6 +552,8 @@
     "time": "时间",
     "subtaskProgress": "已完成 {completed}/{total} 个子任务",
     "reminder": "已设置提醒",
+    "recurring": "重复任务",
+    "hasNote": "包含备注",
     "delete": "删除「{task}」"
   },
   "quickCapture": {

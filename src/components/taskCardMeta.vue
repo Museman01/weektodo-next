@@ -1,5 +1,5 @@
 <template>
-  <span v-if="meta.time || meta.total || alarmVisible || (showColor && meta.color)" class="task-card-meta">
+  <span v-if="meta.time || meta.total || alarmVisible || (showColor && meta.color) || (showContext && (meta.hasNote || meta.recurring))" class="task-card-meta">
     <span v-if="showColor && meta.color" class="task-card-color" :style="{ backgroundColor: meta.color }" aria-hidden="true"></span>
     <span v-if="meta.time" class="task-card-meta-part">
       <i class="bi-clock" aria-hidden="true"></i>
@@ -14,6 +14,14 @@
       <i class="bi-bell" aria-hidden="true"></i>
       <span class="visually-hidden">{{ $t('taskCard.reminder') }}</span>
     </span>
+    <span v-if="showContext && meta.recurring" class="task-card-meta-part" :title="$t('taskCard.recurring')">
+      <i class="bi-arrow-repeat" aria-hidden="true"></i>
+      <span class="visually-hidden">{{ $t('taskCard.recurring') }}</span>
+    </span>
+    <span v-if="showContext && meta.hasNote" class="task-card-meta-part" :title="$t('taskCard.hasNote')">
+      <i class="bi-card-text" aria-hidden="true"></i>
+      <span class="visually-hidden">{{ $t('taskCard.hasNote') }}</span>
+    </span>
   </span>
 </template>
 
@@ -21,7 +29,7 @@
 import { taskCardPresentation } from "../helpers/taskCardPresentation.mjs";
 
 export default {
-  props: { task: { type: Object, required: true }, showAlarm: Boolean, showColor: Boolean },
+  props: { task: { type: Object, required: true }, showAlarm: Boolean, showColor: Boolean, showContext: Boolean },
   computed: {
     meta() { return taskCardPresentation(this.task); },
     alarmVisible() { return this.showAlarm && this.meta.alarm; },
