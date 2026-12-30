@@ -37,6 +37,7 @@
       <footer class="planner-date-footer">
         <button v-if="inline && selectedKey" type="button" @click="choose(null)">{{ $t("ui.clear") }}</button>
         <button type="button" :disabled="!allowed(now())" @click="choose(now())">{{ $t("ui.today") }}</button>
+        <button type="button" :disabled="!allowed(tomorrow())" @click="choose(tomorrow())">{{ $t("ui.tomorrow") }}</button>
       </footer>
     </div>
     </Transition>
@@ -165,6 +166,7 @@ export default {
     },
     retireMenu(menu) { menu.inert = true; menu.setAttribute("aria-hidden", "true"); },
     now() { return new Date(); },
+    tomorrow() { return plusDay(this.now(), 1); },
     allowed(date) {
       if (!date || !this.minDate) return true;
       return dayAt(date.getFullYear(),date.getMonth(),date.getDate()) >= dayAt(this.minDate.getFullYear(),this.minDate.getMonth(),this.minDate.getDate());

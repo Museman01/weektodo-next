@@ -96,8 +96,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await page.waitForFunction(()=>document.activeElement?.classList.contains("planner-date-trigger"));
     await picker.click();
     await page.waitForFunction(()=>document.activeElement?.dataset.day==="2027-2-15");
-    await page.keyboard.press("Escape");
-    await popover.waitFor({state:"hidden"});
+    // A single footer tap goes to the next local day regardless of the
+    // displayed month/year. December 31 rolls over to January 1.
+    const tomorrowButton=popover.locator(".planner-date-footer").getByRole("button",{name:"Tomorrow",exact:true});
+    const target=await tomorrowButton.boundingBox();assert.ok(target.height>=44&&target.width>=44&&target.x>=0&&target.x+target.width<=321,JSON.stringify(target));
+    await tomorrowButton.tap();await popover.waitFor({state:"hidden"});
+    assert.equal(await active.getAttribute("data-week-day"),"20270101");
+    await page.waitForFunction(()=>document.activeElement?.classList.contains("planner-date-trigger"));
     await active.focus();
     await page.keyboard.press("End");
     const last=await grid.locator("button").last().getAttribute("data-week-day");
@@ -154,6 +159,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     assert.equal(await active.getAttribute("data-week-day"),"20261231");
     await page.waitForFunction(()=>document.activeElement?.dataset.weekDay==="20261231");
     await mobile.getByText("JumpedDateTask",{exact:true}).waitFor({state:"detached"});
+    // The same Tomorrow shortcut is available during task creation, without
+    // losing the title or requiring month navigation.
+    await mobile.locator(".phone-add").tap();
+    await quick.locator("#quick-add-title").fill("Tomorrow shortcut capture");
+    await quick.locator(".quick-add-chip").first().locator("button").first().tap();
+    const addCalendar=quick.locator("#quick-add-date-editor");await addCalendar.waitFor({state:"visible"});
+    await addCalendar.getByRole("button",{name:"Tomorrow",exact:true}).tap();
+    await addCalendar.waitFor({state:"hidden"});
+    assert.equal(await quick.locator("#quick-add-title").inputValue(),"Tomorrow shortcut capture");
+    await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});
+    assert.equal(await mobile.getByText("Tomorrow shortcut capture",{exact:true}).count(),0);
+    await grid.locator('[data-week-day="20270101"]').tap();
+    await mobile.getByText("Tomorrow shortcut capture",{exact:true}).waitFor();
+    await week.locator(".phone-week-today").tap();await selectedDate("20261231");
+    console.log("Tomorrow shortcut crosses year from another month and saves the task in the correct day without touching title.");
     // Switch language without reload. Cached labels must follow the new locale.
     await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).tap();
     const settings=page.locator("#configModal");

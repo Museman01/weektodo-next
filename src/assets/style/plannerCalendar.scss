@@ -65,8 +65,12 @@
   background: var(--cal-accent); color: var(--cal-on-accent); font-weight: 650;
 }
 #app-container .planner-date button:disabled { opacity: .42; cursor: default; }
-.planner-date-footer { padding-top: 4px; display: flex; justify-content: flex-end; }
+.planner-date-footer { padding-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 #app-container .planner-date-footer button { padding: 4px 10px; min-height: 34px; border-radius: 999px; color: var(--cal-accent); font-size: 13px; }
+
+@media (pointer: coarse) and (min-height: 451px) {
+  #app-container .planner-date-footer button { min-width: 44px; min-height: 44px; }
+}
 
 /* Keep the footer reachable in a short touch viewport. */
 @media (max-height: 450px) and (pointer: coarse) {
