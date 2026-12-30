@@ -79,8 +79,37 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await row.count(),1);await row.click();await modal.waitFor({state:"visible"});
   await modal.getByText("Keep this child",{exact:true}).waitFor();
   await modal.getByText("Pending child travels with task",{exact:true}).waitFor();
+  // The phone detail shares the list-first visual language: circular
+  // completion controls, aligned icon columns, section count, and touch hits.
+  const stepCount=modal.locator(".task-subtasks-progress");
+  assert.equal(await stepCount.innerText(),"0/2");
+  for(const viewport of [{width:320,height:800},{width:390,height:840},{width:667,height:375}]){
+    await page.setViewportSize(viewport);
+    await modal.locator(".task-title-display").waitFor();
+    const layout=await modal.evaluate(el=>{
+      const box=s=>el.querySelector(s).getBoundingClientRect(),style=s=>getComputedStyle(el.querySelector(s)),
+        center=s=>{const r=box(s);return r.left+r.width/2};
+      return {title:parseFloat(style(".task-title-display").fontSize),
+        parentRadius:style("#todo-header").borderRadius,childRadius:style(".task-subtask-check").borderRadius,
+        parent:box(".task-completion"),child:box(".task-subtask-hit"),
+        schedule:box(".task-schedule-summary button"),notes:box(".task-note-summary"),
+        icons:[center("#todo-header"),center(".task-subtask-check"),center(".task-schedule-summary .bi-calendar3"),center(".task-note-summary .bi-journal-text")],
+        width:el.querySelector(".modal-body").clientWidth,scroll:el.querySelector(".modal-body").scrollWidth};
+    });
+    assert.ok(layout.title>=21&&layout.parentRadius==="50%"&&layout.childRadius==="50%"&&layout.parent.width>=44&&layout.parent.height>=44&&layout.child.width>=44&&layout.child.height>=44&&layout.schedule.height>=44&&layout.notes.height>=44&&layout.scroll<=layout.width+1,JSON.stringify(layout));
+    assert.ok(Math.max(...layout.icons)-Math.min(...layout.icons)<=2,JSON.stringify(layout.icons));
+  }
+  await page.setViewportSize({width:320,height:800});
+  const child=modal.locator(".task-subtask-row").filter({hasText:"Keep this child"});
+  await child.locator(".task-subtask-hit").tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="1/2",await stepCount.elementHandle());
+  await child.locator(".task-subtask-hit").tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="0/2",await stepCount.elementHandle());
   // Common rescheduling is now one tap after expanding Schedule.
   await openSchedule();
+  assert.ok(await picker.locator(".planner-select-leading").isVisible());
+  assert.equal(await picker.locator(".planner-select-leading").getAttribute("aria-hidden"),"true");
+  console.log("320/390 portrait and 667x375 landscape detail: aligned round checkboxes, 44px hits, live step count and destination icon passed.");
   const presets=modal.locator(".task-quick-dates");
   const today=presets.getByRole("button",{name:"Move to today"}),tomorrow=presets.getByRole("button",{name:"Move to tomorrow"});
   assert.equal(await today.getAttribute("aria-disabled"),"true");
