@@ -45,11 +45,45 @@ async function imeKeys(field,enter="Enter"){
     await today.locator(".new-todo-input").fill("Menu keyboard test");await today.locator(".new-todo-input").press("Enter");
     rows=today.locator(".inline-todo-item").filter({hasText:"Menu keyboard test"});origin=rows.first().locator(".inline-task-details");
    }
+   if(mobile){
+    // The first visible frame can be interactive before Bootstrap's shown
+    // callback. Preserve this already-focused title draft through opening.
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.waitForFunction(()=>matchMedia("(prefers-reduced-motion: no-preference)").matches);
+    await page.evaluate(()=>{
+      const dialog=document.getElementById("toDoModal");window.menuEntryShown=false;window.menuEntryTapped=false;
+      dialog.addEventListener("show.bs.modal",()=>{
+        const act=()=>{
+          const title=dialog.querySelector(".task-title-display");
+          if(!title?.getClientRects().length||!dialog.classList.contains("show")){
+            requestAnimationFrame(act);return;
+          }
+          title.focus();title.click();window.menuEntryTapped=true;
+          const type=()=>{
+            const field=dialog.querySelector("#task-title-field");
+            if(!field){requestAnimationFrame(type);return;}
+            field.value="Draft during opening";
+            field.dispatchEvent(new Event("input",{bubbles:true}));
+          };
+          requestAnimationFrame(type);
+        };
+        requestAnimationFrame(act);
+      },{once:true});
+      dialog.addEventListener("shown.bs.modal",()=>{requestAnimationFrame(()=>{window.menuEntryShown=true;});},{once:true});
+    });
+   }
    await origin.focus();await page.keyboard.press("Enter");
    const modal=page.locator("#toDoModal"),trigger=modal.locator("#btnTaskOptionMenu"),menu=modal.getByRole("menu"),items=menu.getByRole("menuitem");
    await modal.waitFor({state:"visible"});
    if(mobile){
     const titleButton=modal.locator(".task-title-display"),titleField=modal.locator("#task-title-field");
+    await page.waitForFunction(()=>window.menuEntryShown&&window.menuEntryTapped);
+    await focused(titleField);
+    assert.equal(await titleField.inputValue(),"Draft during opening");
+    await titleField.press("Escape");await focused(titleButton);assert.equal(await titleButton.innerText(),"Menu keyboard test");
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await page.waitForFunction(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+    console.log("Title opened during the first visible frame keeps focus and its draft through completion of the modal animation.");
     await titleButton.focus();await page.keyboard.press("Enter");await focused(titleField);
     await titleField.fill("Discarded title draft");await imeKeys(titleField);await titleField.press("Escape");
     await focused(titleButton);assert.equal(await titleButton.innerText(),"Menu keyboard test");
