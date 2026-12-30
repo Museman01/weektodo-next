@@ -65,7 +65,7 @@
 
 <script>
 import { nextTick, markRaw } from "vue";
-import { makeSearchIndexIncremental, readStoredTaskLists, rankWorkspace, filterWorkspaceRanked, workspaceSearchPage, searchContextLabels, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
+import { makeSearchIndexIncremental, readStoredTaskLists, createWorkspaceRanker, filterWorkspaceRanked, workspaceSearchPage, searchContextLabels, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
 import { withDb } from "../repositories/withDb.js";
 import { captureViewport } from "../helpers/captureViewport.mjs";
 
@@ -73,13 +73,13 @@ export default {
   name: "globalSearch",
   props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" }, scope: { type: Object, default: null } },
   emits: ["close", "navigate"],
-  data: () => ({ composing: false, query: "", filter: "all", scoped: false, page: 0, index: [], active: 0, generation: 0, failed: false, loading: false, viewportLimited: false, viewportCompact: false, viewportTiny: false }),
+  data: () => ({ ranker: markRaw(createWorkspaceRanker()), composing: false, query: "", filter: "all", scoped: false, page: 0, index: [], active: 0, generation: 0, failed: false, loading: false, viewportLimited: false, viewportCompact: false, viewportTiny: false }),
   computed: {
     hasScope() { return this.mobile && !!this.scope?.id; },
     scopeId() { return this.hasScope && this.scoped ? this.scope.id : null; },
     filters() { return (this.scopeId ? ["all","pending","completed"] : ["all","pending","completed","lists"])
       .map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
-    rankedAll() { return rankWorkspace(this.index, this.query, "all", this.scopeId); },
+    rankedAll() { return this.ranker.rank(this.index, this.query, this.scopeId); },
     ranked() { return filterWorkspaceRanked(this.rankedAll, this.filter); },
     matches() { return workspaceSearchPage(this.ranked, this.page); },
     results() { return this.matches.results; },
@@ -106,7 +106,7 @@ export default {
     },
   },
   mounted() { this.syncDialog(); },
-  beforeUnmount() { this.generation++; this.stopViewportTracking(); },
+  beforeUnmount() { this.generation++; this.ranker.clear(); this.stopViewportTracking(); },
   methods: {
     clearSearchViewport() {
       const style = this.$refs.dialog?.style;
@@ -157,6 +157,7 @@ export default {
     async syncDialog() {
       const dialog = this.$refs.dialog;
       const generation = ++this.generation;
+      this.ranker.clear();
       if (!this.visible) {
         this.stopViewportTracking();
         if (dialog.open) dialog.close();
