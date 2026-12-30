@@ -65,7 +65,7 @@
 
 <script>
 import { nextTick, markRaw } from "vue";
-import { makeSearchIndex, readStoredTaskLists, rankWorkspace, workspaceSearchPage, searchContextLabels, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
+import { makeSearchIndexIncremental, readStoredTaskLists, rankWorkspace, workspaceSearchPage, searchContextLabels, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
 import { withDb } from "../repositories/withDb.js";
 import { captureViewport } from "../helpers/captureViewport.mjs";
 
@@ -105,7 +105,7 @@ export default {
     },
   },
   mounted() { this.syncDialog(); },
-  beforeUnmount() { this.stopViewportTracking(); },
+  beforeUnmount() { this.generation++; this.stopViewportTracking(); },
   methods: {
     clearSearchViewport() {
       const style = this.$refs.dialog?.style;
@@ -177,7 +177,10 @@ export default {
       this.$refs.input.focus();
       try {
         const stored = await withDb(readStoredTaskLists);
-        if (this.visible && generation === this.generation) this.index = markRaw(makeSearchIndex(stored, this.lists));
+        const cancelled = () => !this.visible || generation !== this.generation;
+        if (cancelled()) return;
+        const index = await makeSearchIndexIncremental(stored, this.lists, { cancelled });
+        if (index && !cancelled()) this.index = markRaw(index);
       } catch {
         if (this.visible && generation === this.generation) this.failed = true;
       } finally {
