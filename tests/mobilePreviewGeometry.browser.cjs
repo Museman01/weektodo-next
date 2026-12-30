@@ -34,7 +34,7 @@ async function observe(page,session,action) {
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
  const results=[];
  try {
- for(const size of [12,80,250]){
+ for(const [size,noMove] of [[80,false],[80,true],[250,true],[250,false],[80,true],[80,false],[250,false],[250,true]]){
   const label="after",theme="glass";
   const [url,dbName]=builds[label];
   const ctx=await browser.newContext({viewport:{width:390,height:840},deviceScaleFactor:2,isMobile:true,hasTouch:true,locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference",timezoneId:"Asia/Shanghai"});
@@ -57,6 +57,7 @@ async function observe(page,session,action) {
    await nav.nth(0).click();
    await page.evaluate(()=>document.fonts.ready);
    await page.waitForTimeout(650);
+   if(noMove)await page.addStyleTag({content:".phone-task-list .week-row-move{transition:none!important;animation:none!important;}"});
    assert.equal(await rows.count(),size);
    const counts=await page.evaluate(()=>{
     const d=document.querySelector(".desktop-planner"),p=document.querySelector(".phone-planner");
@@ -84,7 +85,7 @@ async function observe(page,session,action) {
    });
    const geometry=await page.evaluate(()=>{const g=window.__geometryCalls;return {rowRects:g.rowRects,allRects:g.allRects,distinctRows:g.distinctRows.size}});
    assert.deepEqual(errors,[]);
-   const result={label,theme,size,counts,complete,geometry};
+   const result={label,theme,size,noMove,counts,complete,geometry};
    results.push(result);console.log("PERF_SAMPLE "+JSON.stringify(result));
   }finally{await ctx.close()}
  }
