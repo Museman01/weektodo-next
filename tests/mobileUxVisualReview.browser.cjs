@@ -2,6 +2,7 @@ const assert=require("node:assert/strict");
 const {execFileSync}=require("node:child_process");
 process.env.PLAYWRIGHT_MODULE="/tmp/mobile-ux/node_modules/playwright";
 execFileSync(process.execPath,["tests/plannerSearchFilter.browser.cjs"],{env:process.env,stdio:"inherit"});
+execFileSync(process.execPath,["tests/plannerListOrder.browser.cjs"],{env:process.env,stdio:"inherit"});
 const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
 (async()=>{
  const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});
@@ -79,11 +80,20 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     await step("touchEnd",[]);
     await page.waitForFunction(()=>document.querySelector(".phone-sort-task-name")?.textContent==="整理参考文献");
     await shot("sort-moved");
-    const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.tap();await page.waitForFunction(()=>document.querySelector(".phone-sort-task-name")?.textContent==="核对数据");
+    const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.waitFor({state:"visible"});await page.waitForFunction(()=>document.querySelector(".task-undo-notice .task-undo-apply")?.getAttribute("aria-disabled")!=="true");
+    await undo.tap();
+    try{
+      await page.waitForFunction(()=>document.querySelector(".task-undo-notice [role=status]")?.textContent.trim()==="已撤销",{},{timeout:8000});
+      await page.waitForFunction(()=>document.querySelector(".phone-sort-task-name")?.textContent==="核对数据",{},{timeout:8000});
+    }catch(e){
+      console.log("UX_UNDO_FAILURE "+JSON.stringify({width,glass,notice:await page.locator(".task-undo-notice").innerText().catch(()=>"no notice"),order:await names.allTextContents(),errors}));
+      await shot("sort-undo-failure");throw e;
+    }
+    console.log("UX_SORT_UNDO "+JSON.stringify({width,glass,order:await names.allTextContents()}));
     assert.deepEqual(await names.allTextContents(),original);
     assert.deepEqual(errors,[]);
    }finally{await ctx.close();}
   }
-  execFileSync(process.execPath,["tests/plannerListOrder.browser.cjs"],{env:process.env,stdio:"inherit"});
+
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
