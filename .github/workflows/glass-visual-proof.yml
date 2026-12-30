@@ -1,0 +1,27 @@
+name: Capture glass material comparison
+on:
+  push:
+    branches: ["qa/glass-material-visual-20261230"]
+permissions:
+  contents: read
+jobs:
+  screenshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build exact visual candidate
+        run: |
+          npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+          NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+          npm install --prefix /tmp/glass-visual playwright@1.62.1 --no-audit --no-fund
+          /tmp/glass-visual/node_modules/.bin/playwright install --with-deps chromium
+      - name: Capture real settings in dark and light
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/tmp/glass-visual-http.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node tests/glassVisualProof.browser.cjs
