@@ -5,7 +5,7 @@
       <i class="bi-journal-text" aria-hidden="true"></i>
       <span>
         <strong>{{ $t(modelValue.trim() ? 'todoDetails.notes' : 'todoDetails.addNotes') }}</strong>
-        <span v-if="excerpt" class="task-note-excerpt">{{ excerpt }}</span>
+        <span v-if="!expanded && excerpt" class="task-note-excerpt">{{ excerpt }}</span>
       </span>
       <i class="bi-chevron-down task-disclosure-chevron" aria-hidden="true"></i>
     </button>
@@ -44,7 +44,9 @@ export default {
   computed: {
     rendered() { return this.md.render(this.modelValue); },
     excerpt() {
-      if (!this.compact || !this.modelValue.trim()) return "";
+      // The live editor already contains the full text. Only render the
+      // compact Markdown excerpt after closing, not on every keystroke.
+      if (!this.compact || this.expanded || !this.modelValue.trim()) return "";
       const template = document.createElement("template");
       template.innerHTML = this.rendered;
       return template.content.textContent.trim().replace(/\s+/g, " ");

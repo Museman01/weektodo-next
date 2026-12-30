@@ -167,10 +167,10 @@
                   <label v-if="narrowTask" class="task-subtask-hit" :for="subtaskKey(subTask)" aria-hidden="true"></label>
                   </div>
                   <label v-if="!narrowTask" class="form-check-label" :for="subtaskKey(subTask)">
-                    <span v-html="linkifyText(subTask.text)"></span>
+                    <span v-html="subtaskMarkup.get(subTask.text)"></span>
                   </label>
                   <div v-else class="task-subtask-label">
-                    <span v-html="linkifyText(subTask.text)" @click="openSubtaskText($event, subTask)"></span>
+                    <span v-html="subtaskMarkup.get(subTask.text)" @click="openSubtaskText($event, subTask)"></span>
                     <button v-if="!sortingSubtasks" class="subtask-keyboard-edit visually-hidden-focusable" type="button"
                       @click="editSubTask(subTask)">{{ $t('todoDetails.editSubTask') }}</button>
                   </div>
@@ -254,7 +254,7 @@ import toDoListRepository from "../../repositories/toDoListRepository";
 import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
 import { reuseUnchangedTaskRows } from "../../helpers/taskUndoPlan.mjs";
-import { taskEditorMoveDraft } from "../../helpers/taskEditorDraft.mjs";
+import { taskEditorMoveDraft, subtaskMarkupMap } from "../../helpers/taskEditorDraft.mjs";
 import { offerTaskUndo, taskPosition, taskUndo, taskUndoInProgress } from "../../helpers/taskUndo.js";
 import { Toast, Modal, Dropdown } from "bootstrap";
 import toastMessage from "../../components/toastMessage";
@@ -1265,9 +1265,6 @@ export default {
       this.todo.repeatingEvent = repeatingEvent;
       this.updateTodo(false);
     },
-    linkifyText: function (text) {
-      return linkifyStr(text, this.options);
-    },
     pressEsc: function () {
       if (!this.panelOpen && document.activeElement.id == "toDoModal") {
         this.$refs.closeModal.click();
@@ -1358,6 +1355,7 @@ export default {
       }
       return choices;
     },
+    subtaskMarkup() { return subtaskMarkupMap(this.todo?.subTaskList, text => linkifyStr(text, this.options)); },
     subtaskProgress() {
       const steps = this.todo?.subTaskList || [];
       return { total: steps.length, completed: steps.filter(step => step.checked).length };
