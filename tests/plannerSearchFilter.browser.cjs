@@ -27,6 +27,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const search=page.locator(".global-search"),input=search.locator("input");
   async function openSearch(){
     await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
+    assert.equal(await input.getAttribute("placeholder"),"Search tasks or lists");
+    assert.equal(await input.getAttribute("aria-label"),"Search tasks, subtasks, notes, or lists");
     await input.fill("FilterTest");
     await search.getByRole("button",{name:"All: 3",exact:true}).waitFor();
   }

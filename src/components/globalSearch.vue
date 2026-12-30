@@ -17,7 +17,7 @@
           role="combobox" aria-autocomplete="list" :aria-label="$t('workspaceSearch.prompt')"
           :aria-expanded="Boolean(results.length)" aria-controls="workspace-search-results"
           :aria-activedescendant="results[active] ? 'workspace-search-option-' + active : undefined"
-          :placeholder="$t('workspaceSearch.prompt')" @keydown="onKeydown" @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false" />
+          :placeholder="$t(mobile ? 'workspaceSearch.mobilePrompt' : 'workspaceSearch.prompt')" @keydown="onKeydown" @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false" />
         <button v-if="query" type="button" class="search-clear" :aria-label="$t('workspaceSearch.clear')" @click="clearQuery">
           <i class="bi-x-lg" aria-hidden="true"></i>
         </button>
