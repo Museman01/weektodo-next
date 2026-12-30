@@ -1,5 +1,6 @@
 <template>
   <section class="phone-planner" :data-phone-view="view" :aria-label="$t('phone.planner')">
+    <div class="phone-header-stack" :class="{ 'phone-header-list-detail': view === 'lists' && pickedList }">
     <header class="phone-top">
       <div class="phone-brand" :class="{ 'phone-brand-week': view === 'week' }">
         <img :src="brandLogo" alt="" width="22" height="22"><span :style="view === 'week' ? { fontSize: '.75rem', letterSpacing: '0' } : null">WeekToDo Next</span>
@@ -17,6 +18,7 @@
         <h1>{{ $t('phone.' + view) }}</h1>
         <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today) }}</div>
       </div>
+    </div>
     </div>
 
     <div class="phone-content" :key="view">
