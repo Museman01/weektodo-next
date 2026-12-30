@@ -11,9 +11,9 @@
         <i :class="showPresets ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
       </button>
     </div>
-    <Transition name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
+    <Transition name="time-picker-reveal" @before-enter="restore" @before-leave="retire" @after-enter="finishPickerReveal">
       <div v-if="showPicker" class="time-picker-disclosure"><div class="time-picker-clip">
-        <quick-time-picker :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
+        <quick-time-picker ref="chooser" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
       </div></div>
     </Transition>
     <Transition name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
@@ -35,6 +35,7 @@ export default {
   props: { id: { type: String, required: true }, time: { type: String, default: null }, compact: { type: Boolean, default: false } },
   data() { return { showPresets: false, showPicker: false, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
   methods: {
+    finishPickerReveal() { this.$refs.chooser?.finishReveal(); },
     restore(el) { el.inert = false; el.removeAttribute("aria-hidden"); },
     retire(el) { el.inert = true; el.setAttribute("aria-hidden", "true"); },
     focusTrigger(kind = "time") {
