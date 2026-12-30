@@ -12,11 +12,11 @@
         <list-header ref="listHeader" :id="id" :customTodoList="customTodoList" :cTodoListIndex="cTodoListIndex"
           :today-id="todayId" :toDoList="toDoListState" :batch-available="canStart" @begin-batch="begin" />
       </template>
-      <template #default="{ active, selected, toggle, eligible, pending, cancel }">
+      <template #default="{ active, isSelected, toggle, eligible, pending, cancel }">
         <TransitionGroup tag="ul" name="week-row" class="to-do-list" @keydown.esc="active && cancel()">
           <li v-for="(toDo, index) in toDoListState" :key="itemKey(toDo)" :class="{ 'batch-row': active && eligible(toDo) }">
             <label v-if="active && eligible(toDo)" class="batch-pick">
-              <input type="checkbox" :checked="selected.includes(toDo)" :disabled="pending"
+              <input type="checkbox" :checked="isSelected(toDo)" :disabled="pending"
                 :aria-label="$t('batch.pick', { task: toDo.text })" @change="toggle(toDo)" />
             </label>
             <div class="drop-zone" @drop="onDrop($event, id, toDo)" @dragover.prevent @dragenter.prevent>
