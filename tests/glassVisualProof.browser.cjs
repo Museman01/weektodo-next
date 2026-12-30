@@ -19,7 +19,7 @@ const {chromium}=require("/tmp/glass-visual/node_modules/playwright");
   if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
   const cards=settings.locator('.choice-card[data-background-family="glass"]');
   assert.equal(await cards.count(),10);
-  const section=settings.locator(".background-section").filter({has:cards.first()});
+  const section=settings.locator('.background-section:has(.choice-card[data-week-background="glassClear"])');
   const card=settings.locator('.choice-card[data-week-background="glassFrost"]');
   await card.click();
   await page.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassFrost");
