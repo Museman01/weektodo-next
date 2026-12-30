@@ -1,5 +1,5 @@
 <template>
-  <div :id="'list' + id" class="to-do-list-container d-flex flex-column" ref="listContainer" :class="{
+  <div v-if="!headless" :id="'list' + id" class="to-do-list-container d-flex flex-column" ref="listContainer" :class="{
     'old-date': !customTodoList && id < todayId,
   }" :style="`flex: 0 0 ${100 / visibleColumns}%;`">
     <div v-if="loading" class="loading-spinner">
@@ -68,6 +68,7 @@ export default {
   },
   props: {
     id: { required: false, type: String },
+    headless: { type: Boolean, default: false },
     todayId: { type: String, default: () => moment().format("YYYYMMDD") },
     visibleColumns: { type: Number, default: 1 },
     customTodoList: { required: false, default: false, type: Boolean },
@@ -88,8 +89,10 @@ export default {
     };
   },
   mounted() {
-    this.setTodoListHeight();
-    window.addEventListener("resize", this.setTodoListHeight);
+    // On phones the desktop list still performs its existing data and
+    // recurrence initialization, but it must not mount duplicate row trees
+    // or do layout reads on resize. The phone owns the visible presentation.
+    if (!this.headless) this.startListLayout();
     let listId = this.id;
     this.loading = true;
     this.$store.dispatch("loadTodoLists", listId).then(() => {
@@ -109,6 +112,10 @@ export default {
     this.$store.commit("loadTodoLists", { todoListId: listId, todoList: [] });
   },
   methods: {
+    startListLayout() {
+      this.setTodoListHeight();
+      window.addEventListener("resize", this.setTodoListHeight);
+    },
     itemKey(task) {
       if (!this.itemKeys.has(task)) this.itemKeys.set(task, Symbol());
       return this.itemKeys.get(task);
@@ -224,6 +231,7 @@ export default {
       } catch { this.moveError = true; } finally { this.movingTask = false; }
     },
     setTodoListHeight: function () {
+      if (this.headless || !this.$refs.listContainer) return;
       if (this.showCustomList) {
         this.fakeItemCounts = Math.floor(this.$refs.listContainer.clientHeight / 40);
       } else {
@@ -242,6 +250,10 @@ export default {
     },
   },
   watch: {
+    headless(value) {
+      if (value) window.removeEventListener("resize", this.setTodoListHeight);
+      else this.$nextTick(() => { if (!this.headless) this.startListLayout(); });
+    },
     showCustomList: function () {
       this.$nextTick(function () {
         this.setTodoListHeight();

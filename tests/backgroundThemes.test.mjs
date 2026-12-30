@@ -76,6 +76,22 @@ test("clear, satin and prism are distinct materials on the same palette", () => 
   }
 });
 
+test("mobile glass samples a smaller blur radius while preserving all finishes", () => {
+  const glass = backgroundNames.filter(name => getBackgroundFamily(name) === "glass");
+  for (const dark of [false, true]) {
+    const seen = new Set();
+    for (const name of glass) {
+      const tokens=backgroundTokens(name,dark);
+      const desktop=tokens["--glass-filter"],mobile=tokens["--glass-mobile-filter"];
+      const radius=s=>Number(s.match(/blur\(([.0-9]+)px\)/)[1]);
+      assert.ok(radius(mobile)>0&&radius(mobile)<=radius(desktop)*0.46);
+      assert.equal(mobile.split("saturate(")[1],desktop.split("saturate(")[1]);
+      seen.add(mobile);
+    }
+    assert.equal(seen.size,new Set(glass.map(name=>backgroundTokens(name,dark)["--glass-filter"])).size);
+  }
+});
+
 test("glass colors are quieter without sacrificing contrast", () => {
   const spread = (hex) => {
     const rgb = hex.slice(1).match(/../g).map((part) => parseInt(part, 16));
