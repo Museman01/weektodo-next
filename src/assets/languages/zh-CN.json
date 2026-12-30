@@ -523,6 +523,8 @@
     "repeatWeekdayError": "请至少选择一个星期。",
     "repeatMonthDayError": "请输入逗号分隔的 1 至 31 日（负数表示从月末倒数）。",
     "repeatCountError": "请输入大于零的整数次数。",
+    "dateEntryInvalid": "请输入有效日期（年-月-日）。",
+    "dateEntryTooEarly": "请选择 {date} 或之后的日期。",
     "repeatEndDateError": "请选择不早于任务日期的结束日期。",
     "repeatFrequency": "重复周期",
     "repeatEnd": "结束重复",
