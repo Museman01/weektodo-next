@@ -70,6 +70,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    // The standard theme groups list rows; glass deliberately remains translucent.
    if(await page.locator("#app-container").getAttribute("data-background-family")!=="glass") assert.ok(appearance.gap===0&&appearance.rowRadius==="0px",JSON.stringify(appearance));
    await tabs.nth(1).click();
+   await mobile.locator(".phone-week").waitFor();
    if(width===320){
     const heading=await mobile.locator(".phone-top").evaluate(el=>{
       const title=el.querySelector(".phone-brand span"),r=title.getBoundingClientRect(),
