@@ -1,360 +1,259 @@
+# Release history / 更新记录
+
 ## 2.6.2
 
-### 更新内容
+- 经典主题恢复原版外观，现代主题保留独立的列表与液态玻璃样式。
+- 手机端滚动、切换和完成任务更流畅；任务移至底部时不易误触相邻任务。
+- 滑动切换周计划或打开任务操作，快速改期、排序，并在详情中查看上一条或下一条任务。返回列表时保留原来的位置。
+- 快速添加支持连续录入和键盘快捷键；搜索可限定日期或清单，批量操作更加便捷。
+- 改善窄屏、横屏和键盘弹出时的布局；日期、时间、备注和子任务更容易编辑。
+- 升级后仍可使用已有任务、清单、备份、离线功能和 WebDAV 同步。
 
-- 重新区分经典与现代主题：经典恢复原版配色和传统控件，现代使用清晰的任务列表、圆形完成按钮和独立液态玻璃样式。
-- 优化手机端性能，减少隐藏界面与折叠任务的渲染负担，降低滚动和动画开销；完成任务时使用线性位移动画，避免连续点击误勾相邻任务。
-- 更便捷的手机任务操作：支持周视图滑动、快捷改期、列表内排序、左右滑动操作、详情上一条/下一条，以及返回时恢复滚动位置。
-- 快速添加支持连续录入、键盘快捷键和打开新建任务；搜索可限定当前日期或清单，批量操作更容易触达。
-- 改善手机键盘弹出后的编辑布局、子任务与备注操作、日期时间选择，以及窄屏和横屏上的控件位置。
-- 保留既有任务、清单、备份、离线使用和 WebDAV 同步功能。
-
-### What's new
-
-- Distinct Classic and Modern appearances: Classic restores traditional colors and controls, while Modern offers a clear list-first layout, circular completion controls, and dedicated Liquid Glass styling.
-- Lighter mobile rendering, scrolling, and animation workloads, with linear task-completion motion and protection against accidentally completing an adjacent task during repeated taps.
-- Easier mobile task actions: swipe between weeks, reschedule quickly, reorder lists of tasks, reveal row actions by swiping, navigate adjacent tasks in details, and return to the previous scroll position.
-- Quick Add supports sequential capture, keyboard shortcuts, and opening the new task. Search can be scoped to the current date or list, with more reachable batch actions.
-- Improved keyboard-aware mobile editing, subtasks and notes, date and time controls, and narrow or landscape layouts.
-- Existing tasks, lists, backups, offline access, and WebDAV sync are preserved.
+- Classic restores the original look; Modern keeps its own list layout and Liquid Glass style.
+- Smoother scrolling, navigation, and task completion on phones, with fewer accidental taps when completed tasks move to the bottom.
+- Swipe between weeks or reveal task actions, reschedule and reorder tasks, and browse adjacent tasks in details. Return to the same place in your list.
+- Capture several tasks in succession with Quick Add and keyboard shortcuts. Search within a date or list, and reach batch actions more easily.
+- Easier editing of dates, times, notes, and subtasks on small screens, in landscape, and when the keyboard is open.
+- Keep your existing tasks, lists, backups, offline access, and WebDAV sync.
 
 ## 2.6.1
 
-### 更新内容
+- 日期和时间选择、任务详情、清单菜单更易操作，支持键盘浏览。
+- 中文输入法选词时不再意外提交任务、关闭窗口或丢失草稿。
+- 改善手机长按多选、批量改期、子任务排序和撤销；搜索结果支持键盘翻页。
+- 多个浏览器标签页中同时修改任务或清单时，更可靠地保留各自的更改。
+- 改善备份、同步与数据清理，升级后保留任务、子任务和离线使用。
+- 液态玻璃菜单的位置、动画和文字对比度更加舒适。
 
-- 更顺畅的日期与时间选择、任务详情及清单菜单，支持完整键盘操作和焦点恢复。
-- 优化中文输入法兼容性：候选词切换不会误提交、关闭编辑器或丢失草稿。
-- 改进手机长按多选、批量改期、子任务排序及撤销，搜索支持跨页键盘浏览。
-- 提升任务操作的可靠性：多标签页并行添加、勾选、移动、排序、删除及撤销时，保留其他标签页的独立变更；创建、重命名和排序清单也更稳妥。
-- 加强备份文件校验、WebDAV 同步保护及本地数据清理；升级时保留任务、子任务和离线访问。
-- 改进液态玻璃菜单边界、动画、对比度及键盘可访问性。
-
-### What's new
-
-- Refined date and time pickers, task editing, and list menus with keyboard navigation and focus restoration.
-- Improved Chinese input method handling; candidate selection no longer unexpectedly submits or dismisses drafts.
-- More reliable mobile long-press selection, batch rescheduling, subtask ordering, and undo; keyboard search navigation across result pages.
-- Safer task and list changes across tabs, preserving independently added or edited records when supported operations overlap.
-- Stronger backup validation, WebDAV safeguards, and local data cleanup; upgrades preserve tasks, subtasks, and offline access.
-- Refined Liquid Glass menu placement, contrast, transitions, and accessibility.
+- Easier date and time selection, task editing, and list navigation with the keyboard.
+- Chinese input method candidate selection no longer accidentally submits or closes drafts.
+- Improved mobile selection, batch rescheduling, subtask ordering, undo, and keyboard browsing of search results.
+- Changes made in multiple browser tabs are preserved more reliably.
+- Improved backup, sync, and data cleanup; keep tasks, subtasks, and offline access when upgrading.
+- Clearer Liquid Glass menus with smoother transitions and better contrast.
 
 ## 2.6.0
 
-### 更新内容
+- 更紧凑的手机周计划和底部导航，收起和展开更自然。桌面任务详情覆盖在列表上方，点击空白处即可关闭。
+- 十款液态玻璃材质，设置、菜单、日期选择和弹窗统一半透明风格。
+- 修复任务菜单与删除按钮冲突、子任务重影和日历越界。
+- 清单排序、重命名、搜索、复制及批量改期更加方便。
+- 重复任务的结束日期和月末安排更准确；同步提示与离线使用体验改善。
+- 改善中英文显示、键盘操作，并尊重减少动态效果设置。
 
-- 更紧凑的手机周计划与底部导航，收起、展开更流畅；桌面任务详情改为覆盖式右侧栏，点击左侧空白处即可关闭。
-- 全新液态玻璃外观，包含十款材质；菜单、设置、日期选择、快捷添加、同步确认等窗口统一半透明风格，主题切换更自然。
-- 更清晰的任务卡片、今日标记、空清单和操作菜单，修复三点按钮与删除按钮冲突、子任务勾选重影及日历溢出。
-- 改善清单排序、快速重命名、搜索与复制；更便捷地添加、移动和批量改期任务。
-- 更准确的重复任务结束日期与月末规则，改进同步状态提示及离线使用体验。
-- 改善中英文界面、键盘操作、焦点反馈及减少动态效果设置。
+- A compact mobile week view and smoother navigation. Desktop task details slide over the list and close when you click empty space.
+- Ten Liquid Glass finishes, with translucent settings, menus, calendars, and dialogs.
+- Fixed conflicting task buttons, overlapping subtask text, and calendars extending beyond the screen.
+- Easier list ordering, renaming, searching, copying, and batch rescheduling.
+- More accurate recurring task end dates and month-end schedules, clearer sync feedback, and better offline use.
+- Improved English and Chinese labels, keyboard controls, and reduced-motion support.
 
-### What's new
+## 2.6.0-beta.1 · Beta / 测试版
 
-- A more compact mobile planner and smoothly collapsing navigation bar. Desktop task details slide over the workspace and close when clicking empty space.
-- Ten Liquid Glass finishes and consistent translucent panels, settings, date pickers, menus, Quick Add, and sync confirmations.
-- Clearer task cards and daily layout; corrected conflicting task controls, overlapping subtask text, and overflowing date pickers.
-- Easier list ordering, renaming, filtering, copying, quick capture, task moves, and batch rescheduling.
-- More accurate recurring end dates and month-end rules, clearer sync feedback, and improved offline usability.
-- Improved English and Chinese interfaces, keyboard access, focus behavior, and reduced-motion support.
+- 桌面周计划和手机今日任务更清晰，手机显示每天待办数量，支持直接跳转日期。跨午夜不打断编辑。
+- 横屏导航更紧凑；快速添加跟随当前日期或清单，任务操作更易点击。
+- 可搜索任务、备注、子任务和清单，按完成状态筛选并翻页。
+- 支持批量改期、选择未完成任务及撤销；移动任务时可选日期或清单。
+- 重复任务的自定义星期、结束日期和月末规则更准确。
+- 改进同步提示、离线体验、加载速度及中英文界面。新增月光、翡翠、琥珀、烟晶、蔷薇五款玻璃材质，主题切换按钮不再弹跳。
 
-## 2.6.0-beta.1 · Preview / 测试版
-
-基于 2.5.0 整合本轮界面与交互优化，供体验评估，尚非正式发布。
-
-- 桌面周计划、今日标记和空清单布局更清晰，日期跨午夜自动更新，不打断编辑。
-- 手机周计划显示每天待办数量，可直接跳转日期；横屏时底部导航与新增按钮并排。
-- 快速添加跟随当前日期或清单；任务卡片统一显示时间、子任务等关键信息，任务操作菜单更易点击。
-- 全局搜索覆盖任务、备注、子任务和清单，支持待办/已完成筛选、准确计数及分页浏览。
-- 批量改期支持全选未完成、取消选择与撤销；任务完成、搜索结果和详情关闭后保持正确键盘焦点。
-- 任务移动统一日历与清单选择，支持键盘操作、长名称换行和撤销。
-- 重复任务自定义星期、结束日期和月末规则更准确，修复部分时区结束日期问题。
-- 同步状态更清楚，保留离线使用；改善加载体积与中英文界面一致性。
-- 主题按钮不再弹跳；液态玻璃拥有独立边栏、设置菜单与手机导航，新增月光、翡翠、琥珀、烟晶、蔷薇五款玻璃材质。
-
-This preview brings together the latest UI and interaction improvements on top of 2.5.0. It is not a stable release.
-
-- Clearer desktop week layout, current-day indicator, and empty list states; midnight rollover preserves editing.
-- Mobile workload badges, date navigation, and a compact landscape dock.
-- Contextual Quick Add, consistent task metadata, and touch- and keyboard-friendly task actions.
-- Workspace search across titles, notes, subtasks, and lists, with status filters, exact counts, and pagination.
-- Improved batch rescheduling, undo, and keyboard focus after completion and navigation.
-- Unified calendar/list destination picker with long-name wrapping and undo.
-- More accurate recurring task weekdays, inclusive end dates, and month-end rules.
-- Clear sync status, offline support, smaller loading footprint, and consistent bilingual UI.
-- Stationary theme controls and dedicated liquid-glass navigation and settings; five new glass finishes: Moon Pearl, Jade, Amber, Smoked Quartz, and Rose Satin.
+- Clearer weekly planning and mobile daily task counts, with direct date navigation and uninterrupted editing at midnight.
+- Compact landscape navigation, Quick Add for the current date or list, and easier task controls.
+- Search tasks, notes, subtasks, and lists; filter by completion status and browse results.
+- Select unfinished tasks for batch rescheduling, undo changes, and move tasks to dates or lists.
+- More accurate custom weekdays, end dates, and month-end recurring schedules.
+- Clearer sync feedback, offline use, faster loading, and refined bilingual labels. Five new glass finishes: Moon Pearl, Jade, Amber, Smoked Quartz, and Rose Satin. Theme buttons no longer bounce.
 
 ## 2.5.0
 
-- WebDAV 支持在当前页面会话中开启前台自动同步。单端变更自动上传，服务器有更新或双端冲突时暂停并提示处理，不会突然刷新或覆盖正在编辑的任务。
-- 改进文件版本检查，避免过期同步与并发写入；新增双设备回归测试。
+- 可选择开启 WebDAV 自动同步；页面打开且可见时，每分钟检查一次变化。
+- 仅本机有更改时自动上传。服务器有更新或两边都修改过时暂停同步，避免覆盖任务或打断编辑。
+- 改善同步保护，防止旧数据覆盖较新的任务或意外重建已丢失的同步文件。
+- 关闭或刷新页面后需要重新输入同步密码；仍可手动同步、备份及处理冲突。
 
-- Opt-in foreground WebDAV sync for the current page session. Uploads local-only changes, pauses for incoming changes or conflicts without interrupting an in-progress edit.
-- More reliable revision checks, concurrent-write protection, and two-profile sync regression tests.
+- Optional WebDAV automatic sync checks for changes every minute while the page is open and visible.
+- Local-only changes upload automatically. Sync pauses when changes arrive from the server or both devices have made edits, protecting tasks and ongoing editing.
+- Improved sync safeguards protect newer tasks and avoid accidentally recreating a missing sync file.
+- Enter your sync password again after closing or refreshing the page; manual sync, backups, and conflict review remain available.
 
 ## 2.4.0
 
-## 更新内容
+- 快速添加可识别中英文日期和时间；周计划支持批量改期及撤销。
+- 搜索任务、备注和子任务；勾完全部子任务后自动完成主任务。
+- 页面、菜单、日历和详情切换更平滑，支持减少动态效果。
+- 首次使用可选择外观，纯白主题在深色模式下变为纯黑；可在设置中检查更新。
+- 桌面任务完成按钮更易点击，减少快速连点导致的误操作。
 
-- 快速添加支持识别中英文日期和时间，也可手动选择。周计划支持批量改期和撤销。
-- 全局搜索可查找任务、备注和子任务。勾完最后一项子任务时会自动完成父任务。
-- 改进页面、日历、菜单和任务详情的切换动效，支持系统的「减少动态效果」设置。
-- 首次引导可选外观；「纯白」在深色模式下显示为「纯黑」。设置中可检查更新。
-- 加宽桌面任务完成按钮的点击区，修复快速连点时可能误勾下一条的问题。
-
-## Changes
-
-- Quick Add recognizes dates and times in Chinese and English. The week view supports batch rescheduling and undo.
-- Search tasks, notes, and subtasks. Checking the last subtask completes its parent task.
-- Smoother transitions across views, calendars, menus, and task details, with support for reduced motion.
-- Choose an appearance during setup, switch between Pure White and Pure Black, and check for updates in Settings.
-- Larger desktop completion targets prevent rapid clicks from affecting a neighboring task.
+- Quick Add recognizes dates and times in Chinese and English; reschedule several tasks at once and undo changes.
+- Search tasks, notes, and subtasks. Completing all subtasks completes the main task.
+- Smoother page, menu, calendar, and detail transitions, with reduced-motion support.
+- Choose an appearance during setup, use Pure White or Pure Black, and check for updates in Settings.
+- Larger desktop completion buttons help prevent accidental clicks.
 
 ## 2.3.2
 
-- The task editor on phones gives titles and subtasks more room, with scheduling options grouped together.
-- Menus, dialogs, and switches open and close more smoothly.
-- Optionally show confetti after completing the last task for today.
-- Adding tasks from different tabs no longer overwrites an earlier addition. Postponing tasks works even if the next day has not been opened.
-- Repeating tasks include the current day after opening the app; editing a rule updates the dates for future generation.
-- The mobile Today view rolls over at midnight without moving an already open draft. Copied subtasks can be edited independently.
-- The date picker's month grid can run using Rust/WebAssembly, with a JavaScript fallback.
+- 手机任务详情更简洁，长标题自动换行，时间、提醒、备注和子任务更易编辑。
+- 菜单、弹窗及开关动画更平滑；可选择完成当天最后一项任务时播放礼花。
+- 修复多个标签页新增任务、改期、重复任务漏掉今天、午夜日期更新以及复制子任务等问题。
+- 改进日期选择。
+
+- A simpler phone task editor, with wrapping titles and easier access to scheduling, notes, and subtasks.
+- Smoother menus, dialogs, and switches; optional confetti after finishing the last task of the day.
+- Fixed issues with adding tasks in multiple tabs, postponing tasks, recurring tasks for today, midnight rollover, and copied subtasks.
+- Improved date selection.
 
 ## 2.3.1
 
-- Undo completing, deleting, or moving a task directly from the confirmation message.
-- A less crowded task editor on phones, with wrapping titles, collapsible time presets, and more room for subtasks.
-- Four new palettes, a full-screen theme reveal, and a smooth light/dark transition.
-- Clearer settings switches, font controls at the end of Appearance, and a centered WebDAV Sync row.
-- Update notifications open the WeekToDo Next release notes on GitHub.
+- 支持撤销刚完成、删除或移动的任务。
+- 手机任务详情更加宽松，长标题可换行，时间选项可收起。
+- 新增四套配色，主题展开和明暗切换更平滑。
+- 设置开关、字体和同步选项更清晰；更新提示可打开发布页面。
+
+- Undo recent task completion, deletion, or moves.
+- Roomier mobile editing with wrapping titles and collapsible time options.
+- Four new palettes, smoother theme transitions, and light and dark modes.
+- Clearer settings, typography and sync options; update notices open the release page.
 
 ## 2.3.0
 
-- A dedicated phone layout with Today, Week, and Lists; responsive task columns on desktop.
-- Installable web app with offline access and optional manual WebDAV sync.
-- Modern and classic themes, smoother light and dark transitions, comfortable and compact density, and separate interface and task fonts.
-- Direct editing of task titles, dates, times, notes, and subtasks, with consistent calendar and options menus.
-- Revised English and Simplified Chinese, categorized tips, and contributor credits in About.
+- 手机新增今天、周计划和清单视图；桌面任务列随窗口宽度调整。
+- 网页可安装并离线使用，任务默认保存在本机，可选择 WebDAV 手动同步。
+- 经典与现代外观、深浅模式、任务显示密度以及独立的界面和任务字体。
+- 直接编辑任务标题、日期、时间、备注和子任务；改善中英文提示和帮助信息。
 
-## v2.2.0
+- Today, Week, and Lists on phones, with flexible task columns on desktop.
+- Install the web app for offline use, keep tasks on your own device, or connect WebDAV for manual sync.
+- Classic and Modern appearances, light and dark modes, display density, and separate interface and task fonts.
+- Edit task titles, dates, times, notes, and subtasks directly, with clearer English and Chinese help.
+
+## 2.2.1
+
+- 新增彩色、玻璃质感和经典主题，包括米色纸张样式；支持深浅模式。
+- 圆角任务条，显示清单已完成任务数和任务总数。
+- 提供简体中文和英文，改进首次使用引导，导入备份前提示数据将被替换。
+- 任务保存在当前浏览器中，本版本不支持跨设备同步。
+
+- Colorful, glass, and classic themes, including a beige paper style, with light and dark modes.
+- Rounded task rows and completed/total counts in lists.
+- Simplified Chinese and English, improved onboarding, and a warning before replacing data with a backup.
+- Tasks stay in the current browser; this version does not sync across devices.
+
+## 2.2.0
+
 Feb 14, 2024
 
-- Adding Print and Export PDF Feature
-- Adding new sidebar submenu
-- To-do detail view textarea with dynamic height
-- Adding Rebranding
-- Using Sentry for error handle
-- Fixing move old tasks to current day
-- Adding recurring task filter
-- Adding Month days recurring tasks
-- Fixing typos and improving translations
-- Adding Hindi, Vietnamese and Hebrew
-- Adding Docker config To run the development web version
-- Moving CI/CD to Github Actions
+- Print plans and export them as PDF.
+- Improved sidebar menus, expandable task notes, and a refreshed appearance.
+- More accurate overdue-task handling, recurring-task filters, and monthly repeat schedules.
+- Improved translations and added Hindi, Vietnamese, and Hebrew. Error reporting helps identify problems.
 
+## 2.1.0
 
-## v2.1.0
 Jun 3, 2023
 
-- Fixing Bugs
-- Improving app performance
-- Refactoring config menu
-- Adding new colors to tasks color picker
-- Upgrading all tech stack libraries
-- Adding new repeating event option for custom weekdays selector
-- Improving splash screen
-- Adding sent subtask to bottom on complete setting
-- Todo Description markdown link now redirect to external link in web browser
-- Adding week start on monday setting
-- Improving Chinese and Russian languages
-- Close todoModal with Escape Key
+- Faster performance, refreshed settings and startup screen, and more task colors.
+- Repeat tasks on selected weekdays, start the week on Monday, and optionally move completed subtasks to the bottom.
+- Open links in task notes in your browser; close task details with Escape.
+- Improved Chinese and Russian translations and fixed various issues.
 
+## 2.0.0
 
-## v2.0.0
 Nov 24, 2022
 
-- Adding telemetric system
-- Adding custom list columns count setting
-- Adding compact and expanded view settings
-- Calendar start in today date if old items move automatically
-- Adding new task list action
-- Fixing Bugs
-- Moving changelog, contributors, and support us views to web site
-- Creating New Website
-- Changing license to GNU GPL 3
-- Adding Weekdays to recurrent events
-- Adding Automatic Reorder Task Option
-- Adding Setting to start week Yesterday
-- Creating new Behavior Setting Menu
-- Adding time to Copy task list action
-- Improving contrast for old items/ checked tasks
-- Raplacing name WeekToDo for WeekToDo
-- improving dark theme switchers btn
-- Adding details to recurrent events frecuency
+- Choose the number of custom-list columns, compact or expanded layouts, and automatic task ordering.
+- Start the calendar on today or yesterday and automatically move overdue tasks.
+- Added weekday recurrence, clearer recurring schedules, new list actions, and task times when copying lists.
+- Improved contrast for completed tasks and dark mode controls, with new behavior settings.
+- Introduced usage reporting, a new website, and the GNU GPL v3 license.
 
-## v1.9.0
+## 1.9.0
+
 Jul 28, 2022
 
-- Disabling temporary offline version for browser for compatibility problems
-- Changing Dynamically Tray menu language
-- New setting for change Tray icon color
-- Adding blur effect to windows background
-- Adding exporting message
-- Adding background image when no option selected in main view
-- Adding clickable links for task texts
-- Tasks details dynamic position
-- Task details now show over center separator
-- Adding Korean language
-- Compacting sidebar
-- Adding copy list to clipboard option
-- Fixing initial notification bug
-- Fixing importing bug from old versions
-- Fixing edit task in main view bug
-- Fixing bug for adding new task on the bottom of the list
-- Fixing welcome modal layout bug
-- Fixing problem with initial version notifications
-- Fixing bug in subtask reorder in main view
+- Browser offline access temporarily disabled for compatibility.
+- Choose tray icon colors and language; added a blurred background, compact sidebar, and clearer empty views.
+- Clickable links in tasks, more flexible task details, and copying lists to the clipboard.
+- Added Korean and improved export messages, startup notifications, imports, editing, and subtask ordering.
 
-## v1.8.5
-Jul 08, 2022
+## 1.8.5
 
-- Fixing incompatible style option for Firefox
-- Hiding zoom option for Firefox
-- Fixing initial load bug for old task and notifications
-- Adding view for swap custom lists
-- Adding option to quickly maximize / restore main panels
-- Adding undo options for remove tasks
-- Adding confirmation modal for remove repeating events
-- Improving list headers style
-- Adding menu to list headers
-- Adding option to Reorder tasks lists
-- Adding option to Clear tasks lists
-- Adding offline availability for web browser
-- Adding option to install app from browser
-- Fixing bug in automatic movement of old tasks
+Jul 8, 2022
 
-## v1.8.0
+- Improved Firefox compatibility; zoom was hidden in Firefox.
+- Swap custom lists, maximize or restore panels, and undo task deletion.
+- New list header menus for reordering and clearing tasks; confirmation before deleting repeating tasks.
+- Added browser installation and offline access; fixed overdue-task handling and startup notifications.
+
+## 1.8.0
+
 Jun 27, 2022
 
-- Adding repeating tasks
-- Adding repeating tasks view
-- Fixing todo lists length when the column grows
-- Improving listing performance
-- Restyling Modal components
-- Restyling To-do hover efect
-- Fixing bug moving to-do to date in modal
-- Building .Pacman format app for arch distributions
-- Adding option for move automatically old tasks
-- Moving checked tasks to the bottom of the list
-- Showing contribute modal after 7 days of use
-- Improving contribute modal
-- Fixing Config menu sync with welcome modal
-- Adding importing alert
+- Added repeating tasks and a dedicated view of recurring tasks.
+- Faster lists, improved dialogs and task actions, and more reliable date changes.
+- Automatically move overdue tasks and place completed tasks at the bottom.
+- Added an Arch Linux package, import warnings, and clearer first-use and contribution screens.
 
-## v1.7.0
-Apr 09, 2022
+## 1.7.0
 
-- Open task detail with middle click
-- Opening app automatic on startup
-- Adding app tray system
-- Closing app in background
-- Improving windows position function
-- Refactoring Config Menu UI
-- Adding Notification Options
-- Adding Reset Data Option
-- Fixing bug in task clock icon
-- Adding notification on Startup
-- Adding custom sound to notification
-- Improving donate view
-- Minior UI improvment
-- Adding notifications to task
-- Adding data clear confirmation modal
-- Fixing traditional Chinese
-- Adding simplified Chinese translation
-- Bulding PKG for MacOS
+Apr 9, 2022
 
-## v1.6.1
+- Open task details with the middle mouse button; start the app automatically, keep it in the tray, and save its window position.
+- Refreshed settings, task reminders, startup notifications, custom notification sounds, and reset confirmation.
+- Improved Simplified and Traditional Chinese, and added a macOS installer.
+
+## 1.6.1
+
 Feb 17, 2022
 
-- Fixing major bug in modal detail sub-task field edit action
-- Fixing minors bugs
-- Adding time to task detail
-- Adding time to task item in main view
+- Fixed subtask editing and added task times to the main view and task details.
 
-## v1.6.0
-Feb 06, 2022
+## 1.6.0
 
-- Edit release
-- Delete release
-- Fixing problem with Polish languages selection
-- Adding color picker
-- Adding circles and checked circles to tasks
-- Fixing problem with calendar for Arabic, Polish and Italian
-- Refactoring donate View
-- Adding social links to about view
-- Refactoring Contributor Modal
-- Adding Sponsor Modal
-- Adding Collaborator Modal
-- Adding Contributor / Sponsor web page
-- Adding Sponsors to Main Website
-- Adding Sponsors to Splash Screen
+Feb 6, 2022
 
-## v1.5.0
-Jan 03, 2022
+- Added task colors and circular completion controls.
+- Fixed Polish language selection and calendar display in Arabic, Polish, and Italian.
+- Updated About, contributors, sponsors, and community links.
 
-- Adding Arabic, Italian and Polish languages
-- Adding contributors section
-- Fixing style problems in task details
-- Adding duplicate and remove task in details form
-- Redirecting to new Domain Name
-- Updating contribute section
+## 1.5.0
 
-## v1.4.0
+Jan 3, 2022
+
+- Added Arabic, Italian, and Polish.
+- Improved task details with copy and delete actions.
+- Updated the website and contributor information.
+
+## 1.4.0
+
 Sep 17, 2021
 
-- Fixing drag and drop error on task quick editing
-- Adding details to tasks
-- Adding sub-tasks
-- Creating sub-task drag and drop
-- Introducing MarkDown to task Notes
-- Adding Honney Badger for exception capture
+- Added task details, subtasks, drag-and-drop subtask ordering, and formatted task notes.
+- Fixed drag-and-drop while editing and introduced error reporting.
 
-## v1.3.0
+## 1.3.0
+
 Jul 27, 2021
 
-- Fixing Germany errors
-- Adding setting to hide Calendar
-- Adding setting to change columns count
-- Adding setting to change view zoom
-- Fixing columns align bug
-- Fixing drag and drop bug
-- Adding Resizable view divider
-- Resizable view divider double click set size to default
+- Hide the calendar, choose column count, and adjust zoom.
+- Resize the divider and double-click to reset its size.
+- Fixed German translations, column alignment, and drag-and-drop.
 
-## v1.2.0
-Jul 02, 2021
+## 1.2.0
 
-- Performance improvements
-- Fixing bugs
-- Implementing macOS compatibility
-- Generating macOS desktop application
-- Adding Sponsor space in splash screen
-- Updating Contribute View
-- Configuring continuous integration and continuous deployment tool for futures release
+Jul 2, 2021
 
-## v1.1.0
+- Improved performance, fixed issues, and added macOS support.
+- Updated contributor and sponsor information.
+
+## 1.1.0
+
 May 17, 2021
 
-- Adding smooth animations
-- Adding animation to drag and drop
-- Refactoring donation menu
-- Refactoring about view
-- Adding changelog view
-- Adding check for update option for desktop version
-- Improving User Interface elements
-- Adding Germany languag
+- Smoother animations and drag-and-drop, with refreshed interface and About screens.
+- Added desktop update checks, release history, and German.
 
-## v1.0.0
-Apr 02, 2021
+## 1.0.0
 
-- Initial release
+Apr 2, 2021
+
+- First release.
