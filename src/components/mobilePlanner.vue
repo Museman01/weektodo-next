@@ -135,7 +135,7 @@
         <task-batch-selection v-else ref="batchSelection" mobile :id="activeId" :tasks="tasksFor(activeId)" :enabled="!quickActionPending && (view === 'week' || view === 'today')"
           v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
           <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
-            <li v-for="row in sortingTasks ? sortableRows : openRows" :key="row.key" class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
+            <li v-for="row in sortingTasks ? sortableRows : openRows" :key="row.key" v-mobile-row-motion class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
               <template v-if="sortingTasks">
                 <span class="phone-sort-task-name">{{ row.task.text }}</span>
                 <div class="phone-sort-actions">
@@ -188,7 +188,7 @@
           <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen">
             <summary @click.prevent="toggleCompleted()">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
             <TransitionGroup v-if="completedOpen" tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
-              <li v-for="row in doneRows" :key="row.key" class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
+              <li v-for="row in doneRows" :key="row.key" v-mobile-row-motion class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                   :checked="selected.includes(row.task)" :disabled="pending"
                   :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
@@ -309,9 +309,11 @@ import { captureViewport } from "../helpers/captureViewport.mjs";
 import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
 import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
 import { findLiveTaskIndex } from "../helpers/liveTaskSelection.mjs";
+import { mobileRowMotion } from "../helpers/mobileRowMotion.js";
 
 export default {
   components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar, listClipboard },
+  directives: { mobileRowMotion },
   emits: ["quick-add", "search"],
   props: { ready: Boolean },
   data() {
