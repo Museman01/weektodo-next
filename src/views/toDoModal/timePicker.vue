@@ -11,7 +11,7 @@
         <i :class="showPresets ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
       </button>
     </div>
-    <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
+    <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor">
       <div v-if="showPicker" class="time-picker-disclosure"><div class="time-picker-clip">
         <quick-time-picker :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
       </div></div>
@@ -19,7 +19,7 @@
     <Transition v-else name="desktop-time-reveal" @before-enter="restore" @before-leave="retire">
       <quick-time-picker v-if="showPicker" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
     </Transition>
-    <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
+    <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor">
       <div v-show="showPresets" class="time-picker-disclosure"><div class="time-picker-clip">
         <div :id="id + '-presets'" class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
           <button v-for="preset in presets" :key="preset" type="button"
@@ -40,20 +40,55 @@ export default {
   components: { quickTimePicker },
   emits: ["timeSelected"],
   props: { id: { type: String, required: true }, time: { type: String, default: null }, compact: { type: Boolean, default: false } },
-  data() { return { showPresets: false, showPicker: false, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
+  data() { return { showPresets: false, showPicker: false, revealRequest: null, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
   methods: {
     restore(el) { el.inert = false; el.removeAttribute("aria-hidden"); },
     retire(el) { el.inert = true; el.setAttribute("aria-hidden", "true"); },
     focusTrigger(kind = "time") {
       this.$nextTick(() => this.$refs[kind === "time" ? "timeTrigger" : "presetsTrigger"]?.focus({ preventScroll: true }));
     },
+    rememberReveal(kind) {
+      const body = this.$el.closest("#toDoModal.narrow-task .modal-body");
+      this.revealRequest = this.compact && body ? { kind, body, scrollTop: body.scrollTop } : null;
+    },
+    revealInEditor(el) {
+      const request = this.revealRequest;
+      const kind = el.querySelector(".quick-time") ? "picker" : "presets";
+      if (!request || request.kind !== kind) return;
+      this.revealRequest = null;
+      const { body, scrollTop } = request;
+      const trigger = this.$refs[kind === "picker" ? "timeTrigger" : "presetsTrigger"];
+      if (!body.isConnected || !body.contains(el) || el.inert || trigger?.getAttribute("aria-expanded") !== "true" ||
+          Math.abs(body.scrollTop - scrollTop) > 2 || window.visualViewport?.scale > 1.01) return;
+      // The finger/keyboard may already have moved into the new panel; do
+      // not compete with that focus or a manual scroll during the animation.
+      const active = document.activeElement;
+      if (active && active !== trigger && active !== document.body && active !== body.closest("#toDoModal")) return;
+      const area = body.getBoundingClientRect(), viewport = window.visualViewport;
+      const top = Math.max(area.top, viewport?.offsetTop ?? 0) + 8;
+      const bottom = Math.min(area.bottom, (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight)) - 8;
+      const bounds = el.getBoundingClientRect(), anchor = trigger.getBoundingClientRect();
+      const groupTop = Math.min(anchor.top, bounds.top);
+      const fits = bounds.bottom - groupTop <= bottom - top;
+      // When the group fits, retain the trigger and all its choices; on an
+      // even shorter/keyboard-reduced viewport prioritize the actual panel.
+      const delta = fits
+        ? groupTop < top ? groupTop - top : Math.max(0, bounds.bottom - bottom)
+        : bounds.top - top;
+      if (Math.abs(delta) > 2) body.scrollBy({ top: delta,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    },
     togglePicker() {
       this.showPicker = !this.showPicker;
-      if (this.showPicker && this.compact) this.showPresets = false;
+      if (this.showPicker && this.compact) {
+        this.showPresets = false;
+        this.rememberReveal("picker");
+      } else this.revealRequest = null;
     },
     togglePresets() {
       this.showPresets = !this.showPresets;
-      if (this.showPresets) this.showPicker = false;
+      if (this.showPresets) { this.showPicker = false; this.rememberReveal("presets"); }
+      else this.revealRequest = null;
     },
     escapePicker(event) {
       if (event.isComposing || event.defaultPrevented || !(this.showPicker || (this.compact && this.showPresets))) return;

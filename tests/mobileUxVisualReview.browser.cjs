@@ -21,11 +21,11 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
      function bounds(selector){const node=el.querySelector(selector);if(!node)return null;const b=node.getBoundingClientRect();return {top:b.top,bottom:b.bottom,height:b.height,visible:Math.max(0,Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)),width:b.width}}
      return {body:{top:r.top,bottom:r.bottom,height:r.height,scroll:body.scrollTop},pageScroll:scrollY,time:bounds("#task-time-field"),picker:bounds("#task-time-field-chooser"),manual:bounds("#task-time-field-chooser input"),apply:bounds("#task-time-field-chooser .time-footer button"),preset:bounds("#task-time-field-presets")};
    });
-   const before=await metrics();await time.tap();await modal.locator("#task-time-field-chooser").waitFor({state:"visible"});await page.waitForTimeout(340);
-   const after=await metrics();console.log("UX_TIME_VIEWPORT",JSON.stringify({width,height,before,after}));
+   const before=await metrics();await time.tap();await modal.locator("#task-time-field-chooser").waitFor({state:"visible"});await page.waitForTimeout(850);
+   const after=await metrics();assert.ok(after.picker.visible>=after.picker.height-1&&after.apply.visible>=after.apply.height-1&&after.manual.visible>=after.manual.height-1,JSON.stringify({width,height,after}));assert.equal(after.pageScroll,before.pageScroll);if(width===390)assert.equal(after.body.scroll,before.body.scroll);console.log("UX_TIME_VIEWPORT",JSON.stringify({width,height,before,after}));
    await time.tap();await page.waitForTimeout(320);
-   const more=modal.locator(".task-time-more");await more.tap();await page.waitForTimeout(340);
-   console.log("UX_PRESET_VIEWPORT",JSON.stringify({width,height,after:await metrics()}));
+   const more=modal.locator(".task-time-more");await more.tap();await page.waitForTimeout(850);
+   const presetAfter=await metrics();assert.ok(presetAfter.preset.visible>=presetAfter.preset.height-1,JSON.stringify(presetAfter));console.log("UX_PRESET_VIEWPORT",JSON.stringify({width,height,after:await metrics()}));
    await context.close();
   }
  } finally{await browser.close()}
