@@ -21,6 +21,68 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await form.waitFor({state:"hidden"});
         await mobile.getByText(title,{exact:true}).waitFor();
       }
+      if(reducedMotion==="reduce"){
+        const notice=page.locator(".task-undo-notice:visible"),toggle=mobile.locator(".phone-dock-toggle");
+        const undo=notice.locator(".task-undo-apply"),close=notice.locator(".task-undo-close");
+        const first=mobile.getByRole("checkbox",{name:"Toggle completion for CompletionFirst",exact:true});
+        for(const collapsed of [false,true]){
+          await page.setViewportSize({width:280,height:660});
+          if((await toggle.getAttribute("aria-expanded")==="false")!==collapsed)await toggle.click();
+          await first.focus();await page.keyboard.press("Space");await notice.waitFor();
+          const geometry=await notice.evaluate(el=>{
+            const b=el.getBoundingClientRect(),dock=document.querySelector(".phone-bottom").getBoundingClientRect();
+            return {aboveDock:b.bottom<=dock.top,inside:b.left>=0&&b.right<=innerWidth,targets:[...el.querySelectorAll("button")].every(n=>n.getBoundingClientRect().width>=44&&n.getBoundingClientRect().height>=44)};
+          });
+          console.log("Mobile list undo",collapsed,JSON.stringify(geometry));
+          assert.ok(geometry.aboveDock&&geometry.inside&&geometry.targets,JSON.stringify(geometry));
+          await undo.tap();await notice.getByText("Undone",{exact:true}).waitFor();
+          await close.tap();await notice.waitFor({state:"hidden"});
+          await first.waitFor();assert.equal(await first.isChecked(),false);
+        }
+        if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+        await page.setViewportSize({width:320,height:800});
+        await mobile.locator(".phone-task-detail").filter({hasText:"CompletionFirst"}).tap();
+        const modal=page.locator("#toDoModal"),check=modal.locator("#todo-header");
+        await modal.waitFor({state:"visible"});
+        async function verifyDetailNotice(label){
+          await modal.locator(".modal-content > .task-undo-notice").waitFor();
+          const geometry=await modal.evaluate(el=>{
+            const box=s=>el.querySelector(s).getBoundingClientRect(),n=box(".task-undo-notice"),b=box(".modal-body"),m=el.getBoundingClientRect();
+            return {within:n.left>=m.left&&n.right<=m.right&&n.top>=m.top&&n.bottom<=m.bottom+1,
+              bodySeparate:b.bottom<=n.top+1,bodyHeight:b.height,visibleBottom:m.bottom,noticeBottom:n.bottom,
+              hits:[...el.querySelectorAll(".task-undo-notice button")].every(n=>n.getBoundingClientRect().width>=44&&n.getBoundingClientRect().height>=44)};
+          });
+          console.log("Mobile detail undo",label,JSON.stringify(geometry));
+          assert.ok(geometry.within&&geometry.bodySeparate&&geometry.bodyHeight>=45&&geometry.hits,JSON.stringify(geometry));
+        }
+        for(const [width,height] of [[280,660],[320,800],[390,840],[667,375]]){
+          await page.setViewportSize({width,height});
+          await check.focus();await page.keyboard.press("Space");
+          await page.waitForFunction(()=>document.querySelector("#todo-header")?.checked);
+          await verifyDetailNotice(width);
+          await undo.tap();await notice.getByText("Undone",{exact:true}).waitFor();
+          await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
+          await close.tap();await notice.waitFor({state:"hidden"});
+          assert.ok(await modal.isVisible());
+        }
+        await page.setViewportSize({width:320,height:800});
+        await check.focus();await page.keyboard.press("Space");
+        await modal.locator(".modal-content > .task-undo-notice").waitFor();
+        await page.evaluate(()=>{
+          const vv=window.visualViewport;
+          for(const [key,value] of Object.entries({height:252,offsetTop:38,scale:1}))Object.defineProperty(vv,key,{configurable:true,value});
+          vv.dispatchEvent(new Event("resize"));
+        });
+        await page.waitForFunction(()=>Math.abs(document.querySelector("#toDoModal").getBoundingClientRect().bottom-290)<=2);
+        await verifyDetailNotice("shifted 252px visual viewport (simulated keyboard)");
+        await undo.tap();await notice.getByText("Undone",{exact:true}).waitFor();
+        await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
+        await close.tap();await notice.waitFor({state:"hidden"});
+        await page.evaluate(()=>{const vv=window.visualViewport;for(const k of ["height","offsetTop","scale"])delete vv[k];vv.dispatchEvent(new Event("resize"));});
+        await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
+        await page.setViewportSize({width:390,height:840});
+        assert.equal(await first.isChecked(),false);
+      }
       const pending=mobile.locator(".phone-tasks > .phone-task-list input[data-completion-index]");
       const completed=mobile.locator(".phone-completed");
       const summary=completed.locator("summary");
