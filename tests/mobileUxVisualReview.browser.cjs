@@ -1,0 +1,62 @@
+const assert=require("node:assert/strict");
+const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
+(async()=>{
+ const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});
+ try{
+  for(const [width,height] of [[320,840],[390,840]]){
+   const ctx=await browser.newContext({viewport:{width,height},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+   const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+   try{
+    await page.goto("http://127.0.0.1:8765/");
+    const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
+    await welcome.getByRole("button",{name:/Next/}).click();
+    await welcome.locator('.welcome-style-card[data-style="lagoon"]').click();
+    for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();
+    await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+    const mobile=page.locator(".phone-planner"),tabs=mobile.locator(".phone-dock-destinations button"),quick=page.locator(".quick-add");
+    await mobile.locator(".phone-add").waitFor();
+    await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).tap();
+    const settings=page.locator("#configModal");
+    await settings.locator("#config-language-tab").tap();
+    await settings.locator('input[name="settings-language"][value="zh_cn"]').check();
+    await settings.locator(".settings-close").tap();await settings.waitFor({state:"hidden"});
+    const add=async title=>{
+      await mobile.locator(".phone-add").tap();
+      await quick.locator("#quick-add-title").fill(title);
+      await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});
+      await mobile.getByText(title,{exact:true}).waitFor();
+    };
+    const shot=async label=>{
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const buffer=await page.screenshot({type:"jpeg",quality:75,animations:"disabled"});
+      const base=buffer.toString("base64");
+      for(let i=0;i<base.length;i+=7000)console.log("UX_SCREEN "+width+"-"+label+" "+(i/7000)+" "+base.slice(i,i+7000));
+      console.log("UX_SCREEN_DONE "+width+"-"+label+" "+buffer.length);
+    };
+    for(const title of ["准备周会","阅读文献","整理实验记录","规划周末采购"])await add(title);
+    await shot("today");
+    const row=mobile.locator(".phone-task").filter({hasText:"准备周会"});
+    await row.locator(".phone-row-action-toggle").tap();
+    await row.getByRole("button",{name:"移至明天",exact:true}).tap();await row.waitFor({state:"detached"});
+    const notice=page.locator(".task-undo-notice");await notice.getByText("已移至明天",{exact:true}).waitFor();
+    await shot("move-feedback");
+    await notice.getByRole("button",{name:"查看已移动的任务",exact:true}).tap();await row.waitFor();
+    await page.waitForFunction(el=>document.activeElement===el,await row.locator(".phone-task-detail").elementHandle());
+    await shot("week-reveal");
+    await notice.locator(".task-undo-close").tap();
+    if(await mobile.locator(".phone-dock-toggle").getAttribute("aria-expanded")==="false")await mobile.locator(".phone-dock-toggle").tap();
+    await tabs.nth(2).tap();await mobile.locator(".phone-new-list").tap();
+    await mobile.locator("#phone-draft").fill("科研清单");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+    await add("核对岩芯数据");
+    const custom=mobile.locator(".phone-task").filter({hasText:"核对岩芯数据"});
+    await custom.locator(".phone-row-action-toggle").tap();await custom.locator(".phone-row-actions").waitFor({state:"visible"});
+    await shot("custom-actions");
+    await custom.locator(".phone-row-action-toggle").tap();
+    await mobile.locator(".phone-add").tap();await quick.locator("#quick-add-title").fill("阅读研究报告");
+    await quick.locator(".quick-add-chip").first().locator("button").first().tap();await quick.locator("#quick-add-date-editor").waitFor({state:"visible"});
+    await shot("capture-date");
+    assert.deepEqual(errors,[]);
+   }finally{await ctx.close()}
+  }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
