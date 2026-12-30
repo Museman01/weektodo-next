@@ -213,12 +213,12 @@
               </div>
             </li>
           </ul>
-          <button v-if="narrowTask && !addingSubtask" class="task-section-trigger task-add-subtask" type="button" ref="addSubtaskButton"
+          <button v-if="narrowTask && !addingSubtask && !sortingSubtasks" class="task-section-trigger task-add-subtask" type="button" ref="addSubtaskButton"
             @click="beginSubtask">
             <i class="bi-plus-lg" aria-hidden="true"></i><span>{{ $t('todoDetails.addSubTask') }}</span>
           </button>
           <Transition name="task-local" :css="narrowTask" @before-leave="retireSection">
-          <form v-if="!narrowTask || addingSubtask" class="new-sub-task d-flex align-items-center" @submit.prevent="submitSubtask">
+          <form v-if="!narrowTask || (addingSubtask && !sortingSubtasks)" class="new-sub-task d-flex align-items-center" @submit.prevent="submitSubtask">
             <label for="new-sub-task" class="visually-hidden">{{ $t('todoDetails.addSubTask') }}</label>
             <input type="text" id="new-sub-task" :placeholder="$t('todoDetails.addSubTask')" autocomplete="off"
               enterkeyhint="done" v-model="newSubTask.text" ref="newSubTask" @keydown.esc="cancelAddSubTask" />
@@ -912,9 +912,18 @@ export default {
       this.titleDraft = name;
     },
     toggleSubtaskSort() {
-      if (this.actionPending || this.movingTask || this.undoPending) return;
+      if (this.actionPending || this.movingTask || this.undoPending || this.composingField) return;
       this.cancelSubtaskPointerDrag();
       this.doneEditSubTask(this.editingSubtask);
+      if (!this.sortingSubtasks && this.narrowTask && this.addingSubtask) {
+        // Leaving the add editor follows the existing close/navigation
+        // draft convention. Finish any nonempty child, hide the keyboard,
+        // and keep the sorting surface free of unrelated add controls.
+        this.addSubTask();
+        if (this.newSubTask.text.trim()) return;
+        this.newSubTask.text = "";
+        this.addingSubtask = false;
+      }
       this.sortingSubtasks = !this.sortingSubtasks;
     },
     exitSubtaskSort(event) {
