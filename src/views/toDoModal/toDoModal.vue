@@ -131,7 +131,7 @@
               :options="destinationChoices" :disabled="movingTask" :leading-icon="narrowTask ? (showingCalendar ? 'bi-calendar3' : 'bi-list-task') : ''"
               @update:model-value="chooseTaskDestination" />
             <planner-calendar v-if="showingCalendar" id="task-date-popup" :key="editorRevision" v-model="pickedDate"
-              :week-starts-on="weekStartOnMonday" @open-change="queueTaskFieldVisibility" />
+              :week-starts-on="weekStartOnMonday" @open-change="queueTaskFieldVisibility" @layout-ready="queueTaskFieldVisibility" />
           </div>
               <time-picker :key="'task-time-' + editorRevision" id="task-time-field" :time="todo.time" :compact="narrowTask"
                 @time-selected="changeTime" />

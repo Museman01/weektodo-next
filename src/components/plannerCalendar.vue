@@ -6,7 +6,8 @@
       <i class="bi bi-calendar-event" aria-hidden="true"></i>
       <slot v-if="!iconOnly" name="caption"><span>{{ displayDate || $t("calendarPicker.choose") }}</span></slot>
     </button>
-    <Transition name="anchored-menu" @before-enter="prepareMenu" @before-leave="retireMenu">
+    <Transition name="anchored-menu" @before-enter="prepareMenu" @before-leave="retireMenu"
+      @after-enter="$emit('layout-ready')" @after-leave="$emit('layout-ready')">
     <div v-if="hasOpened" v-show="open" :id="id" class="planner-date-popover" :class="{ 'planner-date-popover--inline': inline }" role="dialog" :aria-label="$t('calendarPicker.choose')">
       <header class="planner-date-header">
         <button type="button" :aria-label="$t('calendarPicker.previous')" :disabled="!canShift(-1)" @click="shift(-1)"><i class="bi-chevron-left" aria-hidden="true"></i></button>
@@ -62,7 +63,7 @@ export default {
     inline: Boolean,
     weekStartsOn: { type: Number, default: 1 },
   },
-  emits: ["update:modelValue", "open-change", "dismiss"],
+  emits: ["update:modelValue", "open-change", "dismiss", "layout-ready"],
   data() {
     const now = new Date();
     return { open: false, hasOpened: false, pointerX: null, mode: "days", year: now.getFullYear(), month: now.getMonth(), todayKey: keyOf(now), focusedDayKey: "", focusedPeriod: null, calendarKernel: null };
