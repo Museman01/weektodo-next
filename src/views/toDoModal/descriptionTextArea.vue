@@ -100,13 +100,15 @@ export default {
 </script>
 
 <style scoped>
-.task-note-actions { display: flex; gap: 6px; }
-.task-notes-compact { border-top: 1px solid var(--week-line, #a8b4c1); margin-top: 14px; padding-top: 4px; }
+.task-note-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.task-notes-compact { border-top: 1px solid var(--week-line, #a8b4c1); margin-top: 8px; padding-top: 3px; }
 .task-note-summary {
-  display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; align-items: start; gap: 10px;
-  width: 100%; min-height: 48px; border: 0; border-radius: 10px; padding: 12px 4px;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) 20px; align-items: start; gap: 6px;
+  width: 100%; min-height: 48px; border: 0; border-radius: 10px; padding: 12px 4px 10px 0;
   color: inherit; background: none; text-align: start;
 }
+.task-note-summary > i:first-child { justify-self: center; color: var(--week-primary, inherit); font-size: 18px; }
+.task-note-summary > i:last-child { justify-self: center; color: var(--week-muted, inherit); }
 .task-note-summary strong { font-weight: 550; }
 .task-note-excerpt {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
@@ -122,6 +124,7 @@ export default {
   min-height: 30px; border-radius: 999px; padding: 0 8px; cursor: pointer;
   border: 1px solid var(--week-line, #9aa7b5); color: inherit; background: transparent;
 }
+.task-notes-compact .task-notes-heading button { min-width: 44px; min-height: 44px; padding-inline: 12px; }
 .todo-description-textarea, .todo-description {
   width: 100%; min-height: 108px; max-height: 45vh; margin: 0; padding: 9px 10px;
   color: inherit; background: var(--week-floor, transparent);

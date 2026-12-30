@@ -52,10 +52,12 @@
   .phone-planner button:disabled { opacity: .55; cursor: default; }
   .phone-planner .phone-top, .phone-planner .phone-content { max-width: 540px; margin-inline: auto; }
   .phone-top, .phone-toolbar, .phone-brand { display: flex; align-items: center; }
-  .phone-top { justify-content: space-between; min-height: 50px; }
-  .phone-planner .phone-brand { gap: 7px; color: var(--phone-muted); font-size: 14px; font-weight: 650;
+  .phone-top { justify-content: space-between; min-height: 44px; gap: 4px; }
+  .phone-planner .phone-brand { gap: 7px; min-width: 0; color: var(--phone-muted); font-size: .875rem; font-weight: 650;
     letter-spacing: .01em; background: transparent; min-height: 44px; border-radius: 12px; padding: 0 4px; }
-  .phone-toolbar { gap: 4px; }
+  .phone-brand img { flex: none; }
+  .phone-brand span { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+  .phone-toolbar { gap: 4px; flex: none; }
   .phone-planner .phone-icon {
     width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center;
     background: var(--phone-card); color: var(--phone-ink); border-radius: 13px; font-size: 18px;
@@ -63,19 +65,20 @@
   .phone-demo-note { border: 1px solid var(--phone-line); border-radius: 13px; padding: 7px 10px; color: var(--phone-muted); font-size: 12px; }
   .phone-demo-note--compact { border: 0; margin: 0 0 3px; padding: 0; font-size: 11px; }
   .phone-demo-note a { color: var(--phone-accent); margin-inline-start: 5px; }
-   .phone-title { display: flex; align-items: baseline; gap: 9px; margin: 4px 0 9px; }
-  .phone-title h1 { order: -1; margin: 0; font-size: clamp(25px, 6.5vw, 31px); letter-spacing: -.035em; font-weight: 720; line-height: 1.2; }
-  .phone-kicker { flex: 1; min-width: 0; text-align: end; color: var(--phone-muted); font-size: 12px; font-weight: 550; }
+  .phone-title { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 5px 4px 7px; }
+  .phone-title h1 { margin: 0; font-size: clamp(28px, 7.8vw, 33px); letter-spacing: -.035em; font-weight: 730; line-height: 1.12; }
+  .phone-kicker { min-width: 0; text-align: start; color: var(--phone-muted); font-size: 13px; font-weight: 500; line-height: 1.25; }
+  .phone-planner[data-phone-view="lists"] .phone-section-title h2 { font-size: 23px; font-weight: 720; line-height: 1.15; }
 
   .phone-summary {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 7px 12px; margin-bottom: 8px; min-height: 50px;
-    border-radius: 15px; background: var(--phone-tint); color: var(--phone-tint-text);
+    padding: 4px 10px; margin-bottom: 5px; min-height: 42px;
+    border-radius: 11px; background: var(--phone-tint); color: var(--phone-tint-text);
   }
   .phone-summary p { margin: 0; font-size: 11px; }
   .phone-summary strong { font-size: 16px; line-height: 1.24; }
   .phone-progress {
-    inline-size: 36px; block-size: 36px; border-radius: 50%; flex: 0 0 36px;
+    inline-size: 30px; block-size: 30px; border-radius: 50%; flex: 0 0 30px;
     display: grid; place-items: center; position: relative;
   }
   .phone-progress svg { width: 100%; height: 100%; position: absolute; inset: 0; fill: none; stroke-width: 5; }
@@ -88,20 +91,44 @@
     padding: 3px; margin-bottom: 7px;
   }
   .phone-week-heading { display: flex; align-items: center; justify-content: space-between; text-align: center; gap: 3px; }
-  .phone-week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 2px 0 1px; }
+  .phone-week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 2px 0 1px; touch-action: pan-y pinch-zoom; }
   .phone-week-grid button {
     min-width: 0; min-height: 50px; background: transparent; border-radius: 12px; padding: 2px 0;
+    touch-action: pan-y pinch-zoom;
     display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px;
   }
-  .phone-week-grid button span { font-size: 10px; }
-  .phone-week-grid button strong { font-size: 15px; }
+  .phone-week-grid button > span:not(.phone-day-badge) { font-size: .625rem; max-width: 100%; overflow-wrap: anywhere; }
+  .phone-week-grid button strong { font-size: .9375rem; max-width: 100%; overflow-wrap: anywhere; }
   .phone-week-grid button[aria-current="date"] strong { box-shadow: 0 2px 0 var(--phone-accent); }
   .phone-week-grid button[aria-pressed="true"] { background: var(--phone-accent); color: var(--phone-accent-text); }
   .phone-week-grid button[aria-pressed="true"] strong { box-shadow: none; }
 
   .phone-section-title { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+  .phone-section-name { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+  .phone-section-tools { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; margin-inline-start: auto; }
+  // Keep the full list name and its back action together. The action strip
+  // moves as a unit only when the title and all controls cannot share a row.
+  .phone-planner[data-phone-view="lists"] {
+    .phone-section-title { flex-wrap: wrap; column-gap: 2px; }
+    .phone-section-name { gap: 4px; flex-basis: max-content; width: max-content; }
+    .phone-section-tools { gap: 2px; }
+  }
   .phone-copy-feedback { color: var(--phone-accent); margin: 4px 0 8px; font-size: 14px; }
   .phone-section-heading { flex: 1; min-width: 0; }
+  // Keep the selection count and reschedule/cancel actions reachable when
+  // a long press begins far down a list. Idle mode retains its compact layout.
+  .phone-planner .batch-controls-active {
+    position: sticky; top: max(4px, env(safe-area-inset-top)); z-index: 12;
+    padding: 6px; border-radius: 14px; border: 1px solid var(--phone-line);
+    background: var(--phone-card); box-shadow: 0 4px 14px #0b16251f;
+    transition-property: none;
+  }
+  .phone-planner .batch-controls-active .batch-button { min-height: 44px; font-size: 13px; padding-inline: 8px; }
+  .phone-planner .batch-controls-active .batch-selection-tools { font-size: 13px; gap: 4px; }
+  .phone-planner .batch-controls-active .planner-date-trigger { min-height: 44px; font-size: 13px; padding-inline: 7px; }
+  .phone-planner .batch-controls-active .batch-form { gap: 4px; }
+  .phone-planner .batch-controls-active ~ .phone-task-list :is(button,input),
+  .phone-planner .batch-controls-active ~ .phone-completed :is(button,input,summary) { scroll-margin-top: 190px; }
   .phone-section-title h2 { font-size: 17px; font-weight: 680; margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .phone-section-title h2:focus-visible { outline: 2px solid var(--phone-accent); outline-offset: 3px; border-radius: 4px; }
   .phone-day-workload { margin: 1px 0 0; color: var(--phone-muted); font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; }
@@ -112,6 +139,15 @@
   }
   .phone-empty i { font-size: 18px; color: var(--phone-accent); }
   .phone-empty strong { font-size: 15px; color: var(--phone-ink); }
+  .phone-task-empty {
+    grid-template-columns: 40px minmax(0, 1fr); align-items: center; justify-items: start;
+    text-align: start; gap: 10px; min-height: 64px; padding: 9px 10px;
+  }
+  .phone-task-empty > i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+    background: var(--phone-tint); color: var(--phone-accent); font-size: 21px; }
+  .phone-empty-copy { display: grid; min-width: 0; gap: 2px; line-height: 1.35; overflow-wrap: anywhere; }
+  .phone-empty-copy strong { font-size: 16px; font-weight: 600; }
+
 
   .phone-task-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
   .phone-task, .phone-list-card {
@@ -120,20 +156,65 @@
   }
   .phone-check { flex: 0 0 44px; display: grid; place-items: center; min-height: 46px; cursor: pointer; }
   .phone-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--phone-accent); }
+  // Circular task completion, without changing the native checkbox semantics
+  // or the square multi-select controls used by batch mode.
+  @media not (forced-colors: active) {
+    #app-container:not([data-background-family="flat"]) .phone-check input[data-completion-index] {
+      appearance: none; -webkit-appearance: none; display: grid; place-items: center;
+      border: 1.5px solid var(--phone-muted); border-radius: 50%; background: transparent;
+      color: var(--phone-accent-text);
+    }
+    #app-container:not([data-background-family="flat"]) .phone-check input[data-completion-index]:checked {
+      border-color: var(--phone-accent); background: var(--phone-accent);
+    }
+    #app-container:not([data-background-family="flat"]) .phone-check input[data-completion-index]:checked::after {
+      content: ""; width: 6px; height: 10px; border: solid currentColor; border-width: 0 2px 2px 0;
+      transform: translateY(-1px) rotate(45deg);
+    }
+  }
+
   .phone-task-detail {
     flex: 1; min-height: 48px; min-width: 0; padding: 3px 0; text-align: start; background: transparent;
     overflow-wrap: anywhere; display: flex; flex-direction: column; justify-content: center;
   }
+  .phone-sort-task-name { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 550; overflow-wrap: anywhere; }
+  .phone-sort-actions { display: flex; gap: 2px; flex: 0 0 auto; padding-inline-end: 3px; }
+  .phone-sort-actions .phone-icon { background: var(--phone-tint); color: var(--phone-tint-text); }
+  .phone-sort-actions .phone-icon[aria-disabled="true"], .phone-sort-toggle[aria-disabled="true"] { opacity: .45; cursor: default; }
+  .phone-sort-toggle[aria-pressed="true"] { background: var(--phone-accent); color: var(--phone-accent-text); }
   .phone-task-detail > span { min-width: 0; max-width: 100%; }
-  .phone-task-detail span { font-weight: 550; }
-  .phone-task-detail .task-card-meta { margin-top: 1px; color: var(--phone-muted); }
+  .phone-task-detail span { font-weight: 500; }
+  .phone-task-detail .task-title-ink { font-size: 16px; line-height: 1.35; }
+  .phone-task-detail .task-card-meta { margin-top: 2px; color: var(--phone-muted); font-size: 12px; gap: 3px 6px; }
+  .phone-task-detail .task-card-meta-part > i { font-size: 13px; }
   .phone-task-detail .task-card-meta span { font-weight: 400; }
   .phone-task-chevron, .phone-list-chevron { margin-inline: 3px 8px; color: var(--phone-muted); font-size: 12px; pointer-events: none; }
+  .phone-task-detail { touch-action: pan-y pinch-zoom; }
+  @media (pointer: coarse) {
+    .phone-task-detail:active { background-color: color-mix(in srgb, var(--phone-tint) 45%, transparent); border-radius: 8px; }
+  }
+  .phone-task-actions-open, .phone-task:has(.phone-row-actions) { flex-wrap: wrap; }
+  .phone-planner .phone-row-action-toggle { flex: 0 0 44px; min-height: 44px; margin-inline-end: 2px; }
+  .phone-row-actions { flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; padding: 0 5px 5px; }
+  .phone-row-actions .phone-error { flex: 1 0 100%; margin: 0 3px; }
+  .phone-planner .phone-row-action {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px; padding: 0 10px; font-size: 13px; border: 1px solid var(--phone-line);
+    border-radius: 12px; color: var(--phone-accent); background: var(--phone-tint);
+  }
+  .phone-planner .phone-row-action[aria-disabled="true"] { opacity: .5; cursor: default; }
+  .phone-planner .phone-row-action-danger { color: var(--week-danger, #a51a30); background: transparent; }
+  .phone-actions-enter-active, .phone-actions-leave-active { transition: opacity 160ms ease, translate 200ms cubic-bezier(.22,.68,.32,1); }
+  .phone-actions-enter-from, .phone-actions-leave-to { opacity: 0; translate: 6px 0; }
+  @media (prefers-reduced-motion: reduce) {
+    .phone-actions-enter-active, .phone-actions-leave-active { transition: none; }
+  }
   .phone-task-done .phone-task-detail > span { color: var(--phone-muted); }
   .phone-completed { margin-top: 5px; }
   .phone-completed summary { min-height: 44px; padding: 10px 5px; color: var(--phone-muted); cursor: pointer; }
 
   .phone-list-index { display: grid; gap: 4px; }
+  .phone-planner[data-phone-view="lists"] .phone-content { overflow-anchor: none; }
   .phone-list-filter { min-width: 0; }
   .phone-list-filter-field {
     display: flex; align-items: center; gap: 8px; min-height: 48px;
@@ -153,13 +234,18 @@
     flex: 0 0 32px; height: 32px; display: grid; place-items: center; font-size: 18px;
     color: var(--phone-tint-text); background: var(--phone-tint); border-radius: 10px;
   }
-  .phone-list-card > span:nth-child(2) { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-  .phone-list-card strong, .phone-list-card small { display: block; }
-  .phone-list-card small { color: var(--phone-muted); margin-top: 0; font-size: 12px; }
+  .phone-list-name { min-width: 0; flex: 1; overflow-wrap: anywhere; position: relative; }
+  .phone-list-name strong { display: block; font-size: 16px; line-height: 1.35; }
+  .phone-list-count {
+    flex: 0 0 auto; min-width: 24px; text-align: end; color: var(--phone-muted);
+    font-size: 14px; font-weight: 550; font-variant-numeric: tabular-nums;
+  }
+  .phone-list-count .bi-check2 { color: var(--phone-accent); font-size: 17px; }
+  .phone-list-card .phone-list-chevron { margin-inline: 0 7px; }
   .phone-planner .phone-reorder-lists { min-height: 44px; color: var(--phone-accent); background: transparent; border: 1px solid var(--phone-line); border-radius: 14px; justify-self: end; padding: 0 12px; }
   .phone-planner .phone-new-list {
-    min-height: 44px; background: transparent; color: var(--phone-accent);
-    border: 1px dashed var(--phone-line); border-radius: 18px; font-weight: 620;
+    min-height: 48px; background: transparent; color: var(--phone-accent); display: flex; align-items: center;
+    gap: 8px; padding: 4px 8px; border: 1px dashed var(--phone-line); border-radius: 18px; font-weight: 620; text-align: start;
   }
 
   .phone-bottom {
@@ -188,8 +274,8 @@
     .phone-navigation {
       background: color-mix(in srgb, var(--phone-card) 78%, transparent);
       border-color: color-mix(in srgb, var(--phone-line) 61%, transparent);
-      -webkit-backdrop-filter: blur(18px) saturate(125%);
-      backdrop-filter: blur(18px) saturate(125%);
+      -webkit-backdrop-filter: blur(7px) saturate(125%);
+      backdrop-filter: blur(7px) saturate(125%);
     }
     .dark-theme .phone-navigation {
       background: color-mix(in srgb, var(--phone-card) 84%, transparent);
@@ -261,8 +347,9 @@
   }
 
   .phone-composer {
-    position: fixed; inset: auto 0 0; margin: 0 auto;
-    width: min(100%, 550px); max-width: 100%; max-height: 90dvh; overflow-y: auto;
+    position: fixed; inset: auto 0 var(--composer-viewport-bottom, 0px); margin: 0 auto;
+    width: min(100%, 550px); max-width: 100%;
+    max-height: min(90dvh, var(--composer-viewport-height, 90dvh)); overflow-y: auto; overscroll-behavior: contain;
     padding: 12px 18px calc(18px + env(safe-area-inset-bottom)); border: 1px solid var(--phone-line);
     border-radius: 27px 27px 0 0; background: var(--phone-card); color: var(--phone-ink);
   }
@@ -309,7 +396,7 @@
   #app-container .phone-week-picker .planner-date-trigger { width: 100%; min-height: 44px; padding-inline: 5px; white-space: normal; }
   #app-container .phone-week-picker .planner-date-trigger > i { flex: none; font-size: 13px; }
   #app-container .phone-week-picker .planner-date-popover { inset-inline-start: 50%; transform: translateX(-50%); }
-  .phone-week-caption { font-size: 14px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .phone-week-caption { min-width: 0; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
   .phone-week-grid button { min-height: 52px; border-radius: 14px; gap: 2px; line-height: 1.1; }
   .phone-week-grid button .phone-day-badge {
     display: grid; place-items: center; min-width: 14px; height: 14px; padding-inline: 2px;
@@ -320,21 +407,25 @@
   .phone-week-grid .phone-day-badge--done { color: var(--phone-muted); }
   .phone-week-grid button[aria-pressed="true"] .phone-day-badge--pending { color: var(--phone-accent-text); background: color-mix(in srgb, var(--phone-accent-text) 24%, transparent); }
   .phone-week-grid button[aria-pressed="true"] .phone-day-badge--done { color: var(--phone-accent-text); }
-  .phone-week-footer { display: flex; justify-content: space-between; align-items: center; padding: 3px 3px 0 7px; gap: 6px; color: var(--phone-muted); font-size: 11px; }
+  .phone-week-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 3px 3px 0 7px; gap: 0 6px; color: var(--phone-muted); font-size: .6875rem; }
   .phone-week-legend { display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 1px; min-width: 0; }
-  .phone-week-legend > span { white-space: nowrap; }
+  .phone-week-legend > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .phone-week-legend i { color: var(--phone-muted); }
-  .phone-planner .phone-week-today { min-height: 44px; flex: none; padding-inline: 9px; border-radius: 12px; background: transparent; color: var(--phone-accent); font-size: 12px; font-weight: 650; }
+  .phone-planner .phone-week-today { min-height: 44px; flex: none; max-width: 100%; margin-inline-start: auto; overflow-wrap: anywhere; padding-inline: 9px; border-radius: 12px; background: transparent; color: var(--phone-accent); font-size: .75rem; font-weight: 650; }
   .phone-planner .phone-week-today:not(:disabled):hover { background: var(--phone-tint); }
-  .phone-summary { padding: 7px 12px; min-height: 50px; margin-bottom: 8px; }
+  .phone-summary { padding: 4px 10px; min-height: 42px; margin-bottom: 5px; }
 }
 @media screen and (max-width: 360px) {
   .phone-planner { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
   .phone-week { margin-inline: -4px; padding: 2px 1px; border-radius: 14px; }
   .phone-week-grid { gap: 0; }
   .phone-week-grid button { border-radius: 10px; }
-  .phone-week-caption { font-size: 12px; }
-  .phone-week-grid button span { font-size: 9px; }
+  .phone-week-caption { font-size: .75rem; }
+  .phone-week-grid button > span:not(.phone-day-badge) { font-size: .5625rem; }
+}
+
+@media screen and (max-width: 311px) {
+  .phone-week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* An empty host occupies no space (demo and unsupported sync profiles). */
@@ -367,7 +458,7 @@
   #app-container[data-background-family="glass"] .phone-navigation {
     background: var(--glass-coat, none), linear-gradient(135deg, var(--glass-reflection), transparent 44%, transparent 76%, var(--glass-reflection)), var(--glass-surface);
     border-color: var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 var(--glass-reflection), 0 8px 22px var(--glass-shadow);
-    backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-mobile-filter, var(--glass-filter)); -webkit-backdrop-filter: var(--glass-mobile-filter, var(--glass-filter));
   }
   #app-container[data-background-family="glass"] .phone-dock-destinations::before,
   #app-container[data-background-family="glass"] .phone-dock-compact-content .phone-nav-icon {
@@ -388,4 +479,34 @@
   }
   #app-container[data-background-family="glass"] .phone-dock-destinations::before,
   #app-container[data-background-family="glass"] .phone-dock-compact-content .phone-nav-icon { background: var(--week-petal); }
+}
+
+// List-first mobile material: less visual framing, more legible rows.
+// The glass theme intentionally keeps its translucent per-control treatment.
+@media screen and (max-width: 700px), screen and (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  #app-container[data-background-family="m3e"] .phone-planner {
+    .phone-toolbar .phone-icon, .phone-section-title .phone-icon:not([aria-pressed="true"]),
+    .phone-week-heading > .phone-icon, .phone-row-action-toggle { background: transparent; }
+    .phone-task-list { gap: 0; }
+    .phone-task {
+      border-radius: 0; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--phone-line) 80%, transparent);
+    }
+    .phone-task:first-child { border-start-start-radius: 10px; border-start-end-radius: 10px; }
+    .phone-task:last-child { border-end-start-radius: 10px; border-end-end-radius: 10px; box-shadow: none; }
+    .phone-task:focus-within { background: color-mix(in srgb, var(--phone-card) 90%, var(--phone-tint)); }
+    .phone-row-action-toggle[aria-expanded="true"] { color: var(--phone-accent); background: var(--phone-tint); }
+    .phone-summary { background: transparent; color: var(--phone-ink); border: 0; box-shadow: none; padding-inline: 4px; }
+    .phone-summary p { color: var(--phone-muted); }
+    .phone-task-empty { background: transparent; border-radius: 0; }
+    .phone-progress-track { stroke: var(--phone-line); }
+    .phone-week { border: 0; border-radius: 12px; }
+    .phone-list-index { gap: 0; }
+    .phone-list-card { border-radius: 0; background: transparent; border-bottom: 1px solid var(--phone-line); }
+    .phone-list-card:focus-visible, .phone-list-card:active { background: var(--phone-tint); border-radius: 8px; }
+    .phone-list-icon { color: var(--phone-accent); background: transparent; }
+    .phone-list-card strong { font-weight: 550; }
+    .phone-list-filter { margin-bottom: 6px; }
+    .phone-reorder-lists, .phone-new-list { border: 0; background: transparent; }
+    .phone-new-list { margin-top: 7px; padding-inline: 8px; }
+  }
 }

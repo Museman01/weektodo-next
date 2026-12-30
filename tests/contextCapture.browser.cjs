@@ -42,6 +42,30 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       await modal.waitFor({ state: "hidden" });
     }
     await tabs.nth(0).click();
+    const empty=mobile.locator(".phone-task-empty");
+    const add=mobile.locator(".phone-add");
+    await empty.waitFor();
+    assert.equal(await empty.locator("strong").textContent(),"No tasks scheduled for today");
+    assert.equal(await mobile.locator(".phone-summary").count(),0);
+    for(const viewport of [{width:320,height:820},{width:390,height:840},{width:667,height:375}]){
+      await page.setViewportSize(viewport);
+      const layout=await empty.evaluate(el=>{
+        const r=el.getBoundingClientRect(),icon=el.querySelector("i").getBoundingClientRect(),copy=el.querySelector(".phone-empty-copy").getBoundingClientRect(),
+          add=document.querySelector(".phone-add").getBoundingClientRect(),dock=document.querySelector(".phone-bottom").getBoundingClientRect();
+        return {height:r.height,overflow:el.scrollWidth-el.clientWidth,iconRight:icon.right,copyLeft:copy.left,
+          bottom:r.bottom,dockTop:dock.top,addWidth:add.width,addHeight:add.height,iconSize:icon.width};
+      });
+      assert.ok(layout.height<=85&&layout.overflow<=1&&layout.iconRight<=layout.copyLeft&&layout.bottom<=layout.dockTop&&
+        layout.addWidth>=44&&layout.addHeight>=44&&layout.iconSize===40,JSON.stringify(layout));
+      assert.equal(await add.count(),1,"empty view retains a single persistent Add action");
+    }
+    await page.setViewportSize({width:390,height:840});
+    await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
+    const searchDialog=page.locator(".global-search");
+    await searchDialog.locator("input").fill("zzzz-no-task-20261230");
+    await searchDialog.getByText("No matches",{exact:true}).waitFor();
+    assert.equal(await searchDialog.locator(".search-footer").count(),0,"no misleading tap-result hint for zero matches");
+    await searchDialog.locator(".search-close").click();await searchDialog.waitFor({state:"hidden"});
     await begin("IME draft");
     const titleInput=form.locator("#quick-add-title");
     const dateButton=form.locator(".quick-add-chip").first().locator("button").first();
@@ -79,6 +103,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await titleInput.press("Enter");
     await form.waitFor({state:"hidden"});
     await mobile.getByText("ContextTodayUnique", { exact: true }).waitFor();
+    assert.equal(await empty.count(),0);
+    assert.match(await mobile.locator(".phone-summary strong").textContent(),/0 of 1 complete/);
     const existingRow=await mobile.locator(".phone-task").filter({hasText:"ContextTodayUnique"}).elementHandle();
     await begin("AnotherContextToday");await save();
     await mobile.getByText("AnotherContextToday",{exact:true}).waitFor();
@@ -91,11 +117,21 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await tabs.nth(1).click();
     // Select a different date via next week, capture, then reopen that task through global search from Today.
     await mobile.locator(".phone-week-heading button").last().click();
+    await empty.waitFor();
+    assert.equal(await empty.locator("strong").textContent(),"No tasks scheduled for this date");
+    assert.equal(await mobile.locator(".phone-day-workload").count(),0);
     await begin("ContextWeekUnique");
     assert.equal(await destination.getAttribute("data-selected-value"), "date:");
     const pickedLabel = await destination.locator("span").textContent();
+    const continueButton=form.locator(".quick-add-continue");
+    await continueButton.click();
+    await page.waitForFunction(el=>el.value===""&&document.activeElement===el,await titleInput.elementHandle());
+    assert.equal(await form.isVisible(),true);
+    assert.equal(await destination.locator("span").textContent(),pickedLabel);
+    await titleInput.fill("ContextWeekSecond");
     await save();
     await mobile.getByText("ContextWeekUnique", { exact: true }).waitFor();
+    await mobile.getByText("ContextWeekSecond", { exact: true }).waitFor();
     await tabs.nth(0).click();
     await search("ContextWeekUnique");
     await page.locator("#toDoModal.show").waitFor();
@@ -110,16 +146,53 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await mobile.locator("#phone-draft").fill("ContextListUnique");
     await mobile.locator(".phone-save").click();
     await mobile.locator(".phone-composer").waitFor({ state: "hidden" });
+    await empty.waitFor();
+    assert.equal(await empty.locator("strong").textContent(),"This list is empty");
+    assert.equal(await empty.locator("i.bi-list-task").count(),1);
     await begin("ContextListTaskUnique");
     assert.match(await destination.getAttribute("data-selected-value"), /^list:/);
     assert.equal(await destination.locator("span").textContent(), "ContextListUnique");
     await save();
     await mobile.getByText("ContextListTaskUnique", { exact: true }).waitFor();
-    await begin("ContextInboxUnique tomorrow");
-    assert.equal(await destination.getAttribute("data-selected-value"), "date:");
-    await destination.click();await form.locator("#quick-add-destination-options").getByRole("option",{name:"Inbox",exact:true}).click();
-    assert.equal(await destination.getAttribute("data-selected-value"),"list:weektodo-inbox");
-    await save();
+    assert.equal(await empty.count(),0);
+    console.log("320/390/667 mobile empty states: compact contextual message, single 44px Add, no false 0/0 or search tap hints, correct date/list destination and progress after first task.");
+    const openCapture=page.locator(".quick-capture-open");
+    assert.equal(await openCapture.count(),0,"same visible destination needs no extra action");
+    await page.setViewportSize({width:320,height:820});
+    async function captureIntoInbox(){
+      await begin("ContextInboxUnique tomorrow");
+      assert.equal(await destination.getAttribute("data-selected-value"), "date:");
+      await destination.click();await form.locator("#quick-add-destination-options").getByRole("option",{name:"Inbox",exact:true}).click();
+      assert.equal(await destination.getAttribute("data-selected-value"),"list:weektodo-inbox");
+      await save();
+      await openCapture.waitFor();
+      assert.match(await page.locator(".quick-capture-feedback").innerText(),/Added to Inbox/);
+      const r=await openCapture.evaluate(el=>{const b=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();return {w:b.width,h:b.height,x:b.x,right:b.right,viewport:innerWidth,parent:{left:parent.left,right:parent.right},style:getComputedStyle(el).minHeight};});
+      assert.ok(r.w>=44&&r.h>=44&&r.x>=0&&r.right<=321,JSON.stringify(r));
+    }
+    await captureIntoInbox();
+    await openCapture.tap();
+    await page.locator("#toDoModal.show").waitFor();
+    assert.equal(await page.locator(".task-title-display").textContent(),"ContextInboxUnique");
+    assert.equal(await mobile.locator(".phone-tasks").getAttribute("data-task-list-id"),"weektodo-inbox");
+    assert.equal(await openCapture.count(),0);
+    // Bootstrap activates the focus trap after the opening transition.
+    await page.waitForFunction(()=>document.querySelector("#toDoModal")?.contains(document.activeElement));
+    await page.keyboard.press("Escape");
+    await page.locator("#toDoModal").waitFor({ state: "hidden" });
+    await search("ContextListUnique");
+    await mobile.locator(".phone-section-title h2").getByText("ContextListUnique").waitFor();
+    // Identical task contents do not make the just-saved object ambiguous
+    // while its actual row is still in the store.
+    await captureIntoInbox();
+    await openCapture.press("Enter");
+    await page.locator("#toDoModal.show").waitFor();
+    const identical=mobile.locator(".phone-task-detail").filter({hasText:"ContextInboxUnique"});
+    assert.equal(await identical.count(),2);
+    await page.locator("#toDoModal .task-details-close").click();
+    await page.locator("#toDoModal").waitFor({state:"hidden"});
+    await page.waitForFunction(el=>document.activeElement===el,await identical.last().elementHandle());
+    console.log("320px cross-destination capture opens exact saved task by touch or keyboard, duplicate titles retain row identity and focus; same-list capture remains compact.");
     await search("ContextInboxUnique");
     await page.locator("#toDoModal.show").waitFor();
     // Bootstrap activates the focus trap after the opening transition.
@@ -129,6 +202,238 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await search("ContextListUnique");
     await mobile.locator(".phone-section-title h2").getByText("ContextListUnique").waitFor();
     await mobile.getByText("ContextListTaskUnique", { exact: true }).waitFor();
+    // Three entries, one opening. A date/time override is local to the
+    // current task; the next entry returns to the original list context.
+    await page.setViewportSize({width:320,height:820});
+    // The phone composer opens within thumb reach and remains above a
+    // keyboard that reduces only the visual viewport, without losing input.
+    await begin("Keyboard viewport draft");
+    const sheet=await form.elementHandle();
+    // Mobile capture's typography, shared leading icon column and action
+    // hierarchy match the phone list/detail at portrait and landscape sizes.
+    for(const viewport of [{width:320,height:820},{width:390,height:840},{width:667,height:375}]){
+      await page.setViewportSize(viewport);
+      await page.waitForFunction(el=>el.classList.contains("quick-add-mobile"),sheet);
+      const layout=await form.evaluate(el=>{
+        const box=s=>el.querySelector(s).getBoundingClientRect(),style=s=>getComputedStyle(el.querySelector(s)),
+          midpoint=s=>{const b=box(s);return b.left+b.width/2;};
+        const add=box(".quick-add-submit"),again=box(".quick-add-continue"),
+          controls=["#quick-add-title","#quick-add-destination",".quick-add-header button",".quick-add-chip button",".quick-add-continue",".quick-add-submit"].map(box);
+        return {title:parseFloat(style("#quick-add-title").fontSize),heading:parseFloat(style("#quick-add-heading").fontSize),
+          iconCenters:[midpoint(".planner-select-leading"),midpoint(".quick-add-chip:first-child button i")],
+          hits:controls.every(b=>b.height>=44&&b.width>=44&&b.left>=-1&&b.right<=innerWidth+1),
+          addWidth:add.width,againWidth:again.width,aligned:Math.abs(add.top-again.top)<=1,
+          overflow:el.scrollWidth>el.clientWidth+1};
+      });
+      assert.ok(layout.title>=18&&layout.heading>=20&&layout.hits&&layout.addWidth>=layout.againWidth&&layout.aligned&&!layout.overflow,JSON.stringify(layout));
+      assert.ok(Math.abs(layout.iconCenters[0]-layout.iconCenters[1])<=2,JSON.stringify(layout));
+    }
+    await page.setViewportSize({width:320,height:820});
+    assert.equal(await destination.locator(".planner-select-leading").getAttribute("aria-hidden"),"true");
+    assert.match(await destination.getAttribute("aria-label"),/^Add to: /);
+    console.log("320/390 portrait and 667x375 landscape quick-add: larger title, aligned destination/date icons, 44px controls and full-width primary/continue actions passed.");
+    await page.waitForFunction(el=>Math.abs(el.getBoundingClientRect().bottom-(innerHeight-8))<=2,sheet);
+    assert.equal(await titleInput.inputValue(),"Keyboard viewport draft");
+    await page.evaluate(()=>{
+      const vv=window.visualViewport;
+      Object.defineProperty(vv,"height",{configurable:true,value:320});
+      Object.defineProperty(vv,"offsetTop",{configurable:true,value:36});
+      vv.dispatchEvent(new Event("resize"));
+    });
+    await page.waitForFunction(el=>{
+      const r=el.getBoundingClientRect(),field=el.querySelector("#quick-add-title").getBoundingClientRect();
+      return r.top>=36&&Math.abs(r.bottom-348)<=2&&field.top>=r.top&&field.bottom<=r.bottom;
+    },sheet);
+    assert.equal(await titleInput.inputValue(),"Keyboard viewport draft");
+    assert.ok(await sheet.evaluate(el=>el.open&&el===document.querySelector(".quick-add")));
+    await page.evaluate(()=>{
+      const vv=window.visualViewport;delete vv.height;delete vv.offsetTop;vv.dispatchEvent(new Event("resize"));
+    });
+    await page.waitForFunction(el=>Math.abs(el.getBoundingClientRect().bottom-(innerHeight-8))<=2,sheet);
+    // Also exercise actual layout-viewport resizing (mobile browser keyboard
+    // resizing the whole viewport or a short landscape/split-screen window).
+    await page.setViewportSize({width:320,height:390});
+    await page.waitForFunction(el=>el.getBoundingClientRect().top>=0&&Math.abs(el.getBoundingClientRect().bottom-(innerHeight-8))<=2,sheet);
+    await form.locator(".quick-add-chip").first().locator("button").first().click();
+    await form.locator("#quick-add-date-editor").waitFor({state:"visible"});
+    await form.locator(".quick-add-continue").scrollIntoViewIfNeeded();
+    await form.locator(".quick-add-continue").click();
+    await page.waitForFunction(el=>el.value===""&&document.activeElement===el,await titleInput.elementHandle());
+    assert.equal(await form.evaluate(el=>el.scrollTop),0);
+    assert.equal(await destination.locator("span").textContent(),"ContextListUnique");
+    await form.locator(".quick-add-close").click();await form.waitFor({state:"hidden"});
+    await page.setViewportSize({width:320,height:820});
+    await mobile.getByText("Keyboard viewport draft",{exact:true}).waitFor();
+    await begin("Sequential timed tomorrow at 3 pm");
+    const originalDialog=await form.elementHandle();
+    assert.equal(await destination.getAttribute("data-selected-value"),"date:");
+    assert.equal(await destination.locator(".planner-select-leading.bi-calendar3").count(),1);
+    assert.match(await form.locator(".quick-add-chip").nth(1).innerText(),/15:00/);
+    const box=await continueButton.boundingBox();assert.ok(box.height>=44);
+    assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    // Both immediate activations share one submission, and the open
+    // dialog's title regains focus once the saved task is committed.
+    await continueButton.evaluate(button=>{button.click();button.click();});
+    await page.waitForFunction(el=>el.value===""&&document.activeElement===el,await titleInput.elementHandle());
+    assert.ok(await originalDialog.evaluate(el=>el.open&&el===document.querySelector(".quick-add")));
+    assert.equal(await destination.locator("span").textContent(),"ContextListUnique");
+    assert.equal(await form.locator(".quick-add-chip").nth(1).innerText(),"Time");
+    await form.locator(".quick-add-saved").waitFor();
+    await titleInput.fill("Sequential list two");
+    // Simulate one failed task-store save: keep the sheet and the draft,
+    // do not clear a task simply because the user clicked continue.
+    await page.evaluate(()=>{
+      const old=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(value,key){
+        if(this.name==="todo_lists"&&Array.isArray(value)&&value.some(x=>x.text==="Sequential list two")){
+          IDBObjectStore.prototype.put=old;
+          throw new DOMException("Injected write failure","QuotaExceededError");
+        }
+        return old.call(this,value,key);
+      };
+    });
+    await continueButton.click();
+    await form.getByRole("alert").filter({hasText:"Could not add the task. Try again."}).waitFor();
+    assert.equal(await titleInput.inputValue(),"Sequential list two");
+    assert.equal(await form.isVisible(),true);
+    assert.equal(await destination.locator("span").textContent(),"ContextListUnique");
+    await titleInput.focus();await titleInput.dispatchEvent("compositionstart",{data:""});
+    await titleInput.press("Enter");
+    await titleInput.press("Control+Enter");
+    assert.equal(await titleInput.inputValue(),"Sequential list two");
+    assert.equal(await form.isVisible(),true);
+    await titleInput.dispatchEvent("compositionend",{data:""});
+    await continueButton.click();
+    await page.waitForFunction(el=>el.value===""&&document.activeElement===el,await titleInput.elementHandle());
+    assert.equal(await form.getByRole("alert").count(),0);
+    await titleInput.fill("Sequential list three");
+    await titleInput.press("Enter"); // regular Enter still saves and closes
+    await form.waitFor({state:"hidden"});
+    await mobile.getByText("Sequential list two",{exact:true}).waitFor();
+    await mobile.getByText("Sequential list three",{exact:true}).waitFor();
+    const captured=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+      try{return (await new Promise((resolve,reject)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})).flat().filter(x=>x.text.startsWith("Sequential "));}
+      finally{db.close();}
+    });
+    assert.equal(captured.length,3);
+    const timed=captured.find(x=>x.text==="Sequential timed");
+    assert.equal(timed.time,"15:00");
+    const second=captured.find(x=>x.text==="Sequential list two"),third=captured.find(x=>x.text==="Sequential list three");
+    assert.equal(second.listId,third.listId);assert.notEqual(second.listId,timed.listId);
+    assert.equal(second.time,null);assert.equal(third.time,null);
+    await page.reload();await mobile.locator(".phone-add").waitFor();await tabs.nth(2).click();
+    const listCard=mobile.locator(".phone-list-card").filter({hasText:"ContextListUnique"});
+    if(await listCard.isVisible())await listCard.click();
+    await mobile.getByText("Sequential list two",{exact:true}).waitFor();
+    await mobile.getByText("Sequential list three",{exact:true}).waitFor();
+    console.log("320px repeat capture saves three tasks with one opening, resets overrides, restores focus, survives failure, IME and rapid taps.");
+    // Review the tasks in their actual visible order without returning to the list.
+    const completedTask=mobile.locator(".phone-task").filter({hasText:"Keyboard viewport draft"});
+    await completedTask.locator(".phone-check input").click();
+    await mobile.locator(".phone-completed").waitFor({state:"visible"});
+    await completedTask.waitFor({state:"detached"});
+    const rows=mobile.locator(".phone-tasks > .phone-task-list .phone-task-detail");
+    // The list is slotted into the task batch component; its rows remain direct children.
+    const order=await rows.locator(".task-title-ink").allTextContents();
+    assert.equal(order.length,3);
+    const modal=page.locator("#toDoModal"),previous=modal.getByRole("button",{name:"Previous task"}),next=modal.getByRole("button",{name:"Next task"});
+    const position=modal.locator(".task-detail-position"),title=modal.locator(".task-title-display");
+    await rows.first().click();await modal.waitFor({state:"visible"});
+    await position.waitFor();
+    assert.equal(await title.textContent(),order[0]);assert.equal(await position.textContent(),"1/3");
+    assert.equal(await previous.getAttribute("aria-disabled"),"true");
+    assert.equal(await next.getAttribute("aria-disabled"),"false");
+    const fit=await modal.locator(".task-details-header").evaluate(el=>{
+      const controls=[...el.querySelectorAll(".task-detail-nav-button,.task-details-close,.task-menu-trigger")].map(node=>node.getBoundingClientRect());
+      return controls.every(r=>r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth)&&el.scrollWidth<=el.clientWidth+1;
+    });assert.ok(fit,"320px header navigation must fit without reducing touch targets");
+    // An unsubmitted child draft is committed to the original task on moving next,
+    // exactly like the existing Back action, and does not leak into the next task.
+    await modal.locator(".task-add-subtask").click();
+    const childField=modal.locator("#new-sub-task");
+    await childField.fill("Browse draft child");
+    const setDetailViewport=async (height,offsetTop,scale=1)=>page.evaluate(({height,offsetTop,scale})=>{
+      const vv=window.visualViewport;
+      for(const [key,value] of Object.entries({height,offsetTop,scale}))Object.defineProperty(vv,key,{configurable:true,value});
+      vv.dispatchEvent(new Event("resize"));
+    },{height,offsetTop,scale});
+    const resetDetailViewport=async()=>page.evaluate(()=>{
+      const vv=window.visualViewport;
+      for(const key of ["height","offsetTop","scale"])delete vv[key];
+      vv.dispatchEvent(new Event("resize"));
+    });
+    await setDetailViewport(252,38);
+    await page.waitForFunction(()=>{
+      const modal=document.querySelector("#toDoModal"),r=modal.getBoundingClientRect(),
+        body=modal.querySelector(".modal-body").getBoundingClientRect(),
+        field=modal.querySelector("#new-sub-task").getBoundingClientRect(),
+        close=modal.querySelector(".task-details-close").getBoundingClientRect();
+      return Math.abs(r.top-38)<=2&&Math.abs(r.bottom-290)<=2&&
+        field.top>=body.top-1&&field.bottom<=body.bottom+1&&close.top>=r.top&&close.bottom<=body.top;
+    });
+    assert.equal(await childField.inputValue(),"Browse draft child");
+    await setDetailViewport(252,38,2);
+    await page.waitForFunction(()=>document.querySelector("#toDoModal").style.getPropertyValue("--task-viewport-height")==="");
+    await resetDetailViewport();
+    await page.waitForFunction(()=>Math.abs(document.querySelector("#toDoModal").getBoundingClientRect().bottom-innerHeight)<=2);
+    await next.click();await page.waitForFunction(el=>el.textContent==="2/3",await position.elementHandle());
+    assert.equal(await title.textContent(),order[1]);
+    assert.equal(await modal.getByText("Browse draft child",{exact:true}).count(),0);
+    await next.focus();await page.keyboard.press("Enter");
+    await page.waitForFunction(el=>el.textContent==="3/3",await position.elementHandle());
+    assert.equal(await title.textContent(),order[2]);
+    assert.equal(await next.getAttribute("aria-disabled"),"true");
+    await next.evaluate(el=>el.click());assert.equal(await title.textContent(),order[2]);
+    assert.equal(await previous.getAttribute("aria-disabled"),"false");
+    await previous.click();await page.waitForFunction(el=>el.textContent==="2/3",await position.elementHandle());
+    await previous.click();await page.waitForFunction(el=>el.textContent==="1/3",await position.elementHandle());
+    await modal.getByText("Browse draft child",{exact:true}).waitFor();
+    await next.click();await page.waitForFunction(el=>el.textContent==="2/3",await position.elementHandle());
+    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    await page.waitForFunction(el=>document.activeElement===el,await rows.nth(1).elementHandle());
+    await page.reload();await mobile.locator(".phone-add").waitFor();await tabs.nth(2).click();
+    if(await listCard.isVisible())await listCard.click();
+    await rows.first().click();await modal.waitFor({state:"visible"});
+    await modal.getByText("Browse draft child",{exact:true}).waitFor();
+    // Open notes near the bottom of a longer task, then emulate the mobile
+    // keyboard shrinking and shifting only visualViewport.
+    await modal.locator(".task-add-subtask").tap();
+    for(let i=0;i<5;i++){
+      await childField.fill("Viewport child "+ i);
+      await childField.press("Enter");
+      await modal.getByText("Viewport child "+i,{exact:true}).waitFor();
+    }
+    await modal.locator(".task-note-summary").tap();
+    const noteField=modal.locator("#task-note-field");
+    await noteField.fill("Draft retained above keyboard");
+    await modal.locator(".modal-body").evaluate(el=>{el.scrollTop=0;});
+    await setDetailViewport(290,35);
+    await page.waitForFunction(()=>{
+      const modal=document.querySelector("#toDoModal"),r=modal.getBoundingClientRect(),
+        body=modal.querySelector(".modal-body"),br=body.getBoundingClientRect(),
+        field=modal.querySelector("#task-note-field").getBoundingClientRect();
+      return Math.abs(r.top-35)<=2&&Math.abs(r.bottom-325)<=2&&
+        body.scrollTop>0&&field.top>=br.top-1&&field.bottom<=br.bottom+1;
+    });
+    assert.equal(await noteField.inputValue(),"Draft retained above keyboard");
+    assert.equal(await noteField.evaluate(el=>document.activeElement===el),true);
+    await resetDetailViewport();
+    await page.setViewportSize({width:320,height:390});
+    await page.waitForFunction(()=>Math.abs(document.querySelector("#toDoModal").getBoundingClientRect().bottom-innerHeight)<=2);
+    assert.equal(await noteField.inputValue(),"Draft retained above keyboard");
+    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    assert.equal(await modal.evaluate(el=>el.style.getPropertyValue("--task-viewport-height")),"");
+    await page.setViewportSize({width:320,height:820});
+    await rows.first().click();await modal.waitFor({state:"visible"});
+    assert.match(await modal.locator(".task-note-summary").innerText(),/Draft retained above keyboard/);
+    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    console.log("320px mobile task editor tracks shifted keyboard viewport, scrolls focused child/notes within body, preserves drafts, ignores pinch zoom, restores full height and removes tracking on close.");
+    await mobile.locator(".phone-completed summary").click();
+    await mobile.locator(".phone-completed .phone-task-detail").click();await modal.waitFor({state:"visible"});
+    assert.equal(await modal.locator(".task-detail-navigation").count(),0,"single completed task must not show navigation");
+    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    console.log("320px task detail navigation stays within pending/completed groups, preserves drafts, fits touch targets, returns to latest row, and persists across reload.");
     assert.ok(pickedLabel);
     assert.deepEqual(errors, []);
     console.log("Mobile UI contextual capture, explicit selection, task/list search navigation passed.");

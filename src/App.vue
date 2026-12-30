@@ -40,6 +40,7 @@
               v-for="date in dates_array"
               :key="date"
               :id="date"
+              :headless="!isDesktop && mobileViewport"
               :today-id="plannerTodayId"
               :visible-columns="visibleColumns"
               :showCustomList="showCustomList"
@@ -106,6 +107,7 @@
               v-for="(cTodoList, index) in cTodoList"
               :key="cTodoList.listId"
               :id="cTodoList.listId"
+              :headless="!isDesktop && mobileViewport"
               :customTodoList="true"
               :visible-columns="visibleCustomColumns"
               :cTodoListIndex="index"
@@ -155,11 +157,17 @@
       <to-do-modal :selectedTodo="selectedTodo"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
       <task-undo-notice />
-      <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport"
+      <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
-      <quick-add :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
-        @submit="saveQuickTask" @cancel="closeQuickAdd" />
-      <div class="quick-capture-feedback" role="status" aria-live="polite">{{ quickAddFeedback }}</div>
+      <quick-add :mobile="!isDesktop && mobileViewport" :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
+        :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" />
+      <div :class="['quick-capture-feedback', { 'has-feedback': quickAddFeedback, 'quick-capture-actionable': quickAddTarget && !isDesktop && mobileViewport }]"
+        @focusin="pauseQuickFeedback" @focusout="resumeQuickFeedback">
+        <span role="status" aria-live="polite">{{ quickAddFeedback }}</span>
+        <button v-if="quickAddTarget && !isDesktop && mobileViewport" type="button" class="quick-capture-open" @click="openCapturedTask">
+          {{ $t("quickCapture.openTask") }}
+        </button>
+      </div>
       <recurrent-events-modal></recurrent-events-modal>
       <importing-modal :id="'importingModal'" :text="$t('settings.importing')"></importing-modal>
       <importing-modal :id="'exportingModal'" :text="$t('settings.exporting')"></importing-modal>
@@ -275,13 +283,17 @@ export default {
       isDesktop: isElectron(),
       initialLoadCompleted: false,
       globalSearchVisible: false,
+      globalSearchScope: null,
       searchReveal: "",
       shortcutModifier: /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform) ? "⌘" : "Ctrl",
       quickAddVisible: false,
       quickAddContext: {},
       quickAddSaving: false,
       quickAddError: false,
+      quickAddRevision: 0,
+      quickAddInlineFeedback: "",
       quickAddFeedback: "",
+      quickAddTarget: null,
       quickAddFeedbackTimer: 0,
       dividerDragging: false,
       weekMotionFrame: null,
@@ -403,7 +415,9 @@ export default {
       else this.openQuickAdd();
     },
     openGlobalSearch() {
-      if (this.initialLoadCompleted && !this.quickAddVisible) this.globalSearchVisible = true;
+      if (!this.initialLoadCompleted || this.quickAddVisible || this.globalSearchVisible) return;
+      this.globalSearchScope = this.$refs.mobilePlanner?.searchScope() || null;
+      this.globalSearchVisible = true;
     },
     async goToSearchResult(result) {
       this.globalSearchVisible = false;
@@ -442,14 +456,34 @@ export default {
         target.addEventListener("blur", () => target.classList.remove("workspace-search-hit"), { once: true });
       });
     },
-    reportSearchMoved() {
+    clearQuickFeedback() {
       clearTimeout(this.quickAddFeedbackTimer);
+      this.quickAddFeedback = "";
+      this.quickAddTarget = null;
+    },
+    pauseQuickFeedback() { clearTimeout(this.quickAddFeedbackTimer); },
+    resumeQuickFeedback(event) {
+      if (event.currentTarget.contains(event.relatedTarget) || !this.quickAddFeedback) return;
+      this.quickAddFeedbackTimer = setTimeout(this.clearQuickFeedback, this.quickAddTarget ? 6000 : 2800);
+    },
+    async openCapturedTask() {
+      const target = this.quickAddTarget;
+      this.clearQuickFeedback();
+      if (!target || !this.$refs.mobilePlanner) return;
+      try {
+        if (!await this.$refs.mobilePlanner.navigateSearchResult(target)) this.reportSearchMoved();
+      } catch { this.reportSearchMoved(); }
+    },
+    reportSearchMoved() {
+      this.clearQuickFeedback();
       this.quickAddFeedback = this.$t("workspaceSearch.moved");
-      this.quickAddFeedbackTimer = setTimeout(() => { this.quickAddFeedback = ""; }, 3200);
+      this.quickAddFeedbackTimer = setTimeout(this.clearQuickFeedback, 3200);
     },
     openQuickAdd(context) {
       if (!this.initialLoadCompleted || this.quickAddSaving) return;
+      this.clearQuickFeedback();
       this.quickAddError = false;
+      this.quickAddInlineFeedback = "";
       // Desktop shortcut and global action remain context-free.
       this.quickAddContext = context?.date || context?.listId ? context : {};
       this.quickAddVisible = true;
@@ -486,10 +520,25 @@ export default {
         }
         this.$store.commit("loadTodoLists", { todoListId: task.listId, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[task.listId], saved) });
         notifications.refreshDayNotifications(this, task.listId);
-        this.quickAddVisible = false;
-        clearTimeout(this.quickAddFeedbackTimer);
-        this.quickAddFeedback = this.$t("quickCapture.saved", { destination });
-        this.quickAddFeedbackTimer = setTimeout(() => { this.quickAddFeedback = ""; }, 2800);
+        const feedback = this.$t("quickCapture.saved", { destination });
+        if (payload.continueCapture === true) {
+          this.quickAddInlineFeedback = feedback;
+          this.quickAddRevision++;
+        } else {
+          this.quickAddVisible = false;
+          this.clearQuickFeedback();
+          this.quickAddFeedback = feedback;
+          const phone = this.$refs.mobilePlanner;
+          const live = this.$store.getters.todoLists[task.listId];
+          // Only offer navigation when capture saved outside the visible
+          // destination. Keep the exact appended object and prior list for
+          // safe matching, even when two tasks have identical titles.
+          if (phone && phone.activeId !== task.listId && live?.[saved.index] &&
+              (isSearchDay(task.listId) ? phone.availableViews.calendar : phone.availableViews.customList)) {
+            this.quickAddTarget = { kind: "task", id: task.listId, capturedTask: live[saved.index], capturedList: live.slice() };
+          }
+          this.quickAddFeedbackTimer = setTimeout(this.clearQuickFeedback, this.quickAddTarget ? 6000 : 2800);
+        }
       } catch {
         this.quickAddError = true;
       } finally {
@@ -961,6 +1010,7 @@ export default {
 @import "/src/assets/style/plannerCalendar.scss";
 @import "/src/assets/style/menuMotion.scss";
 @import "/src/assets/style/liquidGlass.scss";
+@import "/src/assets/style/classicAppearance.scss";
 
 body {
   line-height: unset !important;
@@ -1213,7 +1263,7 @@ body {
 </style>
 
 <style>
-.quick-capture-feedback:not(:empty) {
+.quick-capture-feedback.has-feedback {
   position: fixed;
   top: max(1.1rem, env(safe-area-inset-top));
   left: 50%;
@@ -1228,4 +1278,17 @@ body {
   box-shadow: 0 6px 22px #0003;
   pointer-events: none;
 }
+.quick-capture-feedback.quick-capture-actionable {
+  display: flex; align-items: center; gap: 8px; padding: 4px 5px 4px 14px;
+  z-index: 40; left: 12px; right: 12px; margin-inline: auto; transform: none;
+  width: fit-content; max-width: min(360px, calc(100vw - 24px)); box-sizing: border-box;
+}
+.quick-capture-actionable > span { min-width: 0; overflow-wrap: anywhere; }
+.quick-capture-open {
+  min-width: 44px; min-height: 44px; height: 44px; padding: 0 11px; flex-shrink: 0; box-sizing: border-box;
+  border: 1px solid var(--week-line, #7775); border-radius: 999px;
+  color: var(--week-ink, inherit); background: var(--week-petal, #ccc3);
+  font-size: 13px; font-weight: 650; pointer-events: auto;
+}
+.quick-capture-open:focus-visible { outline: 2px solid var(--week-primary, #397899); outline-offset: 1px; }
 </style>

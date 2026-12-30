@@ -51,19 +51,19 @@
   .desktop-planner > .side-bar > .rail-control,
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger,
   .workspace-today-button, .batch-button, .inline-task-details, .todo-item-menu,
-  .phone-icon, .phone-new-list, .phone-reorder-lists, .phone-list-filter-field, .custom-todo-input, .phone-week-today, .list-order-control, .list-clipboard-select,
-  .date-field-close, .sync-confirm-cancel, .quick-add-close, .search-close, .search-filters button, .search-page-controls button,
+  .phone-icon, .phone-row-action, .phone-new-list, .phone-reorder-lists, .phone-list-filter-field, .custom-todo-input, .phone-week-today, .list-order-control, .list-clipboard-select,
+  .date-field-close, .sync-confirm-cancel, .quick-add-close, .quick-add-continue, .search-close, .search-scope, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
   .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
-  .quick-time .time-footer button, .weekday-grid label {
+  .quick-time .time-footer button, #toDoModal .task-note-actions button, .quick-capture-open, .weekday-grid label {
     @include liquid-control;
     &:hover:not(:disabled), &:focus-visible:not(:disabled) { @include liquid-selected; }
   }
   .desktop-planner > .side-bar > :is(.rail-today, .rail-new-list),
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger[aria-expanded="true"],
   .planner-select-trigger[aria-expanded="true"], .planner-date-trigger[aria-expanded="true"],
-  .search-filters button[aria-pressed="true"], .quick-add-chip.has-value,
-  .task-time-presets button[aria-pressed="true"], .weekday-grid input:checked + label,
+  .search-filters button[aria-pressed="true"], .search-scope[aria-pressed="true"], .quick-add-chip.has-value,
+  .task-time-presets button[aria-pressed="true"], #toDoModal .task-note-actions button[aria-pressed="true"], .weekday-grid input:checked + label,
   .task-undo-notice .task-undo-apply {
     @include liquid-selected;
   }
@@ -144,11 +144,17 @@
     box-shadow: var(--liquid-control-rim);
   }
 }
+// Less expensive backdrop sampling on mobile; keep visible transparency
+// and the common material across panels, inputs and popovers.
+@media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  #app-container[data-background-family="glass"] { --liquid-floating-filter: blur(6px) saturate(1.12); }
+}
 /* All application windows share the glass material. Settings keeps its own
    sheet shape/design. Use backdrop blur, not element opacity, so foreground
    text and icons remain sharp even when task rows are visible behind a sheet. */
 #app-container[data-week-background][data-background-family="glass"] {
-  .quick-add, .global-search, .phone-composer, .list-clipboard-dialog, .app-date-dialog, .sync-confirm-dialog {
+  .quick-add, .global-search, .phone-composer, .list-clipboard-dialog, .app-date-dialog, .sync-confirm-dialog,
+  .phone-planner .batch-controls-active {
     @include liquid-panel;
     -webkit-backdrop-filter: var(--liquid-floating-filter);
     backdrop-filter: var(--liquid-floating-filter);
@@ -162,7 +168,7 @@
     backdrop-filter: var(--liquid-floating-filter);
   }
   .dropdown-menu, .modal-content .dropdown-menu,
-  .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time, .toast {
+  .planner-date-popover, .planner-select-list, .task-undo-notice, .quick-time, .toast, .quick-capture-feedback.has-feedback {
     @include liquid-panel;
     // Legacy dark Bootstrap popovers/toasts use !important; replace just those
     // material colors, not their geometry or interactive behavior.
@@ -247,15 +253,15 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
 }
 // Same frosted underlay for the custom destination menu in quick add.
 #app-container[data-background-family="glass"] .quick-add {
-  :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-submit) {
+  :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-actions) {
     transition: filter 180ms var(--motion-standard);
   }
   &:has(.quick-add-destination .planner-select[data-picker-open], .quick-add-destination .anchored-menu-leave-active) {
-    :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-submit) { filter: blur(5px); }
+    :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-actions) { filter: blur(5px); }
   }
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  #app-container[data-background-family="glass"] .quick-add :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-submit) {
+  #app-container[data-background-family="glass"] .quick-add :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-actions) {
     filter: none !important;
   }
 }
@@ -281,7 +287,7 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
     .modal-content, #toDoModal.narrow-task .modal-content, #welcomeModal .modal-content,
     #configModal .week-settings-surface, .quick-add, .global-search, .phone-composer,
     .list-clipboard-dialog, .app-date-dialog, .sync-confirm-dialog, .dropdown-menu, .modal-content .dropdown-menu, .planner-date-popover,
-    .planner-select-list, .task-undo-notice, .quick-time, .toast, #todo-item-active.task-pill {
+    .planner-select-list, .task-undo-notice, .quick-time, .toast, .quick-capture-feedback.has-feedback, #todo-item-active.task-pill {
       background-image: none; background-color: var(--week-floor) !important;
       box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none;
       transition: none !important;

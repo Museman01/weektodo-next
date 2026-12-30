@@ -7,7 +7,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
-  for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+  await welcome.getByRole("button",{name:/Next/}).click();
+  await welcome.locator('.welcome-style-card[data-style="lagoon"]').click();
+  await page.locator('#app-container[data-background-family="m3e"]').waitFor();
+  for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();
   await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
   const mobile=page.locator(".phone-planner"),tabs=mobile.locator(".phone-dock-destinations button"),quick=page.locator(".quick-add"),add=mobile.locator(".phone-add");
   await add.waitFor();await tabs.nth(0).click();
@@ -15,6 +18,26 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await add.click();await quick.locator("#quick-add-title").fill("Task compact "+i);await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
    await mobile.getByText("Task compact "+i,{exact:true}).waitFor();
   }
+  // Mobile must not construct the invisible desktop list/row trees. Keep
+  // their loaders alive, then prove the same tasks reappear after widening
+  // without losing the current day, task data, or desktop draft capability.
+  const counts=()=>page.evaluate(()=>{
+    const desktop=document.querySelector(".desktop-planner"),phone=document.querySelector(".phone-planner");
+    return {total:document.querySelectorAll("*").length,desktopElements:desktop.querySelectorAll("*").length,
+      desktopLists:desktop.querySelectorAll(".to-do-list-container").length,desktopRows:desktop.querySelectorAll(".inline-todo-item").length,
+      phoneRows:phone?.querySelectorAll(".phone-task").length||0};
+  });
+  const narrow=await counts();
+  assert.equal(narrow.desktopLists,0);assert.equal(narrow.desktopRows,0);assert.equal(narrow.phoneRows,12);
+  await page.setViewportSize({width:1440,height:900});
+  const desktop=page.locator(".desktop-planner");
+  await desktop.locator(".inline-todo-item").filter({hasText:"Task compact 0"}).waitFor();
+  const wide=await counts();
+  assert.ok(wide.desktopLists>0&&wide.desktopRows>=12&&wide.desktopElements>narrow.desktopElements);
+  await page.setViewportSize({width:390,height:800});
+  await mobile.locator(".phone-task-detail").filter({hasText:"Task compact 0"}).waitFor();
+  const restored=await counts();assert.equal(restored.desktopLists,0);assert.equal(restored.desktopRows,0);assert.equal(restored.phoneRows,12);
+  console.log("Responsive render budget",JSON.stringify({narrow,wide,restored}));
   for(const width of [390,320]){
    await page.setViewportSize({width,height:800});await page.evaluate(()=>scrollTo(0,0));
    const toggle=mobile.locator(".phone-dock-toggle");
@@ -29,7 +52,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       addLeft:box(".phone-add").left, navRight:box(".phone-navigation").right, width:innerWidth};
    });
    console.log("Compact portrait",width,JSON.stringify(m));
-   assert.ok(m.top<=54&&m.title<=38&&m.summary<=58&&m.row<=55&&m.detail>=44&&m.check>=44&&m.dock<=72&&m.visible>=9&&m.add>=44&&m.tab>=44&&m.tabHeight>=44&&m.addLeft>=m.navRight,JSON.stringify(m));
+   assert.ok(m.top<=54&&m.title<=55&&m.summary<=48&&m.title+m.summary<=100&&m.row<=55&&m.detail>=44&&m.check>=44&&m.dock<=72&&m.visible>=9&&m.add>=44&&m.tab>=44&&m.tabHeight>=44&&m.addLeft>=m.navRight,JSON.stringify(m));
+   const appearance=await mobile.evaluate(el=>{
+    const title=el.querySelector(".phone-title h1"),date=el.querySelector(".phone-kicker"),rows=el.querySelectorAll(".phone-task");
+    const check=el.querySelector(".phone-check input[data-completion-index]"),cs=getComputedStyle(check);
+    return {titleSize:parseFloat(getComputedStyle(title).fontSize),dateBelow:date.getBoundingClientRect().top>=title.getBoundingClientRect().bottom-1,
+      circular:parseFloat(cs.borderRadius)>=50,custom:cs.appearance==="none",gap:parseFloat(getComputedStyle(el.querySelector(".phone-task-list")).rowGap),
+      rowRadius:getComputedStyle(rows[1]).borderRadius};
+   });
+   assert.ok(appearance.titleSize>=28&&appearance.dateBelow&&appearance.circular&&appearance.custom,JSON.stringify(appearance));
+   // The standard theme groups list rows; glass deliberately remains translucent.
+   if(await page.locator("#app-container").getAttribute("data-background-family")!=="glass") assert.ok(appearance.gap===0&&appearance.rowRadius==="0px",JSON.stringify(appearance));
    await tabs.nth(1).click();
    const week=await mobile.locator(".phone-week").evaluate(el=>({height:el.getBoundingClientRect().height,targets:[...el.querySelectorAll(".phone-week-grid button")].map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height}))}));
    console.log("Compact week",width,JSON.stringify(week));assert.ok(week.height<=155&&week.targets.every(t=>t.w>=43.8&&t.h>=44),JSON.stringify(week));
@@ -39,6 +72,24 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await mobile.locator("#phone-draft").fill("Compact list");await mobile.locator(".phone-save").click();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
   await mobile.locator(".phone-section-title .bi-arrow-left").click();
   const list=mobile.locator(".phone-list-card").filter({hasText:"Compact list"});const rect=await list.boundingBox();assert.ok(rect.height>=44&&rect.height<=59,JSON.stringify(rect));
+  // Finish with the real touch gesture; native momentum must not race a
+  // subsequent dock-tab click in the unrelated compact layout checks.
+  if(await mobile.locator(".phone-dock-toggle").getAttribute("aria-expanded")==="false")await mobile.locator(".phone-dock-toggle").click();
+  await tabs.nth(0).click();
+  await mobile.locator(".phone-task-detail").filter({hasText:"Task compact 0"}).waitFor();
+  await mobile.locator(".phone-task-detail").filter({hasText:"Task compact 0"}).tap();
+  const detail=page.locator("#toDoModal");await detail.waitFor({state:"visible"});
+  await detail.locator(".task-details-close").tap();await detail.waitFor({state:"hidden"});
+  await page.evaluate(()=>scrollTo(0,0));
+  // A real touch start / vertical move must not allocate a live ripple on
+  // a scrolling task row; ordinary taps still open the existing inspector.
+  const session=await ctx.newCDPSession(page),row=mobile.locator(".phone-task-detail").nth(3);
+  const rowBox=await row.boundingBox(),x=Math.round(rowBox.x+rowBox.width/2),y=Math.round(rowBox.y+rowBox.height/2);
+  await session.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
+  assert.equal(await row.locator(".week-press-layer").count(),0);
+  await session.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y-60}]});
+  await session.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  assert.equal(await mobile.locator(".week-press-layer").count(),0);
   assert.deepEqual(errors,[]);
   console.log("Compact 320/390px portrait and week layout, 44px touch controls, task visibility and list-card size verified.");
   await ctx.close();

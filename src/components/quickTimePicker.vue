@@ -128,5 +128,8 @@ export default {
 .time-footer { display: flex; justify-content: flex-end; }
 #app-container .quick-time .time-footer button { min-height: 36px; padding: 0 13px; border-radius: 999px; color: var(--cal-accent); }
 .quick-time input:focus-visible { outline: 2px solid var(--cal-accent); outline-offset: 1px; }
-@media (pointer: coarse) { .quick-time .time-options button { min-height: 44px; } }
+@media (pointer: coarse) {
+  .quick-time .time-options button, .quick-time .time-fields input,
+  #app-container .quick-time .time-footer button { min-height: 44px; min-width: 44px; }
+}
 </style>

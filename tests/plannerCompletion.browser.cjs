@@ -21,6 +21,117 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await form.waitFor({state:"hidden"});
         await mobile.getByText(title,{exact:true}).waitFor();
       }
+      if(reducedMotion==="no-preference"){
+        const rows=mobile.locator(".phone-tasks > .phone-task-list .phone-task");
+        const first=rows.first(),second=rows.nth(1);
+        const firstName=await first.locator(".task-title-ink").innerText();
+        const nextName=await second.locator(".task-title-ink").innerText();
+        const tap=await first.locator(".phone-check input").boundingBox();
+        const x=tap.x+tap.width/2,y=tap.y+tap.height/2;
+        await page.evaluate(name=>{
+          const row=[...document.querySelectorAll(".phone-task")].find(r=>r.querySelector(".task-title-ink")?.textContent===name);
+          window.__completionMotion={start:row.getBoundingClientRect().top,frames:[],active:true};
+          const track=window.__completionMotion;
+          const frame=()=>{
+            if(!track.active)return;
+            const style=getComputedStyle(row);
+            track.frames.push({y:row.getBoundingClientRect().top,moving:row.classList.contains("week-row-move"),property:style.transitionProperty,timing:style.transitionTimingFunction});
+            requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        },nextName);
+        await page.touchscreen.tap(x,y);
+        await page.waitForFunction(()=>document.querySelector(".phone-task.week-row-move"));
+        // A genuine second tap at the original checkbox location must not
+        // silently check whichever different row is passing beneath it.
+        await page.touchscreen.tap(x,y);
+        await page.waitForFunction(()=>!document.querySelector(".phone-task.week-row-move,.phone-task.week-row-leave-active,.task-title-ink--sweeping"));
+        const trace=await page.evaluate(()=>{
+          const t=window.__completionMotion;t.active=false;return {start:t.start,frames:t.frames};
+        });
+        const final=await mobile.locator(".phone-task").filter({hasText:nextName}).evaluate(el=>el.getBoundingClientRect().top);
+        const moving=trace.frames.filter(f=>f.moving&&f.property.split(",").map(x=>x.trim()).includes("transform")&&f.timing.includes("linear"));
+        const intermediate=new Set(moving.filter(f=>f.y>final+1&&f.y<trace.start-1).map(f=>Math.round(f.y)));
+        console.log("Mobile completion linear motion",JSON.stringify({start:trace.start,final,movingFrames:moving.length,intermediateFrames:intermediate.size}));
+        assert.ok(final<trace.start-20&&intermediate.size>=3,"expected real intermediate linear movement, not a snap");
+        assert.equal(await rows.count(),2);
+        assert.ok(!(await mobile.locator(".phone-task").filter({hasText:nextName}).locator(".phone-check input").isChecked()));
+        const completed=mobile.locator(".phone-completed");
+        await completed.locator("summary").click();
+        const checked=completed.locator(".phone-task").filter({hasText:firstName}).locator(".phone-check input");
+        await checked.waitFor({state:"visible"});assert.ok(await checked.isChecked());
+        const undo=page.locator(".task-undo-notice .task-undo-apply");
+        await undo.click();
+        await mobile.locator(".phone-tasks > .phone-task-list").getByText(firstName,{exact:true}).waitFor();
+        await page.waitForFunction(()=>!document.querySelector(".phone-task.week-row-move,.phone-task.week-row-leave-active"));
+        assert.equal(await rows.count(),3);
+        const close=page.locator(".task-undo-notice .task-undo-close");
+        if(await close.isVisible())await close.click();
+        console.log("Repeated real tap during completion motion does not complete the adjacent task; explicit Undo restores it.");
+      }
+      if(reducedMotion==="reduce"){
+        const notice=page.locator(".task-undo-notice:visible"),toggle=mobile.locator(".phone-dock-toggle");
+        const undo=notice.locator(".task-undo-apply"),close=notice.locator(".task-undo-close");
+        const first=mobile.getByRole("checkbox",{name:"Toggle completion for CompletionFirst",exact:true});
+        for(const collapsed of [false,true]){
+          await page.setViewportSize({width:280,height:660});
+          if((await toggle.getAttribute("aria-expanded")==="false")!==collapsed)await toggle.click();
+          await first.focus();await page.keyboard.press("Space");await notice.waitFor();
+          const geometry=await notice.evaluate(el=>{
+            const b=el.getBoundingClientRect(),dock=document.querySelector(".phone-bottom").getBoundingClientRect();
+            return {aboveDock:b.bottom<=dock.top,inside:b.left>=0&&b.right<=innerWidth,targets:[...el.querySelectorAll("button")].every(n=>n.getBoundingClientRect().width>=44&&n.getBoundingClientRect().height>=44)};
+          });
+          console.log("Mobile list undo",collapsed,JSON.stringify(geometry));
+          assert.ok(geometry.aboveDock&&geometry.inside&&geometry.targets,JSON.stringify(geometry));
+          await undo.tap();await notice.getByText("Undone",{exact:true}).waitFor();
+          await close.tap();await notice.waitFor({state:"hidden"});
+          await first.waitFor();assert.equal(await first.isChecked(),false);
+        }
+        if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+        await page.setViewportSize({width:320,height:800});
+        await mobile.locator(".phone-task-detail").filter({hasText:"CompletionFirst"}).tap();
+        const modal=page.locator("#toDoModal"),check=modal.locator("#todo-header");
+        await modal.waitFor({state:"visible"});
+        async function verifyDetailNotice(label){
+          await modal.locator(".modal-content > .task-undo-notice").waitFor();
+          const geometry=await modal.evaluate(el=>{
+            const box=s=>el.querySelector(s).getBoundingClientRect(),n=box(".task-undo-notice"),b=box(".modal-body"),m=el.getBoundingClientRect();
+            return {within:n.left>=m.left&&n.right<=m.right&&n.top>=m.top&&n.bottom<=m.bottom+1,
+              bodySeparate:b.bottom<=n.top+1,bodyHeight:b.height,visibleBottom:m.bottom,noticeBottom:n.bottom,
+              contentBottom:box(".modal-content").bottom,position:getComputedStyle(el.querySelector(".task-undo-notice")).position,transform:getComputedStyle(el.querySelector(".task-undo-notice")).transform,
+              hits:[...el.querySelectorAll(".task-undo-notice button")].every(n=>n.getBoundingClientRect().width>=44&&n.getBoundingClientRect().height>=44)};
+          });
+          console.log("Mobile detail undo",label,JSON.stringify(geometry));
+          assert.ok(geometry.within&&geometry.bodySeparate&&geometry.bodyHeight>=45&&geometry.hits,JSON.stringify(geometry));
+        }
+        for(const [width,height] of [[280,660],[320,800],[390,840],[667,375]]){
+          await page.setViewportSize({width,height});
+          await check.focus();await page.keyboard.press("Space");
+          await page.waitForFunction(()=>document.querySelector("#todo-header")?.checked);
+          await verifyDetailNotice(width);
+          await undo.tap();await notice.getByText("Undone",{exact:true}).waitFor();
+          await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
+          await close.tap();await notice.waitFor({state:"hidden"});
+          assert.ok(await modal.isVisible());
+        }
+        await page.setViewportSize({width:320,height:800});
+        await check.focus();await page.keyboard.press("Space");
+        await modal.locator(".modal-content > .task-undo-notice").waitFor();
+        await page.evaluate(()=>{
+          const vv=window.visualViewport;
+          for(const [key,value] of Object.entries({height:252,offsetTop:38,scale:1}))Object.defineProperty(vv,key,{configurable:true,value});
+          vv.dispatchEvent(new Event("resize"));
+        });
+        await page.waitForFunction(()=>Math.abs(document.querySelector("#toDoModal").getBoundingClientRect().bottom-290)<=2);
+        await verifyDetailNotice("shifted 252px visual viewport (simulated keyboard)");
+        await undo.tap();await notice.getByText("Undone",{exact:true}).waitFor();
+        await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
+        await close.tap();await notice.waitFor({state:"hidden"});
+        await page.evaluate(()=>{const vv=window.visualViewport;for(const k of ["height","offsetTop","scale"])delete vv[k];vv.dispatchEvent(new Event("resize"));});
+        await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
+        await page.setViewportSize({width:390,height:840});
+        assert.equal(await first.isChecked(),false);
+      }
       const pending=mobile.locator(".phone-tasks > .phone-task-list input[data-completion-index]");
       const completed=mobile.locator(".phone-completed");
       const summary=completed.locator("summary");
@@ -87,6 +198,105 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       await stale.waitFor({state:"visible"});assert.equal(await stale.isChecked(),false);
       stored=await latest();assert.equal(stored.find(t=>t.text==="Remotely changed completion").checked,false);
       await page.reload();await mobile.getByText("Remotely changed completion",{exact:true}).waitFor();
+      // Completed tasks remain in the store and search index, but a closed
+      // disclosure must not mount all of its hidden rows on the phone.
+      await page.evaluate(id=>new Promise((resolve,reject)=>{
+        const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{
+          const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+          tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+          q.onsuccess=()=>{const list=q.result;for(let i=0;i<80;i++)list.push({text:"Archived performance item "+String(i).padStart(2,"0"),listId:id,checked:true,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:null,alarm:false,repeatingEvent:null});store.put(list,id);};
+        };
+      }),id);
+      const archivedTotal=(await latest()).filter(t=>t.checked).length;
+      await page.reload();await summary.waitFor({state:"visible"});
+      assert.equal(await completed.evaluate(el=>el.open),false);
+      assert.equal(await done.count(),0);
+      await summary.click();await page.waitForFunction(n=>document.querySelectorAll(".phone-completed input[data-completion-index]").length===n,archivedTotal);
+      await summary.click();await page.waitForFunction(()=>document.querySelectorAll(".phone-completed .phone-task").length===0);
+      const search=page.locator(".global-search");
+      await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
+      await search.locator("input").fill("Archived performance item 79");
+      const result=search.getByRole("option").filter({hasText:"Archived performance item 79"});
+      const waitForDetailArrival=async trigger=>{
+        await page.evaluate(()=>{
+          window.__detailArrived=false;
+          document.getElementById("toDoModal").addEventListener("shown.bs.modal",()=>{window.__detailArrived=true},{once:true});
+        });
+        await trigger();
+        await page.waitForFunction(()=>window.__detailArrived);
+      };
+      await waitForDetailArrival(()=>result.click());
+      const taskModal=page.locator("#toDoModal");await taskModal.waitFor({state:"visible"});
+      assert.ok(await completed.evaluate(el=>el.open));
+      await taskModal.locator(".task-details-close").click();await taskModal.waitFor({state:"hidden"});
+      const restoredRow=completed.locator(".phone-task-detail").filter({hasText:"Archived performance item 79"});
+      await restoredRow.waitFor({state:"visible"});
+      assert.ok(await restoredRow.evaluate(el=>el===document.activeElement||el.contains(document.activeElement)));
+      assert.equal((await latest()).filter(t=>t.checked).length,archivedTotal);
+      await summary.click();await page.waitForFunction(()=>document.querySelectorAll(".phone-completed .phone-task").length===0);
+      console.log("Closed disclosure mounts zero hidden archive rows; expanding and searching a completed task retains all "+archivedTotal+" completed records.");
+      if(reducedMotion==="no-preference"){
+        // Long, variable-height pending list: only the actual far-offscreen
+        // rows shorten their movement. Near rows retain the linear animation,
+        // and scrolling to the bottom immediately restores their full time.
+        await page.evaluate(id=>new Promise((resolve,reject)=>{
+          const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{
+            const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+            tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>reject(tx.error);q.onsuccess=()=>{
+              const list=q.result;for(let i=0;i<80;i++)list.push({text:"Motion budget "+String(i).padStart(2,"0")+(i%11===5?" — Longer note for a variable-height task that wraps on the mobile screen.":""),listId:id,checked:false,desc:"",subTaskList:[],color:"none",priority:0,tags:[],time:i%7===3?"09:30":null,alarm:false,repeatingEvent:null});
+              store.put(list,id);
+            };
+          };
+        }),id);
+        await page.reload();
+        const group=mobile.locator(".phone-tasks > .phone-task-list"),first=group.locator(".phone-task").first(),last=group.locator(".phone-task").last();
+        await group.getByText("Motion budget 79",{exact:true}).waitFor({state:"attached"});
+        // During ordinary scrolling there must be no observer-driven DOM
+        // attributes. They exist only for a bounded completion animation.
+        assert.equal(await group.locator("[data-phone-motion-offscreen]").count(),0);
+        const beforeHeight=await page.evaluate(()=>document.documentElement.scrollHeight);
+        await last.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+        assert.equal(await group.locator("[data-phone-motion-offscreen]").count(),0);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight),beforeHeight);
+        await waitForDetailArrival(()=>last.locator(".phone-task-detail").click());await taskModal.waitFor({state:"visible"});
+        await taskModal.locator(".task-details-close").click();await taskModal.waitFor({state:"hidden"});
+        const firstName=await first.locator(".task-title-ink").innerText(), lastName=await last.locator(".task-title-ink").innerText();
+        async function startRecording(){
+          await page.evaluate(()=>{
+            window.__markedRows=new Set();
+            window.__motionObserver?.disconnect();
+            window.__motionObserver=new MutationObserver(records=>{
+              for(const record of records){
+                const row=record.target;
+                if(row.hasAttribute("data-phone-motion-offscreen"))window.__markedRows.add(row.querySelector(".task-title-ink")?.textContent);
+              }
+            });
+            window.__motionObserver.observe(document.querySelector(".phone-tasks"),{attributes:true,subtree:true,attributeFilter:["data-phone-motion-offscreen"]});
+          });
+        }
+        await startRecording();
+        const count=await group.locator(".phone-task").count();
+        await last.locator(".phone-check").tap();
+        await page.waitForFunction(()=>window.__markedRows.size>=50);
+        let marks=await page.evaluate(()=>[...window.__markedRows]);
+        assert.ok(marks.includes(firstName)&&!marks.includes(lastName),JSON.stringify(marks));
+        await page.waitForFunction(n=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===n,count-1);
+        await page.waitForFunction(()=>document.querySelectorAll(".phone-task[data-phone-motion-offscreen]").length===0);
+        const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.click();
+        await group.getByText(lastName,{exact:true}).waitFor({state:"attached"});
+        await first.scrollIntoViewIfNeeded();await page.waitForTimeout(200);
+        assert.equal(await group.locator("[data-phone-motion-offscreen]").count(),0);
+        await startRecording();
+        await first.locator(".phone-check").tap();
+        await page.waitForFunction(()=>window.__markedRows.size>=50);
+        marks=await page.evaluate(()=>[...window.__markedRows]);
+        assert.ok(marks.includes(lastName)&&!marks.includes(firstName),JSON.stringify(marks));
+        await page.waitForFunction(n=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===n,count-1);
+        await page.waitForFunction(()=>document.querySelectorAll(".phone-task[data-phone-motion-offscreen]").length===0);
+        await page.evaluate(()=>window.__motionObserver.disconnect());
+        console.log("Completion-only offscreen marking: no DOM attribute churn during scroll, correct far rows at both ends, marks cleared after motion.");
+      }
       assert.deepEqual(errors,[]);
       console.log("Mobile continuous keyboard completion/reopen, cross-tab addition, stale-check rollback and persistent disclosure passed ("+reducedMotion+").");
       await context.close();

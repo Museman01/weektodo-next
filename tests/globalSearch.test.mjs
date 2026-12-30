@@ -140,3 +140,23 @@ test("large ranked queries can page through every match without reranking or ren
  assert.ok(workspaceSearchPage(completed,1).results.every(row=>row.checked));
  assert.equal(workspaceSearchPage(rankWorkspace(index,"missing"),99).page,0);
 });
+
+test("an optional task scope ranks and counts only the exact selected day or list before pagination", () => {
+  const stored = [
+    ["20261216", Array.from({length:65},(_,i)=>({text:"Shared task "+i,checked:i%2===0}))],
+    ["20261217", [{text:"Shared task 0"}]],
+    ["project", [{text:"Shared task 0"},{text:"Shared task 1",checked:true}]],
+    ["other", [{text:"Shared task 0"}]],
+  ];
+  const index=makeSearchIndex(stored,[{listId:"project",listName:"Shared"},{listId:"other",listName:"Shared"}]);
+  const dated=rankWorkspace(index,"shared","all","20261216");
+  assert.deepEqual(dated.counts,{all:65,pending:32,completed:33,lists:0});
+  assert.equal(workspaceSearchPage(dated,1).results.length,5);
+  assert.ok(dated.rows.every(row=>row.id==="20261216"&&row.kind==="task"));
+  const custom=rankWorkspace(index,"shared","completed","project");
+  assert.deepEqual(custom.counts,{all:2,pending:1,completed:1,lists:0});
+  assert.equal(custom.total,1);assert.equal(custom.rows[0].id,"project");
+  assert.equal(rankWorkspace(index,"shared","all","missing").total,0);
+  assert.equal(rankWorkspace(index,"shared").total,71);
+  assert.equal(rankWorkspace(index,"shared").counts.lists,2);
+});

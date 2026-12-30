@@ -103,6 +103,15 @@ export default {
   background: var(--week-canvas, rgba(125, 125, 125, .2));
 }
 .welcome-style-art i { border-radius: .25rem; background: var(--week-raised, rgba(125, 125, 125, .35)); }
+.welcome-style-card[data-style="classic"] {
+  --week-canvas: #fff; --week-raised: #f4f4f4; --week-ink: #212529;
+  border-radius: 7px;
+}
+.dark-theme .welcome-style-card[data-style="classic"] {
+  --week-canvas: #13171d; --week-raised: #21262d; --week-ink: #c9d1d9;
+}
+.welcome-style-card[data-style="classic"] .welcome-style-art,
+.welcome-style-card[data-style="classic"] .welcome-style-art i { border-radius: 3px; }
 .welcome-style-card[data-style="glassClear"] .welcome-style-art {
   background-image: linear-gradient(135deg, transparent 42%, color-mix(in srgb, var(--week-primary) 65%, transparent) 42% 60%, transparent 60%);
 }

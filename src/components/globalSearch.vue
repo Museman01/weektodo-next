@@ -1,8 +1,12 @@
 <template>
-  <dialog ref="dialog" class="global-search app-native-dialog" aria-labelledby="workspace-search-title" @cancel.prevent="cancelFromKeyboard" @click.self="$emit('close')">
+  <dialog ref="dialog" class="global-search app-native-dialog" :class="{ 'search-visual-limited': viewportLimited, 'search-compact': viewportCompact, 'search-tiny': viewportTiny, 'search-mobile': mobile }" aria-labelledby="workspace-search-title" @cancel.prevent="cancelFromKeyboard" @click.self="$emit('close')">
     <div class="global-search-panel">
+      <div class="search-top">
       <header class="search-heading">
         <h2 id="workspace-search-title">{{ $t("workspaceSearch.title") }}</h2>
+        <button v-if="hasScope" type="button" class="search-scope" :aria-pressed="scoped"
+          :aria-label="$t('workspaceSearch.scopeLabel', { context: scope.label })" :title="scope.label"
+          @click="toggleScope($event)">{{ $t(scope.dated ? "workspaceSearch.thisDate" : "workspaceSearch.thisList") }}</button>
         <button type="button" class="search-close" :aria-label="$t('workspaceSearch.close')" @click="$emit('close')">
           <i class="bi-x-lg" aria-hidden="true"></i>
         </button>
@@ -14,6 +18,7 @@
           :aria-expanded="Boolean(results.length)" aria-controls="workspace-search-results"
           :aria-activedescendant="results[active] ? 'workspace-search-option-' + active : undefined"
           :placeholder="$t('workspaceSearch.prompt')" @keydown="onKeydown" @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false" />
+      </div>
       </div>
       <div v-if="query.trim() && !loading && !failed" class="search-filters" role="group" :aria-label="$t('workspaceSearch.filters')">
         <button v-for="option in filters" :key="option.key" type="button" :aria-pressed="filter === option.key"
@@ -29,7 +34,7 @@
       <div class="search-results" id="workspace-search-results" ref="results" role="listbox" :aria-label="$t('workspaceSearch.results')" v-show="results.length">
         <div v-for="(result, i) in results" :id="'workspace-search-option-' + i"
           :key="result.kind + ':' + result.id + ':' + (result.index ?? '')"
-          class="search-result" role="option" :aria-selected="active === i" @click="take(result)">
+          class="search-result" :class="{ 'search-result-completed': result.kind === 'task' && result.checked }" role="option" :aria-selected="active === i" @click="take(result)">
           <i :class="result.kind === 'list' ? 'bi-list-task' : result.checked ? 'bi-check-circle' : 'bi-circle'" aria-hidden="true"></i>
           <div class="search-copy">
             <strong>{{ result.title }}</strong>
@@ -42,7 +47,7 @@
           </div>
         </div>
       </div>
-      <footer class="search-footer">
+      <footer v-if="!mobile || results.length" class="search-footer">
         <span v-if="matches.pages > 1" class="search-pagination">
           <span role="status">{{ $t("workspaceSearch.range", { first: matches.offset + 1, last: matches.offset + results.length, count: total }) }}</span>
           <span class="search-page-controls">
@@ -62,15 +67,19 @@
 import { nextTick, markRaw } from "vue";
 import { makeSearchIndex, readStoredTaskLists, rankWorkspace, workspaceSearchPage, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
 import { withDb } from "../repositories/withDb.js";
+import { captureViewport } from "../helpers/captureViewport.mjs";
 
 export default {
   name: "globalSearch",
-  props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" } },
+  props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" }, scope: { type: Object, default: null } },
   emits: ["close", "navigate"],
-  data: () => ({ composing: false, query: "", filter: "all", page: 0, index: [], active: 0, generation: 0, failed: false, loading: false }),
+  data: () => ({ composing: false, query: "", filter: "all", scoped: false, page: 0, index: [], active: 0, generation: 0, failed: false, loading: false, viewportLimited: false, viewportCompact: false, viewportTiny: false }),
   computed: {
-    filters() { return ["all","pending","completed","lists"].map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
-    ranked() { return rankWorkspace(this.index, this.query, this.filter); },
+    hasScope() { return this.mobile && !!this.scope?.id; },
+    scopeId() { return this.hasScope && this.scoped ? this.scope.id : null; },
+    filters() { return (this.scopeId ? ["all","pending","completed"] : ["all","pending","completed","lists"])
+      .map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
+    ranked() { return rankWorkspace(this.index, this.query, this.filter, this.scopeId); },
     matches() { return workspaceSearchPage(this.ranked, this.page); },
     results() { return this.matches.results; },
     total() { return this.matches.total; },
@@ -79,25 +88,81 @@ export default {
     visible() { this.syncDialog(); },
     query() { this.resetResults(); },
     filter() { this.resetResults(); },
+    scopeId() { this.resetResults(); },
+    hasScope(value) { if (!value) this.scoped = false; },
+    mobile(value) {
+      if (value && this.visible) this.startViewportTracking();
+      else this.stopViewportTracking();
+    },
   },
   mounted() { this.syncDialog(); },
+  beforeUnmount() { this.stopViewportTracking(); },
   methods: {
+    clearSearchViewport() {
+      const style = this.$refs.dialog?.style;
+      for (const property of ["--search-viewport-height", "--search-viewport-top", "--search-viewport-bottom"]) style?.removeProperty(property);
+      this.viewportLimited = this.viewportCompact = this.viewportTiny = false;
+    },
+    updateSearchViewport() {
+      if (!this.trackingViewport || !this.mobile || !this.visible) return;
+      const dialog = this.$refs.dialog;
+      const viewport = window.visualViewport;
+      // Pinch zoom is a user-controlled view, not a software keyboard.
+      if (viewport?.scale > 1.01) {
+        this.clearSearchViewport();
+        return;
+      }
+      const usable = captureViewport(window.innerHeight, viewport?.height, viewport?.offsetTop);
+      const top = window.innerHeight - usable.height - usable.bottom;
+      dialog.style.setProperty("--search-viewport-height", usable.height + "px");
+      dialog.style.setProperty("--search-viewport-top", top + "px");
+      dialog.style.setProperty("--search-viewport-bottom", usable.bottom + "px");
+      this.viewportLimited = top > 1 || usable.height < window.innerHeight - 1;
+      this.viewportCompact = usable.height <= 440;
+      this.viewportTiny = usable.height < 220;
+      // Keep keyboard navigation's active result visible after the available
+      // height changes. A touch reader who has scrolled the results is not
+      // snapped back to the first row when the keyboard is dismissed.
+      nextTick(() => {
+        if (this.trackingViewport && document.activeElement === this.$refs.input) this.ensureActiveVisible();
+      });
+    },
+    startViewportTracking() {
+      if (!this.mobile) return;
+      if (!this.trackingViewport) {
+        this.trackingViewport = true;
+        window.addEventListener("resize", this.updateSearchViewport);
+        window.visualViewport?.addEventListener("resize", this.updateSearchViewport);
+        window.visualViewport?.addEventListener("scroll", this.updateSearchViewport);
+      }
+      this.updateSearchViewport();
+    },
+    stopViewportTracking() {
+      this.trackingViewport = false;
+      window.removeEventListener("resize", this.updateSearchViewport);
+      window.visualViewport?.removeEventListener("resize", this.updateSearchViewport);
+      window.visualViewport?.removeEventListener("scroll", this.updateSearchViewport);
+      this.clearSearchViewport();
+    },
     async syncDialog() {
       const dialog = this.$refs.dialog;
       const generation = ++this.generation;
       if (!this.visible) {
+        this.stopViewportTracking();
         if (dialog.open) dialog.close();
         return;
       }
       this.composing = false;
       this.query = "";
       this.filter = "all";
+      this.scoped = false;
       this.page = 0;
       this.index = [];
       this.active = 0;
       this.failed = false;
       this.loading = true;
       if (!dialog.open) dialog.showModal();
+      this.startViewportTracking();
       this.$refs.input.focus();
       try {
         const stored = await withDb(readStoredTaskLists);
@@ -124,6 +189,12 @@ export default {
       this.scrollToStart();
       if (event.detail === 0) this.$refs.input.focus({ preventScroll: true });
     },
+    toggleScope(event) {
+      if (!this.hasScope) return;
+      this.scoped = !this.scoped;
+      if (this.scoped && this.filter === "lists") this.filter = "all";
+      if (event.detail === 0) this.$refs.input.focus({ preventScroll: true });
+    },
     chooseFilter(key, event) {
       this.filter = key;
       this.active = 0;
@@ -146,13 +217,16 @@ export default {
       this.page = Math.floor(index / SEARCH_PAGE_SIZE);
       this.active = index % SEARCH_PAGE_SIZE;
       await nextTick();
+      this.ensureActiveVisible();
+    },
+    ensureActiveVisible() {
       const list = this.$refs.results;
       const option = list?.children[this.active];
       if (!option) return;
       // Only the result list scrolls. The search box, filters and page
       // controls stay where the user put them, including on short screens.
       const bounds = list.getBoundingClientRect(), row = option.getBoundingClientRect();
-      if (row.top < bounds.top) list.scrollTop -= bounds.top - row.top;
+      if (row.top < bounds.top || row.height > bounds.height && row.bottom > bounds.bottom) list.scrollTop += row.top - bounds.top;
       else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
     },
     cancelFromKeyboard() {
@@ -204,10 +278,14 @@ export default {
 }
 .global-search::backdrop { background: #18222b59; }
 .global-search-panel { display: grid; gap: 10px; padding: 14px; }
+.search-top { display: grid; gap: inherit; min-width: 0; }
 .search-heading, .search-field, .search-result { display: flex; align-items: center; gap: 9px; }
 .search-heading { justify-content: space-between; }
-.search-heading h2 { font-size: 18px; font-weight: 670; margin: 0; }
-.search-close { min-width: 44px; min-height: 44px; border: 0; border-radius: 13px; background: transparent; color: inherit; }
+.search-heading h2 { flex: 1; min-width: 0; font-size: 18px; font-weight: 670; margin: 0; }
+.search-scope { min-height: 44px; min-width: 44px; flex: 0 0 auto; padding: 4px 8px; border: 1px solid var(--search-line); border-radius: 12px; background: transparent; color: inherit; font-size: 12px; white-space: nowrap; }
+.search-scope[aria-pressed="true"] { background: var(--search-tint); color: var(--week-onPetal, #193747); border-color: var(--search-accent); font-weight: 650; }
+.search-scope:focus-visible { outline: 2px solid var(--search-accent); outline-offset: 2px; }
+.search-close { flex: 0 0 44px; min-width: 44px; min-height: 44px; border: 0; border-radius: 13px; background: transparent; color: inherit; }
 .search-close, .search-result { transition: color var(--m3-fast-effects-time) var(--m3-fast-effects), background-color var(--m3-fast-effects-time) var(--m3-fast-effects); }
 .search-close:hover { background: var(--search-tint); }
 .search-field { padding-inline: 12px; border: 1px solid var(--search-line); border-radius: 13px; }
@@ -239,6 +317,22 @@ export default {
 .search-page-controls button:disabled { opacity: .45; cursor: default; }
 .search-page-controls button:focus-visible { outline: 2px solid var(--search-accent); outline-offset: 2px; }
 .search-footer kbd { background: var(--search-tint); color: var(--search-ink); }
+/* Match the mobile task and list navigation hierarchy without changing
+   the desktop search or the glass material of its dialog and controls. */
+.search-mobile .search-result {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px;
+  align-items: start; padding: 8px 6px; min-height: 54px;
+}
+.search-mobile .search-result > i { font-size: 19px; line-height: 1.2; text-align: center; margin-block-start: 1px; }
+.search-mobile .search-copy { min-width: 0; gap: 1px; }
+.search-mobile .search-copy strong { font-size: 16px; font-weight: 550; line-height: 1.3; }
+.search-mobile .search-result-completed .search-copy strong { text-decoration: line-through; color: var(--search-muted); }
+#app-container[data-background-family="m3e"] .search-mobile .search-result:not(:last-child) {
+  border-radius: 0; box-shadow: inset 0 -1px 0 var(--search-line);
+}
+#app-container[data-background-family="m3e"] .search-mobile .search-result[aria-selected="true"] {
+  border-radius: 10px;
+}
 /* On a short screen, spend the available height on results rather than
    scrolling the entire dialog and losing the query, filters and footer. */
 @media (min-height: 320px) and (max-height: 500px) and (pointer: coarse) {
@@ -247,9 +341,43 @@ export default {
     display: flex; flex-direction: column; gap: 7px; padding: 10px;
     box-sizing: border-box; max-height: calc(100dvh - 26px);
   }
-  .search-heading, .search-field, .search-filters, .search-footer, .search-message { flex: 0 0 auto; }
+  .search-top, .search-filters, .search-footer, .search-message { flex: 0 0 auto; }
   .search-results { flex: 1 1 auto; min-height: 0; max-height: none; }
 }
+/* The keyboard may resize only the visual viewport rather than CSS dvh.
+   Position the real dialog inside that usable region, not behind the keyboard. */
+.global-search.search-visual-limited {
+  inset-block-start: var(--search-viewport-top, 0px);
+  inset-block-end: var(--search-viewport-bottom, 0px);
+  max-height: min(650px, calc(var(--search-viewport-height, 100dvh) - 16px));
+}
+.global-search.search-visual-limited .global-search-panel,
+.global-search.search-compact .global-search-panel {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px;
+  box-sizing: border-box; max-height: min(648px, calc(var(--search-viewport-height, 100dvh) - 18px));
+}
+.global-search:is(.search-visual-limited, .search-compact) .search-top,
+.global-search:is(.search-visual-limited, .search-compact) .search-filters,
+.global-search:is(.search-visual-limited, .search-compact) .search-footer,
+.global-search:is(.search-visual-limited, .search-compact) .search-message { flex: 0 0 auto; }
+.global-search:is(.search-visual-limited, .search-compact) .search-results { flex: 1 1 auto; min-height: 0; max-height: none; }
+.global-search.search-compact { max-height: calc(var(--search-viewport-height, 100dvh) - 16px); }
+/* Keep the title available to accessibility APIs, but let the query,
+   scope and close share one row when the keyboard leaves little room. */
+.search-compact .search-top { display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; }
+.search-compact .search-heading { flex: 0 0 auto; gap: 4px; }
+.search-compact .search-heading h2 {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap;
+}
+.search-compact .search-field { flex: 1 1 auto; min-width: 0; padding-inline: 6px; gap: 4px; }
+.search-compact .search-field input { min-width: 0; }
+.search-compact .search-filters { flex-wrap: nowrap; gap: 4px; }
+.search-compact .search-filters button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 3px; overflow-wrap: anywhere; }
+/* At extremely short keyboard heights, allow the dialog itself to scroll
+   rather than collapsing its result list to zero height. */
+.global-search.search-tiny .global-search-panel { max-height: none; }
+.global-search.search-tiny .search-results { flex: 0 0 auto; min-height: 53px; max-height: 100px; }
 @media (prefers-reduced-motion: reduce) {
   .search-results:not([style*="display: none"]) { animation: none; }
   .search-close, .search-result { transition: none; }

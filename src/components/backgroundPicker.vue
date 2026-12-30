@@ -181,6 +181,17 @@ export default {
   border: 1px solid var(--glass-edge);
   box-shadow: inset 0 1px 0 var(--glass-reflection);
 }
+/* A classic thumbnail must not inherit the palette of the currently active
+   modern theme. Its little sample uses the same rectangular legacy controls. */
+.choice-card[data-background-family="flat"],
+.choice-card[data-background-family="flat"] .background-swatch,
+.choice-card[data-background-family="flat"] :is(.swatch-block,.swatch-accent) { border-radius: 5px; }
+.choice-card[data-week-background="classic"] {
+  --week-canvas: #fff; --week-surface: #f4f4f4; --week-ink: #212529; --week-spark: #44617d;
+}
+.dark-theme .choice-card[data-week-background="classic"] {
+  --week-canvas: #13171d; --week-surface: #21262d; --week-ink: #c9d1d9; --week-spark: #527397;
+}
 .choice-card[data-background-family="flat"] .background-swatch {
   background-color: var(--week-canvas, #fff);
 }

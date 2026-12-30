@@ -33,6 +33,7 @@
     "error": "未能添加任务，请重试。",
     "ambiguous": "识别到多个日期或时间，请选择要使用的日期和时间。",
     "hint": "试试输入「明天下午三点发初稿」。",
+    "addAndContinue": "添加并继续",
     "saving": "正在添加…",
     "add": "添加任务"
   },
@@ -456,6 +457,13 @@
     "showAll": "显示全部"
   },
   "todoDetails": {
+    "taskNavigation": "浏览任务",
+    "previousTask": "上一项任务",
+    "nextTask": "下一项任务",
+    "taskPosition": "第 {current} 项，共 {total} 项",
+    "quickDates": "快捷日期",
+    "moveToday": "移至今天",
+    "moveTomorrow": "移至明天",
     "destination": "移动到",
     "calendarDestination": "日历日期",
     "noColor": "无颜色",
@@ -544,11 +552,14 @@
     "time": "时间",
     "subtaskProgress": "已完成 {completed}/{total} 个子任务",
     "reminder": "已设置提醒",
+    "recurring": "重复任务",
+    "hasNote": "包含备注",
     "delete": "删除「{task}」"
   },
   "quickCapture": {
     "title": "快速添加",
     "inbox": "收件箱",
+    "openTask": "打开任务",
     "saved": "已添加到{destination}"
   },
   "overview": {
@@ -562,6 +573,8 @@
     "noTasksToday": "今天没有计划任务"
   },
   "phone": {
+    "taskQuickActions": "{task}的快捷操作",
+    "sortTasks": "调整待办顺序",
     "planner": "周计划",
     "today": "今天",
     "week": "周计划",
@@ -583,7 +596,9 @@
     "tasks": "任务",
     "loading": "正在读取任务…",
     "empty": "还没有任务",
-    "emptyHint": "点「添加任务」记下要做的事。",
+    "emptyList": "这个清单还没有任务",
+    "emptyDate": "这一天没有计划任务",
+    "emptyHint": "点击 + 添加任务。",
     "completed": "已完成（{count}）",
     "close": "关闭",
     "taskName": "输入任务名称",
@@ -665,6 +680,9 @@
     "results": "搜索结果",
     "all": "全部",
     "lists": "清单",
+    "thisDate": "当天",
+    "thisList": "当前清单",
+    "scopeLabel": "仅搜索 {context}",
     "filters": "筛选搜索结果",
     "filterCount": "{label}，{count} 项",
     "matchCount": "共 {count} 项",

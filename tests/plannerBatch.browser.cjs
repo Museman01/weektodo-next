@@ -21,7 +21,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       await mobile.getByText(title,{exact:true}).waitFor();
     }
     await mobile.getByRole("checkbox",{name:"Toggle completion for BatchCompleted"}).click();
-    await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"attached"});
+    await mobile.locator(".phone-completed summary").click();
+    await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"visible"});
     const dismiss=page.locator(".task-undo-notice .task-undo-close");
     if(await dismiss.isVisible()) await dismiss.click();
     const start=mobile.getByRole("button",{name:"Select tasks",exact:true});
@@ -114,6 +115,117 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await mobile.getByText("BatchSecond",{exact:true}).waitFor();
     assert.ok(await retainedCompleted.evaluate(el=>el.isConnected));
     assert.ok(await retainedUnseen.evaluate(el=>el.isConnected));
+    // A deliberate horizontal swipe reveals actions but does not delete or
+    // move a task; reverse swipe, the explicit menu, and Escape close it.
+    const swipeRow=mobile.locator(".phone-task").filter({hasText:"BatchFirst"});
+    const detail=swipeRow.locator(".phone-task-detail"),more=swipeRow.locator(".phone-row-action-toggle"),actions=swipeRow.locator(".phone-row-actions");
+    async function swipe(dx,dy,multitouch=false) {
+      await detail.scrollIntoViewIfNeeded();
+      const rect=await detail.boundingBox(),x=rect.x+rect.width*.6,y=rect.y+rect.height/2;
+      const step=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+      await step("touchStart",[{x,y,id:1}]);
+      await step("touchMove",[{x:x+dx/2,y:y+dy/2,id:1}]);
+      if(multitouch)await step("touchStart",[{x:x+dx/2,y:y+dy/2,id:1},{x:x+20,y:y+80,id:2}]);
+      await step("touchMove",multitouch?[{x:x+dx,y:y+dy,id:1},{x:x+20,y:y+80,id:2}]:[{x:x+dx,y:y+dy,id:1}]);
+      await step("touchEnd",[]);
+    }
+    await swipe(-65,1,true);assert.equal(await actions.isVisible(),false,"pinch must not reveal actions");
+    await swipe(2,60);assert.equal(await actions.isVisible(),false,"vertical scroll must not reveal actions");
+    await swipe(-65,1);await actions.waitFor({state:"visible"});
+    assert.equal(await more.getAttribute("aria-expanded"),"true");
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    assert.equal(await page.locator("#toDoModal.show").count(),0);
+    assert.equal(await batch.isVisible(),false);
+    const hitTargets=await actions.locator("button").evaluateAll(els=>els.every(el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.left>=0&&r.right<=innerWidth}));
+    assert.ok(hitTargets);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await swipe(65,1);await actions.waitFor({state:"hidden"});
+    await more.focus();await page.keyboard.press("Enter");await actions.waitFor({state:"visible"});
+    await actions.locator(".phone-row-action-danger").focus();await page.keyboard.press("Escape");await actions.waitFor({state:"hidden"});
+    await page.waitForFunction(el=>document.activeElement===el,await more.elementHandle());
+    // Failed delete remains visible and retry is explicit. A rapid repeat
+    // activation is guarded, the database transaction supports Undo.
+    await more.click();await actions.waitFor({state:"visible"});
+    await page.evaluate(()=>{
+      const original=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(value,key){
+        if(this.name==="todo_lists"&&Array.isArray(value)&&!value.some(x=>x.text==="BatchFirst")){
+          IDBObjectStore.prototype.put=original;
+          throw new DOMException("Injected delete failure","QuotaExceededError");
+        }
+        return original.call(this,value,key);
+      };
+    });
+    const remove=actions.locator(".phone-row-action-danger");
+    await remove.click();await actions.getByRole("alert").waitFor();
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    await remove.evaluate(el=>{el.click();el.click()});
+    await swipeRow.waitFor({state:"detached"});await undo.waitFor({state:"visible"});await undo.click();
+    await swipeRow.waitFor({state:"visible"});
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    // Quick rescheduling uses the same atomic move/Undo as the task editor.
+    await more.click();await actions.getByRole("button",{name:"Move to tomorrow"}).click();
+    await swipeRow.waitFor({state:"detached"});await undo.waitFor({state:"visible"});await undo.click();
+    await swipeRow.waitFor({state:"visible"});
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    await page.reload();await mobile.getByText("BatchFirst",{exact:true}).waitFor();
+    assert.equal(await mobile.getByText("BatchFirst",{exact:true}).count(),1);
+    console.log("320px mobile task swipe reveals explicit actions, vertical/multitouch cancel, keyboard menu/Escape, delete failure/retry, move and Undo verified.");
+    // Reproduce batch-selection friction near the bottom of a long phone
+    // list: the selection controls must never require a trip to the top.
+    await page.setViewportSize({width:320,height:560});
+    await mobile.locator(".phone-add").tap();
+    for(let i=0;i<22;i++){
+      await form.locator("#quick-add-title").fill("Long batch "+i);
+      if(i<21){
+        await form.locator(".quick-add-continue").tap();
+        await page.waitForFunction(()=>document.querySelector("#quick-add-title").value==="");
+      }else await form.locator(".quick-add-submit").tap();
+    }
+    await form.waitFor({state:"hidden"});
+    const longRow=n=>mobile.locator(".phone-task-detail").filter({has:page.getByText("Long batch "+n,{exact:true})});
+    const hold=async target=>{
+      await target.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-280));
+      await page.waitForFunction(()=>window.scrollY>400);
+      // The gesture intentionally cancels on any scroll event. Let the
+      // programmatic positioning, Vue render and dock update settle first,
+      // then check the actual hit target before delivering a stationary hold.
+      await target.evaluate(el=>new Promise(resolve=>{
+        let timer;
+        const settled=()=>{clearTimeout(timer);timer=setTimeout(()=>{
+          window.removeEventListener("scroll",settled,true);resolve();
+        },100)};
+        window.addEventListener("scroll",settled,true);settled();
+      }));
+      const rect=await target.boundingBox();
+      assert.ok(await target.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),JSON.stringify(rect));
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:rect.x+rect.width/2,y:rect.y+rect.height/2}]});
+      await batch.waitFor({state:"visible"});
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    };
+    const toolbar=mobile.locator(".batch-controls-active");
+    const checkToolbar=async()=>{
+      const bounds=await toolbar.boundingBox();
+      assert.ok(bounds.y>=0&&bounds.y<=10&&bounds.y+bounds.height<230,JSON.stringify(bounds));
+      const controls=await toolbar.locator("button:not(.date-field-close):not(.date-field-done)").evaluateAll(els=>els.filter(el=>el.getClientRects().length).map(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height,left:r.left,right:r.right}}));
+      assert.ok(controls.every(r=>r.h>=44&&r.left>=0&&r.right<=320),JSON.stringify(controls));
+      assert.equal(await count.textContent(),"1 selected");
+    };
+    await hold(longRow(15));await checkToolbar();
+    await page.evaluate(()=>scrollBy(0,100));
+    await checkToolbar();
+    await longRow(17).evaluate(el=>el.focus({preventScroll:true}));
+    await page.keyboard.press("Escape");
+    await batch.waitFor({state:"hidden"});
+    assert.ok(await page.evaluate(()=>scrollY)>400,"selection cancellation must preserve the reading area");
+    assert.ok(await page.evaluate(()=>document.activeElement?.classList.contains("phone-task-detail")));
+    await hold(longRow(14));await checkToolbar();
+    await batch.getByRole("button",{name:"Next Monday"}).tap();
+    await batch.getByRole("button",{name:"Reschedule"}).tap();
+    await longRow(14).waitFor({state:"detached"});await undo.waitFor({state:"visible"});
+    assert.ok(await page.evaluate(()=>scrollY)>400,"batch move must not jump to the top");
+    await undo.tap();await longRow(14).waitFor({state:"visible"});
+    await page.reload();await longRow(14).waitFor({state:"visible"});assert.equal(await longRow(14).count(),1);
+    console.log("Long 320x560 phone list: sticky batch controls stay reachable after hold/scroll, Escape and reschedule keep reading area, Undo persists.");
     assert.deepEqual(errors,[]);
     console.log("320px batch selection, partial deselection, cancel focus, reschedule excluding completed and undo passed.");
     await context.close();

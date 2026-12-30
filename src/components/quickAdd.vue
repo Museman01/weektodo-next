@@ -1,6 +1,6 @@
 <template>
-  <dialog ref="dialog" class="quick-add app-native-dialog" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancel">
-    <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save" @keydown.capture="guardComposingKey" @keydown.esc="escapeEditor"
+  <dialog ref="dialog" class="quick-add app-native-dialog" :class="{ 'quick-add-mobile': mobile }" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancel">
+    <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save(false)" @keydown.capture="guardComposingKey" @keydown.esc="escapeEditor"
       @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
       <header class="quick-add-header">
         <h2 id="quick-add-heading">{{ $t("quickAdd.heading") }}</h2>
@@ -10,11 +10,12 @@
       </header>
       <label for="quick-add-title" class="visually-hidden">{{ $t("quickAdd.title") }}</label>
       <input ref="title" id="quick-add-title" class="quick-add-title" v-model="raw" :placeholder="$t('quickAdd.placeholder')"
-        :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus />
+        :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus @keydown="continueFromTitle" />
       <div class="quick-add-destination">
-        <label for="quick-add-destination">{{ $t("quickAdd.destination") }}</label>
+        <label for="quick-add-destination" :class="{ 'visually-hidden': mobile }">{{ $t("quickAdd.destination") }}</label>
         <planner-select ref="destinationPicker" id="quick-add-destination" :label="$t('quickAdd.destination')"
           :model-value="destinationValue" :options="destinationOptions" :disabled="busy"
+          :leading-icon="mobile ? (date ? 'bi-calendar3' : 'bi-list-task') : ''"
           @update:model-value="chooseDestination" />
       </div>
       <div class="quick-add-chips" role="group" :aria-label="$t('quickAdd.schedule')">
@@ -51,10 +52,17 @@
       </div>
       <p v-if="error" class="quick-add-error" role="alert">{{ $t("quickAdd.error") }}</p>
       <p v-else-if="parsed.ambiguousDate || parsed.ambiguousTime" class="quick-add-hint" role="status">{{ $t("quickAdd.ambiguous") }}</p>
+      <p v-else-if="continuedFeedback && !raw.trim()" class="quick-add-hint quick-add-saved" role="status">{{ continuedFeedback }}</p>
       <p v-else class="quick-add-hint">{{ $t("quickAdd.hint") }}</p>
-      <button type="submit" class="quick-add-submit" :disabled="busy || !parsed.title">
-        {{ $t(busy ? "quickAdd.saving" : "quickAdd.add") }}
-      </button>
+      <footer class="quick-add-actions">
+        <button type="button" class="quick-add-continue" :disabled="busy || !parsed.title"
+          :title="$t('quickAdd.addAndContinue') + ' (' + modifier + '+Enter)'" aria-keyshortcuts="Control+Enter Meta+Enter" @click="save(true)">
+          {{ $t("quickAdd.addAndContinue") }}
+        </button>
+        <button type="submit" class="quick-add-submit" :disabled="busy || !parsed.title">
+          {{ $t(busy ? "quickAdd.saving" : "quickAdd.add") }}
+        </button>
+      </footer>
     </form>
   </dialog>
 </template>
@@ -66,6 +74,7 @@ import plannerSelect from "./plannerSelect.vue";
 import { dayAt, keyOf } from "../helpers/calendarGrid.mjs";
 import { nextTick } from "vue";
 import { allowsMotion } from "../helpers/uiMotion.mjs";
+import { captureViewport } from "../helpers/captureViewport.mjs";
 import { inboxId, captureDestination } from "../helpers/quickCapture.mjs";
 import { parseQuickAdd, stripQuickAddTokens } from "../helpers/quickAdd.mjs";
 
@@ -74,8 +83,12 @@ export default {
   components: { quickTimePicker, plannerCalendar, plannerSelect },
   props: {
     visible: Boolean,
+    mobile: Boolean,
     busy: Boolean,
     error: Boolean,
+    continuedFeedback: { type: String, default: "" },
+    captureRevision: { type: Number, default: 0 },
+    modifier: { type: String, default: "Ctrl" },
     context: { type: Object, default: () => ({}) },
     lists: { type: Array, default: () => [] },
   },
@@ -109,13 +122,62 @@ export default {
     },
   },
   mounted() { this.syncDialog(); },
-  beforeUnmount() { this.editorMotion?.cancel(); },
-  watch: { visible() { this.syncDialog(); } },
+  beforeUnmount() {
+    this.editorMotion?.cancel();
+    this.stopViewportTracking();
+  },
+  watch: {
+    visible() { this.syncDialog(); },
+    async error(value) {
+      if (!value) return;
+      await nextTick();
+      if (this.visible && this.$refs.dialog?.open && !this.busy) {
+        this.$refs.dialog.scrollTop = 0;
+        this.$refs.title?.focus({ preventScroll: true });
+      }
+    },
+    async captureRevision() {
+      if (!this.visible || !this.$refs.dialog?.open) return;
+      // The parent only advances this revision after a successful save.
+      // Restore the opening context and clear per-task choices, not the dialog.
+      this.$refs.destinationPicker?.close(false);
+      this.resetDraft();
+      await nextTick();
+      if (this.visible && this.$refs.dialog?.open && !this.busy) {
+        this.$refs.dialog.scrollTop = 0;
+        this.$refs.title?.focus({ preventScroll: true });
+      }
+    },
+  },
   methods: {
+    updateCaptureViewport() {
+      const dialog = this.$refs.dialog;
+      if (!dialog) return;
+      const viewport = window.visualViewport;
+      const usable = captureViewport(window.innerHeight, viewport?.height, viewport?.offsetTop);
+      dialog.style.setProperty("--quick-viewport-height", usable.height + "px");
+      dialog.style.setProperty("--quick-viewport-bottom", usable.bottom + "px");
+    },
+    startViewportTracking() {
+      this.updateCaptureViewport();
+      if (this.trackingViewport) return;
+      this.trackingViewport = true;
+      window.addEventListener("resize", this.updateCaptureViewport);
+      window.visualViewport?.addEventListener("resize", this.updateCaptureViewport);
+      window.visualViewport?.addEventListener("scroll", this.updateCaptureViewport);
+    },
+    stopViewportTracking() {
+      if (!this.trackingViewport) return;
+      this.trackingViewport = false;
+      window.removeEventListener("resize", this.updateCaptureViewport);
+      window.visualViewport?.removeEventListener("resize", this.updateCaptureViewport);
+      window.visualViewport?.removeEventListener("scroll", this.updateCaptureViewport);
+    },
     async syncDialog() {
       const dialog = this.$refs.dialog;
       if (!dialog) return;
       if (!this.visible) {
+        this.stopViewportTracking();
         this.editorRequest = (this.editorRequest || 0) + 1;
         this.editorMotion?.cancel();
         this.editorMotion = null;
@@ -124,16 +186,24 @@ export default {
         return;
       }
       if (dialog.open) return;
+      this.resetDraft();
+      await nextTick();
+      if (this.visible && dialog.isConnected && !dialog.open) {
+        this.startViewportTracking();
+        dialog.showModal();
+        dialog.scrollTop = 0;
+        this.$refs.title?.focus({ preventScroll: true });
+      }
+    },
+    resetDraft() {
+      this.editorRequest = (this.editorRequest || 0) + 1;
+      this.editorMotion?.cancel();
+      this.editorMotion = null;
       this.raw = "";
       this.destinationOverride = this.timeOverride = null;
       this.activeEditor = "";
       this.composing = this.submitted = false;
       this.now = new Date();
-      await nextTick();
-      if (this.visible && dialog.isConnected && !dialog.open) {
-        dialog.showModal();
-        this.$refs.title?.focus();
-      }
     },
     toggleEditor(kind) {
       this.resizeEditor(() => { this.activeEditor = this.activeEditor === kind ? "" : kind; });
@@ -219,10 +289,17 @@ export default {
         event.stopPropagation();
       }
     },
-    async save() {
+    continueFromTitle(event) {
+      if (event.key !== "Enter" || event.ctrlKey === event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat || event.isComposing || this.composing || event.keyCode === 229) return;
+      this.save(true);
+    },
+    async save(continueCapture = false) {
       if (this.busy || this.submitted || this.composing || !this.parsed.title) return;
       this.submitted = true;
-      this.$emit("submit", { title: this.parsed.title, ...this.destination, time: this.time });
+      this.$emit("submit", { title: this.parsed.title, ...this.destination, time: this.time, continueCapture });
       await nextTick();
       this.submitted = false;
     },
@@ -280,9 +357,58 @@ export default {
 .quick-add-hint, .quick-add-error { margin: 0; font-size: 13px; }
 .quick-add-hint { color: var(--week-muted, #526674); }
 .quick-add-error { color: var(--week-danger, #a51a30); }
-.quick-add-submit { justify-self: end; min-height: 44px; border-radius: 999px; padding: 0 18px; color: var(--quick-accent-text); background: var(--quick-accent); }
+.quick-add-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.quick-add-continue, .quick-add-submit { min-height: 44px; max-width: 100%; border-radius: 999px; padding: 0 14px; }
+.quick-add-continue { color: var(--quick-ink); background: var(--quick-tint); }
+.quick-add-submit { color: var(--quick-accent-text); background: var(--quick-accent); }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
-  .quick-add { inset: 0 0 auto; margin: max(8px, env(safe-area-inset-top)) auto 0; }
+  .quick-add {
+    position: fixed;
+    inset: auto 0 calc(var(--quick-viewport-bottom, 0px) + max(8px, env(safe-area-inset-bottom)));
+    width: min(calc(100% - 16px), 510px);
+    max-height: calc(var(--quick-viewport-height, 100dvh) - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom)));
+    margin: 0 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 12px;
+  }
+  /* Make capture feel like an extension of the phone's task list rather
+     than a desktop form. Keep the full dialog scrollable with the keyboard. */
+  .quick-add-mobile .quick-add-panel { gap: 8px; padding: 12px; }
+  .quick-add-mobile .quick-add-header h2 { font-size: 20px; font-weight: 710; }
+  .quick-add-mobile .quick-add-title { min-height: 52px; font-size: 18px; line-height: 1.35; }
+  .quick-add-mobile .quick-add-destination { min-width: 0; }
+  .quick-add-mobile :deep(.planner-select-trigger) { min-height: 44px; font-size: 15px; padding-inline: 8px; gap: 6px; }
+  .quick-add-mobile :deep(.planner-select-leading) { font-size: 18px; width: 24px; text-align: center; }
+  .quick-add-mobile .quick-add-chips { gap: 6px; min-width: 0; }
+  .quick-add-mobile .quick-add-chip { min-width: 0; max-width: 100%; }
+  .quick-add-mobile .quick-add-chip button:not(.quick-add-chip-clear) {
+    min-width: 0; font-size: 14px; padding-inline: 8px; text-align: start; overflow-wrap: anywhere;
+  }
+  .quick-add-mobile .quick-add-chip button:not(.quick-add-chip-clear) i {
+    flex: 0 0 24px; font-size: 17px; text-align: center;
+  }
+  .quick-add-mobile .quick-add-chip-clear { flex: 0 0 44px; }
+  .quick-add-mobile .quick-add-editor-slot { margin-block-start: -8px; }
+  .quick-add-mobile .quick-add-editor-content { padding-block-start: 8px; }
+  .quick-add-mobile .quick-add-actions { gap: 8px; }
+  .quick-add-mobile .quick-add-continue { flex: 1 1 120px; padding-inline: 10px; }
+  .quick-add-mobile .quick-add-submit { flex: 1.15 1 120px; font-weight: 680; padding-inline: 10px; }
+  #app-container[data-background-family="m3e"] .quick-add-mobile .quick-add-close { border-radius: 50%; }
+  #app-container[data-background-family="m3e"] .quick-add-mobile .quick-add-continue {
+    background: transparent; color: var(--quick-accent); border: 1px solid var(--quick-line);
+  }
+  #app-container[data-background-family="m3e"] .quick-add-mobile .quick-add-chip:not(.has-value):not(.is-active) {
+    background: transparent;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (transition-behavior: allow-discrete) {
+      #app-container .quick-add.app-native-dialog:not([open]) { translate: 0 14px; }
+      @starting-style {
+        #app-container .quick-add.app-native-dialog[open] { translate: 0 14px; }
+      }
+    }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .quick-add-chip, .quick-editor-enter-active, .quick-editor-leave-active { transition: none; }

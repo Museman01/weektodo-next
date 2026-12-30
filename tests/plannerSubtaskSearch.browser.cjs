@@ -66,6 +66,93 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await search.getByRole("option").count(),1);
   assert.deepEqual(errors,[]);
   console.log("320px subtask search shows matched child and status, opens parent, and persists after reload.");
+  // Desktop formerly required drag-only reordering. The same on-demand
+  // mode must offer a mouse and keyboard alternative without crowding normal rows.
+  const wideContext=await browser.newContext({viewport:{width:1440,height:900},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
+  const wide=await wideContext.newPage();wide.on("pageerror",e=>errors.push(e.message));
+  await wide.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+  const wideWelcome=wide.locator("#welcomeModal");
+  await wideWelcome.getByRole("button",{name:/Next/}).waitFor();
+  for(let i=0;i<3;i++)await wideWelcome.getByRole("button",{name:/Next/}).click();
+  await wideWelcome.getByRole("button",{name:"Start planning"}).click();await wideWelcome.waitFor({state:"hidden"});
+  const desktop=wide.locator(".desktop-planner");
+  const entry=desktop.locator(".to-do-list-container").filter({has:wide.locator(".day-header[aria-current=date]")}).locator(".new-todo-input");
+  await entry.fill("Desktop sorting parent");await entry.press("Enter");
+  const parent=desktop.locator(".inline-todo-item").filter({hasText:"Desktop sorting parent"});
+  await parent.locator(".inline-task-details").focus();await wide.keyboard.press("Enter");
+  const drawer=wide.locator("#toDoModal");await drawer.waitFor({state:"visible"});
+  const wRows=drawer.locator(".task-subtask-row"),wToggle=drawer.locator(".task-subtask-sort-toggle");
+  for(const [i,title] of ["Same child","Same child","Move this child"].entries()){
+    await drawer.locator("#new-sub-task").fill(title);await drawer.locator("#new-sub-task").press("Enter");
+    await wide.waitForFunction(n=>document.querySelectorAll("#toDoModal .task-subtask-row").length===n,i+1);
+  }
+  // Check one duplicate and wait for the actual write. The default setting
+  // may move it to the bottom, so use the resulting order rather than guessing.
+  await wRows.first().locator("input").check();
+  await wide.waitForFunction(async()=>{
+    const id=document.querySelector(".day-header[aria-current=date]").closest(".to-do-list-container").id.replace(/^list/,"");
+    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+    try{
+      const rows=await new Promise((resolve,reject)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+      return rows?.find(r=>r.text==="Desktop sorting parent")?.subTaskList?.filter(r=>r.checked).length===1;
+    }finally{db.close();}
+  });
+  // Put the uniquely named child last if completion sorting moved a duplicate
+  // behind it; use the new pointer control to bring it to the end.
+  await wToggle.click();
+  const uniqueDown=drawer.getByRole("button",{name:"Move Move this child down",exact:true});
+  if(await uniqueDown.getAttribute("aria-disabled")==="false"){
+    await uniqueDown.click();
+    await wide.waitForFunction(()=>[...document.querySelectorAll("#toDoModal .task-subtask-row")].at(-1).textContent.includes("Move this child"));
+  }
+  await wToggle.click();
+  const duplicateStates=[await wRows.nth(0).locator("input").isChecked(),await wRows.nth(1).locator("input").isChecked()];
+  assert.notEqual(duplicateStates[0],duplicateStates[1]);
+  assert.equal(await drawer.locator(".task-subtask-sort-actions").count(),0);
+  assert.equal(await drawer.getByRole("button",{name:"Edit subtask",exact:true}).count(),3);
+  await wToggle.focus();await wide.keyboard.press("Enter");
+  assert.equal(await wToggle.getAttribute("aria-pressed"),"true");
+  assert.equal(await drawer.getByRole("button",{name:"Edit subtask",exact:true}).count(),0);
+  assert.equal(await drawer.locator(".task-subtask-check:disabled").count(),3);
+  const wUp=drawer.getByRole("button",{name:"Move Move this child up",exact:true});
+  const original=await wRows.filter({hasText:"Move this child"}).elementHandle();
+  await wUp.focus();await wide.keyboard.press("Enter");
+  await wide.waitForFunction(()=>document.querySelectorAll("#toDoModal .task-subtask-row")[1].textContent.includes("Move this child"));
+  await wide.waitForFunction(el=>document.activeElement===el,await wUp.elementHandle());
+  await wide.keyboard.press("Enter");
+  await wide.waitForFunction(()=>document.querySelector("#toDoModal .task-subtask-row").textContent.includes("Move this child"));
+  await wide.waitForFunction(el=>document.activeElement===el,await wUp.elementHandle());
+  assert.equal(await wUp.getAttribute("aria-disabled"),"true");
+  assert.ok(await original.evaluate(el=>el===document.querySelector("#toDoModal .task-subtask-row")));
+  await wide.keyboard.press("Enter"); // upper boundary is a no-op
+  assert.equal(await wRows.first().locator("input").isChecked(),false);
+  assert.equal(await wRows.nth(1).locator("input").isChecked(),duplicateStates[0]);
+  assert.equal(await wRows.nth(2).locator("input").isChecked(),duplicateStates[1]);
+  const wDown=drawer.getByRole("button",{name:"Move Move this child down",exact:true});
+  await wDown.click();
+  await wide.waitForFunction(()=>document.querySelectorAll("#toDoModal .task-subtask-row")[1].textContent.includes("Move this child"));
+  await wDown.focus();await wide.keyboard.press("Escape");
+  assert.equal(await wToggle.getAttribute("aria-pressed"),"false");
+  await wide.waitForFunction(el=>document.activeElement===el,await wToggle.elementHandle());
+  assert.equal(await drawer.locator(".task-subtask-sort-actions").count(),0);
+  assert.equal(await drawer.getByRole("button",{name:"Edit subtask",exact:true}).count(),3);
+  assert.equal(await drawer.locator(".task-subtask-check:disabled").count(),0);
+  assert.ok(await drawer.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await drawer.locator(".task-details-close").click();await drawer.waitFor({state:"hidden"});
+  await wide.reload();await parent.locator(".inline-task-details").focus();await wide.keyboard.press("Enter");
+  await drawer.waitFor({state:"visible"});
+  assert.match(await wRows.nth(1).innerText(),/Move this child/);
+  assert.equal(await wRows.first().locator("input").isChecked(),duplicateStates[0]);
+  assert.equal(await wRows.nth(2).locator("input").isChecked(),duplicateStates[1]);
+  assert.equal(await wToggle.getAttribute("aria-pressed"),"false");
+  // Ordinary editing still works outside the sorting mode.
+  await wRows.nth(1).getByRole("button",{name:"Edit subtask",exact:true}).click();
+  const edit=drawer.locator(".edit-sub-task");
+  await edit.fill("Renamed after sorting");await edit.press("Enter");
+  await wRows.filter({hasText:"Renamed after sorting"}).waitFor();
+  await wideContext.close();
+  assert.deepEqual(errors,[]);
+  console.log("Desktop click and keyboard subtask reorder, duplicate child identity, boundary focus, Escape and normal editing passed.");
   await context.close();
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

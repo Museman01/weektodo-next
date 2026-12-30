@@ -3,12 +3,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
  try {
-  const context=await browser.newContext({viewport:{width:320,height:800},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  const context=await browser.newContext({viewport:{width:320,height:800},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await page.clock.install({time:new Date("2026-12-31T04:00:00Z")});
   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   const welcome=page.locator("#welcomeModal");
   await welcome.getByRole("button",{name:/Next/}).waitFor();
-  for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+  await welcome.getByRole("button",{name:/Next/}).click();
+  await welcome.locator('.welcome-style-card[data-style="lagoon"]').click();
+  await page.locator('#app-container[data-background-family="m3e"]').waitFor();
+  for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();
   await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
   const mobile=page.locator(".phone-planner"),tabs=mobile.locator(".phone-dock-destinations button"),form=page.locator(".quick-add");
   const longName="LongDestination"+"abcdefghijklmnop".repeat(6),taskName="Destination task";
@@ -78,6 +82,142 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await row.count(),1);await row.click();await modal.waitFor({state:"visible"});
   await modal.getByText("Keep this child",{exact:true}).waitFor();
   await modal.getByText("Pending child travels with task",{exact:true}).waitFor();
+  // The phone detail shares the list-first visual language: circular
+  // completion controls, aligned icon columns, section count, and touch hits.
+  const stepCount=modal.locator(".task-subtasks-progress");
+  assert.equal(await stepCount.innerText(),"0/2");
+  for(const viewport of [{width:320,height:800},{width:390,height:840},{width:667,height:375}]){
+    await page.setViewportSize(viewport);
+    await modal.locator(".task-title-display").waitFor();
+    const layout=await modal.evaluate(el=>{
+      const box=s=>el.querySelector(s).getBoundingClientRect(),style=s=>getComputedStyle(el.querySelector(s)),
+        center=s=>{const r=box(s);return r.left+r.width/2};
+      return {title:parseFloat(style(".task-title-display").fontSize),
+        parentRadius:style("#todo-header").borderRadius,childRadius:style(".task-subtask-check").borderRadius,
+        parent:box(".task-completion"),child:box(".task-subtask-hit"),
+        schedule:box(".task-schedule-summary button"),notes:box(".task-note-summary"),
+        icons:[center("#todo-header"),center(".task-subtask-check"),center(".task-schedule-summary .bi-calendar3"),center(".task-note-summary .bi-journal-text")],
+        width:el.querySelector(".modal-body").clientWidth,scroll:el.querySelector(".modal-body").scrollWidth};
+    });
+    assert.ok(layout.title>=21&&layout.parentRadius==="50%"&&layout.childRadius==="50%"&&layout.parent.width>=44&&layout.parent.height>=44&&layout.child.width>=44&&layout.child.height>=44&&layout.schedule.height>=44&&layout.notes.height>=44&&layout.scroll<=layout.width+1,JSON.stringify(layout));
+    assert.ok(Math.max(...layout.icons)-Math.min(...layout.icons)<=2,JSON.stringify(layout.icons));
+  }
+  await page.setViewportSize({width:320,height:800});
+  const child=modal.locator(".task-subtask-row").filter({hasText:"Keep this child"});
+  await child.locator(".task-subtask-hit").tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="1/2",await stepCount.elementHandle());
+  await child.locator(".task-subtask-hit").tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="0/2",await stepCount.elementHandle());
+  // Common rescheduling is now one tap after expanding Schedule.
+  await openSchedule();
+  assert.ok(await picker.locator(".planner-select-leading").isVisible());
+  assert.equal(await picker.locator(".planner-select-leading").getAttribute("aria-hidden"),"true");
+  console.log("320/390 portrait and 667x375 landscape detail: aligned round checkboxes, 44px hits, live step count and destination icon passed.");
+  // A mobile keyboard can shrink only visualViewport while leaving the
+  // layout media queries unchanged. Calendar and time must use the editor
+  // body's scroll area instead of overlaying/clipping its lower controls.
+  const dateTrigger=modal.locator(".todo-list-selector .planner-date-trigger"),
+    calendar=modal.locator("#task-date-popup"),timeTrigger=modal.locator("#task-time-field"),
+    timePicker=modal.locator("#task-time-field-chooser");
+  const viewport=async(height,offsetTop)=>page.evaluate(({height,offsetTop})=>{
+    const vv=window.visualViewport;
+    for(const [key,value] of Object.entries({height,offsetTop,scale:1}))Object.defineProperty(vv,key,{configurable:true,value});
+    vv.dispatchEvent(new Event("resize"));
+  },{height,offsetTop});
+  const visibleFocus=async()=>{
+    try {await page.waitForFunction(()=>{
+      const body=document.querySelector("#toDoModal .modal-body"),field=document.activeElement;
+      const a=body.getBoundingClientRect(),b=field.getBoundingClientRect();
+      return body.contains(field)&&b.top>=a.top-1&&b.bottom<=a.bottom+1;
+    },null,{timeout:5000});}
+    catch(error){console.log("Schedule focus diagnostic",await page.evaluate(()=>{
+      const body=document.querySelector("#toDoModal .modal-body"),field=document.activeElement,
+        r=field.getBoundingClientRect(),a=body.getBoundingClientRect();
+      return {field:field.outerHTML.slice(0,250),fieldTop:r.top,fieldBottom:r.bottom,bodyTop:a.top,bodyBottom:a.bottom,scroll:body.scrollTop,scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};
+    }));throw error;}
+  };
+  await modal.locator(".task-title-display").click();
+  await modal.locator("#task-title-field").fill(taskName);
+  await viewport(252,38);await visibleFocus();
+  await dateTrigger.tap();await calendar.waitFor({state:"visible"});
+  await page.waitForFunction(()=>{
+    const p=document.querySelector("#task-date-popup"),t=document.querySelector("#task-time-field"),body=p.closest(".modal-body");
+    const a=p.getBoundingClientRect(),b=t.getBoundingClientRect(),c=body.getBoundingClientRect();
+    return getComputedStyle(p).position==="relative"&&a.bottom<=b.top&&a.left>=c.left&&a.right<=c.right&&body.scrollWidth<=body.clientWidth+1;
+  });
+  await visibleFocus();
+  await page.keyboard.press("PageUp");await visibleFocus();
+  const footer=calendar.getByRole("button",{name:"Today",exact:true});
+  await footer.evaluate(el=>el.focus({preventScroll:true}));await visibleFocus();
+  await page.keyboard.press("Escape");await calendar.waitFor({state:"hidden"});await visibleFocus();
+  assert.ok(await modal.isVisible());
+  // Reopening must also keep the selected last-week date in view. Check
+  // repeatedly so delayed in-flow entry/retirement cannot defeat focus.
+  for(let i=0;i<3;i++){
+    await dateTrigger.tap();await calendar.waitFor({state:"visible"});await visibleFocus();
+    await page.keyboard.press("Escape");await calendar.waitFor({state:"hidden"});await visibleFocus();
+  }
+  await timeTrigger.tap();await timePicker.waitFor({state:"visible"});
+  const manual=timePicker.locator("input");
+  await manual.fill("23:59");await visibleFocus();
+  const wheelHeight=await timePicker.locator(".time-options").first().evaluate(el=>el.getBoundingClientRect().height);
+  assert.ok(wheelHeight>=88&&wheelHeight<=100,wheelHeight);
+  const apply=timePicker.locator(".time-footer button");
+  await apply.evaluate(el=>el.focus({preventScroll:true}));await visibleFocus();
+  await page.keyboard.press("Escape");await timePicker.waitFor({state:"hidden"});await visibleFocus();
+  assert.match(await timeTrigger.innerText(),/--:--/);
+  await page.evaluate(()=>{const vv=window.visualViewport;for(const k of ["height","offsetTop","scale"])delete vv[k];vv.dispatchEvent(new Event("resize"));});
+  await page.waitForFunction(()=>Math.abs(document.querySelector("#toDoModal").getBoundingClientRect().bottom-innerHeight)<=2);
+  // A real landscape resize uses the same in-flow date layout.
+  await page.setViewportSize({width:667,height:375});
+  await dateTrigger.click();await calendar.waitFor({state:"visible"});
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector("#task-date-popup")).position==="relative");
+  await footer.click();await calendar.waitFor({state:"hidden"});
+  await page.setViewportSize({width:320,height:800});
+  console.log("Mobile schedule with shifted 252px visual viewport: calendar in flow, date/footer focus, short time wheels, Escape and landscape selection passed.");
+
+  const presets=modal.locator(".task-quick-dates");
+  const today=presets.getByRole("button",{name:"Move to today"}),tomorrow=presets.getByRole("button",{name:"Move to tomorrow"});
+  assert.equal(await today.getAttribute("aria-disabled"),"true");
+  assert.ok((await tomorrow.boundingBox()).height>=44);
+  await page.evaluate(()=>{
+    const old=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(value,key){
+      if(this.name==="todo_lists"&&key==="20270101"&&Array.isArray(value)&&value.some(x=>x.text==="Destination task")){
+        IDBObjectStore.prototype.put=old;
+        throw new DOMException("Injected move failure","QuotaExceededError");
+      }
+      return old.call(this,value,key);
+    };
+  });
+  await tomorrow.tap();
+  await modal.getByRole("alert").waitFor();
+  assert.equal(await today.getAttribute("aria-disabled"),"true");
+  assert.equal(await row.count(),1);
+  await tomorrow.evaluate(button=>{button.click();button.click();});
+  await page.waitForFunction(()=>document.querySelector(".task-quick-date:last-child")?.getAttribute("aria-disabled")==="true");
+  assert.equal(await row.count(),0);
+  await modal.getByText("Keep this child",{exact:true}).waitFor();
+  await undo.waitFor({state:"visible"});await undo.click();
+  await page.locator(".task-undo-notice").getByText("Undone",{exact:true}).waitFor();
+  await row.waitFor({state:"attached"});
+  await page.waitForFunction(()=>document.querySelector(".task-quick-date:first-child")?.getAttribute("aria-disabled")==="true");
+  // A list task can also be rescheduled without first selecting Calendar.
+  await moveToLongList();
+  await tomorrow.tap();
+  await page.waitForFunction(()=>document.querySelector(".task-quick-date:last-child")?.getAttribute("aria-disabled")==="true");
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  const saved=await page.evaluate(async()=>{
+    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+    try{return (await new Promise((resolve,reject)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})).flat().filter(t=>t.text==="Destination task");}
+    finally{db.close();}
+  });
+  assert.equal(saved.length,1);assert.equal(saved[0].listId,"20270101");assert.equal(saved[0].subTaskList.length,2);
+  await page.reload();await mobile.locator(".phone-add").waitFor();await tab(1);
+  const week=mobile.locator(".phone-week");
+  await week.locator('[data-week-day="20270101"]').click();
+  await row.waitFor();assert.equal(await row.count(),1);
+  console.log("320px quick date move crosses year, rollback/retry, rapid double activation, undo, custom list move and persisted subtask identity passed.");
   assert.deepEqual(errors,[]);
   console.log("320px long list destination keyboard selection, wrap, transactional move/undo, calendar choice without move, move back and reload passed.");
   await context.close();

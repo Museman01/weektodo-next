@@ -1,6 +1,6 @@
 <template>
   <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
-    @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
+    @focusin="queueTaskFieldVisibility" @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
     ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
@@ -53,6 +53,16 @@
               </li>
             </ul>
           </div>
+          <div v-if="narrowTask && adjacentTasks.length > 1 && adjacentIndex >= 0" class="task-detail-navigation" role="group"
+            :aria-label="$t('todoDetails.taskNavigation')">
+            <button v-for="direction in [-1, 1]" :key="direction" type="button" class="task-editor-action task-detail-nav-button"
+              :data-task-direction="direction" :aria-label="$t(direction < 0 ? 'todoDetails.previousTask' : 'todoDetails.nextTask')"
+              :aria-disabled="navigationPending || actionPending || movingTask || undoPending || !adjacentTasks[adjacentIndex + direction]"
+              @click="navigateTask(direction)">
+              <i :class="direction < 0 ? 'bi-chevron-left' : 'bi-chevron-right'" aria-hidden="true"></i>
+            </button>
+            <span class="task-detail-position" role="status" aria-live="polite" :aria-label="$t('todoDetails.taskPosition', { current: adjacentIndex + 1, total: adjacentTasks.length })">{{ adjacentIndex + 1 }}/{{ adjacentTasks.length }}</span>
+          </div>
           <button type="button" class="close-modal task-details-close" ref="closeModal" :disabled="actionPending" @click="closeDetails()"
             :aria-label="$t(narrowTask ? 'todoDetails.back' : 'todoDetails.close')">
             <i :class="narrowTask ? 'bi-arrow-left' : 'bi-x-lg'" aria-hidden="true"></i>
@@ -85,7 +95,7 @@
             </div>
             <div class="title-container">
               <label for="task-title-field" id="task-title-label" class="task-title-label" :class="{ 'visually-hidden': narrowTask }">{{ $t("todoDetails.taskTitle") }}</label>
-              <button v-if="narrowTask && !editingTitle" type="button" class="task-title-display" ref="taskTitleButton"
+              <button v-if="narrowTask && !editingTitle" type="button" class="task-title-display" :class="{ 'task-title-display--completed': todo.checked }" ref="taskTitleButton"
                 @click="beginTitle">{{ titleDraft || $t('todoDetails.taskTitle') }}</button>
               <textarea v-if="narrowTask && editingTitle" ref="taskTitleInput" id="task-title-field" class="task-title-editor" rows="2" v-model="titleDraft"
                 :placeholder="$t('todoDetails.taskTitle')" enterkeyhint="done"
@@ -107,14 +117,21 @@
           <div id="task-schedule-content" v-if="!narrowTask || scheduleOpen" class="task-disclosure">
           <div>
           <div class="task-schedule-content">
+          <div v-if="narrowTask && (showCal || showingCalendar) && !todo.repeatingEvent" class="task-quick-dates" role="group" :aria-label="$t('todoDetails.quickDates')">
+            <button v-for="offset in [0, 1]" :key="offset" type="button" class="task-editor-action task-quick-date"
+              :aria-disabled="movingTask || actionPending || relativeTaskDate(offset) === todo.listId"
+              @click="moveToRelativeDate(offset)">
+              {{ $t(offset === 0 ? 'todoDetails.moveToday' : 'todoDetails.moveTomorrow') }}
+            </button>
+          </div>
           <div class="todo-list-selector">
             <planner-select v-if="destinationChoices.length > 1 || !showingCalendar"
               id="task-destination" class="task-destination-picker"
               :label="$t('todoDetails.destination')" :model-value="destinationValue"
-              :options="destinationChoices" :disabled="movingTask"
+              :options="destinationChoices" :disabled="movingTask" :leading-icon="narrowTask ? (showingCalendar ? 'bi-calendar3' : 'bi-list-task') : ''"
               @update:model-value="chooseTaskDestination" />
             <planner-calendar v-if="showingCalendar" id="task-date-popup" :key="editorRevision" v-model="pickedDate"
-              :week-starts-on="weekStartOnMonday" />
+              :week-starts-on="weekStartOnMonday" @open-change="queueTaskFieldVisibility" @layout-ready="queueTaskFieldVisibility" />
           </div>
               <time-picker :key="'task-time-' + editorRevision" id="task-time-field" :time="todo.time" :compact="narrowTask"
                 @time-selected="changeTime" />
@@ -129,9 +146,12 @@
           </Transition>
           <section class="task-subtasks-section" aria-labelledby="task-subtasks-label">
           <div class="task-subtasks-header">
-            <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}</h3>
-            <button v-if="narrowTask && todo.subTaskList?.length > 1" type="button" class="task-editor-action task-subtask-sort-toggle"
-              :aria-pressed="sortingSubtasks" :aria-disabled="actionPending" @click="toggleSubtaskSort">
+            <h3 id="task-subtasks-label" class="task-subtasks-heading">{{ $t('todoDetails.subtasks') }}
+              <span v-if="narrowTask && subtaskProgress.total" class="task-subtasks-progress" role="status"
+                :aria-label="$t('phone.progress', subtaskProgress)">{{ subtaskProgress.completed }}/{{ subtaskProgress.total }}</span>
+            </h3>
+            <button v-if="todo.subTaskList?.length > 1" ref="subtaskSortToggle" type="button" class="task-editor-action task-subtask-sort-toggle"
+              :aria-pressed="sortingSubtasks" :aria-disabled="actionPending || movingTask" @click="toggleSubtaskSort" @keydown.esc="exitSubtaskSort">
               <i :class="sortingSubtasks ? 'bi-check-lg' : 'bi-arrow-down-up'" aria-hidden="true"></i>
               {{ $t(sortingSubtasks ? 'todoDetails.done' : 'ui.reorder') }}
             </button>
@@ -139,11 +159,11 @@
           <ul class="sub-tasks">
             <li v-for="subTask in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
               <div v-show="editingSubtask !== subTask" draggable="true" @dragstart="startDrag($event, subTask)" @dragend="endSubtaskDrag">
-                <div class="task-subtask-row" :class="{ checked: subTask.checked, 'sort-subtasks': narrowTask && sortingSubtasks }"
+                <div class="task-subtask-row" :class="{ checked: subTask.checked, 'sort-subtasks': sortingSubtasks }"
                   @dragenter="onDragenter" @dragleave="onDragleave" @dragover.prevent @drop.prevent="onDrop($event, subTask)">
                   <div class="task-subtask-completion">
                   <input class="form-check-input task-subtask-check" type="checkbox" :checked="subTask.checked"
-                    :id="subtaskKey(subTask)" :disabled="narrowTask && sortingSubtasks" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
+                    :id="subtaskKey(subTask)" :disabled="sortingSubtasks" :aria-label="$t('pwa.completeTask', { task: subTask.text })" @change="onSubtaskCheckbox(subTask, $event)" />
                   <label v-if="narrowTask" class="task-subtask-hit" :for="subtaskKey(subTask)" aria-hidden="true"></label>
                   </div>
                   <label v-if="!narrowTask" class="form-check-label" :for="subtaskKey(subTask)">
@@ -154,19 +174,19 @@
                     <button v-if="!sortingSubtasks" class="subtask-keyboard-edit visually-hidden-focusable" type="button"
                       @click="editSubTask(subTask)">{{ $t('todoDetails.editSubTask') }}</button>
                   </div>
-                  <div v-if="narrowTask && sortingSubtasks" class="task-subtask-sort-actions">
+                  <div v-if="sortingSubtasks" class="task-subtask-sort-actions" @keydown.esc="exitSubtaskSort">
                     <button v-for="direction in [-1, 1]" :key="direction" type="button" class="task-editor-action"
                       :aria-label="$t(direction < 0 ? 'ui.moveListUp' : 'ui.moveListDown', { list: subTask.text })"
-                      :aria-disabled="actionPending || !todo.subTaskList[todo.subTaskList.indexOf(subTask) + direction]"
-                      @click="moveSubtask(subTask, direction)">
+                      :aria-disabled="actionPending || movingTask || !todo.subTaskList[todo.subTaskList.indexOf(subTask) + direction]"
+                      @click="moveSubtask(subTask, direction, $event)">
                       <i :class="direction < 0 ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
                     </button>
                   </div>
-                  <button v-if="!narrowTask" class="task-editor-action" type="button"
+                  <button v-if="!narrowTask && !sortingSubtasks" class="task-editor-action" type="button"
                     :aria-label="$t('todoDetails.editSubTask')" @click="editSubTask(subTask)">
                     <i class="bi-pencil" aria-hidden="true"></i>
                   </button>
-                  <button v-if="!narrowTask" class="task-editor-action" type="button"
+                  <button v-if="!narrowTask && !sortingSubtasks" class="task-editor-action" type="button"
                     :aria-label="$t('ui.remove')" @click="removeSubTask(subTask)">
                     <i class="bi-trash" aria-hidden="true"></i>
                   </button>
@@ -188,12 +208,14 @@
             <i class="bi-plus-lg" aria-hidden="true"></i><span>{{ $t('todoDetails.addSubTask') }}</span>
           </button>
           <Transition name="task-local" :css="narrowTask" @before-leave="retireSection">
-          <form v-if="!narrowTask || addingSubtask" class="new-sub-task d-flex align-items-center" @submit.prevent="addSubTask">
+          <form v-if="!narrowTask || addingSubtask" class="new-sub-task d-flex align-items-center" @submit.prevent="submitSubtask">
             <label for="new-sub-task" class="visually-hidden">{{ $t('todoDetails.addSubTask') }}</label>
             <input type="text" id="new-sub-task" :placeholder="$t('todoDetails.addSubTask')" autocomplete="off"
               enterkeyhint="done" v-model="newSubTask.text" ref="newSubTask" @keydown.esc="cancelAddSubTask" />
-            <button class="task-editor-action" type="submit" :disabled="!newSubTask.text.trim()" :aria-label="$t('todoDetails.addSubTask')">
-              <i class="bi-plus-lg" aria-hidden="true"></i>
+            <button class="task-editor-action task-child-submit" type="submit" :disabled="actionPending || (!narrowTask && !newSubTask.text.trim())"
+              :aria-label="$t(narrowTask && !newSubTask.text.trim() ? 'todoDetails.done' : 'todoDetails.addSubTask')"
+              :title="$t(narrowTask && !newSubTask.text.trim() ? 'todoDetails.done' : 'todoDetails.addSubTask')">
+              <i :class="narrowTask && !newSubTask.text.trim() ? 'bi-check-lg' : 'bi-plus-lg'" aria-hidden="true"></i>
             </button>
           </form>
           </Transition>
@@ -224,6 +246,7 @@ import { persistQuickCompletion } from "../../helpers/quickTaskCompletion.js";
 import { findLiveTaskIndex } from "../../helpers/liveTaskSelection.mjs";
 import { canUseTaskPanel, taskPanelQuery } from "../../helpers/taskDetailsLayout.mjs";
 import { mobilePlannerQuery } from "../../helpers/plannerLayout.mjs";
+import { captureViewport } from "../../helpers/captureViewport.mjs";
 import plannerCalendar from "../../components/plannerCalendar.vue";
 import plannerSelect from "../../components/plannerSelect.vue";
 import listClipboard from "../../components/listClipboard.vue";
@@ -277,6 +300,8 @@ export default {
       editorRevision: 0,
       movingTask: false,
       actionPending: false,
+      navigationPending: false,
+      navigationListId: null,
       moveError: false,
       rebindingTask: false,
       rebindingLiveList: false,
@@ -319,6 +344,7 @@ export default {
   },
   beforeUnmount() {
     clearTimeout(this.panelLeaveTimer);
+    this.stopTaskViewportTracking();
     this.taskViewport?.removeEventListener?.("change", this.updateTaskViewport);
     this.panelViewport?.removeEventListener?.("change", this.updatePanelViewport);
     this.$refs.taskDialog?.removeEventListener("show.bs.modal", this.openWideDetails);
@@ -329,6 +355,63 @@ export default {
     this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   methods: {
+    startTaskViewportTracking() {
+      if (!this.narrowTask) return;
+      if (!this.trackingTaskViewport) {
+        this.trackingTaskViewport = true;
+        window.addEventListener("resize", this.updateTaskVisualViewport);
+        window.visualViewport?.addEventListener("resize", this.updateTaskVisualViewport);
+        window.visualViewport?.addEventListener("scroll", this.updateTaskVisualViewport);
+      }
+      this.updateTaskVisualViewport();
+    },
+    stopTaskViewportTracking() {
+      this.trackingTaskViewport = false;
+      window.removeEventListener("resize", this.updateTaskVisualViewport);
+      window.visualViewport?.removeEventListener("resize", this.updateTaskVisualViewport);
+      window.visualViewport?.removeEventListener("scroll", this.updateTaskVisualViewport);
+      cancelAnimationFrame(this.taskViewportFrame);
+      this.taskViewportFrame = null;
+      const style = this.$refs.taskDialog?.style;
+      style?.removeProperty("--task-viewport-height");
+      style?.removeProperty("--task-viewport-top");
+    },
+    updateTaskVisualViewport() {
+      const dialog = this.$refs.taskDialog;
+      if (!dialog || !this.trackingTaskViewport || !this.narrowTask) return;
+      const viewport = window.visualViewport;
+      // Pinch zoom intentionally exposes just a portion of the layout;
+      // do not resize the editor to the zoomed region.
+      if (viewport?.scale > 1.01) {
+        dialog.style.removeProperty("--task-viewport-height");
+        dialog.style.removeProperty("--task-viewport-top");
+        return;
+      }
+      const usable = captureViewport(window.innerHeight, viewport?.height, viewport?.offsetTop);
+      dialog.style.setProperty("--task-viewport-height", usable.height + "px");
+      dialog.style.setProperty("--task-viewport-top", (window.innerHeight - usable.height - usable.bottom) + "px");
+      this.queueTaskFieldVisibility();
+    },
+    queueTaskFieldVisibility() {
+      if (!this.trackingTaskViewport || this.taskViewportFrame != null) return;
+      this.taskViewportFrame = requestAnimationFrame(() => {
+        this.taskViewportFrame = null;
+        if (!this.trackingTaskViewport || !this.narrowTask || window.visualViewport?.scale > 1.01) return;
+        const body = this.$refs.taskDialog?.querySelector(".modal-body");
+        const field = document.activeElement;
+        if (!body?.contains(field) || !field.getClientRects().length) return;
+        // Calendar dates and time controls also receive focus with preventScroll.
+        // Keep keyboard navigation inside the visible editor, including when
+        // the OS keyboard changes visualViewport but not the layout viewport.
+        if (!field.matches("textarea,input:not([type=checkbox]):not([type=radio]),.planner-date button,.task-time-picker button")) return;
+        const area = body.getBoundingClientRect(), rect = field.getBoundingClientRect();
+        const top = area.top + 8, bottom = area.bottom - 8;
+        // Scroll only the editor body, not the planner or visual viewport.
+        // A tall textarea uses its own scrolling for the caret.
+        if (rect.top < top || rect.height > bottom - top && rect.bottom > bottom) body.scrollTop += rect.top - top;
+        else if (rect.bottom > bottom) body.scrollTop += rect.bottom - bottom;
+      });
+    },
     canShowPanel() {
       return canUseTaskPanel(this.fullscreenToDoModal);
     },
@@ -368,23 +451,103 @@ export default {
       this.rebindingLiveList = true;
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.todo, index });
     },
+    async navigateTask(direction) {
+      if (!this.narrowTask || this.navigationPending || this.actionPending || this.movingTask ||
+          this.undoPending || this.composingField || !this.currentTaskList()) return;
+      const target = this.adjacentTasks[this.adjacentIndex + direction];
+      if (!target) return;
+      this.navigationPending = true;
+      try {
+        // Apply the same draft-commit behavior as Back, without closing the
+        // modal or re-rendering the underlying list.
+        this.saveTaskEdits();
+        const list = this.currentTaskList();
+        const index = list?.indexOf(target) ?? -1;
+        if (index < 0) return;
+        const originList = document.querySelector(".phone-tasks");
+        const origin = originList?.dataset.taskListId === this.navigationListId
+          ? originList.querySelector(`.phone-task-detail[data-task-index="${index}"]`) : null;
+        if (origin) {
+          this.detailReturnFocus = origin;
+          this.mobileDetailReturn = this.captureMobileDetailReturn(origin);
+        }
+        this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: target, index });
+        await this.$nextTick();
+        const body = this.$refs.taskDialog?.querySelector(".modal-body");
+        if (body) body.scrollTop = 0;
+      } finally { this.navigationPending = false; }
+    },
     openWideDetails(event) {
       clearTimeout(this.panelLeaveTimer);
       this.panelLeaving = false;
       const origin = event.relatedTarget || document.activeElement;
       if (origin instanceof HTMLElement && !event.currentTarget.contains(origin)) this.detailReturnFocus = origin;
       this.suppressDetailFocus = false;
-      if (!this.canShowPanel()) return;
+      this.mobileDetailReturn = this.narrowTask ? this.captureMobileDetailReturn(origin) : null;
+      this.navigationListId = this.narrowTask && origin instanceof Element
+        ? origin.closest(".phone-tasks")?.dataset.taskListId || null : null;
+      if (!this.canShowPanel()) { this.startTaskViewportTracking(); return; }
       event.preventDefault();
       if (this.panelOpen) return;
       event.currentTarget.removeAttribute("aria-hidden");
       this.panelOpen = true;
       this.$nextTick(() => this.$refs.taskDialog?.focus({ preventScroll: true }));
     },
-    returnDetailFocus(origin) {
+    captureMobileDetailReturn(origin) {
+      const section = origin instanceof Element && origin.closest(".phone-tasks");
+      const button = origin instanceof Element && origin.closest(".phone-task-detail");
+      const id = section?.dataset.taskListId;
+      const list = this.$store.getters.todoLists[id];
+      const task = list?.[Number(button?.dataset.taskIndex)];
+      if (!section || !button || !Array.isArray(list) || !task) return null;
+      const group = list.filter(row => !!row.checked === !!task.checked);
+      const at = group.indexOf(task);
+      const rect = button.getBoundingClientRect();
+      const bottom = document.querySelector(".phone-bottom")?.getBoundingClientRect().top ?? window.innerHeight;
+      return {
+        id, previous: [...list], task, checked: !!task.checked,
+        neighbors: [group[at + 1], group[at - 1]].filter(Boolean),
+        // Preserve the on-screen position, not just a task index that may
+        // point to a different record after completing, moving or deleting.
+        top: rect.top >= 8 && rect.bottom <= bottom - 8 ? rect.top : null,
+      };
+    },
+    restoreMobileDetailReturn(request) {
+      const section = document.querySelector(".phone-tasks");
+      if (!section || section.dataset.taskListId !== request.id) return false;
+      const list = this.$store.getters.todoLists[request.id];
+      const usable = el => el?.isConnected && !el.disabled && !el.closest("[inert], details:not([open]) .phone-task") && el.getClientRects().length;
+      const buttonFor = (task, checked) => {
+        const index = findLiveTaskIndex(list, request.previous, task);
+        if (index < 0 || !!list[index].checked !== checked) return null;
+        // Outgoing animated rows can still have the same index. Only use
+        // a live button in the intended completion group.
+        return [...section.querySelectorAll(`.phone-task-detail[data-task-index="${index}"]`)]
+          .find(button => !!button.closest(".phone-completed") === checked && usable(button));
+      };
+      const original = buttonFor(request.task, request.checked);
+      const target = original || request.neighbors.map(task => buttonFor(task, request.checked)).find(Boolean) ||
+        buttonFor(request.task, !request.checked) ||
+        section.querySelector(".phone-completed summary") || section.querySelector(".phone-section-title h2");
+      if (!usable(target)) return false;
+      target.focus({ preventScroll: true });
+      if (document.activeElement !== target) return false;
+      const rect = target.getBoundingClientRect();
+      const bottom = Math.min(window.innerHeight, document.querySelector(".phone-bottom")?.getBoundingClientRect().top ?? window.innerHeight) - 8;
+      const maxTop = Math.max(8, bottom - rect.height);
+      // An offscreen search/next task should be brought into view. Ordinary
+      // Back, or a removed task with a surviving neighbor, stays at its old
+      // reading position rather than scrolling to the top of the list.
+      const top = request.top == null ? Math.max(8, Math.min(rect.top, maxTop))
+        : Math.max(8, Math.min(request.top, maxTop));
+      if (Math.abs(rect.top - top) > 1) window.scrollTo({ top: window.scrollY + rect.top - top, behavior: "instant" });
+      return true;
+    },
+    returnDetailFocus(origin, mobileReturn = null) {
       this.$nextTick(() => {
         // A confirmation or another dialog may have taken over. Do not steal focus.
         if (this.panelOpen || document.querySelector(".modal.show, dialog[open]")) return;
+        if (this.narrowTask && mobileReturn && this.restoreMobileDetailReturn(mobileReturn)) return;
         const list = document.getElementById("list" + this.todo?.listId);
         const candidates = [origin, document.querySelector(".phone-section-title h2"),
           list?.querySelector(".new-todo-input"), document.querySelector(".phone-add"), document.querySelector(".desktop-quick-add")];
@@ -397,13 +560,17 @@ export default {
       });
     },
     onDetailsHidden() {
+      this.stopTaskViewportTracking();
       this.endSubtaskDrag();
       const origin = this.detailReturnFocus;
       const restore = !this.suppressDetailFocus;
+      const mobileReturn = this.mobileDetailReturn;
+      this.mobileDetailReturn = null;
       this.detailReturnFocus = null;
+      this.navigationListId = null;
       this.suppressDetailFocus = false;
       this.resetLayout();
-      if (restore) this.returnDetailFocus(origin);
+      if (restore) this.returnDetailFocus(origin, mobileReturn);
     },
     closeDetails(restoreFocus = true) {
       if (this.actionPending) return;
@@ -516,6 +683,8 @@ export default {
       this.editingTitle = false;
       this.extraTool = "";
       this.narrowTask = this.taskViewport.matches;
+      if (!this.narrowTask) this.stopTaskViewportTracking();
+      else if (this.$refs.taskDialog?.classList.contains("show")) this.startTaskViewportTracking();
       this.sortingSubtasks = false;
       this.updatePanelViewport();
     },
@@ -607,6 +776,21 @@ export default {
       this.doneEditSubTask(this.editingSubtask);
       this.addSubTask();
     },
+    submitSubtask(event) {
+      if (this.actionPending || this.composingField && event.target?.contains(this.composingField)) return;
+      if (this.narrowTask && !this.newSubTask.text.trim()) {
+        // Empty input switches the same trailing action to Done: no new row
+        // or second button is needed to dismiss consecutive entry on touch.
+        this.newSubTask.text = "";
+        this.addingSubtask = false;
+        this.$nextTick(() => this.$refs.addSubtaskButton?.focus({ preventScroll: true }));
+        return;
+      }
+      this.addSubTask(event);
+      if (this.narrowTask && !this.newSubTask.text) {
+        this.$nextTick(() => this.$refs.newSubTask?.focus({ preventScroll: true }));
+      }
+    },
     addSubTask(event) {
       if (event && this.composingField && event.target?.contains(this.composingField)) return;
       const text = this.newSubTask.text.trim();
@@ -694,16 +878,34 @@ export default {
       this.titleDraft = name;
     },
     toggleSubtaskSort() {
-      if (this.actionPending) return;
+      if (this.actionPending || this.movingTask) return;
       this.doneEditSubTask(this.editingSubtask);
       this.sortingSubtasks = !this.sortingSubtasks;
     },
-    moveSubtask(child, direction) {
+    exitSubtaskSort(event) {
+      if (!this.sortingSubtasks) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.actionPending || this.movingTask) return;
+      this.sortingSubtasks = false;
+      this.$nextTick(() => this.$refs.subtaskSortToggle?.focus({ preventScroll: true }));
+    },
+    async moveSubtask(child, direction, event) {
       const children = this.todo.subTaskList;
       const index = children?.indexOf(child) ?? -1;
-      if (index < 0 || this.actionPending || !this.sortingSubtasks) return;
+      if (index < 0 || this.actionPending || this.movingTask || !this.sortingSubtasks) return;
       const anchor = children[index + direction];
-      if (anchor) return this.reorderSubtasks(child, anchor);
+      if (!anchor) return;
+      const control = event?.currentTarget;
+      const restoreFocus = control && document.activeElement === control;
+      await this.reorderSubtasks(child, anchor);
+      await this.$nextTick();
+      // Moving a focused row can detach/reinsert its DOM. Restore focus only
+      // when the browser lost it, not when the user has already moved elsewhere.
+      if (restoreFocus && control.isConnected && this.sortingSubtasks &&
+          (document.activeElement === document.body || document.activeElement === this.$refs.taskDialog)) {
+        control.focus({ preventScroll: true });
+      }
     },
     startDrag(event, task) {
       if (this.actionPending || this.movingTask || !this.currentTaskList() ||
@@ -888,6 +1090,11 @@ export default {
       if (!this.cListOptions.some(list => list.listId === id)) return;
       this.showingCalendar = false;
       this.pickedCList = id;
+    },
+    relativeTaskDate(offset) { return moment().add(offset, "day").format("YYYYMMDD"); },
+    moveToRelativeDate(offset) {
+      if (!(this.showCal || this.showingCalendar) || this.todo.repeatingEvent || this.movingTask || this.actionPending) return;
+      return this.moveToTodoList(this.relativeTaskDate(offset));
     },
     async moveToTodoList(newListId) {
       const task = this.todo;
@@ -1135,6 +1342,13 @@ export default {
     undoPending() { return taskUndoInProgress.value; },
     liveSelectedList() { return this.$store.getters.todoLists[this.todo?.listId]; },
     liveTaskPresent() { return this.liveSelectedList?.includes(this.todo) ?? false; },
+    adjacentTasks() {
+      if (!this.liveTaskPresent || this.navigationListId !== this.todo.listId) return [];
+      // The phone list displays pending and completed tasks separately;
+      // navigation stays within the group the user is currently reviewing.
+      return this.liveSelectedList.filter(task => !!task.checked === !!this.todo.checked);
+    },
+    adjacentIndex() { return this.adjacentTasks.indexOf(this.todo); },
     destinationValue() { return this.showingCalendar ? "date:" : "list:" + this.pickedCList; },
     destinationChoices() {
       const choices = [];
@@ -1143,6 +1357,10 @@ export default {
         for (const list of this.cListOptions) choices.push({ value: "list:" + list.listId, label: list.listName });
       }
       return choices;
+    },
+    subtaskProgress() {
+      const steps = this.todo?.subTaskList || [];
+      return { total: steps.length, completed: steps.filter(step => step.checked).length };
     },
     scheduleSummary() {
       const actual = moment(this.todo.listId, "YYYYMMDD", true);
@@ -1436,7 +1654,7 @@ export default {
 #toDoModal .task-details-header { gap: 6px; }
 #toDoModal .task-action-menu {
   max-width: calc(100dvw - 24px);
-  max-height: min(340px, calc(100dvh - 84px));
+  max-height: min(340px, calc(var(--task-viewport-height, 100dvh) - 84px));
   overflow-y: auto; overscroll-behavior: contain;
 }
 #toDoModal .task-action-menu .dropdown-item {
@@ -1472,6 +1690,7 @@ export default {
 #toDoModal .task-subtask-sort-actions .task-editor-action[aria-disabled="true"] { opacity: .4; cursor: default; }
 #toDoModal .sub-tasks { padding: 0; }
 #toDoModal .task-subtask-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; gap: 7px; align-items: center; min-height: 48px; }
+#toDoModal .task-subtask-row.sort-subtasks { grid-template-columns: 24px minmax(0, 1fr) auto; }
 #toDoModal .task-subtask-completion { display: grid; place-items: center; position: relative; }
 #toDoModal .task-subtask-row .task-subtask-check { width: 18px !important; height: 18px !important; margin: 0; justify-self: center; }
 #toDoModal .sub-task .task-editor-action i { display: inline-block; }
@@ -1490,6 +1709,10 @@ export default {
 @media (pointer: coarse) { #toDoModal .task-editor-action { min-height: 44px; min-width: 44px; } }
 
 #toDoModal .task-schedule-content { padding-block: 10px 0; }
+#toDoModal .task-quick-dates { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+#toDoModal .task-quick-date { min-height: 44px; flex: 1 1 0; border-color: var(--week-line, #9aa7b5); font-size: 13px; }
+#toDoModal .task-quick-date[aria-disabled="true"] { opacity: .5; cursor: default; }
+#toDoModal .task-quick-date[aria-disabled="true"]:hover { background: transparent; }
 #toDoModal .task-extra-panel {
   padding: 5px 12px 12px; margin-block: 0 10px; border-radius: 14px;
   background: var(--week-raised, rgba(128,128,128,.10));
@@ -1497,9 +1720,14 @@ export default {
 #toDoModal .task-extra-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 #toDoModal .task-extra-heading h3 { font-size: 16px; margin: 0; }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  #toDoModal.narrow-task:not(.task-details-panel) {
+    top: var(--task-viewport-top, 0px);
+    height: var(--task-viewport-height, 100dvh);
+    overflow: hidden;
+  }
   #toDoModal .modal-dialog, #toDoModal.fullscreen .modal-dialog {
     display: flex; align-items: stretch; position: relative; inset: auto;
-    width: 100%; max-width: none; min-height: 0; max-height: none; height: 100dvh; margin: 0; padding: 0;
+    width: 100%; max-width: none; min-height: 0; max-height: none; height: 100%; margin: 0; padding: 0;
   }
   #app-container #toDoModal.narrow-task .modal-content {
     max-height: 100%; min-height: 0; height: 100%; padding: 0; margin: 0;
@@ -1511,24 +1739,33 @@ export default {
     margin: 0; gap: 4px; align-items: center; flex-shrink: 0; border: 0;
   }
   #toDoModal .task-header-actions { order: 2; margin: 0; min-height: 44px; }
+  #toDoModal .task-detail-navigation {
+    order: 1; display: flex; align-items: center; gap: 0; min-width: 0;
+  }
+  #toDoModal .task-detail-nav-button { min-width: 44px; min-height: 44px; border-radius: 50%; }
+  #toDoModal .task-detail-nav-button[aria-disabled="true"] { opacity: .38; cursor: default; }
+  #toDoModal .task-detail-nav-button[data-task-direction="-1"] { order: -1; }
+  #toDoModal .task-detail-nav-button[data-task-direction="1"] { order: 1; }
+  #toDoModal .task-detail-position { order: 0; color: var(--week-muted, inherit); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; margin-inline-end: 3px; }
   #app-container #toDoModal.narrow-task .task-details-close, #toDoModal .task-menu-trigger {
     min-width: 44px; min-height: 44px; border-radius: 100%; background: transparent; color: inherit;
   }
   #toDoModal .modal-body {
-    flex: 1 1 0; max-height: none; overflow-y: auto; min-height: 0; overscroll-behavior: contain;
+    flex: 1 1 0; max-height: none; overflow-y: auto; min-height: 0; overscroll-behavior: contain; overflow-anchor: none;
     padding: 6px clamp(14px, 4vw, 34px) max(18px, env(safe-area-inset-bottom)); margin: 0;
   }
-  #toDoModal .task-edit-row { grid-template-columns: 36px minmax(0, 1fr); gap: 8px; align-items: start; }
+  #toDoModal .task-edit-row { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; align-items: start; }
   #toDoModal .task-completion { display: grid; place-items: center; min-height: 44px; padding: 0; position: relative; }
   #toDoModal .task-completion label {
     position: absolute !important; inset: 0; width: 100% !important; height: 100% !important;
     margin: 0 !important; clip: auto !important; clip-path: none; opacity: 0;
   }
   #toDoModal .task-title-display, #toDoModal .task-title-editor {
-    width: 100%; min-height: 44px; font-size: clamp(19px, 4.9vw, 24px); font-weight: 650; line-height: 1.3;
+    width: 100%; min-height: 44px; font-size: clamp(21px, 5.5vw, 26px); font-weight: 700; line-height: 1.25;
     padding: 6px 1px; display: block; color: inherit; text-align: start; overflow-wrap: anywhere;
   }
   #toDoModal .task-title-display { border: 0; border-radius: 8px; background: none; }
+  #toDoModal .task-title-display--completed { text-decoration: line-through; color: var(--week-muted, inherit); }
   #toDoModal .task-title-editor {
     resize: none; field-sizing: content; max-height: 10em; border: 0; border-radius: 8px;
     background: var(--week-raised, rgba(128,128,128,.12));
@@ -1537,37 +1774,74 @@ export default {
     outline: 2px solid var(--week-primary, #397899); outline-offset: 1px;
   }
   #toDoModal .task-section-trigger {
-    width: 100%; min-height: 46px; display: grid; grid-template-columns: 24px minmax(0,1fr) 16px;
-    gap: 10px; align-items: center; border: 0; border-radius: 10px; padding: 6px 4px;
+    width: 100%; min-height: 48px; display: grid; grid-template-columns: 44px minmax(0,1fr) 20px;
+    gap: 6px; align-items: center; border: 0; border-radius: 10px; padding: 5px 4px 5px 0;
     color: inherit; background: none; text-align: start;
   }
   #toDoModal .task-section-trigger span { overflow-wrap: anywhere; }
-  #toDoModal .task-schedule-summary { margin-top: 6px; }
-  #toDoModal .task-schedule-summary .task-section-trigger { color: var(--week-muted, inherit); }
-  #toDoModal .task-schedule-content { padding: 6px 5px 8px; }
+  #toDoModal .task-section-trigger > i:first-child { justify-self: center; font-size: 18px; color: var(--week-primary, inherit); }
+  #toDoModal .task-section-trigger > i:last-child:not(:first-child) { justify-self: center; color: var(--week-muted, inherit); }
+  #toDoModal .task-schedule-summary { margin-top: 10px; border-top: 1px solid var(--week-line, #a8b4c1); padding-top: 3px; }
+  #toDoModal .task-schedule-summary .task-section-trigger { color: var(--week-ink, inherit); font-weight: 550; }
+  #toDoModal .task-schedule-content { padding: 4px 0 8px; }
+  #toDoModal .todo-list-selector :deep(.planner-select-trigger), #toDoModal .todo-list-selector :deep(.planner-date-trigger) { border-radius: 10px; min-height: 44px; }
   #toDoModal .todo-list-selector :deep(.planner-date-trigger) { white-space: nowrap; padding-inline: 7px; }
-  #toDoModal .todo-list-selector :deep(.planner-date-popover) { max-width: calc(100dvw - 38px); }
-
-}
-@media (max-height: 500px) and (pointer: coarse) {
-  #app-container #toDoModal.narrow-task :deep(.planner-date-popover) {
-    position: relative; top: auto; margin-block: 5px;
+  /* In the narrow editor, the calendar is an in-flow disclosure: the
+     body owns scrolling, and the last week/footer never cover other controls.
+     This also works when a keyboard changes only visualViewport height. */
+  #app-container #toDoModal.narrow-task :deep(#task-date-popup) {
+    position: relative; inset: auto; margin-block: 5px;
+    width: 100%; max-width: 100%; max-block-size: none;
+    overflow: visible;
+  }
+  #toDoModal.narrow-task :deep(.task-time-picker .time-options) {
+    height: clamp(88px, calc(var(--task-viewport-height, 100dvh) / 5), 142px);
   }
 }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
-  #toDoModal .task-subtasks-section { margin-top: 5px; padding-top: 10px; }
-  #toDoModal .task-subtask-row { grid-template-columns: 36px minmax(0, 1fr); gap: 4px; min-height: 46px; }
-  #toDoModal .task-subtask-row.sort-subtasks { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  #toDoModal .task-subtasks-section { margin-top: 5px; padding-top: 8px; }
+  #toDoModal .task-subtasks-heading { font-size: 15px; font-weight: 680; margin: 0; display: flex; align-items: baseline; gap: 8px; }
+  #toDoModal .task-subtasks-progress { font-size: 12px; font-weight: 550; color: var(--week-muted, inherit); font-variant-numeric: tabular-nums; }
+  #toDoModal .task-subtask-row { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; min-height: 46px; }
+  #toDoModal .task-subtask-row.sort-subtasks { grid-template-columns: 44px minmax(0, 1fr) auto; }
   #toDoModal .task-subtask-sort-actions .task-editor-action { width: 44px; height: 44px; }
   #toDoModal .task-subtask-completion { min-height: 44px; }
+  @media not (forced-colors: active) {
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header, #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-row .task-subtask-check {
+      appearance: none; -webkit-appearance: none; display: grid; place-items: center;
+      border: 1.5px solid var(--week-muted, #64748b); border-radius: 50%;
+      background: transparent; color: var(--week-onPrimary, white); box-shadow: none;
+    }
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header { width: 24px !important; height: 24px !important; }
+    #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-row .task-subtask-check { width: 20px !important; height: 20px !important; }
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header:checked, #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-row .task-subtask-check:checked {
+      border-color: var(--week-primary, #315e79); background: var(--week-primary, #315e79); opacity: 1;
+    }
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header:checked::after, #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-row .task-subtask-check:checked::after {
+      content: ""; width: 6px; height: 10px; border: solid currentColor; border-width: 0 2px 2px 0;
+      transform: translateY(-1px) rotate(45deg);
+    }
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header:focus-visible, #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-check:focus-visible {
+      outline: 2px solid var(--week-primary, #397899); outline-offset: 3px;
+    }
+  }
+
   #toDoModal .sub-task .task-subtask-hit { position: absolute; inset: 0; margin: 0; padding: 0; cursor: pointer; }
   #toDoModal .task-subtask-label { min-width: 0; overflow-wrap: anywhere; }
   #toDoModal .task-subtask-label > span { display: block; padding-block: 11px; cursor: text; }
   #toDoModal .task-subtask-row.sort-subtasks .task-subtask-label > span { cursor: default; }
   #toDoModal .task-subtask-row.checked .task-subtask-label > span { opacity: .66; text-decoration: line-through; }
   #toDoModal .task-subtask-edit { display: flex; align-items: center; gap: 3px; }
-  #toDoModal .edit-sub-task { flex: 1; min-width: 0; margin-inline-start: 28px; font-size: 16px; }
+  #toDoModal .edit-sub-task { flex: 1; min-width: 0; margin-inline-start: 50px; font-size: 16px; }
   #toDoModal .task-add-subtask { color: var(--week-primary, inherit); }
+  #toDoModal .new-sub-task input, #toDoModal .edit-sub-task { min-height: 44px; font-size: 16px; }
+  #toDoModal .task-child-submit { flex: 0 0 44px; width: 44px; height: 44px; }
+  #toDoModal .task-child-submit i { color: inherit; }
+  #app-container[data-background-family="m3e"] #toDoModal.narrow-task .task-quick-date {
+    border: 0; border-radius: 8px; background: var(--week-petal, rgba(128,128,128,.13)); color: var(--week-onPetal, inherit);
+  }
+  #app-container[data-background-family="m3e"] #toDoModal.narrow-task .task-quick-date[aria-disabled="true"] { opacity: .48; }
+  #app-container[data-background-family="m3e"] #toDoModal.narrow-task .task-subtask-row:hover { background: transparent; }
 }
 </style>
 

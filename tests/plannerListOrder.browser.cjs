@@ -41,7 +41,81 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.ok(await modal.locator(".modal-body").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await modal.getByRole("button",{name:"Close",exact:true}).click();await modal.waitFor({state:"hidden"});
   assert.deepEqual(await cards.allTextContents(),expected);
-  await page.reload();await mobile.locator(".phone-add").waitFor();await lists();assert.deepEqual(await cards.allTextContents(),expected);
+  // Reordering actual tasks inside a list is separate from reordering
+  // the list index. No always-visible row arrows or completion conflict.
+  await mobile.locator(".phone-list-card").filter({hasText:"Third list"}).tap();
+  const quick=page.locator(".quick-add");
+  for(const title of ["Sort task first","Sort task second","Sort task third","Sort task completed"]){
+   await mobile.locator(".phone-add").click();await quick.locator("#quick-add-title").fill(title);
+   await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
+  }
+  await mobile.locator(".phone-task").filter({hasText:"Sort task completed"}).locator('input[type="checkbox"]').click();
+  await mobile.locator(".phone-completed").waitFor();
+  const sort=mobile.locator(".phone-sort-toggle"),sortNames=mobile.locator(".phone-sort-task-name");
+  assert.equal(await sortNames.count(),0);
+  const shortHeader=await mobile.locator(".phone-section-title").evaluate(el=>{
+   const name=el.querySelector(".phone-section-name").getBoundingClientRect(),tools=el.querySelector(".phone-section-tools").getBoundingClientRect();
+   const title=el.querySelector("h2"),range=document.createRange();range.selectNodeContents(title);
+   return {sameRow:Math.abs(name.top+name.height/2-tools.top-tools.height/2)<=2,head:el.getBoundingClientRect().height,tools:tools.width,
+    headWidth:el.clientWidth,nameWidth:name.width,nameBasis:getComputedStyle(el.querySelector(".phone-section-name")).flexBasis,
+    titleFont:getComputedStyle(title).fontSize,textWidth:range.getBoundingClientRect().width};
+  });
+  console.log("Short list header",JSON.stringify(shortHeader));
+  assert.ok(shortHeader.sameRow&&shortHeader.head<=50,JSON.stringify(shortHeader));
+  await sort.tap();await sortNames.first().waitFor();
+  assert.equal(await mobile.locator(".phone-task-detail").count(),0);
+  const sorted=()=>sortNames.allTextContents();
+  const sortUp=title=>mobile.locator(".phone-task").filter({hasText:title}).locator('[data-sort-direction="-1"]');
+  const sortDown=title=>mobile.locator(".phone-task").filter({hasText:title}).locator('[data-sort-direction="1"]');
+  assert.deepEqual(await sorted(),["Sort task first","Sort task second","Sort task third"]);
+  assert.equal(await sortUp("Sort task first").getAttribute("aria-disabled"),"true");
+  assert.equal(await sortDown("Sort task third").getAttribute("aria-disabled"),"true");
+  const control=await sortUp("Sort task third").boundingBox();
+  assert.ok(control.height>=44&&control.width>=44&&control.x+control.width<=321);
+  await page.evaluate(()=>{
+    const put=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(value,key){
+      if(this.name==="todo_lists"&&Array.isArray(value)&&value.some(x=>x.text==="Sort task third")){
+        IDBObjectStore.prototype.put=put;
+        throw new DOMException("Injected sort failure","QuotaExceededError");
+      }
+      return put.call(this,value,key);
+    };
+  });
+  await sortUp("Sort task third").tap();
+  await mobile.getByRole("alert").waitFor();
+  assert.deepEqual(await sorted(),["Sort task first","Sort task second","Sort task third"]);
+  await sortUp("Sort task third").evaluate(el=>{el.click();el.click();});
+  await page.waitForFunction(()=>document.querySelectorAll(".phone-sort-task-name")[1]?.textContent==="Sort task third");
+  assert.deepEqual(await sorted(),["Sort task first","Sort task third","Sort task second"]);
+  await sortUp("Sort task third").focus();await page.keyboard.press("Enter");
+  await page.waitForFunction(()=>document.querySelector(".phone-sort-task-name")?.textContent==="Sort task third");
+  assert.equal(await sortUp("Sort task third").getAttribute("aria-disabled"),"true");
+  await page.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Move Sort task third up");
+  const undo=page.locator(".task-undo-notice .task-undo-apply");
+  await undo.click();await page.locator(".task-undo-notice").getByText("Undone",{exact:true}).waitFor();
+  assert.deepEqual(await sorted(),["Sort task first","Sort task third","Sort task second"]);
+  await sortUp("Sort task third").focus();await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>document.activeElement?.classList.contains("phone-sort-toggle"));
+  assert.equal(await sortNames.count(),0);
+  assert.deepEqual(await mobile.locator(".phone-task-list").first().locator(".task-title-ink").allTextContents(),["Sort task first","Sort task third","Sort task second"]);
+  await mobile.locator(".phone-completed summary").click();
+  await mobile.locator(".phone-completed .phone-task").filter({hasText:"Sort task completed"}).waitFor({state:"visible"});
+  assert.equal(await mobile.locator(".phone-completed .phone-task").count(),1);
+  assert.ok(await mobile.locator(".phone-completed input[type=checkbox]").isChecked());
+  await page.reload();await mobile.locator(".phone-add").waitFor();
+  if(!await mobile.locator(".phone-section-title h2").getByText("Third list",{exact:true}).isVisible()){
+   await lists();
+   await mobile.locator(".phone-list-card").filter({hasText:"Third list"}).tap();
+  }
+  await mobile.locator(".phone-task-detail").filter({hasText:"Sort task third"}).waitFor();
+  assert.deepEqual(await mobile.locator(".phone-task-list").first().locator(".task-title-ink").allTextContents(),["Sort task first","Sort task third","Sort task second"]);
+  await mobile.locator(".phone-completed summary").click();
+  await mobile.locator(".phone-completed .phone-task").filter({hasText:"Sort task completed"}).waitFor({state:"visible"});
+  assert.equal(await mobile.locator(".phone-completed .phone-task").count(),1);
+  assert.ok(await mobile.locator(".phone-completed input[type=checkbox]").isChecked());
+  await lists();assert.deepEqual(await cards.allTextContents(),expected);
+  console.log("320px task sorting mode: touch, keyboard, boundary, failure rollback/retry, rapid click, undo, completed task preservation and reload passed.");
   // Switching the same workspace to the desktop layout preserves order and list identities.
   await page.setViewportSize({width:1440,height:900});
   await page.locator(".desktop-planner .side-bar [data-bs-target='#ReorderCustomListsModal']").click();

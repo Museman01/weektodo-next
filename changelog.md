@@ -1,3 +1,23 @@
+## 2.6.2
+
+### 更新内容
+
+- 重新区分经典与现代主题：经典恢复原版配色和传统控件，现代使用清晰的任务列表、圆形完成按钮和独立液态玻璃样式。
+- 优化手机端性能，减少隐藏界面与折叠任务的渲染负担，降低滚动和动画开销；完成任务时使用线性位移动画，避免连续点击误勾相邻任务。
+- 更便捷的手机任务操作：支持周视图滑动、快捷改期、列表内排序、左右滑动操作、详情上一条/下一条，以及返回时恢复滚动位置。
+- 快速添加支持连续录入、键盘快捷键和打开新建任务；搜索可限定当前日期或清单，批量操作更容易触达。
+- 改善手机键盘弹出后的编辑布局、子任务与备注操作、日期时间选择，以及窄屏和横屏上的控件位置。
+- 保留既有任务、清单、备份、离线使用和 WebDAV 同步功能。
+
+### What's new
+
+- Distinct Classic and Modern appearances: Classic restores traditional colors and controls, while Modern offers a clear list-first layout, circular completion controls, and dedicated Liquid Glass styling.
+- Lighter mobile rendering, scrolling, and animation workloads, with linear task-completion motion and protection against accidentally completing an adjacent task during repeated taps.
+- Easier mobile task actions: swipe between weeks, reschedule quickly, reorder lists of tasks, reveal row actions by swiping, navigate adjacent tasks in details, and return to the previous scroll position.
+- Quick Add supports sequential capture, keyboard shortcuts, and opening the new task. Search can be scoped to the current date or list, with more reachable batch actions.
+- Improved keyboard-aware mobile editing, subtasks and notes, date and time controls, and narrow or landscape layouts.
+- Existing tasks, lists, backups, offline access, and WebDAV sync are preserved.
+
 ## 2.6.1
 
 ### 更新内容

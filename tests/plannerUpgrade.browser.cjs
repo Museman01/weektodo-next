@@ -74,7 +74,7 @@ async function assertTask(page,name,child) {
   const oldRev=revision(baseline),newRev=revision(candidate);
   const oldVersion=JSON.parse(fs.readFileSync(path.join(baseline,"version.json"))).version;
   const newVersion=JSON.parse(fs.readFileSync(path.join(candidate,"version.json"))).version;
-  assert.equal(oldVersion,"2.6.0");assert.notEqual(oldVersion,newVersion);
+  assert.equal(oldVersion,process.env.BASELINE_VERSION || "2.6.0");assert.notEqual(oldVersion,newVersion);
   assert.ok(oldBundle&&newBundle&&oldBundle!==newBundle&&oldRev&&newRev&&oldRev!==newRev);
   const site=await serve(baseline),restoreSite=await serve(candidate);
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});

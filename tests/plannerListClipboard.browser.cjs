@@ -22,6 +22,41 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await mobile.locator(".phone-add").click();await quick.locator("#quick-add-title").fill(task);await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
    await mobile.locator(".phone-task-detail").getByText(task,{exact:true}).waitFor();
   }
+  await copy.waitFor();
+  // Long user names must not be squeezed into a tiny text column by the
+  // sort/copy/rename controls. Real narrow/portrait/landscape touch targets.
+  for(const [width,height] of [[280,660],[320,800],[390,800],[667,375]]){
+   await page.setViewportSize({width,height});await page.evaluate(()=>scrollTo(0,0));
+   const toggle=mobile.locator(".phone-dock-toggle");
+   if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+   const geometry=await mobile.evaluate(el=>{
+    const box=s=>el.querySelector(s).getBoundingClientRect();
+    const head=box(".phone-section-title"),name=box(".phone-section-name"),title=box(".phone-section-heading h2"),tools=box(".phone-section-tools");
+    const dock=box(".phone-bottom"),nav=box(".phone-navigation"),add=box(".phone-add");
+    const bounds=[...el.querySelectorAll(".phone-section-title button,.phone-dock-destinations button,.phone-dock-toggle,.phone-add")].map(b=>{
+     const r=b.getBoundingClientRect();return {w:r.width,h:r.height,left:r.left,right:r.right,top:r.top,bottom:r.bottom};
+    });
+    const independent=bounds.every((a,i)=>bounds.slice(i+1).every(b=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1));
+    const range=document.createRange();range.selectNodeContents(el.querySelector(".phone-section-heading h2"));
+    return {titleWidth:title.width,headWidth:head.width,wrapped:tools.top>=name.bottom-1,titleFits:[...range.getClientRects()].every(r=>r.left>=title.left-1&&r.right<=title.right+1),
+     headerScroll:el.querySelector(".phone-section-title").scrollWidth-el.querySelector(".phone-section-title").clientWidth,
+     tools:el.querySelectorAll(".phone-section-tools button").length,independent,targets:bounds.every(r=>r.w>=43.8&&r.h>=44&&r.left>=-1&&r.right<=innerWidth+1),
+     dockFits:dock.left>=-1&&dock.right<=innerWidth+1&&nav.right<=add.left+1};
+   });
+   console.log("Long list header and dock",width,JSON.stringify(geometry));
+   assert.ok(geometry.wrapped&&geometry.titleWidth>=geometry.headWidth-51&&geometry.titleFits&&geometry.headerScroll<=1&&geometry.tools===3&&geometry.independent&&geometry.targets&&geometry.dockFits,JSON.stringify(geometry));
+   // Check each action remains usable; cancel sorting without changing tasks.
+   const sort=mobile.locator(".phone-sort-toggle");
+   await sort.tap();await mobile.locator(".phone-sort-task-name").first().waitFor();
+   await sort.tap();await mobile.locator(".phone-task-detail").first().waitFor();
+   const rename=mobile.getByRole("button",{name:"Rename list",exact:true});
+   await rename.tap();await mobile.locator(".phone-composer").waitFor();
+   assert.equal(await mobile.locator("#phone-draft").inputValue(),name);
+   await mobile.locator(".phone-composer").getByRole("button",{name:"Close",exact:true}).click();
+   await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+   assert.equal(await mobile.locator(".phone-task-detail").count(),2);
+  }
+  await page.setViewportSize({width:320,height:800});
   await copy.waitFor();const rect=await copy.boundingBox();assert.ok(rect.width>=44&&rect.height>=44&&rect.x+rect.width<=321,JSON.stringify(rect));
   assert.ok(await mobile.locator(".phone-section-title").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await copy.click();await mobile.getByText("Tasks copied.",{exact:true}).waitFor();

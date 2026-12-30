@@ -29,8 +29,14 @@ export default {
     let hovered = false, focused = false, focusOrigin = null;
     let alive = true;
     const updateHost = () => {
-      host.value = [...document.querySelectorAll(".modal.show")].pop() || document.getElementById("app-container");
+      const modal = [...document.querySelectorAll(".modal.show")].pop();
+      // On a phone, keep the notice in the task editor's flex layout. Its
+      // body then retains a separate scroll area even when the keyboard opens.
+      const content = modal?.matches("#toDoModal.narrow-task:not(.task-details-panel)")
+        ? modal.querySelector(".modal-content") : null;
+      host.value = content || modal || document.getElementById("app-container");
     };
+    const resizeHost = () => nextTick(() => { if (alive) updateHost(); });
     const dismiss = () => {
       const origin = focused ? focusOrigin : null;
       taskUndo.value = null;
@@ -89,12 +95,14 @@ export default {
       updateHost();
       document.addEventListener("shown.bs.modal", updateHost);
       document.addEventListener("hidden.bs.modal", updateHost);
+      window.addEventListener("resize", resizeHost);
     });
     onBeforeUnmount(() => {
       alive = false;
       clearTimeout(timeout);
       document.removeEventListener("shown.bs.modal", updateHost);
       document.removeEventListener("hidden.bs.modal", updateHost);
+      window.removeEventListener("resize", resizeHost);
     });
     return { host, action: taskUndo, pending, feedback, notice, applyButton, closeButton, dismiss,
       pointerEnter, pointerLeave, focusEnter, focusLeave, prepareNotice, retireNotice, undo };
@@ -123,8 +131,19 @@ export default {
 .undo-notice-enter-from { opacity: 0; transform: translateY(10px); }
 .undo-notice-leave-to { opacity: 0; transform: translateY(4px); }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
-  .task-undo-notice { bottom: calc(82px + env(safe-area-inset-bottom)); }
+  .task-undo-notice { bottom: calc(82px + env(safe-area-inset-bottom)); gap: 6px; padding-inline: 10px 5px; }
+  .task-undo-notice > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .task-undo-notice button { flex: 0 0 auto; min-width: 44px; min-height: 44px; }
   .modal .task-undo-notice { bottom: max(12px, env(safe-area-inset-bottom)); }
+  #toDoModal.narrow-task .modal-content > .task-undo-notice {
+    position: relative; inset: auto; translate: none; flex: 0 0 auto;
+    align-self: center; margin: 4px auto max(8px, env(safe-area-inset-bottom));
+    max-width: calc(100% - 24px);
+  }
+  /* The in-flow footer fades within its reserved space instead of sliding
+     into the viewport edge (even during the first reduced-motion frame). */
+  #toDoModal.narrow-task .modal-content > .task-undo-notice.undo-notice-enter-from,
+  #toDoModal.narrow-task .modal-content > .task-undo-notice.undo-notice-leave-to { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .undo-notice-enter-active, .undo-notice-leave-active { transition: none; } }
 </style>

@@ -22,6 +22,41 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     const active=grid.locator("button[aria-pressed=true]");
     await active.waitFor({timeout:10000}).catch(async error=>{ console.log("Week state",await mobile.innerText(),errors);throw error; });
     assert.equal(await active.getAttribute("data-week-day"),"20261231");
+    // A real touch swipe on the date strip changes exactly one week
+    // without activating the day button underneath the finger.
+    const cdp=await context.newCDPSession(page);
+    await page.evaluate(()=>{
+      window.weekTouchTrace=[];
+      for(const kind of ["touchstart","touchmove","touchend","touchcancel","click"])document.addEventListener(kind,e=>{
+        window.weekTouchTrace.push({kind,target:e.target.closest(".phone-week-grid")?.className||e.target.className,cancelable:e.cancelable,
+          count:e.touches?.length,points:Array.from(e.changedTouches||[],t=>[t.clientX,t.clientY])});
+      },{capture:true,passive:true});
+    });
+    async function swipe(dx,dy,{multi=false,cancel=false}={}){
+      const box=await grid.boundingBox(), x=box.x+box.width/2,y=box.y+box.height/2;
+      const step=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+      await step("touchStart",[{x,y,id:1}]);
+      await step("touchMove",[{x:x+dx/2,y:y+dy/2,id:1}]);
+      if(multi)await step("touchStart",[{x:x+dx/2,y:y+dy/2,id:1},{x:x+35,y:y+100,id:2}]);
+      await step("touchMove",multi?[{x:x+dx,y:y+dy,id:1},{x:x+35,y:y+100,id:2}]:[{x:x+dx,y:y+dy,id:1}]);
+      await step(cancel?"touchCancel":"touchEnd",[]);
+    }
+    const selectedDate=key=>page.locator('.phone-week-grid button[aria-pressed="true"][data-week-day="'+key+'"]').waitFor({timeout:5000});
+    await swipe(-88,3);
+    await selectedDate("20270107").catch(async e=>{console.log("Week touch trace",await page.evaluate(()=>window.weekTouchTrace));throw e;});
+    await swipe(88,-3);
+    await selectedDate("20261231");
+    await swipe(-88,3,{cancel:true});
+    assert.equal(await active.getAttribute("data-week-day"),"20261231");
+    await swipe(-88,3,{multi:true});
+    assert.equal(await active.getAttribute("data-week-day"),"20261231");
+    await swipe(4,75);
+    assert.equal(await active.getAttribute("data-week-day"),"20261231");
+    await grid.locator('[data-week-day="20261230"]').tap();
+    assert.equal(await active.getAttribute("data-week-day"),"20261230");
+    await grid.locator('[data-week-day="20261231"]').tap();
+    assert.equal(await active.getAttribute("data-week-day"),"20261231");
+    console.log("320px real touch: horizontal week swipe crosses year, reverse restores date, cancelled/multi-touch/vertical gestures ignored; taps work.");
     await picker.click();
     await popover.waitFor({state:"visible"});
     await page.waitForFunction(()=>document.activeElement?.dataset.day==="2026-12-31");

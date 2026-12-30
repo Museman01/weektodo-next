@@ -97,6 +97,10 @@ export function backgroundTokens(value, darkMode = false) {
     tokens["--glass-reflection"] = rgba("#ffffff", restrained(material.gloss[index], 0.36));
     tokens["--glass-shadow"] = darkMode ? "rgba(0, 0, 0, 0.30)" : "rgba(34, 48, 76, 0.12)";
     tokens["--glass-filter"] = "blur(" + material.blur + "px) saturate(" + material.saturation + ")";
+    // Fixed mobile surfaces are continuously recomposited during scroll.
+    // Keep the material's saturation and proportional blur while reducing
+    // the sampling radius. Desktop retains the original finish.
+    tokens["--glass-mobile-filter"] = "blur(" + Math.round(material.blur * 0.45 * 100) / 100 + "px) saturate(" + material.saturation + ")";
     // Each additional finish has a distinct direction and material character.
     // Derive the wash from the accessible palette so both color modes stay coherent.
     const tint = (role, light, dark) => rgba(roles[role], restrained(darkMode ? dark : light, 0.64));

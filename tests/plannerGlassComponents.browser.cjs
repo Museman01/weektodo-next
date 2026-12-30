@@ -73,7 +73,15 @@ async function glass(locator,layer=false){
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
    await glass(add);
    await add.click();await sameMaterial(quick);
+   const capturePosition=await quick.evaluate(el=>{
+    const r=el.getBoundingClientRect();return {bottom:innerHeight-r.bottom,center:Math.abs((r.top+r.bottom)/2-innerHeight/2)};
+   });
+   if(mobile)assert.ok(capturePosition.bottom>=6&&capturePosition.bottom<=10,JSON.stringify(capturePosition));
+   else assert.ok(capturePosition.center<=2,JSON.stringify(capturePosition));
    const destination=quick.locator("#quick-add-destination"),destMenu=quick.locator("#quick-add-destination-options");
+   assert.equal(await destination.locator(".planner-select-leading").count(),mobile?1:0);
+   assert.equal(await quick.evaluate(el=>el.classList.contains("quick-add-mobile")),mobile);
+   assert.equal(await quick.locator("#quick-add-title").evaluate(el=>parseFloat(getComputedStyle(el).fontSize)),mobile?18:16);
    const oldDestination=await destination.getAttribute("data-selected-value");
    await destination.click();await sameMaterial(destMenu);
    await page.keyboard.press("Escape");await destMenu.waitFor({state:"hidden"});
@@ -85,19 +93,31 @@ async function glass(locator,layer=false){
    if(mobile){
     const tabs=planner.locator(".phone-dock-destinations button");
     await tabs.nth(0).click();
-    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));
+    await glass(planner.locator(".phone-task-empty"));
+    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));await glass(quick.locator(".quick-add-continue"));
     await glass(quick.locator(".quick-add-chip").first());
     await quick.locator("#quick-add-title").fill("Glassy task");
     await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
     const row=planner.locator(".phone-task").filter({hasText:"Glassy task"});
     await glass(row);
+    await planner.locator(".batch-start").tap();
+    const batchSurface=planner.locator(".batch-controls-active");
+    await batchSurface.waitFor({state:"visible"});
+    await page.waitForFunction(({color,blur})=>{
+      const surface=document.querySelector(".batch-controls-active"),s=getComputedStyle(surface);
+      return s.backgroundColor===color&&s.backdropFilter===blur;
+    },{color:reference.color,blur:reference.blur});
+    await sameMaterial(batchSurface);
+    await glass(batchSurface.locator("button[type=submit]"));
+    await batchSurface.getByRole("button",{name:"Cancel",exact:true}).tap();
+    await batchSurface.waitFor({state:"hidden"});
     await planner.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
    }else{
     const rail=planner.locator(".side-bar");await glass(rail.locator(".rail-search"));
     await rail.locator(".rail-new-list").click();
     const listEditor=planner.locator(".custom-todo-input:visible");
     await listEditor.fill("Sample custom projects");await listEditor.press("Enter");await listEditor.waitFor({state:"hidden"});
-    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));
+    await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));await glass(quick.locator(".quick-add-continue"));
     await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
     const today=page.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
     const entry=today.locator(".new-todo-input");await entry.fill("Glassy task");await entry.press("Enter");
@@ -105,6 +125,12 @@ async function glass(locator,layer=false){
     await rail.locator(".rail-search").click();
    }
    await sameMaterial(search);await glass(search.locator(".search-close"));
+   if(mobile){
+    const scope=search.locator(".search-scope");
+    await glass(scope);await scope.tap();
+    assert.equal(await scope.getAttribute("aria-pressed"),"true");await glass(scope);
+    await scope.tap();assert.equal(await scope.getAttribute("aria-pressed"),"false");
+   }
    await search.locator("input").fill("Glassy task");await search.getByRole("option").waitFor();
    await glass(search.locator(".search-filters button").first());await glass(search.getByRole("option"));
    await search.locator("input").press("Enter");await search.waitFor({state:"hidden"});
@@ -116,7 +142,7 @@ async function glass(locator,layer=false){
    }
    const details=page.locator("#toDoModal");await details.waitFor({state:"visible"});
    await sameMaterial(details.locator(".modal-content"));await glass(details.locator("#btnTaskOptionMenu"));
-   if(mobile)await details.locator(".task-schedule-summary .task-section-trigger").click();
+   if(mobile){await details.locator(".task-schedule-summary .task-section-trigger").click();await glass(details.locator(".task-quick-date").last());}
    if(!mobile){
     const repeat=details.locator("#reDropDown");await glass(repeat);
     const shape=await repeat.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {radius:s.borderRadius,width:r.width,height:r.height,style:s.borderStyle}});
@@ -143,6 +169,19 @@ async function glass(locator,layer=false){
    if(!mobile){await page.setViewportSize({width:1240,height:840});await checkCalendar();await page.setViewportSize({width:1440,height:840});}
    await page.keyboard.press("Escape");await details.locator("#task-date-popup").waitFor({state:"hidden"});
    await page.waitForFunction(e=>getComputedStyle(e).filter==="none",await behind.elementHandle());
+   if(mobile){
+    await details.locator(".task-note-summary").tap();
+    await details.locator("#task-note-field").fill("Glassy note");
+    const preview=details.getByRole("button",{name:"Preview notes",exact:true}),done=details.locator(".task-note-actions").getByRole("button",{name:"Done",exact:true});
+    assert.ok((await glass(preview)).height>=44);assert.ok((await glass(done)).height>=44);
+    await preview.tap();await glass(details.getByRole("button",{name:"Edit notes",exact:true}));
+    await done.tap();await details.locator("#task-notes-content").waitFor({state:"hidden"});
+    await details.locator(".task-add-subtask").tap();
+    const childDone=details.locator(".new-sub-task").getByRole("button",{name:"Done",exact:true});
+    assert.ok((await glass(childDone)).height>=44);
+    await childDone.tap();await details.locator("#new-sub-task").waitFor({state:"hidden"});
+    console.log("Mobile dark glass note and child actions use consistent glass surfaces and 44px touch targets.");
+   }
    await details.locator("#btnTaskOptionMenu").click();await sameMaterial(details.locator("#task-actions-menu"));
    await details.locator("#btnTaskOptionMenu").click();
    if(!mobile){

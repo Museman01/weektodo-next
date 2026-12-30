@@ -26,7 +26,7 @@ WeekToDo Next is a static web app. You can host it on a small Linux server witho
 On your server, install `curl` and `unzip`, then download and verify the web package from [Releases](https://github.com/Museman01/weektodo-next/releases/latest). Change `VERSION` to the version you want to run.
 
 ```sh
-VERSION=v2.6.1
+VERSION=v2.6.2
 PACKAGE="weektodo-next-${VERSION}-web.zip"
 BASE="https://github.com/Museman01/weektodo-next/releases/download/${VERSION}"
 
@@ -73,7 +73,7 @@ For example, a [Caddy](https://caddyserver.com/docs/quick-starts/static-files) s
 
 ```caddyfile
 tasks.example.com {
-    root * /srv/weektodo-next/v2.6.1
+    root * /srv/weektodo-next/v2.6.2
     encode gzip
     file_server
 }

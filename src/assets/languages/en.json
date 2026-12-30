@@ -33,6 +33,7 @@
     "error": "Could not add the task. Try again.",
     "ambiguous": "More than one date or time was found. Choose the schedule to use.",
     "hint": "Try “Send the draft tomorrow at 3 pm”.",
+    "addAndContinue": "Add & continue",
     "saving": "Adding…",
     "add": "Add task"
   },
@@ -456,6 +457,13 @@
     "showAll": "Show All"
   },
   "todoDetails": {
+    "taskNavigation": "Browse tasks",
+    "previousTask": "Previous task",
+    "nextTask": "Next task",
+    "taskPosition": "Task {current} of {total}",
+    "quickDates": "Quick schedule",
+    "moveToday": "Move to today",
+    "moveTomorrow": "Move to tomorrow",
     "destination": "Move to",
     "calendarDestination": "Calendar date",
     "noColor": "No color",
@@ -544,11 +552,14 @@
     "time": "Time",
     "subtaskProgress": "{completed} of {total} subtasks complete",
     "reminder": "Reminder set",
+    "recurring": "Recurring task",
+    "hasNote": "Has notes",
     "delete": "Delete {task}"
   },
   "quickCapture": {
     "title": "Quick add",
     "inbox": "Inbox",
+    "openTask": "Open task",
     "saved": "Added to {destination}"
   },
   "overview": {
@@ -562,6 +573,8 @@
     "noTasksToday": "No tasks scheduled for today"
   },
   "phone": {
+    "taskQuickActions": "Quick actions for {task}",
+    "sortTasks": "Reorder pending tasks",
     "planner": "Weekly planner",
     "today": "Today",
     "week": "Week",
@@ -583,7 +596,9 @@
     "tasks": "Tasks",
     "loading": "Loading tasks…",
     "empty": "No tasks yet",
-    "emptyHint": "Add a task when you’re ready.",
+    "emptyList": "This list is empty",
+    "emptyDate": "No tasks scheduled for this date",
+    "emptyHint": "Use + to add a task.",
     "completed": "Completed ({count})",
     "close": "Close",
     "taskName": "Task name",
@@ -665,6 +680,9 @@
     "results": "Search results",
     "all": "All",
     "lists": "Lists",
+    "thisDate": "This date",
+    "thisList": "This list",
+    "scopeLabel": "Search only {context}",
     "filters": "Filter search results",
     "filterCount": "{label}: {count}",
     "matchCount": "Results: {count}",
