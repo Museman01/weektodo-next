@@ -150,6 +150,35 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       }
       await focusEquals(summary);
       await page.waitForFunction(()=>document.querySelector(".phone-completed")?.open);
+      await page.waitForFunction(()=>document.querySelectorAll(".phone-completed input[data-completion-index]").length===3);
+      const animateDisclosure=()=>completed.evaluate(async el=>{
+        const summary=el.querySelector("summary"),t=performance.now(),h0=el.getBoundingClientRect().height;
+        const frames=[h0];summary.click();
+        let inertDuringClose=false;
+        do {
+          await new Promise(r=>requestAnimationFrame(r));
+          frames.push(el.getBoundingClientRect().height);
+          if(summary.getAttribute("aria-expanded")==="false"&&el.open&&el.querySelector(".phone-completed-panel[inert]"))
+            inertDuringClose=true;
+        }while(performance.now()-t<430);
+        const min=Math.min(...frames),max=Math.max(...frames);
+        return {start:h0,end:frames.at(-1),middle:frames.filter(h=>h>min+1&&h<max-1).length,
+          inertDuringClose,open:el.open,rows:el.querySelectorAll(".phone-task").length};
+      });
+      const collapsed=await animateDisclosure();
+      assert.ok(collapsed.start-collapsed.end>=90&&!collapsed.open&&collapsed.rows===0,JSON.stringify(collapsed));
+      const revealed=await animateDisclosure();
+      assert.ok(revealed.end-revealed.start>=90&&revealed.open&&revealed.rows===3,JSON.stringify(revealed));
+      if(reducedMotion==="no-preference"){
+        assert.ok(collapsed.middle>=3&&revealed.middle>=3&&collapsed.inertDuringClose,JSON.stringify({collapsed,revealed}));
+        // Reopening mid-collapse must not leave inert or duplicate task rows.
+        await completed.evaluate(async el=>{
+          const button=el.querySelector("summary");button.click();
+          await new Promise(resolve=>setTimeout(resolve,55));button.click();
+        });
+        await page.waitForFunction(()=>{const el=document.querySelector(".phone-completed");return el.open&&el.querySelectorAll(".phone-task").length===3&&!el.querySelector(".phone-completed-panel[inert],.phone-completed-panel-enter-active,.phone-completed-panel-leave-active")});
+      }else assert.equal(collapsed.middle+revealed.middle,0,"reduced motion should not animate disclosure height");
+      console.log("Completed task disclosure motion",reducedMotion,JSON.stringify({collapsed,revealed}));
       // The summary remains a normal keyboard-operated disclosure.
       await page.keyboard.press("Space");
       await page.waitForFunction(()=>!document.querySelector(".phone-completed")?.open);
