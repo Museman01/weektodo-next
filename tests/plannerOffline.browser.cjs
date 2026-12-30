@@ -9,6 +9,10 @@ const fs=require("node:fs"), path=require("node:path"), zlib=require("node:zlib"
   const locales=[...new Set([...bytes.toString().matchAll(/defineLocale\("([^"]+)"/g)].map(x=>x[1]))];
   assert.deepEqual(locales,["zh-cn"], "only supported Moment locale should be bundled");
   console.log("Vendor bytes",bytes.length,"gzip",zlib.gzipSync(bytes).length,"Moment locales",locales);
+  if(!process.env.VUE_APP_SENTRY_DNS){
+    const bundles=fs.readdirSync(dir).filter(name=>name.endsWith(".js"));
+    assert.ok(!bundles.some(name=>fs.readFileSync(path.join(dir,name),"utf8").includes("BrowserTracing")),"The default self-hosted build does not ship unused diagnostics");
+  }
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
   try {
     const context=await browser.newContext({viewport:{width:1440,height:900},locale:"en-US",serviceWorkers:"allow",reducedMotion:"reduce"});
@@ -42,6 +46,13 @@ const fs=require("node:fs"), path=require("node:path"), zlib=require("node:zlib"
     assert.ok(nav?.fromServiceWorker(),"offline navigation must use cached shell");
     await today.getByText("OfflineRoundTripTask",{exact:true}).waitFor();
     assert.match(await day.innerText(),/星期[一二三四五六日天]/);
+    const offlineIcon=await page.evaluate(async()=>{
+      const icon=document.createElement("i");icon.className="bi-alarm";document.getElementById("app-container").append(icon);
+      await document.fonts.load('16px bootstrap-icons',String.fromCodePoint(0xf102));
+      const okay=document.fonts.check('16px bootstrap-icons',String.fromCodePoint(0xf102))&&getComputedStyle(icon,"::before").content.includes(String.fromCodePoint(0xf102));
+      icon.remove();return okay;
+    });
+    assert.ok(offlineIcon,"the full fallback icon face must remain available offline");
     await entry.fill("CreatedWhileOffline");
     await entry.press("Enter");
     await today.getByText("CreatedWhileOffline",{exact:true}).waitFor();

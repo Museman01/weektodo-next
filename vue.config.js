@@ -4,7 +4,10 @@ module.exports = {
   // The interface supports English (Moment built-in) and Simplified Chinese.
   // Keep the Chinese locale available without shipping every unused locale.
   configureWebpack: {
-    plugins: [new webpack.ContextReplacementPlugin(/moment[\\/]locale$/, /^\.\/zh-cn(?:\.js)?$/)],
+    plugins: [
+      new webpack.ContextReplacementPlugin(/moment[\\/]locale$/, /^\.\/zh-cn(?:\.js)?$/),
+      new webpack.DefinePlugin({ __WEEKTODO_DIAGNOSTICS__: JSON.stringify(Boolean(process.env.VUE_APP_SENTRY_DNS)) }),
+    ],
   },
   publicPath: process.env.WEEKTODO_PUBLIC_PATH || "/", 
   pluginOptions: {

@@ -1,0 +1,11 @@
+/*!
+ * Bootstrap Icons (https://icons.getbootstrap.com/).
+ * Copyright The Bootstrap Authors, licensed under MIT.
+ * Subset of the original font; the full unmodified face remains a fallback.
+ */
+@font-face {
+  font-family: "bootstrap-icons";
+  font-display: block;
+  src: url("../fonts/weektodo-core-icons.woff") format("woff");
+  unicode-range: U+F116, U+F127, U+F12B, U+F12F, U+F130, U+F155, U+F189, U+F18A, U+F1E2, U+F1E8, U+F1EF, U+F1F3, U+F20C, U+F214, U+F228, U+F26A, U+F26B, U+F26F, U+F271, U+F272, U+F27F, U+F280, U+F282, U+F284, U+F285, U+F286, U+F287, U+F28A, U+F28E, U+F290, U+F293, U+F297, U+F299, U+F29B, U+F2B8, U+F2C1, U+F30A, U+F335, U+F33B, U+F341, U+F344, U+F3C2, U+F3E5, U+F3EF, U+F3FE, U+F415, U+F425, U+F431, U+F444, U+F473, U+F477, U+F478, U+F4B1, U+F4CA, U+F4CB, U+F4E9, U+F4F3, U+F501, U+F505, U+F51E, U+F52A, U+F52D, U+F52F, U+F544, U+F56B, U+F575, U+F587, U+F5A2, U+F5D3, U+F5D4, U+F5DE, U+F5EF, U+F603, U+F623, U+F62A, U+F633, U+F64D, U+F650, U+F659, U+F78B;
+}
