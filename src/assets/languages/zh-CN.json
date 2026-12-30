@@ -581,6 +581,7 @@
   },
   "phone": {
     "taskQuickActions": "{task}的快捷操作",
+    "dragTask": "拖动 {task} 调整顺序",
     "sortTasks": "调整待办顺序",
     "planner": "周计划",
     "today": "今天",
