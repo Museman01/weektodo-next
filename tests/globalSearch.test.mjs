@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { indexedDB } from "fake-indexeddb";
-import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, makeSearchIndexIncremental, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, workspaceSearchPage, searchContextLabels } from "../src/helpers/globalSearch.mjs";
+import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, makeSearchIndexIncremental, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, filterWorkspaceRanked, workspaceSearchPage, searchContextLabels } from "../src/helpers/globalSearch.mjs";
 
 const fixture = [
   ["20261216", [{ text: "Ship résumé", desc: "Check with Casey", checked: true }, { text: "Send plan", desc: "Invoice" }]],
@@ -205,4 +205,25 @@ test("default search scheduler preserves records and permits a timer cancellatio
     globalThis.MessageChannel=undefined;
     assert.deepEqual(await makeSearchIndexIncremental(stored,[],{maxRows:20}),makeSearchIndex(stored,[]));
   } finally { globalThis.MessageChannel=original; }
+});
+
+test("completion filtering reuses the full ranked set without examining archive text again", ()=>{
+  const stored=[["20261216",Array.from({length:1000},(_,i)=>({
+    text:i%4===0?"Shared "+i:"Archive "+i,checked:i%3===0,desc:"notes",
+    subTaskList:[{text:i%11===0?"Shared child":"Other"}]
+  }))],...fixture];
+  const index=makeSearchIndex(stored,[...lists,{listId:"shared-list",listName:"Shared"}]);
+  for(const scope of [null,"20261216","project"])for(const query of ["shared","Shared child","missing",""]){
+    const ranked=rankWorkspace(index,query,"all",scope);
+    for(const filter of ["pending","completed","lists"]){
+      const expected=ranked.rows.filter(row=>(row.kind==="list"?"lists":row.checked?"completed":"pending")===filter);
+      const filtered=filterWorkspaceRanked(ranked,filter);
+      assert.deepEqual(filtered.rows,expected);
+      assert.equal(filtered.total,ranked.counts[filter]);
+      assert.equal(filtered.counts,ranked.counts);
+      assert.deepEqual(workspaceSearchPage(filtered),workspaceSearchPage(rankWorkspace(index,query,filter,scope)));
+    }
+    assert.equal(filterWorkspaceRanked(ranked,"all"),ranked);
+    assert.equal(filterWorkspaceRanked(ranked,"unknown"),ranked);
+  }
 });

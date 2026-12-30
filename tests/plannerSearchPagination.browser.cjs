@@ -196,8 +196,24 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   assert.equal(new Set(all).size,137);
   assert.equal(all[0],"PageMatch 000");assert.equal(all.at(-1),"PageMatch 136");
   await prev.click();assert.equal(await range.innerText(),"61–120 of 137");
+  // Switching filters must not repeat title matching against unrelated archive rows.
+  await page.evaluate(()=>{
+    const original=String.prototype.includes;window.archiveFilterScans=0;
+    window.restoreArchiveIncludes=()=>{String.prototype.includes=original};
+    String.prototype.includes=function(term,...args){
+      if(term==="pagematch"&&String(this).startsWith("archive entry "))window.archiveFilterScans++;
+      return original.call(this,term,...args);
+    };
+  });
+  await search.getByRole("button",{name:"Pending: 72",exact:true}).click();
+  assert.equal(await range.innerText(),"1–60 of 72");
+  await search.getByRole("button",{name:"All: 137",exact:true}).click();
+  assert.equal(await range.innerText(),"1–60 of 137");
   await search.getByRole("button",{name:"Completed: 65",exact:true}).click();
   assert.equal(await range.innerText(),"1–60 of 65");
+  const archiveScans=await page.evaluate(()=>{window.restoreArchiveIncludes();return window.archiveFilterScans});
+  assert.equal(archiveScans,0,"completion filters must reuse the query result");
+  console.log("SEARCH_FILTER_ARCHIVE_SCANS "+archiveScans);
   await next.click();assert.equal(await range.innerText(),"61–65 of 65");
   await input.fill("PageMatch 136");assert.equal(await options.count(),1);
   assert.equal(await range.count(),0);
