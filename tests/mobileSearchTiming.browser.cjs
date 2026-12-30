@@ -53,7 +53,7 @@ const median=values=>{const s=[...values].sort((a,b)=>a-b);return s[Math.floor(s
         return original.call(this,term,...args);
       };
       try {
-        for(const [label,first] of [["Pending: 72","PageMatch 0"],["All: 137","PageMatch 0"],["Completed: 65","PageMatch 72"],["All: 137","PageMatch 0"]]){
+        for(const [label,first] of [["To do: 72","PageMatch 0"],["All: 137","PageMatch 0"],["Completed: 65","PageMatch 72"],["All: 137","PageMatch 0"]]){
           const button=[...document.querySelectorAll(".global-search .search-filters button")].find(b=>b.getAttribute("aria-label")===label);
           if(!button)throw new Error("Missing filter "+label);
           const began=performance.now();button.click();
