@@ -38,7 +38,7 @@
           <i :class="result.kind === 'list' ? 'bi-list-task' : result.checked ? 'bi-check-circle' : 'bi-circle'" aria-hidden="true"></i>
           <div class="search-copy">
             <strong>{{ result.title }}</strong>
-            <small>{{ result.kind === 'list' ? $t("workspaceSearch.list") : taskContext(result) }}</small>
+            <small>{{ resultContexts[i] }}</small>
             <small v-if="result.teaser" class="search-teaser">{{ result.teaser }}</small>
             <small v-if="result.subtaskTeaser" class="search-teaser search-subtask">
               <i :class="result.subtaskChecked ? 'bi-check-circle' : 'bi-list-check'" aria-hidden="true"></i>
@@ -65,7 +65,7 @@
 
 <script>
 import { nextTick, markRaw } from "vue";
-import { makeSearchIndex, readStoredTaskLists, rankWorkspace, workspaceSearchPage, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
+import { makeSearchIndex, readStoredTaskLists, rankWorkspace, workspaceSearchPage, searchContextLabels, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
 import { withDb } from "../repositories/withDb.js";
 import { captureViewport } from "../helpers/captureViewport.mjs";
 
@@ -83,6 +83,15 @@ export default {
     matches() { return workspaceSearchPage(this.ranked, this.page); },
     results() { return this.matches.results; },
     total() { return this.matches.total; },
+    searchDateFormatter() {
+      const locale = this.$i18n.locale === "zh_cn" ? "zh-CN" : "en";
+      return new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" });
+    },
+    resultContexts() {
+      return searchContextLabels(this.results, date => this.searchDateFormatter.format(date), {
+        list: this.$t("workspaceSearch.list"), completed: this.$t("workspaceSearch.completed"), pending: this.$t("workspaceSearch.pending"),
+      });
+    },
   },
   watch: {
     visible() { this.syncDialog(); },
@@ -150,6 +159,8 @@ export default {
       if (!this.visible) {
         this.stopViewportTracking();
         if (dialog.open) dialog.close();
+        this.index = [];
+        this.loading = false;
         return;
       }
       this.composing = false;
@@ -199,14 +210,6 @@ export default {
       this.filter = key;
       this.active = 0;
       if (event.detail === 0) this.$refs.input.focus({ preventScroll: true });
-    },
-    taskContext(result) {
-      const locale = this.$i18n.locale === "zh_cn" ? "zh-CN" : "en";
-      const context = result.dated
-        ? new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" })
-          .format(new Date(result.context + "T12:00:00"))
-        : result.context;
-      return [context, result.time, this.$t(result.checked ? "workspaceSearch.completed" : "workspaceSearch.pending")].filter(Boolean).join(" · ");
     },
     take(result) {
       if (result) this.$emit("navigate", result);

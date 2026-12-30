@@ -44,6 +44,29 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
       return r.top>=list.top-1&&r.bottom<=list.bottom+1;
     },await selected.elementHandle());
   };
+  // Count actual date formatter construction inside the built browser app.
+  // Merely moving the active result within a page must not rebuild every label.
+  await page.evaluate(()=>{
+    const Original=Intl.DateTimeFormat;
+    window.searchFormatterCalls=0;
+    const count=args=>{
+      const o=args[1];
+      if(o?.year==="numeric"&&o?.month==="short"&&o?.day==="numeric")window.searchFormatterCalls++;
+    };
+    Intl.DateTimeFormat=new Proxy(Original,{
+      construct(target,args,newTarget){count(args);return Reflect.construct(target,args,newTarget)},
+      apply(target,thisArg,args){count(args);return Reflect.apply(target,thisArg,args)},
+    });
+  });
+  const firstContext=await options.first().locator(".search-copy small").first().innerText();
+  assert.match(firstContext,/Jan 1, 2032/);
+  for(let i=0;i<5;i++)await input.press("ArrowDown");
+  await checkActive("PageMatch 005","1–60 of 137");
+  for(let i=0;i<5;i++)await input.press("ArrowUp");
+  await checkActive("PageMatch 000","1–60 of 137");
+  const formatterCalls=await page.evaluate(()=>window.searchFormatterCalls);
+  assert.equal(formatterCalls,0,"keyboard navigation must not recreate date formatters for search rows");
+  console.log("10 same-page arrow presses: "+formatterCalls+" additional search date formatters; visible date text preserved.");
   await input.dispatchEvent("compositionstart",{data:""});
   for(const key of ["ArrowDown","ArrowUp","PageDown","PageUp","Enter","Escape"]) await input.press(key);
   assert.equal(await search.isVisible(),true);
@@ -158,6 +181,7 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   await next.click();assert.equal(await range.innerText(),"61–65 of 65");
   await options.last().click();await search.waitFor({state:"hidden"});
   assert.equal(await search.evaluate(el=>el.style.getPropertyValue("--search-viewport-height")),"");
+  await page.waitForFunction(()=>document.querySelectorAll(".global-search .search-result").length===0);
   await page.locator("#toDoModal .task-title-display").getByText("PageMatch 136",{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log("10,412 synthetic tasks; 137 matching results across three pages; no duplicates, filters reset, keyboard and task navigation, index + first results in "+elapsed+" ms.");
