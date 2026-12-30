@@ -299,6 +299,33 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       assert.equal(await count.textContent(),"1 selected");
     };
     await hold(longRow(15));await checkToolbar();
+    // At extreme landscape height the dock used to cover the focused row.
+    // Select the invalid source date to exercise the taller toolbar, then
+    // use keyboard focus while preserving the selected task and scroll area.
+    await page.setViewportSize({width:667,height:300});
+    await batch.locator(".date-field-trigger").click();
+    await batch.locator(".app-date-dialog").getByRole("button",{name:"Today",exact:true}).click();
+    await batch.locator(".batch-date-error").waitFor();
+    await batch.locator(".app-date-dialog").waitFor({state:"hidden"});
+    await page.keyboard.press("Tab");
+    const keyboardRow=longRow(16);
+    await keyboardRow.evaluate(el=>{
+      window.scrollBy({top:el.getBoundingClientRect().top-(innerHeight-50),behavior:"instant"});
+      el.focus({preventScroll:true});
+    });
+    const focusClear=()=>page.waitForFunction(()=>{
+      const active=document.activeElement,toolbar=document.querySelector(".batch-controls-active"),dock=document.querySelector(".phone-bottom");
+      if(!active?.closest(".phone-task")||!toolbar||!dock)return false;
+      const r=active.getBoundingClientRect();
+      return r.top>=toolbar.getBoundingClientRect().bottom-1&&r.bottom<=dock.getBoundingClientRect().top+1;
+    });
+    await focusClear();
+    await page.keyboard.press("Tab");await focusClear();
+    await page.keyboard.press("Shift+Tab");await focusClear();
+    assert.equal(await count.textContent(),"1 selected");
+    await batch.getByRole("button",{name:"Next Monday"}).tap();
+    await page.setViewportSize({width:320,height:560});
+    await checkToolbar();
     await page.evaluate(()=>scrollBy(0,100));
     await checkToolbar();
     await longRow(17).evaluate(el=>el.focus({preventScroll:true}));
