@@ -1,9 +1,9 @@
-// Keep the smooth linear transform for every visible or soon-visible row.
-// An offscreen row can finish the same FLIP transition in one millisecond;
-// Vue still sees a transform transition and handles its normal lifecycle.
-// IntersectionObserver avoids synchronous layout reads on every scroll.
+// Keep visibility information outside Vue's reactivity and do not mutate DOM
+// styles as the user scrolls. Apply the short duration only around completion
+// motion, when the offscreen classification can actually save animation work.
 let observer = null;
 const rows = new Set();
+const outside = new WeakSet();
 
 export const mobileRowMotion = {
   mounted(row) {
@@ -12,7 +12,8 @@ export const mobileRowMotion = {
       observer = new window.IntersectionObserver(entries => {
         for (const entry of entries) {
           if (!rows.has(entry.target)) continue;
-          entry.target.toggleAttribute("data-phone-motion-offscreen", !entry.isIntersecting);
+          if (entry.isIntersecting) outside.delete(entry.target);
+          else outside.add(entry.target);
         }
       }, { rootMargin: "240px 0px" });
     }
@@ -21,6 +22,7 @@ export const mobileRowMotion = {
   },
   beforeUnmount(row) {
     if (!rows.delete(row)) return;
+    outside.delete(row);
     observer?.unobserve(row);
     row.removeAttribute("data-phone-motion-offscreen");
     if (rows.size === 0) {
@@ -29,3 +31,13 @@ export const mobileRowMotion = {
     }
   },
 };
+
+export function prepareMobileCompletionMotion(container) {
+  const marked = [];
+  if (container) for (const row of rows) {
+    if (!container.contains(row) || !outside.has(row)) continue;
+    row.setAttribute("data-phone-motion-offscreen", "");
+    marked.push(row);
+  }
+  return () => { for (const row of marked) row.removeAttribute("data-phone-motion-offscreen"); };
+}
