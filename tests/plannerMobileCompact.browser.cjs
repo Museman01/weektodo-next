@@ -8,7 +8,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
   await welcome.getByRole("button",{name:/Next/}).click();
-  await welcome.locator('.welcome-style-option').filter({has:welcome.locator('input[value="lagoon"]')}).click();
+  await welcome.locator('.welcome-style-card[data-style="lagoon"]').click();
   await page.locator('#app-container[data-background-family="m3e"]').waitFor();
   for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();
   await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});

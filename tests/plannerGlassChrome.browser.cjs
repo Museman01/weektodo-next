@@ -38,7 +38,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    async function verifyClassic(){
     const ui=await root.evaluate((el,mobile)=>{
       const style=s=>getComputedStyle(el.querySelector(s)),p=style(mobile?".phone-task":".desktop-planner .task-pill:not(.task-pill--entry)"),
-        c=style(mobile?".phone-check input[data-completion-index]":".desktop-planner .inline-todo-item input[type=checkbox]"),
+        c=style(mobile?".phone-check input[data-completion-index]":".desktop-planner .inline-task-check"),
         rail=style(mobile?".phone-navigation":".desktop-planner > .side-bar");
       const r=getComputedStyle(el);
       return {accent:r.getPropertyValue("--week-primary").trim(),canvas:r.getPropertyValue("--week-canvas").trim(),
@@ -46,8 +46,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     },mobile);
     assert.equal(ui.accent,ui.dark?"#527397":"#44617d");assert.equal(ui.canvas,ui.dark?"#13171d":"#fff");
     assert.equal(ui.blur,"none");assert.equal(ui.image,"none");assert.ok(parseFloat(ui.radius)<=5,JSON.stringify(ui));
-    assert.ok(parseFloat(ui.checkbox)<10,JSON.stringify(ui));
-    if(mobile)assert.equal(ui.appearance,"auto");
+    if(mobile){assert.ok(parseFloat(ui.checkbox)<10,JSON.stringify(ui));assert.equal(ui.appearance,"auto");}
+    else assert.ok(await task.locator(".inline-task-check .bi-circle").isVisible());
     console.log("Classic palette and controls",JSON.stringify({width,height,ui}));
    }
    await verifyClassic();
