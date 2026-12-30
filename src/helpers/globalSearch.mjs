@@ -74,12 +74,32 @@ export function makeSearchIndex(stored, customLists) {
   return records;
 }
 
+// Alternate task sources to avoid nested timer clamping, while giving
+// timers and user interaction regular opportunities to run. The first
+// yield is always a timer so closing the search can stop the first slice.
+function searchSliceScheduler() {
+  let slice = 0;
+  return () => new Promise(resolve => {
+    if (++slice % 2 === 1 || typeof MessageChannel !== "function") {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      channel.port2.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
+}
+
 // Yield between bounded chunks of a large snapshot so the open search field
 // stays responsive. Never expose a partial result or accept a superseded
 // generation; the same iterator produces the exact synchronous index.
 export async function makeSearchIndexIncremental(stored, customLists, {
   cancelled = () => false,
-  yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)),
+  yieldControl = searchSliceScheduler(),
   now = () => performance.now(),
   budgetMs = 8, maxRows = 256,
 } = {}) {
