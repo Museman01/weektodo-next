@@ -346,19 +346,40 @@
       height: min(780px, calc(100dvh - 16px)); max-height: calc(100dvh - 16px);
       border-radius: var(--settings-radius);
     }
-    .week-settings-header { min-height: 63px; padding: 8px var(--settings-gutter); gap: 8px; }
-    .settings-header-title h1 { font-size: 21px; }
+    .week-settings-header { min-height: 60px; padding: 8px var(--settings-gutter); gap: 8px; }
+    .settings-header-title h1 { font-size: 22px; }
     .week-settings-layout { display: block; }
-    .settings-navigation, .settings-content { height: 100%; padding: 13px 11px max(20px, env(safe-area-inset-bottom)); }
+    .settings-navigation, .settings-content { height: 100%; padding: 10px 11px max(20px, env(safe-area-inset-bottom)); }
     .settings-navigation { border-right: 0; background: var(--settings-sheet); animation: settings-index-in 200ms var(--settings-curve) both; }
     .settings-nav-group { padding: 0 3px; }
-    .settings-nav-group + .settings-nav-group { margin-top: 14px; }
-    .settings-nav-row { background: var(--settings-row); min-height: 60px; }
-    .settings-nav-copy small { font-size: 12px; }
-    .settings-category-heading { margin-bottom: 12px; }
+    .settings-nav-group + .settings-nav-group { margin-top: 13px; }
+    .settings-nav-group h2 { font-size: 13px; padding: 3px 9px; margin: 0 0 3px; }
+    .settings-nav-row { background: var(--settings-row); min-height: 58px; gap: 10px; }
+    .settings-nav-icon { font-size: 18px; }
+    .settings-nav-copy strong { font-size: 16px; font-weight: 640; line-height: 1.25; }
+    .settings-nav-copy small { font-size: 13px; line-height: 1.35; margin-top: 2px; overflow-wrap: anywhere; }
+    .settings-nav-chevron { font-size: 13px; }
+    .settings-category-heading { margin-bottom: 14px; }
     .settings-category-heading h2 { display: none; }
     .settings-content { padding-inline: var(--settings-gutter); }
+    .settings-group { margin-bottom: 14px; }
+    .settings-group h3 { font-size: 15px; margin-bottom: 5px; }
+    .settings-category-heading p, .settings-group-note { line-height: 1.45; }
+    .settings-row { padding: 5px 9px; gap: 10px; min-height: 54px; font-size: 15px; }
+    .settings-row-label small { font-size: 13px; line-height: 1.35; margin-top: 3px; overflow-wrap: anywhere; }
+    .settings-action-row { min-height: 48px; font-size: 15px; padding-inline: 9px; }
+    .settings-startup-picker .planner-select-trigger { min-height: 48px; font-size: 15px; }
+    .settings-theme-card { margin-top: 10px; }
     .theme-categories button { min-height: 44px; }
+  }
+  /* List-first settings for solid themes; glass keeps its distinct layered surfaces. */
+  #app-container:not([data-background-family="glass"]) #configModal {
+    .settings-nav-row { background: transparent; border-radius: 9px; }
+    .settings-nav-row + .settings-nav-row { margin-top: 0; border-top-color: var(--settings-stroke); }
+    .settings-nav-icon { background: transparent; }
+    .settings-nav-row:hover, .settings-nav-row:focus-visible { background: var(--settings-row); }
+    .settings-options { background: transparent; border: 0; border-radius: 0; }
+    .settings-options .settings-row, .settings-options .settings-action-row { padding-inline: 3px; }
   }
 }
 
