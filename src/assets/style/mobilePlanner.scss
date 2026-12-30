@@ -99,9 +99,13 @@
   .phone-week-heading { display: flex; align-items: center; justify-content: space-between; text-align: center; gap: 3px; }
   .phone-week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 2px 0 1px; touch-action: pan-y pinch-zoom; }
   .phone-week[data-week-swipe-preview] .phone-week-grid { translate: var(--phone-week-swipe-offset, 0px) 0; }
-  #app-container .phone-week[data-week-swipe-preview="previous"] .phone-week-heading > button:first-child,
-  #app-container .phone-week[data-week-swipe-preview="next"] .phone-week-heading > button:last-child {
-    color: var(--phone-accent); background: var(--phone-tint);
+  #app-container .phone-planner .phone-week[data-week-swipe-preview="previous"] .phone-week-heading > button:first-child,
+  #app-container .phone-planner .phone-week[data-week-swipe-preview="next"] .phone-week-heading > button:last-child {
+    color: var(--phone-accent);
+    // Some Classic palettes use the same card and tint color. Mix in the
+    // actual accent so the gesture remains visible without changing the idle skin.
+    background: color-mix(in srgb, var(--phone-accent) 18%, var(--phone-card));
+    transition: none;
   }
   .phone-week-grid button {
     min-width: 0; min-height: 50px; background: transparent; border-radius: 12px; padding: 2px 0;
