@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
  try{
