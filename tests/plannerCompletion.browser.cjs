@@ -50,6 +50,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
             const box=s=>el.querySelector(s).getBoundingClientRect(),n=box(".task-undo-notice"),b=box(".modal-body"),m=el.getBoundingClientRect();
             return {within:n.left>=m.left&&n.right<=m.right&&n.top>=m.top&&n.bottom<=m.bottom+1,
               bodySeparate:b.bottom<=n.top+1,bodyHeight:b.height,visibleBottom:m.bottom,noticeBottom:n.bottom,
+              contentBottom:box(".modal-content").bottom,position:getComputedStyle(el.querySelector(".task-undo-notice")).position,transform:getComputedStyle(el.querySelector(".task-undo-notice")).transform,
               hits:[...el.querySelectorAll(".task-undo-notice button")].every(n=>n.getBoundingClientRect().width>=44&&n.getBoundingClientRect().height>=44)};
           });
           console.log("Mobile detail undo",label,JSON.stringify(geometry));
