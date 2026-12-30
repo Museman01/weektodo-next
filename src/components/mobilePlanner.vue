@@ -187,7 +187,7 @@
           </TransitionGroup>
           <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen">
             <summary @click.prevent="toggleCompleted()">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
-            <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
+            <TransitionGroup v-if="completedOpen" tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
               <li v-for="row in doneRows" :key="row.key" class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                   :checked="selected.includes(row.task)" :disabled="pending"
@@ -751,14 +751,22 @@ export default {
       if (index < 0) return false;
       // A completed task can be inside a collapsed disclosure. Reveal it so
       // that dismissing details lands on the actual search result.
-      const origin = this.$el.querySelector(`.phone-task-detail[data-task-index="${index}"]`);
-      const disclosure = origin?.closest("details");
-      if (disclosure) {
+      const task = tasks[index];
+      let origin = this.$el.querySelector(`.phone-task-detail[data-task-index="${index}"]`);
+      if (task.checked && (!origin || origin.closest("details"))) {
         this.completedExpanded = true;
         await this.$nextTick();
         if (this.activeId !== target.id) return false;
+        // Closed completed sections deliberately have no row DOM. Resolve
+        // the current row after disclosure opens, rather than using a stale
+        // or missing element as the detail modal's focus return target.
+        const currentIndex = this.tasksFor(target.id).indexOf(task);
+        if (currentIndex < 0) return false;
+        origin = this.$el.querySelector(`.phone-task-detail[data-task-index="${currentIndex}"]`);
+        this.showTask({ task, index: currentIndex }, origin || this.$refs.sectionHeading);
+        return true;
       }
-      this.showTask({ task: tasks[index], index }, origin || this.$refs.sectionHeading);
+      this.showTask({ task, index }, origin || this.$refs.sectionHeading);
       return true;
     },
     cardDescription(task) {
