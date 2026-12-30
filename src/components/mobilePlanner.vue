@@ -171,9 +171,10 @@
                 <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow">
                   <div v-if="quickActionTask === row.task" class="phone-row-actions" role="group"
                     :aria-label="$t('phone.taskQuickActions', { task: row.task.text })" @keydown.esc.stop.prevent="closeQuickActions(true)">
-                    <button v-if="!row.task.checked && config.calendar && activeId !== tomorrowId" type="button" class="phone-row-action"
-                      :aria-disabled="quickActionPending || undoPending" @click="applyQuickAction(row.task, 'tomorrow')">
-                      <i class="bi-calendar-plus" aria-hidden="true"></i>{{ $t('todoDetails.moveTomorrow') }}
+                    <button v-for="destination in quickDateChoices(row.task)" :key="destination" type="button" class="phone-row-action"
+                      :aria-label="$t(destination === 'today' ? 'todoDetails.moveToday' : 'todoDetails.moveTomorrow')"
+                      :aria-disabled="quickActionPending || undoPending" @click="applyQuickAction(row.task, destination)">
+                      <i :class="destination === 'today' ? 'bi-calendar3' : 'bi-calendar-plus'" aria-hidden="true"></i>{{ $t('phone.' + destination) }}
                     </button>
                     <button type="button" class="phone-row-action phone-row-action-danger" :aria-disabled="quickActionPending || undoPending"
                       @click="applyQuickAction(row.task, 'delete')"><i class="bi-trash" aria-hidden="true"></i>{{ $t('ui.remove') }}</button>
@@ -211,9 +212,10 @@
                 <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow">
                   <div v-if="quickActionTask === row.task" class="phone-row-actions" role="group"
                     :aria-label="$t('phone.taskQuickActions', { task: row.task.text })" @keydown.esc.stop.prevent="closeQuickActions(true)">
-                    <button v-if="!row.task.checked && config.calendar && activeId !== tomorrowId" type="button" class="phone-row-action"
-                      :aria-disabled="quickActionPending || undoPending" @click="applyQuickAction(row.task, 'tomorrow')">
-                      <i class="bi-calendar-plus" aria-hidden="true"></i>{{ $t('todoDetails.moveTomorrow') }}
+                    <button v-for="destination in quickDateChoices(row.task)" :key="destination" type="button" class="phone-row-action"
+                      :aria-label="$t(destination === 'today' ? 'todoDetails.moveToday' : 'todoDetails.moveTomorrow')"
+                      :aria-disabled="quickActionPending || undoPending" @click="applyQuickAction(row.task, destination)">
+                      <i :class="destination === 'today' ? 'bi-calendar3' : 'bi-calendar-plus'" aria-hidden="true"></i>{{ $t('phone.' + destination) }}
                     </button>
                     <button type="button" class="phone-row-action phone-row-action-danger" :aria-disabled="quickActionPending || undoPending"
                       @click="applyQuickAction(row.task, 'delete')"><i class="bi-trash" aria-hidden="true"></i>{{ $t('ui.remove') }}</button>
@@ -613,12 +615,16 @@ export default {
       const row = this.quickActionOrigin?.closest(".phone-task");
       if (!row || !row.contains(event.target)) this.closeQuickActions();
     },
+    quickDateChoices(task) {
+      if (task.checked || task.repeatingEvent != null || !this.config.calendar) return [];
+      return ["today", "tomorrow"].filter(destination =>
+        this.activeId !== (destination === "today" ? this.today : this.tomorrowId));
+    },
     async applyQuickAction(task, action) {
       if (this.quickActionTask !== task || this.quickActionPending || this.undoPending || task.repeatingEvent != null) return;
-      const id = this.activeId, target = this.tomorrowId, lists = this.$store.getters.todoLists, source = lists[id];
+      const id = this.activeId, target = action === "today" ? this.today : this.tomorrowId, lists = this.$store.getters.todoLists, source = lists[id];
       const before = taskPosition(source, source?.indexOf(task) ?? -1);
-      if (!before || action === "tomorrow" && (task.checked || !this.config.calendar || target === id)) return;
-      if (!["tomorrow", "delete"].includes(action)) return;
+      if (!before || action !== "delete" && !this.quickDateChoices(task).includes(action)) return;
       const group = task.checked ? this.doneRows : this.openRows.filter(row => !row.task.checked);
       const at = group.findIndex(row => row.task === task), adjacent = group[at + 1]?.task || group[at - 1]?.task;
       const previousFocus = document.activeElement;
