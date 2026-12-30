@@ -42,6 +42,30 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       await modal.waitFor({ state: "hidden" });
     }
     await tabs.nth(0).click();
+    const empty=mobile.locator(".phone-task-empty");
+    const add=mobile.locator(".phone-add");
+    await empty.waitFor();
+    assert.equal(await empty.locator("strong").textContent(),"No tasks scheduled for today");
+    assert.equal(await mobile.locator(".phone-summary").count(),0);
+    for(const viewport of [{width:320,height:820},{width:390,height:840},{width:667,height:375}]){
+      await page.setViewportSize(viewport);
+      const layout=await empty.evaluate(el=>{
+        const r=el.getBoundingClientRect(),icon=el.querySelector("i").getBoundingClientRect(),copy=el.querySelector(".phone-empty-copy").getBoundingClientRect(),
+          add=document.querySelector(".phone-add").getBoundingClientRect(),dock=document.querySelector(".phone-bottom").getBoundingClientRect();
+        return {height:r.height,overflow:el.scrollWidth-el.clientWidth,iconRight:icon.right,copyLeft:copy.left,
+          bottom:r.bottom,dockTop:dock.top,addWidth:add.width,addHeight:add.height,iconSize:icon.width};
+      });
+      assert.ok(layout.height<=85&&layout.overflow<=1&&layout.iconRight<=layout.copyLeft&&layout.bottom<=layout.dockTop&&
+        layout.addWidth>=44&&layout.addHeight>=44&&layout.iconSize===40,JSON.stringify(layout));
+      assert.equal(await add.count(),1,"empty view retains a single persistent Add action");
+    }
+    await page.setViewportSize({width:390,height:840});
+    await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
+    const searchDialog=page.locator(".global-search");
+    await searchDialog.locator("input").fill("zzzz-no-task-20261230");
+    await searchDialog.getByText("No matches",{exact:true}).waitFor();
+    assert.equal(await searchDialog.locator(".search-footer").count(),0,"no misleading tap-result hint for zero matches");
+    await searchDialog.locator(".search-close").click();await searchDialog.waitFor({state:"hidden"});
     await begin("IME draft");
     const titleInput=form.locator("#quick-add-title");
     const dateButton=form.locator(".quick-add-chip").first().locator("button").first();
@@ -79,6 +103,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await titleInput.press("Enter");
     await form.waitFor({state:"hidden"});
     await mobile.getByText("ContextTodayUnique", { exact: true }).waitFor();
+    assert.equal(await empty.count(),0);
+    assert.match(await mobile.locator(".phone-summary strong").textContent(),/0 of 1 complete/);
     const existingRow=await mobile.locator(".phone-task").filter({hasText:"ContextTodayUnique"}).elementHandle();
     await begin("AnotherContextToday");await save();
     await mobile.getByText("AnotherContextToday",{exact:true}).waitFor();
@@ -91,6 +117,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await tabs.nth(1).click();
     // Select a different date via next week, capture, then reopen that task through global search from Today.
     await mobile.locator(".phone-week-heading button").last().click();
+    await empty.waitFor();
+    assert.equal(await empty.locator("strong").textContent(),"No tasks scheduled for this date");
+    assert.equal(await mobile.locator(".phone-day-workload").count(),0);
     await begin("ContextWeekUnique");
     assert.equal(await destination.getAttribute("data-selected-value"), "date:");
     const pickedLabel = await destination.locator("span").textContent();
@@ -117,11 +146,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await mobile.locator("#phone-draft").fill("ContextListUnique");
     await mobile.locator(".phone-save").click();
     await mobile.locator(".phone-composer").waitFor({ state: "hidden" });
+    await empty.waitFor();
+    assert.equal(await empty.locator("strong").textContent(),"This list is empty");
+    assert.equal(await empty.locator("i.bi-list-task").count(),1);
     await begin("ContextListTaskUnique");
     assert.match(await destination.getAttribute("data-selected-value"), /^list:/);
     assert.equal(await destination.locator("span").textContent(), "ContextListUnique");
     await save();
     await mobile.getByText("ContextListTaskUnique", { exact: true }).waitFor();
+    assert.equal(await empty.count(),0);
+    console.log("320/390/667 mobile empty states: compact contextual message, single 44px Add, no false 0/0 or search tap hints, correct date/list destination and progress after first task.");
     const openCapture=page.locator(".quick-capture-open");
     assert.equal(await openCapture.count(),0,"same visible destination needs no extra action");
     await page.setViewportSize({width:320,height:820});

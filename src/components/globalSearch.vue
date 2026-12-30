@@ -47,7 +47,7 @@
           </div>
         </div>
       </div>
-      <footer class="search-footer">
+      <footer v-if="!mobile || results.length" class="search-footer">
         <span v-if="matches.pages > 1" class="search-pagination">
           <span role="status">{{ $t("workspaceSearch.range", { first: matches.offset + 1, last: matches.offset + results.length, count: total }) }}</span>
           <span class="search-page-controls">
