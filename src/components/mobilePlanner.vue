@@ -243,7 +243,7 @@
         <div v-show="!dockCollapsed" ref="dockPages" class="phone-dock-destinations" id="phone-dock-pages"
           :inert="dockCollapsed ? '' : undefined" :aria-hidden="dockCollapsed ? 'true' : undefined"
           :style="{ '--dock-tab': Math.max(0, tabs.findIndex((tab) => tab.id === view)), '--dock-count': tabs.length }">
-          <button v-for="tab in tabs" :key="tab.id" type="button" :aria-current="tab.id === view ? 'page' : undefined" @click="changeView(tab.id)">
+          <button v-for="tab in tabs" :key="tab.id" type="button" :aria-current="tab.id === view ? 'page' : undefined" @click="navigateDock(tab.id)">
             <span class="phone-nav-icon"><i :class="tab.icon" aria-hidden="true"></i></span><span>{{ $t('phone.' + tab.id) }}</span>
           </button>
         </div>
@@ -332,6 +332,7 @@ export default {
       draft: "", draftComposing: false, filterComposing: false, dayTimer: 0, mode: "list", saving: false, saveError: false, taskKeys: new WeakMap(),
       dockCollapsed: false, dockY: 0, dockDirection: 0, dockDistance: 0,
       dockHoldUntil: 0, dockPointer: null, dockClickUntil: 0,
+      dockNavigationRevision: 0, dockPagePositions: new Map(),
       sortingTasks: false, sortPending: false, sortError: false,
       quickActionTask: null, quickActionOrigin: null, quickActionPending: false, quickActionError: false,
       taskTouch: null, swipeClick: null,
@@ -831,7 +832,32 @@ export default {
     },
     tasksFor(id) { return this.$store.getters.todoLists[id] || []; },
     displayDate(id, style = "long") { return this.dateLabeler(id, style); },
+    navigateDock(id) {
+      const previous = this.view;
+      const switching = previous !== id;
+      const backToLists = !switching && id === "lists" && !!this.pickedList;
+      if (switching) {
+        this.dockPagePositions.set(previous, {
+          context: this.activeId || "",
+          position: previous === "lists" && !this.pickedList && this.listQuery.trim() ? 0 : this.scrollPosition(),
+        });
+      }
+      this.changeView(id);
+      // Re-selecting Lists inside a list already uses its own return anchor.
+      if (backToLists) return;
+      const revision = this.dockNavigationRevision;
+      const context = this.activeId || "";
+      const saved = switching ? this.dockPagePositions.get(id) : null;
+      const top = saved?.context === context ? saved.position : 0;
+      this.$nextTick(() => {
+        if (!this.$el?.isConnected || this.view !== id || (this.activeId || "") !== context ||
+            this.dockNavigationRevision !== revision) return;
+        window.scrollTo({ top, behavior: "instant" });
+        this.setDock(false, true);
+      });
+    },
     changeView(id) {
+      this.dockNavigationRevision++;
       if (id === "lists" && this.view === "lists" && this.pickedList) this.selectList("");
       if (id !== this.view) {
         this.weekTouch = null;

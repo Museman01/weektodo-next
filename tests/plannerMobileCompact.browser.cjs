@@ -70,7 +70,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   }
   await tabs.nth(2).click();await mobile.locator(".phone-new-list").click();
   await mobile.locator("#phone-draft").fill("Compact list");await mobile.locator(".phone-save").click();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+  // Both scheduling actions fit compactly on a custom-list task and preserve
+  // its list membership after Undo.
+  await add.tap();await quick.locator("#quick-add-title").fill("Custom quick date");await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});
+  const customTask=mobile.locator(".phone-task").filter({hasText:"Custom quick date"});
+  await customTask.waitFor();await customTask.locator(".phone-row-action-toggle").tap();
+  const dateActions=customTask.locator(".phone-row-actions");await dateActions.waitFor({state:"visible"});
+  const compactButtons=await dateActions.locator("button").evaluateAll(els=>els.map(el=>{
+    const r=el.getBoundingClientRect();return {top:r.top,height:r.height,left:r.left,right:r.right,text:el.textContent.trim()};
+  }));
+  assert.equal(compactButtons.length,3);assert.ok(compactButtons.every(b=>b.height>=44&&b.left>=0&&b.right<=320&&Math.abs(b.top-compactButtons[0].top)<1),JSON.stringify(compactButtons));
+  assert.equal(compactButtons[0].text,"Today");assert.equal(compactButtons[1].text,"Tomorrow");
+  await dateActions.getByRole("button",{name:"Move to today",exact:true}).tap();await customTask.waitFor({state:"detached"});
+  const customUndo=page.locator(".task-undo-notice .task-undo-apply");await customUndo.waitFor();await customUndo.tap();await customTask.waitFor();
   await mobile.locator(".phone-section-title .bi-arrow-left").click();
+  console.log("320px custom-list Today/Tomorrow/Delete fit one row and Move to today Undo restores list.");
   const list=mobile.locator(".phone-list-card").filter({hasText:"Compact list"});const rect=await list.boundingBox();assert.ok(rect.height>=44&&rect.height<=59,JSON.stringify(rect));
   // Finish with the real touch gesture; native momentum must not race a
   // subsequent dock-tab click in the unrelated compact layout checks.
@@ -102,6 +116,24 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.reload();await mobile.locator(".phone-add").waitFor();await tabs.nth(0).click();await page.evaluate(()=>scrollTo(0,0));
   const synthetic=mobile.locator(".phone-task").filter({hasText:"Metadata task 00"}),syntheticDetail=synthetic.locator(".phone-task-detail");
   await synthetic.waitFor();assert.equal(await mobile.locator(".phone-task").count(),80);
+  // The bottom navigation must not carry an unrelated scroll offset into
+  // a new page, yet restores the reading position when revisiting a page.
+  const dockToggle=mobile.locator(".phone-dock-toggle");
+  async function tapTab(index){
+    if(await dockToggle.getAttribute("aria-expanded")==="false")await dockToggle.tap();
+    await tabs.nth(index).tap();
+  }
+  const scrollAt=async y=>{await page.evaluate(y=>window.scrollTo({top:y,behavior:"instant"}),y);await page.waitForFunction(y=>Math.abs(window.scrollY-y)<=2,y)};
+  const expectScroll=async y=>page.waitForFunction(y=>Math.abs(window.scrollY-y)<=2,y);
+  await scrollAt(720);await tapTab(1);
+  await mobile.locator(".phone-week").waitFor();await synthetic.waitFor();await expectScroll(0);
+  await scrollAt(320);await tapTab(0);await synthetic.waitFor();await expectScroll(720);
+  await tapTab(1);await mobile.locator(".phone-week").waitFor();await expectScroll(320);
+  await tapTab(1);await expectScroll(0);
+  await tapTab(0);await expectScroll(720);
+  await tapTab(0);await expectScroll(0);
+  assert.equal(await dockToggle.getAttribute("aria-expanded"),"true");
+  console.log("Bottom navigation starts new page at top, restores independent Today/Week positions, reselect scrolls to top.");
   assert.match(await syntheticDetail.getAttribute("aria-description"),/0 of 8 subtasks complete/);
   await page.evaluate(()=>{
     const original=Array.prototype.filter;window.cardMetadataFilters=0;
