@@ -18,7 +18,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await mobile.getByText(title,{exact:true}).waitFor();
   }
   await mobile.getByRole("checkbox",{name:"Toggle completion for FilterTestCompleted"}).click();
-  await mobile.locator(".phone-completed").getByText("FilterTestCompleted",{exact:true}).waitFor({state:"attached"});
+  await mobile.locator(".phone-completed summary").waitFor();
+  await mobile.getByText("FilterTestCompleted",{exact:true}).waitFor({state:"detached"});
   const notice=page.locator(".task-undo-notice .task-undo-close");if(await notice.isVisible())await notice.click();
   await tabs.nth(2).click();await mobile.locator(".phone-new-list").click();
   await mobile.locator("#phone-draft").fill("FilterTestList");await mobile.locator(".phone-save").click();

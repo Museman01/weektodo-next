@@ -49,7 +49,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await mobile.locator(".phone-add").click();await quick.locator("#quick-add-title").fill(title);
    await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
   }
-  await mobile.locator(".phone-task").filter({hasText:"Sort task completed"}).locator('input[type="checkbox"]').check();
+  await mobile.locator(".phone-task").filter({hasText:"Sort task completed"}).locator('input[type="checkbox"]').click();
   await mobile.locator(".phone-completed").waitFor();
   const sort=mobile.locator(".phone-sort-toggle"),sortNames=mobile.locator(".phone-sort-task-name");
   assert.equal(await sortNames.count(),0);
@@ -99,7 +99,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.waitForFunction(()=>document.activeElement?.classList.contains("phone-sort-toggle"));
   assert.equal(await sortNames.count(),0);
   assert.deepEqual(await mobile.locator(".phone-task-list").first().locator(".task-title-ink").allTextContents(),["Sort task first","Sort task third","Sort task second"]);
+  await mobile.locator(".phone-completed summary").click();
+  await mobile.locator(".phone-completed .phone-task").filter({hasText:"Sort task completed"}).waitFor({state:"visible"});
   assert.equal(await mobile.locator(".phone-completed .phone-task").count(),1);
+  assert.ok(await mobile.locator(".phone-completed input[type=checkbox]").isChecked());
   await page.reload();await mobile.locator(".phone-add").waitFor();
   if(!await mobile.locator(".phone-section-title h2").getByText("Third list",{exact:true}).isVisible()){
    await lists();
@@ -107,7 +110,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   }
   await mobile.locator(".phone-task-detail").filter({hasText:"Sort task third"}).waitFor();
   assert.deepEqual(await mobile.locator(".phone-task-list").first().locator(".task-title-ink").allTextContents(),["Sort task first","Sort task third","Sort task second"]);
+  await mobile.locator(".phone-completed summary").click();
+  await mobile.locator(".phone-completed .phone-task").filter({hasText:"Sort task completed"}).waitFor({state:"visible"});
   assert.equal(await mobile.locator(".phone-completed .phone-task").count(),1);
+  assert.ok(await mobile.locator(".phone-completed input[type=checkbox]").isChecked());
   await lists();assert.deepEqual(await cards.allTextContents(),expected);
   console.log("320px task sorting mode: touch, keyboard, boundary, failure rollback/retry, rapid click, undo, completed task preservation and reload passed.");
   // Switching the same workspace to the desktop layout preserves order and list identities.

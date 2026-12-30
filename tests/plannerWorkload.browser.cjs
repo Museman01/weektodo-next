@@ -44,7 +44,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     });
     assert.ok(Object.values(geometry).every(Boolean), JSON.stringify(geometry));
     for (let i=0;i<titles.length;i++) {
-      await mobile.locator(".phone-task").filter({hasText:titles[i]}).locator("input[type=checkbox]").check();
+      await mobile.locator(".phone-task").filter({hasText:titles[i]}).locator("input[type=checkbox]").click();
       const remaining=titles.length-i-1;
       await page.waitForFunction(n=>document.querySelector(".phone-day-workload")?.textContent.includes(n+" remaining"),remaining);
     }
@@ -84,14 +84,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       await form.waitFor({state:"hidden"});
       await mobile.getByText(title,{exact:true}).waitFor();
     }
-    await mobile.locator(".phone-task").filter({hasText:"Other date done"}).locator("input[type=checkbox]").check();
+    await mobile.locator(".phone-task").filter({hasText:"Other date done"}).locator("input[type=checkbox]").click();
     await disclosure.waitFor();
     assert.equal(await open(),false,"other date has independent default");
     await disclosure.locator("summary").tap();
     await disclosure.locator("summary").tap();
     assert.equal(await open(),false);
-    await mobile.locator(".phone-task").filter({hasText:"Other date pending"}).locator("input[type=checkbox]").check();
-    await page.waitForFunction(()=>document.querySelectorAll(".phone-completed .phone-task").length===2);
+    await mobile.locator(".phone-task").filter({hasText:"Other date pending"}).locator("input[type=checkbox]").click();
+    await page.waitForFunction(()=>document.querySelector(".phone-completed summary")?.textContent.includes("2")&&document.querySelectorAll(".phone-completed .phone-task").length===0);
     assert.equal(await open(),false,"explicit collapse survives last completion");
     await selectDate(firstDay);
     await disclosure.waitFor();
