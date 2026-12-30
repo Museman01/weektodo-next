@@ -581,6 +581,7 @@
   },
   "phone": {
     "taskQuickActions": "Quick actions for {task}",
+    "dragTask": "Drag {task} to reorder",
     "sortTasks": "Reorder pending tasks",
     "planner": "Weekly planner",
     "today": "Today",

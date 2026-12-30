@@ -25,6 +25,7 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
       await settings.locator('.choice-card[data-week-background="glassSmoke"]').tap();
       await page.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassSmoke");
       await settings.locator("#setting-darkTheme").check();
+      await settings.locator(".settings-back").tap();
     }
     await settings.locator("#config-language-tab").tap();await settings.locator('input[name="settings-language"][value="zh_cn"]').check();
     await settings.locator(".settings-close").tap();await settings.waitFor({state:"hidden"});
@@ -51,8 +52,37 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     assert.equal(await search.getByRole("button",{name:"待办，2 项",exact:true}).getAttribute("aria-pressed"),"true");
     await shot("search-restored");
     await search.getByRole("button",{name:"清除搜索内容",exact:true}).tap();assert.equal(await repeat.count(),0);
+    await search.locator(".search-close").tap();await search.waitFor({state:"hidden"});
+    const tabs=mobile.locator(".phone-dock-destinations button");
+    if(await mobile.locator(".phone-dock-toggle").getAttribute("aria-expanded")==="false")await mobile.locator(".phone-dock-toggle").tap();
+    await tabs.nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("科研清单");await mobile.locator(".phone-save").tap();
+    await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+    for(const title of ["核对数据","撰写报告","整理参考文献"]){
+      await mobile.locator(".phone-add").tap();await quick.locator("#quick-add-title").fill(title);await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});await mobile.getByText(title,{exact:true}).waitFor();
+    }
+    await mobile.locator(".phone-sort-toggle").tap();
+    const names=mobile.locator(".phone-sort-task-name");
+    await names.first().waitFor();
+    const original=await names.allTextContents();assert.deepEqual(original,["核对数据","撰写报告","整理参考文献"]);
+    const handle=mobile.locator(".phone-task").filter({hasText:"整理参考文献"}).locator(".phone-sort-handle");
+    const target=mobile.locator(".phone-task").filter({hasText:"核对数据"});
+    const h=await handle.boundingBox(),r=await target.boundingBox(),x=h.x+h.width/2,y=h.y+h.height/2,t=r.y+r.height*.2;
+    const cdp=await ctx.newCDPSession(page),step=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+    await step("touchStart",[{x,y,id:1}]);await step("touchMove",[{x,y:(y+t)/2,id:1}]);await step("touchMove",[{x,y:t,id:1}]);
+    await page.waitForFunction(()=>document.querySelector(".phone-task[data-sort-drop=before]")?.textContent.includes("核对数据"));
+    assert.deepEqual(await names.allTextContents(),original);
+    const feedback=await target.evaluate(el=>({before:el.dataset.sortDrop,marker:getComputedStyle(el,"::after").height,ink:getComputedStyle(el,"::after").backgroundColor}));
+    assert.equal(feedback.before,"before");assert.equal(feedback.marker,"3px");
+    console.log("UX_SORT_DRAG "+JSON.stringify({width,glass,handleWidth:h.width,handleHeight:h.height,...feedback}));
+    await shot("sort-preview");
+    await step("touchEnd",[]);
+    await page.waitForFunction(()=>document.querySelector(".phone-sort-task-name")?.textContent==="整理参考文献");
+    await shot("sort-moved");
+    const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.tap();await page.waitForFunction(()=>document.querySelector(".phone-sort-task-name")?.textContent==="核对数据");
+    assert.deepEqual(await names.allTextContents(),original);
     assert.deepEqual(errors,[]);
    }finally{await ctx.close();}
   }
+  execFileSync(process.execPath,["tests/plannerListOrder.browser.cjs"],{env:process.env,stdio:"inherit"});
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

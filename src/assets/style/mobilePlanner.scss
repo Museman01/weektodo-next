@@ -203,7 +203,17 @@
     flex: 1; min-height: 48px; min-width: 0; padding: 3px 0; text-align: start; background: transparent;
     overflow-wrap: anywhere; display: flex; flex-direction: column; justify-content: center;
   }
-  .phone-sort-task-name { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 550; overflow-wrap: anywhere; }
+  .phone-sort-task-name { flex: 1; min-width: 0; padding: 6px 3px; font-weight: 550; overflow-wrap: anywhere; }
+  .phone-planner .phone-sort-handle { touch-action: none; background: transparent; color: var(--phone-muted); cursor: grab; }
+  .phone-sort-handle:active { cursor: grabbing; scale: none !important; }
+  .phone-task[data-sort-dragging] { opacity: .72; }
+  .phone-task[data-sort-drop] { position: relative; }
+  .phone-task[data-sort-drop]::after {
+    content: ""; position: absolute; inset-inline: 4px; height: 3px;
+    border-radius: 2px; background: var(--phone-accent); pointer-events: none; z-index: 2;
+  }
+  .phone-task[data-sort-drop="before"]::after { top: 0; }
+  .phone-task[data-sort-drop="after"]::after { bottom: 0; }
   .phone-sort-actions { display: flex; gap: 2px; flex: 0 0 auto; padding-inline-end: 3px; }
   .phone-sort-actions .phone-icon { background: var(--phone-tint); color: var(--phone-tint-text); }
   .phone-sort-actions .phone-icon[aria-disabled="true"], .phone-sort-toggle[aria-disabled="true"] { opacity: .45; cursor: default; }
