@@ -18,7 +18,7 @@
       <p v-else-if="demoMode" class="phone-demo-note">{{ $t('sync.demoLabel') }} <a href="/mobile">{{ $t('sync.exitDemo') }}</a></p>
       <div class="phone-title" :class="{ 'visually-hidden': view === 'lists' && pickedList }">
         <h1>{{ $t('phone.' + view) }}</h1>
-        <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today, { weekday: 'long', month: 'long', day: 'numeric' }) }}</div>
+        <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today) }}</div>
       </div>
 
       <div v-if="view === 'today' && isLoaded && progress.total" class="phone-summary phone-scene" :class="{ 'phone-summary--all': progress.total > 0 && percentage === 100 }">
@@ -51,7 +51,7 @@
           <button v-for="day in days" :key="day" type="button" :aria-label="weekDayLabel(day)"
             :aria-current="day === today ? 'date' : undefined" :aria-pressed="day === pickedDay" :data-week-day="day"
             :tabindex="day === pickedDay ? 0 : -1" aria-keyshortcuts="ArrowLeft ArrowRight Home End PageUp PageDown" @click="pickDay(day, $event)">
-            <span>{{ displayDate(day, { weekday: 'short' }) }}</span>
+            <span>{{ displayDate(day, 'short') }}</span>
             <strong>{{ day.slice(-2).replace(/^0/, '') }}</strong>
             <span class="phone-day-badge" :class="{ 'phone-day-badge--pending': daySummary(day)?.pending, 'phone-day-badge--done': daySummary(day)?.total && !daySummary(day)?.pending }" aria-hidden="true">
               <template v-if="daySummary(day)?.pending">{{ daySummary(day).pending > 9 ? '9+' : daySummary(day).pending }}</template>
@@ -292,6 +292,7 @@ import { Modal } from "bootstrap";
 import { celebrateToday } from "../helpers/dailyConfetti.mjs";
 import { completionCue, microFeedback, allowsMotion } from "../helpers/uiMotion.mjs";
 import { listProgress } from "../helpers/listProgress.mjs";
+import { createMobileDateLabeler } from "../helpers/mobileDateLabels.mjs";
 import { plannerDateRange, readWeekSummaries, dayWorkload } from "../helpers/plannerOverview.mjs";
 import { withDb } from "../repositories/withDb.js";
 import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
@@ -339,6 +340,7 @@ export default {
   computed: {
     validDraftName() { return normalizedListName(this.draft); },
     languageTag() { return this.$i18n.locale === "zh_cn" ? "zh-CN" : "en"; },
+    dateLabeler() { return createMobileDateLabeler(this.languageTag); },
     brandLogo() { return process.env.BASE_URL + "img/logo-color.svg"; },
     config() { return this.$store.getters.config; },
     availableViews() { return visibleViews(this.config); },
@@ -721,7 +723,7 @@ export default {
       if (!this.activeId) return null;
       const dated = this.view !== "lists";
       return { id: this.activeId, dated, label: dated
-        ? this.displayDate(this.activeId, { year: "numeric", month: "short", day: "numeric" })
+        ? this.displayDate(this.activeId, "date")
         : this.selectedList?.listName || this.$t("phone.untitled") };
     },
     async navigateSearchResult(result) {
@@ -785,9 +787,7 @@ export default {
       return this.taskKeys.get(task);
     },
     tasksFor(id) { return this.$store.getters.todoLists[id] || []; },
-    displayDate(id, opts = { weekday: "long", month: "long", day: "numeric" }) {
-      return new Intl.DateTimeFormat(this.languageTag, opts).format(moment(id, "YYYYMMDD").toDate());
-    },
+    displayDate(id, style = "long") { return this.dateLabeler(id, style); },
     changeView(id) {
       if (id === "lists" && this.view === "lists" && this.pickedList) this.selectList("");
       if (id !== this.view) {
