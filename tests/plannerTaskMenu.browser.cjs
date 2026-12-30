@@ -206,12 +206,15 @@ async function imeKeys(field,enter="Enter"){
    await manual.fill("29:90");await manual.press("Enter");
    await picker.locator('[role="alert"]').waitFor();
    await manual.fill("23:59");await focused(manual);
-   await page.waitForFunction(el=>[...el.querySelectorAll(".time-options")].every(list=>{
+   try { await page.waitForFunction(el=>[...el.querySelectorAll(".time-options")].every(list=>{
     const selected=list.querySelector('[aria-selected="true"]');
     if(!selected)return false;
     const r=selected.getBoundingClientRect(),b=list.getBoundingClientRect();
     return r.top>=b.top-1&&r.bottom<=b.bottom+1;
-   }),await picker.elementHandle());
+   }),await picker.elementHandle(),{timeout:10000}); } catch (error) {
+    console.error("Time wheel alignment trace",JSON.stringify(await picker.evaluate(el=>[...el.querySelectorAll(".time-options")].map(list=>({scrollTop:list.scrollTop,scrollHeight:list.scrollHeight,clientHeight:list.clientHeight,rect:list.getBoundingClientRect().toJSON(),selected:list.querySelector('[aria-selected="true"]')?.getBoundingClientRect().toJSON(),text:list.querySelector('[aria-selected="true"]')?.textContent})))));
+    throw error;
+   }
    assert.deepEqual(await picker.locator('[aria-selected="true"]').allTextContents(),["23","59"]);
    await manual.press("Escape");await picker.waitFor({state:"hidden"});await focused(time);
    assert.ok(await modal.isVisible());assert.match(await time.innerText(),/--:--/);
