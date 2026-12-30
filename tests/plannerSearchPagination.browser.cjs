@@ -205,7 +205,7 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
       return original.call(this,term,...args);
     };
   });
-  await search.getByRole("button",{name:"Pending: 72",exact:true}).click();
+  await search.getByRole("button",{name:"To do: 72",exact:true}).click();
   assert.equal(await range.innerText(),"1–60 of 72");
   await search.getByRole("button",{name:"All: 137",exact:true}).click();
   assert.equal(await range.innerText(),"1–60 of 137");
