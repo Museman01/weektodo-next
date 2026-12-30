@@ -583,7 +583,7 @@ export default {
         return;
       }
       week?.setAttribute("data-week-swipe-preview", delta < 0 ? "next" : "previous");
-      const offset = this.taskListMotion ? Math.max(start.left, Math.min(start.right, delta * .22)) : 0;
+      const offset = allowsMotion() ? Math.max(start.left, Math.min(start.right, delta * .22)) : 0;
       grid.style.setProperty("--phone-week-swipe-offset", offset + "px");
     },
     clearWeekSwipePreview(settle = false) {
@@ -592,7 +592,7 @@ export default {
       if (!start?.grid) return start;
       const grid = start.grid, offset = parseFloat(grid.style.getPropertyValue("--phone-week-swipe-offset")) || 0;
       this.setWeekSwipePreview(start);
-      if (settle && offset && this.taskListMotion && grid.isConnected && grid.animate) {
+      if (settle && offset && allowsMotion() && grid.isConnected && grid.animate) {
         stopTaskSwipeSettle(grid);
         try {
           const animation = grid.animate([{ translate: offset + "px 0" }, { translate: "0px 0" }],
