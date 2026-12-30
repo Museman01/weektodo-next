@@ -12,13 +12,17 @@
       </button>
     </div>
     <Transition name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
-      <quick-time-picker v-if="showPicker" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
+      <div v-if="showPicker" class="time-picker-disclosure"><div class="time-picker-clip">
+        <quick-time-picker :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
+      </div></div>
     </Transition>
     <Transition name="time-picker-reveal" @before-enter="restore" @before-leave="retire">
-    <div v-show="!compact || showPresets" :id="id + '-presets'" class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
-      <button v-for="preset in presets" :key="preset" type="button"
-        :aria-pressed="time === preset" @click="selectPreset(preset)">{{ preset }}</button>
-    </div>
+      <div v-show="!compact || showPresets" class="time-picker-disclosure"><div class="time-picker-clip">
+        <div :id="id + '-presets'" class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
+          <button v-for="preset in presets" :key="preset" type="button"
+            :aria-pressed="time === preset" @click="selectPreset(preset)">{{ preset }}</button>
+        </div>
+      </div></div>
     </Transition>
   </div>
 </template>
@@ -105,9 +109,19 @@ export default {
 @media (pointer: coarse) {
   .task-time-picker button, .task-time-line input { min-height: 44px; min-width: 44px; }
 }
+/* Animate the actual in-flow height; opacity-only motion leaves the
+   following task fields jumping when the controls are mounted or retired. */
+.time-picker-disclosure { display: grid; grid-template-rows: 1fr; min-height: 0; }
+.time-picker-clip { min-height: 0; }
 .time-picker-reveal-enter-active, .time-picker-reveal-leave-active {
-  transition: opacity var(--m3-fast-effects-time) var(--m3-fast-effects), translate var(--m3-fast-spatial-time) var(--m3-fast-spatial);
+  // Clip the height only: fading an ancestor would briefly change the
+  // backdrop root of the glass chooser and make its blur disappear.
+  transition: grid-template-rows 220ms var(--motion-enter, cubic-bezier(.2,.7,.25,1));
 }
-.time-picker-reveal-enter-from, .time-picker-reveal-leave-to { opacity: 0; translate: 0 -5px; }
-@media (prefers-reduced-motion: reduce) { .task-time-picker button { transition: none; } }
+.time-picker-reveal-enter-active > .time-picker-clip, .time-picker-reveal-leave-active > .time-picker-clip { overflow: hidden; }
+.time-picker-reveal-enter-from, .time-picker-reveal-leave-to { grid-template-rows: 0fr; }
+.time-picker-disclosure[inert] { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .task-time-picker button, .time-picker-reveal-enter-active, .time-picker-reveal-leave-active { transition: none; }
+}
 </style>

@@ -171,6 +171,31 @@ async function imeKeys(field,enter="Enter"){
    if(mobile)await modal.locator(".task-schedule-summary button").click();
    const time=modal.locator("#task-time-field"),picker=modal.locator("#task-time-field-chooser"),
      manual=picker.locator("input"),presets=modal.locator("#task-time-field-presets"),more=modal.locator(".task-time-more");
+   if(mobile){
+    const timeContainer=modal.locator(".task-time-picker");
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.waitForFunction(()=>matchMedia("(prefers-reduced-motion: no-preference)").matches);
+    await page.waitForTimeout(260);
+    async function timeHeightTrace(selector,duration=360){
+      return timeContainer.evaluate(async(el,{selector,duration})=>{
+        const start=performance.now(),frames=[el.getBoundingClientRect().height];
+        el.querySelector(selector).click();
+        let inertExit=false;
+        do{await new Promise(r=>requestAnimationFrame(r));frames.push(el.getBoundingClientRect().height);if(el.querySelector(".time-picker-disclosure[inert]"))inertExit=true;}while(performance.now()-start<duration);
+        const lo=Math.min(...frames),hi=Math.max(...frames);
+        return {start:frames[0],end:frames.at(-1),middle:frames.filter(h=>h>lo+1&&h<hi-1).length,inertExit};
+      },{selector,duration});
+    }
+    for(const [selector,label] of [["#task-time-field","picker"],[".task-time-more","presets"]]){
+      const open=await timeHeightTrace(selector),close=await timeHeightTrace(selector);
+      assert.ok(open.end-open.start>=35&&close.start-close.end>=35&&open.middle>=3&&close.middle>=3&&close.inertExit,JSON.stringify({label,open,close}));
+      console.log("Mobile time disclosure smooth height",label,JSON.stringify({open,close}));
+    }
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await page.waitForFunction(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const open=await timeHeightTrace("#task-time-field",120),close=await timeHeightTrace("#task-time-field",120);
+    assert.ok(open.end-open.start>=35&&close.start-close.end>=35&&open.middle+close.middle===0,JSON.stringify({open,close}));
+   }
    await time.click();await picker.waitFor({state:"visible"});
    if(mobile){
     for(const control of [manual,picker.locator(".time-footer button")]){
