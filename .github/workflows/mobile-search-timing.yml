@@ -12,12 +12,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: 0f702335b9a6f54f2000c9c106c1aa61afadbd1b
+          ref: 999dcf64f95937140f59224884331a8c400ace84
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 6985561630c6669b8a4ba0aade9e9c9cfacd9353
+          ref: 0f702335b9a6f54f2000c9c106c1aa61afadbd1b
           path: previous
           persist-credentials: false
       - uses: actions/setup-node@v4

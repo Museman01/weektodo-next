@@ -45,6 +45,27 @@ const median=values=>{const s=[...values].sort((a,b)=>a-b);return s[Math.floor(s
       return {ready,maxTimerGap:Math.max(0,...gaps),longTasks:tasks.length,maxLongTask:Math.max(0,...tasks)};
      }finally{clearInterval(timer);obs?.disconnect();}
     });
+    const filterSample=await page.evaluate(async()=>{
+      const original=String.prototype.includes;
+      let scans=0;const times=[];
+      String.prototype.includes=function(term,...args){
+        if(term==="pagematch"&&String(this).startsWith("archive entry "))scans++;
+        return original.call(this,term,...args);
+      };
+      try {
+        for(const [label,first] of [["Pending: 72","PageMatch 0"],["All: 137","PageMatch 0"],["Completed: 65","PageMatch 72"],["All: 137","PageMatch 0"]]){
+          const button=[...document.querySelectorAll(".global-search .search-filters button")].find(b=>b.getAttribute("aria-label")===label);
+          if(!button)throw new Error("Missing filter "+label);
+          const began=performance.now();button.click();
+          await Promise.resolve();await Promise.resolve();await Promise.resolve();
+          times.push(performance.now()-began);
+          const actual=document.querySelector(".global-search [role=option] strong")?.textContent;
+          if(actual!==first)throw new Error("Wrong filtered result "+actual+" for "+label);
+        }
+        return {scans, median:times.sort((a,b)=>a-b)[Math.floor(times.length/2)]};
+      }finally{String.prototype.includes=original;}
+    });
+    console.log("SEARCH_FILTER_COMPARE "+JSON.stringify({kind,...filterSample}));
     await cdp.send("Emulation.setCPUThrottlingRate",{rate:1});
     await page.locator(".global-search").getByRole("button",{name:"All: 137",exact:true}).waitFor();assert.equal(await page.locator(".global-search [role=option]").count(),60);assert.deepEqual(errors,[]);
     const result={kind,...sample};console.log("SEARCH_TIMING_SAMPLE "+JSON.stringify(result));all[kind].push(result);
