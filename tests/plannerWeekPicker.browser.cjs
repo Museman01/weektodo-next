@@ -32,20 +32,51 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
           count:e.touches?.length,points:Array.from(e.changedTouches||[],t=>[t.clientX,t.clientY])});
       },{capture:true,passive:true});
     });
-    async function swipe(dx,dy,{multi=false,cancel=false}={}){
+    async function swipe(dx,dy,{multi=false,cancel=false,preview=null}={}){
       const box=await grid.boundingBox(), x=box.x+box.width/2,y=box.y+box.height/2;
       const step=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
       await step("touchStart",[{x,y,id:1}]);
       await step("touchMove",[{x:x+dx/2,y:y+dy/2,id:1}]);
+      if(preview) {
+        await page.waitForFunction(direction=>document.querySelector(".phone-week")?.dataset.weekSwipePreview===direction,preview.direction);
+        const trace=await grid.evaluate(el=>{
+          const parent=el.closest(".phone-week"), header=parent.querySelector(".phone-week-heading"), r=el.getBoundingClientRect();
+          const a=header.firstElementChild,b=header.lastElementChild;
+          return {selected:el.querySelector('[aria-pressed="true"]').dataset.weekDay,
+            offset:parseFloat(el.style.getPropertyValue("--phone-week-swipe-offset")),
+            previous:getComputedStyle(a).backgroundColor,next:getComputedStyle(b).backgroundColor,
+            left:r.left,right:r.right,width:innerWidth};
+        });
+        assert.equal(trace.selected,preview.selected,"a drag cannot select a day before release");
+        assert.ok(trace.left>=-1&&trace.right<=trace.width+1,JSON.stringify(trace));
+        assert.notEqual(trace.previous,trace.next,"directional button tint must be visible");
+        assert.ok(preview.motion ? Math.abs(trace.offset)>1&&Math.abs(trace.offset)<=12&&Math.sign(trace.offset)===(preview.direction==="next"?-1:1) : trace.offset===0,JSON.stringify(trace));
+      }
       if(multi)await step("touchStart",[{x:x+dx/2,y:y+dy/2,id:1},{x:x+35,y:y+100,id:2}]);
       await step("touchMove",multi?[{x:x+dx,y:y+dy,id:1},{x:x+35,y:y+100,id:2}]:[{x:x+dx,y:y+dy,id:1}]);
       await step(cancel?"touchCancel":"touchEnd",[]);
+      assert.equal(await week.getAttribute("data-week-swipe-preview"),null,"all gesture exits clear preview");
+      assert.equal(await grid.evaluate(el=>el.style.getPropertyValue("--phone-week-swipe-offset")),"");
     }
     const selectedDate=key=>page.locator('.phone-week-grid button[aria-pressed="true"][data-week-day="'+key+'"]').waitFor({timeout:5000});
-    await swipe(-88,3);
+    await swipe(-88,3,{preview:{direction:"next",selected:"20261231",motion:false}});
     await selectedDate("20270107").catch(async e=>{console.log("Week touch trace",await page.evaluate(()=>window.weekTouchTrace));throw e;});
-    await swipe(88,-3);
+    await swipe(88,-3,{preview:{direction:"previous",selected:"20270107",motion:false}});
     await selectedDate("20261231");
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.clock.runFor(300);
+    await swipe(-88,3,{preview:{direction:"next",selected:"20261231",motion:true}});
+    await selectedDate("20270107");
+    await page.clock.runFor(300);
+    await swipe(88,-3,{preview:{direction:"previous",selected:"20270107",motion:true}});
+    await selectedDate("20261231");
+    await page.clock.runFor(300);
+    await swipe(-34,0,{preview:{direction:"next",selected:"20261231",motion:true}});
+    assert.equal(await active.getAttribute("data-week-day"),"20261231","short drag settles without selecting a date");
+    await page.clock.runFor(200);
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await page.clock.runFor(100);
+    console.log("Week gesture previews both directions before release, remains in bounds, respects reduced motion and short drag.");
     await swipe(-88,3,{cancel:true});
     assert.equal(await active.getAttribute("data-week-day"),"20261231");
     await swipe(-88,3,{multi:true});
