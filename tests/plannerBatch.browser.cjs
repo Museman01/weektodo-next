@@ -20,7 +20,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       await form.waitFor({state:"hidden"});
       await mobile.getByText(title,{exact:true}).waitFor();
     }
+    await page.locator(".quick-capture-feedback.has-feedback").waitFor();
     await mobile.getByRole("checkbox",{name:"Toggle completion for BatchCompleted"}).click();
+    await page.locator(".quick-capture-feedback.has-feedback").waitFor({state:"detached"});
     await mobile.locator(".phone-completed summary").click();
     await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"visible"});
     const dismiss=page.locator(".task-undo-notice .task-undo-close");
