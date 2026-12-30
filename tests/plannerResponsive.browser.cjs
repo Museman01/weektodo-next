@@ -22,7 +22,11 @@ async function withinViewport(page, selector) {
 async function enlargedWeek(page, mobile, locale) {
   const original=page.viewportSize();
   const before=await mobile.locator(".phone-brand span").evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
-  const rootStyle=await page.addStyleTag({content:"html { font-size: 200% !important; }"});
+  const rootStyle=await page.evaluate(()=>{
+    const root=document.documentElement,old=root.style.cssText;
+    root.style.setProperty("font-size",parseFloat(getComputedStyle(root).fontSize)*2+"px","important");
+    return old;
+  });
   try {
     for(const [width,height] of [[320,740],[280,660],[667,375]]) {
       await page.setViewportSize({width,height});await page.evaluate(()=>scrollTo(0,0));
@@ -33,7 +37,7 @@ async function enlargedWeek(page, mobile, locale) {
         const nodes=[...el.querySelectorAll(".phone-brand span,.phone-week-caption,.phone-week-grid button > span:not(.phone-day-badge),.phone-week-grid button strong,.phone-week-legend > span,.phone-week-today")];
         const brand=rect(".phone-brand"),toolbar=rect(".phone-toolbar"),week=rect(".phone-week"),legend=rect(".phone-week-legend"),today=rect(".phone-week-today");
         const days=[...el.querySelectorAll(".phone-week-grid button")].map(b=>b.getBoundingClientRect());
-        return {font:parseFloat(getComputedStyle(el.querySelector(".phone-brand span")).fontSize),
+        return {rootFont:getComputedStyle(document.documentElement).fontSize,font:parseFloat(getComputedStyle(el.querySelector(".phone-brand span")).fontSize),
           badText:nodes.filter(n=>!textFits(n)).map(n=>n.textContent),
           brandFits:brand.right<=toolbar.left+1,footerFits:contained(legend,week)&&contained(today,week),
           footerOverlap:legend.right>today.left+1 && today.right>legend.left+1 && legend.bottom>today.top+1 && today.bottom>legend.top+1,
@@ -47,7 +51,7 @@ async function enlargedWeek(page, mobile, locale) {
       await mobile.locator(".phone-week-today").click();
       assert.equal(await mobile.locator('.phone-week-grid button[aria-pressed="true"]').getAttribute("aria-current"),"date");
     }
-  } finally {await rootStyle.evaluate(el=>el.remove());await page.setViewportSize(original);}
+  } finally {await page.evaluate(old=>{document.documentElement.style.cssText=old},rootStyle);await page.setViewportSize(original);}
 }
 (async () => {
  const browser=await chromium.launch(launch);
