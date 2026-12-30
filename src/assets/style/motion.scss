@@ -226,6 +226,19 @@ body:has(.modal.fade[aria-modal="true"]:not(.show)) .modal-backdrop.fade.show::b
     transition-timing-function: var(--motion-standard);
   }
 
+  // Task theme transitions above must not override Vue's FLIP transform.
+  // In particular, a completed phone task should slide to its new position
+  // at a constant speed instead of snapping underneath the user's thumb.
+  .phone-task-list > .phone-task.week-row-move {
+    transition: transform 220ms linear;
+  }
+  .phone-task-list > .phone-task.week-row-enter-active {
+    transition: translate 220ms linear, opacity 200ms linear;
+  }
+  .phone-task-list > .phone-task.week-row-leave-active {
+    transition: translate 180ms linear, opacity 180ms linear;
+  }
+
   // The portrait capsule uses max-width (not width) within a flex row.
   // Keep the morph intact when the shared theme transitions are applied.
   .phone-navigation {

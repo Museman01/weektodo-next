@@ -134,7 +134,7 @@
         </div>
         <task-batch-selection v-else ref="batchSelection" mobile :id="activeId" :tasks="tasksFor(activeId)" :enabled="!quickActionPending && (view === 'week' || view === 'today')"
           v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
-          <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
+          <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
             <li v-for="row in sortingTasks ? sortableRows : openRows" :key="row.key" class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
               <template v-if="sortingTasks">
                 <span class="phone-sort-task-name">{{ row.task.text }}</span>
@@ -187,7 +187,7 @@
           </TransitionGroup>
           <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen">
             <summary @click.prevent="toggleCompleted()">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
-            <TransitionGroup v-if="completedOpen" tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow">
+            <TransitionGroup v-if="completedOpen" tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
               <li v-for="row in doneRows" :key="row.key" class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                   :checked="selected.includes(row.task)" :disabled="pending"
@@ -1018,6 +1018,16 @@ export default {
           });
         }
       }
+    },
+    guardTaskMotionClick(event) {
+      // A second pointer tap at the old checkbox coordinate may otherwise
+      // complete the next task while cards are sliding into their new slots.
+      // Only guard actual moving/striking rows, not keyboard activations,
+      // reduced-motion users, scrolling, or any toolbar/Undo controls.
+      if (!event.detail || !this.taskListMotion || !event.target?.closest(".phone-task")) return;
+      if (!event.currentTarget?.querySelector(".week-row-move, .week-row-leave-active, .task-title-ink--sweeping")) return;
+      event.preventDefault();
+      event.stopPropagation();
     },
     retireTaskRow(row) {
       // An animated outgoing row must not expose stale checkbox indexes or

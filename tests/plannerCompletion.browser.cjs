@@ -21,6 +21,54 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await form.waitFor({state:"hidden"});
         await mobile.getByText(title,{exact:true}).waitFor();
       }
+      if(reducedMotion==="no-preference"){
+        const rows=mobile.locator(".phone-tasks > .phone-task-list .phone-task");
+        const first=rows.first(),second=rows.nth(1);
+        const firstName=await first.locator(".task-title-ink").innerText();
+        const nextName=await second.locator(".task-title-ink").innerText();
+        const tap=await first.locator(".phone-check input").boundingBox();
+        const x=tap.x+tap.width/2,y=tap.y+tap.height/2;
+        await page.evaluate(name=>{
+          const row=[...document.querySelectorAll(".phone-task")].find(r=>r.querySelector(".task-title-ink")?.textContent===name);
+          window.__completionMotion={start:row.getBoundingClientRect().top,frames:[],active:true};
+          const track=window.__completionMotion;
+          const frame=()=>{
+            if(!track.active)return;
+            const style=getComputedStyle(row);
+            track.frames.push({y:row.getBoundingClientRect().top,moving:row.classList.contains("week-row-move"),property:style.transitionProperty,timing:style.transitionTimingFunction});
+            requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        },nextName);
+        await page.touchscreen.tap(x,y);
+        await page.waitForFunction(()=>document.querySelector(".phone-task.week-row-move"));
+        // A genuine second tap at the original checkbox location must not
+        // silently check whichever different row is passing beneath it.
+        await page.touchscreen.tap(x,y);
+        await page.waitForFunction(()=>!document.querySelector(".phone-task.week-row-move,.phone-task.week-row-leave-active,.task-title-ink--sweeping"));
+        const trace=await page.evaluate(()=>{
+          const t=window.__completionMotion;t.active=false;return {start:t.start,frames:t.frames};
+        });
+        const final=await mobile.locator(".phone-task").filter({hasText:nextName}).evaluate(el=>el.getBoundingClientRect().top);
+        const moving=trace.frames.filter(f=>f.moving&&f.property.split(",").map(x=>x.trim()).includes("transform")&&f.timing.includes("linear"));
+        const intermediate=new Set(moving.filter(f=>f.y>final+1&&f.y<trace.start-1).map(f=>Math.round(f.y)));
+        console.log("Mobile completion linear motion",JSON.stringify({start:trace.start,final,movingFrames:moving.length,intermediateFrames:intermediate.size}));
+        assert.ok(final<trace.start-20&&intermediate.size>=3,"expected real intermediate linear movement, not a snap");
+        assert.equal(await rows.count(),2);
+        assert.ok(!(await mobile.locator(".phone-task").filter({hasText:nextName}).locator(".phone-check input").isChecked()));
+        const completed=mobile.locator(".phone-completed");
+        await completed.locator("summary").click();
+        const checked=completed.locator(".phone-task").filter({hasText:firstName}).locator(".phone-check input");
+        await checked.waitFor({state:"visible"});assert.ok(await checked.isChecked());
+        const undo=page.locator(".task-undo-notice .task-undo-apply");
+        await undo.click();
+        await mobile.locator(".phone-tasks > .phone-task-list").getByText(firstName,{exact:true}).waitFor();
+        await page.waitForFunction(()=>!document.querySelector(".phone-task.week-row-move,.phone-task.week-row-leave-active"));
+        assert.equal(await rows.count(),3);
+        const close=page.locator(".task-undo-notice .task-undo-close");
+        if(await close.isVisible())await close.click();
+        console.log("Repeated real tap during completion motion does not complete the adjacent task; explicit Undo restores it.");
+      }
       if(reducedMotion==="reduce"){
         const notice=page.locator(".task-undo-notice:visible"),toggle=mobile.locator(".phone-dock-toggle");
         const undo=notice.locator(".task-undo-apply"),close=notice.locator(".task-undo-close");
