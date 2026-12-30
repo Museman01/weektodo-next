@@ -33,6 +33,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       },{capture:true,passive:true});
     });
     async function swipe(dx,dy,{multi=false,cancel=false,preview=null}={}){
+      // Playwright's synthetic calendar clock advances JS timers but not
+      // compositor CSS animations. Let a newly arrived week reach its
+      // resting position before checking the bounded translation: during
+      // the arrival transform the available edge margin can legitimately be zero.
+      if(preview?.motion) await grid.evaluate(async el=>{
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        getComputedStyle(el).transform;
+        await Promise.allSettled(el.getAnimations().map(animation=>animation.finished));
+      });
       const box=await grid.boundingBox(), x=box.x+box.width/2,y=box.y+box.height/2;
       const step=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
       await step("touchStart",[{x,y,id:1}]);
@@ -50,7 +59,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         assert.equal(trace.selected,preview.selected,"a drag cannot select a day before release");
         assert.ok(trace.left>=-1&&trace.right<=trace.width+1,JSON.stringify(trace));
         assert.notEqual(trace.previous,trace.next,"directional button tint must be visible");
-        assert.ok(preview.motion ? Math.abs(trace.offset)>1&&Math.abs(trace.offset)<=12&&Math.sign(trace.offset)===(preview.direction==="next"?-1:1) : trace.offset===0,JSON.stringify(trace));
+        assert.ok(preview.motion ? Math.abs(trace.offset)>1&&Math.abs(trace.offset)<=12&&Math.sign(trace.offset)===(preview.direction==="next"?-1:1) : trace.offset===0,JSON.stringify({trace,box,preview}));
       }
       if(multi)await step("touchStart",[{x:x+dx/2,y:y+dy/2,id:1},{x:x+35,y:y+100,id:2}]);
       await step("touchMove",multi?[{x:x+dx,y:y+dy,id:1},{x:x+35,y:y+100,id:2}]:[{x:x+dx,y:y+dy,id:1}]);
