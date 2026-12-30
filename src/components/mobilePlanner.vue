@@ -190,9 +190,13 @@
               </template>
             </li>
           </component>
-          <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen">
-            <summary @click.prevent="toggleCompleted()">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
-            <component :is="rowListComponent" v-if="completedOpen" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
+          <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen || completedLeaving">
+            <summary ref="completedSummary" :aria-expanded="completedOpen" @click.prevent="toggleCompleted()">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
+            <Transition name="phone-completed-panel" :css="completedManualMotion && taskListMotion"
+              @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow"
+              @after-enter="finishCompletedEnter" @after-leave="finishCompletedLeave">
+            <div v-if="completedOpen" class="phone-completed-panel"><div class="phone-completed-clip">
+            <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
               <li v-for="row in doneRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                   :checked="isSelected(row.task)" :disabled="pending"
@@ -232,6 +236,8 @@
               <i v-else class="bi-chevron-right phone-task-chevron" aria-hidden="true"></i>
               </li>
             </component>
+            </div></div>
+            </Transition>
           </details>
         </task-batch-selection>
       </section>
@@ -350,7 +356,7 @@ export default {
       sortingTasks: false, sortPending: false, sortError: false,
       quickActionTask: null, quickActionOrigin: null, quickActionPending: false, quickActionError: false,
       taskTouch: null, swipeClick: null,
-      taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null,
+      taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedLeaving: false, completedManualMotion: false, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null, listReturnContext: null,
       weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
     };
@@ -446,8 +452,12 @@ export default {
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
     canSortTasks(value) { if (!value) this.sortingTasks = false; },
-    activeId() { this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
-    doneRows() { this.$nextTick(this.restoreCompletionFocus); },
+    activeId() { this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
+    doneRows(rows) {
+      if (!rows.length) this.completedLeaving = this.completedManualMotion = false;
+      this.$nextTick(this.restoreCompletionFocus);
+    },
+    sortingTasks(sorting) { if (sorting) this.completedLeaving = this.completedManualMotion = false; },
     taskRows(rows) {
       if (!this.quickActionPending && this.quickActionTask && !rows.some(row => row.task === this.quickActionTask)) this.closeQuickActions();
     },
@@ -494,6 +504,12 @@ export default {
       if (!this.activeId) return;
       const next = !this.completedOpen;
       this.closeQuickActions();
+      // Keep native details open until the explicit close animation finishes.
+      // The collapsing content is inert immediately and is unmounted afterward.
+      this.completedManualMotion = this.taskListMotion;
+      this.completedLeaving = !next && this.taskListMotion;
+      if (!next && this.$refs.completedSummary?.parentElement?.querySelector(".phone-completed-panel")?.contains(document.activeElement))
+        this.$refs.completedSummary.focus({ preventScroll: true });
       // Remember only deliberate toggles, not automatic reveal for all-done,
       // search results or reopening a task. Bound this tab-local cache.
       this.completedPreferences.delete(this.activeId);
@@ -502,6 +518,12 @@ export default {
         this.completedPreferences.delete(this.completedPreferences.keys().next().value);
       }
       this.completedExpanded = null;
+    },
+    finishCompletedEnter() {
+      if (this.completedOpen) this.completedLeaving = this.completedManualMotion = false;
+    },
+    finishCompletedLeave() {
+      if (!this.completedOpen) this.completedLeaving = this.completedManualMotion = false;
     },
     async loadWeekOverview() {
       if (!this.ready || this.view !== "week") return;
@@ -791,6 +813,7 @@ export default {
       if (motion === this.taskListMotion) return;
       this.clearWeekSwipePreview(false);
       this.clearTaskSwipePreview(false);
+      this.completedLeaving = this.completedManualMotion = false;
       const focus = document.activeElement;
       const row = focus?.closest?.(".phone-task[data-phone-row-index]");
       const task = row && this.$el.contains(row) ? this.tasksFor(this.activeId)[Number(row.dataset.phoneRowIndex)] : null;

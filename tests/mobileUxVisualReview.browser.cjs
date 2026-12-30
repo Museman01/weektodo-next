@@ -179,7 +179,7 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     const reveal=await boxTrace(),hide=await boxTrace();
     console.log("UX_COMPLETED_REVEAL "+JSON.stringify({width,...reveal}));
     console.log("UX_COMPLETED_HIDE "+JSON.stringify({width,...hide}));
-    assert.ok(reveal.end-reveal.start>=90&&hide.start-hide.end>=90,"completed section must actually show and hide");
+    assert.ok(reveal.end-reveal.start>=90&&hide.start-hide.end>=90&&reveal.middle>=3&&hide.middle>=3,"completed section must show intermediate heights in both directions");
     assert.deepEqual(errors,[]);
    }finally{await ctx.close()}
   }
