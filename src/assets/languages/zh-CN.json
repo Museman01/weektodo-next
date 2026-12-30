@@ -48,6 +48,7 @@
     "reopened": "已恢复为未完成",
     "deleted": "已删除任务",
     "moved": "已移动任务",
+    "subtasksReordered": "已调整子任务顺序",
     "reordered": "已调整任务顺序",
     "restored": "已撤销",
     "failed": "任务或清单已变化，无法撤销"

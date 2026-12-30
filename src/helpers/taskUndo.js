@@ -51,3 +51,51 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
     },
   };
 }
+
+// A subtask reorder is reversed only against the exact parent snapshot that
+// was saved. Do not replace its child list after an intervening edit, and
+// keep unrelated rows from other tabs through the same row transaction.
+export function offerSubtaskOrderUndo(vm, id, parent, fromIndex, toIndex) {
+  const original = vm.$store.getters.todoLists[id];
+  const index = original?.indexOf(parent) ?? -1;
+  const position = taskPosition(original, index);
+  if (!position || fromIndex === toIndex || !Array.isArray(parent.subTaskList)) return;
+  const signature = JSON.stringify(position.before);
+  const listSignature = JSON.stringify(original);
+  taskUndo.value = {
+    label: "undo.subtasksReordered",
+    reveal: null,
+    restore: async () => {
+      if (taskUndoInProgress.value || vm.actionPending || vm.movingTask) return false;
+      taskUndoInProgress.value = true;
+      try {
+        if (!listExists(vm, id)) return false;
+        if (!vm.$store.getters.todoLists[id]) await vm.$store.dispatch("loadTodoLists", id);
+        const lists = vm.$store.getters.todoLists;
+        const current = lists[id];
+        if (!Array.isArray(current)) return false;
+        let index = current.indexOf(parent);
+        // A cloned parent is safe by position only if the complete saved
+        // list is unchanged. Otherwise fail closed rather than guessing.
+        if (index < 0 && JSON.stringify(current) === listSignature) index = position.index;
+        const before = taskPosition(current, index);
+        if (!before || JSON.stringify(before.before) !== signature) return false;
+        let restored;
+        try {
+          restored = await toDoListRepository.applyRowAction(id, before, "reorder-subtasks", {
+            sourceSignature: JSON.stringify(current), fromIndex: toIndex, toIndex: fromIndex,
+          });
+        } catch { return false; }
+        const live = lists[id], merged = reuseUnchangedTaskRows(live, restored.list);
+        if (live?.includes(before.task) && JSON.stringify(before.task) === signature) {
+          const children = before.task.subTaskList;
+          children.splice(fromIndex, 0, children.splice(toIndex, 1)[0]);
+          merged[restored.index] = before.task;
+        }
+        vm.$store.commit("loadTodoLists", { todoListId: id, todoList: merged });
+        notifications.refreshDayNotifications(vm, id);
+        return true;
+      } finally { taskUndoInProgress.value = false; }
+    },
+  };
+}
