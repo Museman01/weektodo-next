@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { indexedDB } from "fake-indexeddb";
-import { taskPosition, recordTaskChange, taskUndoProof, reuseUnchangedTaskRows } from "../src/helpers/taskUndoPlan.mjs";
+import { taskPosition, recordTaskChange, taskUndoProof, reuseUnchangedTaskRows, reuseChildCompletionRow } from "../src/helpers/taskUndoPlan.mjs";
 import { undoTaskTransaction } from "../src/repositories/taskUndoTransaction.mjs";
 
 let seq=0;
@@ -118,5 +118,43 @@ test("undo automatic parent completion restores the triggering child and origina
   assert.deepEqual(await read(db,id),plan.changes[id]);
   row.subTaskList[0].text="Later child edit";
   assert.equal(taskUndoProof(event,current),null);
+ }finally{db.close();}
+});
+
+test("standalone child undo preserves parent position and notes, restores exact child identity and rejects changed child",async()=>{
+ const db=await open();try{
+  const other=task("Other"),row=task("Parent"),newRow=task("New"),id=row.listId;
+  const first={text:"Same",checked:false},second={text:"Same",checked:false},third={text:"Last",checked:false};
+  row.subTaskList=[first,second,third];
+  const pos=taskPosition([other,row],1);
+  first.checked=true;row.subTaskList.push(row.subTaskList.shift());
+  const childCompletion={index:0,checked:true,moveToBottom:true};
+  const event=recordTaskChange("subtask-checked",pos,id,id,row,{childCompletion});
+  row.desc="Later note";
+  const ui={[id]:[newRow,row,other]},proof=taskUndoProof(event,ui);
+  await write(db,ui);
+  const result=await undoTaskTransaction(db,event,proof);
+  assert.equal(result.index,1,"parent remains at its current position");
+  const restored=result.changes[id][1];
+  assert.equal(restored.desc,"Later note");assert.equal(restored.checked,false);
+  assert.deepEqual(restored.subTaskList,pos.before.subTaskList);
+  assert.equal(reuseChildCompletionRow(event,row,restored,proof),row);
+  assert.equal(row.subTaskList[0],first);assert.equal(row.subTaskList[1],second);assert.equal(row.subTaskList[2],third);
+  assert.equal(first.checked,false);
+  // A second undo or later child edit is not allowed to overwrite newer data.
+  assert.equal(taskUndoProof(event,ui),null);
+ }finally{db.close();}
+});
+test("standalone reopened child undo restores checked state without moving or changing its parent",async()=>{
+ const db=await open();try{
+  const row=task("Parent"),id=row.listId;
+  const first={text:"First",checked:true},second={text:"Second",checked:false};
+  row.subTaskList=[first,second];
+  const before=taskPosition([row],0);first.checked=false;
+  const event=recordTaskChange("subtask-checked",before,id,id,row,{childCompletion:{index:0,checked:false,moveToBottom:true}});
+  const ui={[id]:[row]},proof=taskUndoProof(event,ui);
+  await write(db,ui);const result=await undoTaskTransaction(db,event,proof);
+  assert.equal(reuseChildCompletionRow(event,row,result.changes[id][0],proof),row);
+  assert.equal(row.subTaskList[0],first);assert.equal(first.checked,true);assert.equal(second.checked,false);
  }finally{db.close();}
 });
