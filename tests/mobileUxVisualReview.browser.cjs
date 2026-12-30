@@ -163,6 +163,23 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     }
     await previewWeek(-36,"week-next-drag");
     await previewWeek(36,"week-previous-drag");
+    await tabs.nth(0).tap();
+    await mobile.locator(".phone-task").filter({hasText:"阅读文献"}).locator(".phone-check input").check();
+    await page.waitForFunction(()=>document.querySelector(".phone-completed summary")?.textContent.includes("1"));
+    await page.waitForTimeout(340);
+    await mobile.locator(".phone-task").filter({hasText:"整理实验记录"}).locator(".phone-check input").check();
+    const completed=mobile.locator(".phone-completed");
+    await page.waitForFunction(()=>document.querySelector(".phone-completed summary")?.textContent.includes("2"));
+    await page.waitForTimeout(340);
+    const boxTrace=async()=>completed.evaluate(async el=>{
+      const start=performance.now(),frames=[{ms:0,height:el.getBoundingClientRect().height}];el.querySelector("summary").click();
+      do{await new Promise(r=>requestAnimationFrame(r));frames.push({ms:performance.now()-start,height:el.getBoundingClientRect().height})}while(performance.now()-start<450);
+      const lo=Math.min(...frames.map(f=>f.height)),hi=Math.max(...frames.map(f=>f.height));return {start:frames[0].height,end:frames.at(-1).height,middle:frames.filter(f=>f.height>lo+1&&f.height<hi-1).length,frames};
+    });
+    const reveal=await boxTrace(),hide=await boxTrace();
+    console.log("UX_COMPLETED_REVEAL "+JSON.stringify({width,...reveal}));
+    console.log("UX_COMPLETED_HIDE "+JSON.stringify({width,...hide}));
+    assert.ok(reveal.end-reveal.start>=90&&hide.start-hide.end>=90,"completed section must actually show and hide");
     assert.deepEqual(errors,[]);
    }finally{await ctx.close()}
   }
