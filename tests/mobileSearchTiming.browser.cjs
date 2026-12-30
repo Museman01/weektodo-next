@@ -4,12 +4,12 @@ const median=values=>{const s=[...values].sort((a,b)=>a-b);return s[Math.floor(s
 (async()=>{
  const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});
  try{
-  const all={before:[],after:[]};
-  for(const kind of ["before","after","after","before","before","after"]){
+  const all={before:[],previous:[],after:[]};
+  for(const kind of ["before","previous","after","after","before","previous","previous","after","before"]){
    const context=await browser.newContext({viewport:{width:390,height:840},isMobile:true,hasTouch:true,locale:"en-US",timezoneId:"Asia/Shanghai",serviceWorkers:"block",reducedMotion:"reduce"});
    const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
    try{
-    await page.goto("http://127.0.0.1:"+(kind==="before"?8765:8766)+"/");
+    await page.goto("http://127.0.0.1:"+(kind==="before"?8765:kind==="previous"?8767:8766)+"/");
     const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
     for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
     await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
@@ -50,6 +50,6 @@ const median=values=>{const s=[...values].sort((a,b)=>a-b);return s[Math.floor(s
     const result={kind,...sample};console.log("SEARCH_TIMING_SAMPLE "+JSON.stringify(result));all[kind].push(result);
    }finally{await context.close();}
   }
-  for(const kind of ["before","after"]){const s=all[kind],summary={kind,samples:s.length};for(const key of ["ready","maxTimerGap","longTasks","maxLongTask"])summary[key]=median(s.map(x=>x[key]));console.log("SEARCH_TIMING_SUMMARY "+JSON.stringify(summary));}
+  for(const kind of ["before","previous","after"]){const s=all[kind],summary={kind,samples:s.length};for(const key of ["ready","maxTimerGap","longTasks","maxLongTask"])summary[key]=median(s.map(x=>x[key]));console.log("SEARCH_TIMING_SUMMARY "+JSON.stringify(summary));}
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
