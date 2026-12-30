@@ -52,6 +52,7 @@
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger,
   .workspace-today-button, .batch-button, .inline-task-details, .todo-item-menu,
   .phone-icon, .phone-row-action, .phone-new-list, .phone-reorder-lists, .phone-list-filter-field, .custom-todo-input, .phone-week-today, .list-order-control, .list-clipboard-select,
+  .phone-planner .sync-indicator, .desktop-corner-actions .sync-indicator,
   .date-field-close, .sync-confirm-cancel, .quick-add-close, .quick-add-continue, .search-close, .search-clear, .search-scope, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
   .task-undo-notice :is(.task-undo-close,.task-undo-reveal), .task-time-line button, .task-time-presets button,
@@ -59,6 +60,7 @@
     @include liquid-control;
     &:hover:not(:disabled), &:focus-visible:not(:disabled) { @include liquid-selected; }
   }
+  .phone-header-list-detail .sync-indicator { border-radius: 999px; }
   .desktop-planner > .side-bar > :is(.rail-today, .rail-new-list),
   .desktop-planner > .side-bar > .planner-date--side .planner-date-trigger[aria-expanded="true"],
   .planner-select-trigger[aria-expanded="true"], .planner-date-trigger[aria-expanded="true"],
