@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");const {chromium}=require("/tmp/mobile
 try{
  for(const [width,height] of [[390,800],[667,375]]){
  const ctx=await browser.newContext({viewport:{width,height},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"no-preference"});
- const page=await ctx.newPage();await page.goto("http://127.0.0.1:8765/");
+ const page=await ctx.newPage();page.on("console",msg=>{if(msg.text().startsWith("UX_"))console.log(msg.text())});await page.goto("http://127.0.0.1:8765/");
  const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
  const mobile=page.locator(".phone-planner"),quick=page.locator(".quick-add"),modal=page.locator("#toDoModal");
  await mobile.locator(".phone-add").tap();await quick.locator("#quick-add-title").fill("Long task controls");await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});

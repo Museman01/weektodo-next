@@ -460,6 +460,7 @@ export default {
       this.calendarRevealPending = false;
       // A person explicitly scrolling as a tool closes takes precedence
       // over the saved reading position.
+      if(this.extraToolRestorePending) console.log("UX_CANCEL_EXTRA");
       this.extraToolRestorePending = null;
     },
     onTaskCalendarOpen(open) {
@@ -831,6 +832,7 @@ export default {
           const area = body.getBoundingClientRect();
           const anchor = [...body.querySelectorAll(".task-edit-row,.task-schedule-summary,.sub-task,.task-add-subtask,.task-note-summary")]
             .find(el => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > area.top && r.top < area.bottom; });
+          console.log("UX_CAPTURE_EXTRA",body.scrollTop,anchor?.textContent?.trim().slice(0,24));
           this.extraToolReturn = { task: this.todo, body, position: body.scrollTop, anchor,
             offset: anchor?.getBoundingClientRect().top - area.top };
         }
@@ -851,6 +853,7 @@ export default {
     closeExtraTool() {
       if (this.extraTool) {
         this.$refs.taskMenu?.focus({ preventScroll: true });
+        console.log("UX_CLOSE_EXTRA",this.extraToolReturn?.position,this.extraToolReturn?.offset);
         this.extraToolRestorePending = this.extraToolReturn;
         this.extraToolReturn = null;
       }
@@ -858,6 +861,7 @@ export default {
     },
     restoreExtraToolPosition() {
       const request = this.extraToolRestorePending;
+      console.log("UX_RETURN_EXTRA",this.extraTool,request?.position,request?.body?.scrollTop,request?.task===this.todo);
       if (this.extraTool || !request) return;
       this.extraToolRestorePending = null;
       const { task, body, position, anchor, offset } = request;
@@ -868,6 +872,7 @@ export default {
       const target = anchor?.isConnected && body.contains(anchor) && Number.isFinite(offset)
         ? body.scrollTop + anchor.getBoundingClientRect().top - body.getBoundingClientRect().top - offset
         : position;
+      console.log("UX_TARGET_EXTRA",body.scrollTop,target,anchor?.isConnected,body.scrollHeight,body.clientHeight);
       if (Math.abs(body.scrollTop - target) > 1)
         body.scrollTo({ top: Math.max(0, target), behavior: allowsMotion() ? "smooth" : "instant" });
     },
