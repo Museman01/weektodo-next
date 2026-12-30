@@ -24,7 +24,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       const list=await new Promise((resolve,reject)=>{const r=db.transaction("todo_lists","readonly").objectStore("todo_lists").get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
       const parent=list?.find(row=>row.text==="Parent grocery plan");
       return !!parent && (expected.note === undefined || parent.desc === expected.note) &&
-        (expected.child === undefined || parent.subTaskList.some(task=>task.text===expected.child));
+        (expected.child === undefined || parent.subTaskList.some(task=>task.text===expected.child)) &&
+        (expected.checked === undefined || parent.checked === expected.checked) &&
+        (expected.completed === undefined || parent.subTaskList.filter(task=>task.checked).length===expected.completed) &&
+        (expected.order === undefined || JSON.stringify(parent.subTaskList.map(task=>task.text))===JSON.stringify(expected.order));
     } finally {db.close();}
   },expected);
   for(const item of ["Buy fresh pears","Pick up basil"]) {
@@ -172,6 +175,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await row.click();await search.waitFor({state:"hidden"});
   await modal.locator(".task-title-display").getByText("Parent grocery plan",{exact:true}).waitFor();
   assert.equal(await modal.locator(".task-subtask-row").filter({hasText:"Buy fresh pears"}).locator("input[type=checkbox]").isChecked(),true);
+  const completeChild=async text=>modal.locator(".task-subtask-row").filter({hasText:text}).locator(".task-subtask-hit").tap();
+  await completeChild("Pick up basil");await waitStoredParent({completed:2,checked:false});
+  const preLast=await modal.locator(".sub-task .task-subtask-label > span").allTextContents();
+  await completeChild("Prepare shopping list");await waitStoredParent({completed:3,checked:true});
+  assert.ok(await modal.locator("#todo-header").isChecked());
+  await undo.getByText("Task completed",{exact:true}).waitFor();
+  await notes.tap();await modal.locator("#task-note-field").fill("Note edited after completion");
+  await modal.locator(".task-note-actions").getByRole("button",{name:"Done",exact:true}).tap();
+  await waitStoredParent({note:"Note edited after completion"});
+  await undo.locator(".task-undo-apply").tap();await undo.getByText("Undone",{exact:true}).waitFor();
+  await waitStoredParent({note:"Note edited after completion",completed:2,checked:false,order:preLast});
+  assert.equal(await modal.locator("#todo-header").isChecked(),false);
+  assert.equal(await modal.locator(".task-subtask-row").filter({hasText:"Prepare shopping list"}).locator("input").isChecked(),false);
+  assert.deepEqual(await modal.locator(".sub-task .task-subtask-label > span").allTextContents(),preLast);
+  console.log("Undo automatic parent completion restores triggering child, exact order and later unrelated note.");
+  await undo.locator(".task-undo-close").tap();
   await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
   await page.reload();await mobile.locator(".phone-add").waitFor();
   await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
