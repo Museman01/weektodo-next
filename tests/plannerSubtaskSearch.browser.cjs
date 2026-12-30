@@ -243,13 +243,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await modal.locator(".task-subtask-row").filter({hasText:"Long reading step "+i}).last().waitFor();
   }
   await modal.locator("#new-sub-task").press("Escape");
+  // Capture a reading position only after the add form has actually left
+  // the layout. A retiring 50px field otherwise inflates the scroll range
+  // before the toolbar tap, which legitimately captures the settled view.
+  await modal.locator("#new-sub-task").waitFor({state:"detached"});
   const detailBody=modal.locator(".modal-body"),toolMenu=modal.locator(".task-menu-trigger"),advanced=modal.locator(".task-extra-panel");
   for(const [width,height,motion] of [[320,800,"no-preference"],[667,375,"reduce"]]){
     await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:motion});
     await page.waitForFunction(value=>matchMedia("(prefers-reduced-motion: "+value+")").matches,motion);
     for(const name of ["Color","Recurring tasks"]){
-      await detailBody.evaluate(el=>el.scrollTop=el.scrollHeight);
-      const before=await detailBody.evaluate(el=>({scroll:el.scrollTop,offset:el.querySelector(".sub-task:last-child").getBoundingClientRect().top-el.getBoundingClientRect().top,page:scrollY}));
+      const before=await detailBody.evaluate(async el=>{
+        el.scrollTop=el.scrollHeight;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        return {scroll:el.scrollTop,offset:el.querySelector(".sub-task:last-child").getBoundingClientRect().top-el.getBoundingClientRect().top,page:scrollY};
+      });
       assert.ok(before.scroll>150);
       await toolMenu.tap();await modal.getByRole("menuitem",{name,exact:true}).tap();
       await advanced.waitFor({state:"visible"});
@@ -260,10 +267,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       });
       assert.equal(await page.evaluate(()=>scrollY),before.page);
       await advanced.locator(".task-extra-heading button").tap();await advanced.waitFor({state:"hidden"});
-      await page.waitForFunction(expected=>{
-        const body=document.querySelector("#toDoModal .modal-body"),row=body.querySelector(".sub-task:last-child");
-        return Math.abs(row.getBoundingClientRect().top-body.getBoundingClientRect().top-expected)<=2;
-      },before.offset);
+      try {
+        await page.waitForFunction(expected=>{
+          const body=document.querySelector("#toDoModal .modal-body"),row=body.querySelector(".sub-task:last-child");
+          return Math.abs(row.getBoundingClientRect().top-body.getBoundingClientRect().top-expected)<=2;
+        },before.offset,{timeout:8000});
+      } catch (error) {
+        console.error("Advanced editor restoration trace",JSON.stringify({width,height,name,before,
+          after:await detailBody.evaluate(el=>({scroll:el.scrollTop,height:el.clientHeight,scrollHeight:el.scrollHeight,offset:el.querySelector(".sub-task:last-child").getBoundingClientRect().top-el.getBoundingClientRect().top,page:scrollY}))}));
+        throw error;
+      }
       assert.equal(await page.evaluate(()=>scrollY),before.page);
       assert.ok(await toolMenu.evaluate(el=>document.activeElement===el));
     }
