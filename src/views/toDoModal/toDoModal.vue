@@ -1786,9 +1786,9 @@ export default {
   #toDoModal .task-schedule-content { padding: 4px 0 8px; }
   #toDoModal .todo-list-selector :deep(.planner-select-trigger), #toDoModal .todo-list-selector :deep(.planner-date-trigger) { border-radius: 10px; min-height: 44px; }
   #toDoModal .todo-list-selector :deep(.planner-date-trigger) { white-space: nowrap; padding-inline: 7px; }
-  // In the narrow editor, the calendar is an in-flow disclosure: the
-  // body owns scrolling, and the last week/footer never cover other controls.
-  // This also works when a keyboard changes only visualViewport height.
+  /* In the narrow editor, the calendar is an in-flow disclosure: the
+     body owns scrolling, and the last week/footer never cover other controls.
+     This also works when a keyboard changes only visualViewport height. */
   #app-container #toDoModal.narrow-task :deep(#task-date-popup) {
     position: relative; inset: auto; margin-block: 5px;
     width: 100%; max-width: 100%; max-block-size: none;
