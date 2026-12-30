@@ -17,3 +17,14 @@ export function taskEditorMoveDraft(task, draft) {
   if (newText) result.subTaskList.push({ text: newText, checked: false, editing: false });
   return result;
 }
+
+// Link markup depends on the displayed text, not the completion state or
+// another editor's draft. A computed caller can reuse this map until the
+// displayed subtask texts change. Keep duplicate labels on the same markup.
+export function subtaskMarkupMap(subtasks, render) {
+  const markup = new Map();
+  for (const task of subtasks || []) {
+    if (!markup.has(task.text)) markup.set(task.text, render(task.text));
+  }
+  return markup;
+}

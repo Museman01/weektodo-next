@@ -75,11 +75,32 @@ async function imeKeys(field,enter="Enter"){
     await noteSummary.click();await focused(note);
    }else await focused(note);
    assert.equal(await note.inputValue(),"");
+   if(mobile){
+    // With the phone editor expanded, typing a long Markdown note must not
+    // keep creating an invisible parsed summary for every keystroke.
+    await page.evaluate(()=>{
+      const create=Document.prototype.createElement;
+      window.noteExcerptTemplates=0;
+      Document.prototype.createElement=function(tag,...args){
+        if(String(tag).toLowerCase()==="template")window.noteExcerptTemplates++;
+        return create.call(this,tag,...args);
+      };
+    });
+    const sample="**Checklist**\n"+"- [Link](https://example.com) for a longer note\n".repeat(60);
+    await note.fill(sample);await note.press("End");
+    for(const key of "draft typing")await note.press(key===" "?"Space":key);
+    assert.ok((await note.inputValue()).endsWith("draft typing"));
+    const parses=await page.evaluate(()=>window.noteExcerptTemplates);
+    assert.equal(parses,0,"expanded notes should not parse compact excerpt during typing");
+    assert.equal(await modal.locator(".task-note-excerpt").count(),0);
+    console.log("MOBILE_NOTE_EXCERPT_TEMPLATES "+parses);
+   }
    await note.fill("**First line**");await note.press("End");await note.press("Enter");await note.press("End");await page.keyboard.insertText("b");
    assert.equal(await note.inputValue(),"**First line**\nb");
    await note.press("Control+Enter");
    if(mobile){
     await focused(noteSummary);await note.waitFor({state:"hidden"});
+    assert.match(await modal.locator(".task-note-excerpt").innerText(),/First line b/);
     await noteSummary.click();await focused(note);
    }else await focused(note);
    await note.fill("Discarded after commit");await note.press("Escape");
@@ -191,6 +212,18 @@ async function imeKeys(field,enter="Enter"){
    await focused(childEditor);await childEditor.fill("Uncommitted IME child");
    await imeKeys(childEditor);await childEditor.press("Escape");
    await clipboardChild.getByText("Clipboard subtask",{exact:true}).waitFor();
+   // Cached subtask markup must update immediately after a text edit and
+   // retain the same safe link behavior on phone and desktop.
+   await editChild.focus();await editChild.press("Enter");await focused(childEditor);
+   await childEditor.fill("https://example.com/path");await childEditor.press("Enter");
+   const linkedChild=modal.locator(".sub-task").filter({hasText:"https://example.com/path"});
+   const linked=linkedChild.locator('a[href="https://example.com/path"]');await linked.waitFor();
+   assert.equal(await linked.getAttribute("target"),"_blank");
+   const linkedEdit=linkedChild.getByRole("button",{name:"Edit subtask",exact:true});
+   await linkedEdit.focus();await linkedEdit.press("Enter");await focused(childEditor);
+   await childEditor.fill("Clipboard subtask");await childEditor.press("Enter");
+   await clipboardChild.getByText("Clipboard subtask",{exact:true}).waitFor();
+   assert.equal(await clipboardChild.locator("a").count(),0);
    if(mobile)await addButton.tap();
    await modal.locator("#new-sub-task").fill("Pending clipboard child");
    if(mobile) await modal.locator(".task-note-summary").click();
