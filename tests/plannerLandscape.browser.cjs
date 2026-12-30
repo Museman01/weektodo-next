@@ -48,6 +48,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await options.last().scrollIntoViewIfNeeded();
    await options.last().click();await search.waitFor({state:"hidden"});
    const modal=page.locator("#toDoModal");await modal.waitFor({state:"visible"});
+   await modal.locator(".task-schedule-summary button").click();
+   const trigger=modal.locator("#task-time-field"),chooser=modal.locator("#task-time-field-chooser");
+   await trigger.scrollIntoViewIfNeeded();
+   const beforeScroll=await page.evaluate(()=>scrollY);
+   await trigger.tap();await chooser.waitFor({state:"visible"});
+   await page.waitForFunction(()=>{
+    const dialog=document.querySelector("#toDoModal"),body=dialog.querySelector(".modal-body"),
+      picker=dialog.querySelector("#task-time-field-chooser"),trigger=dialog.querySelector("#task-time-field");
+    const a=body.getBoundingClientRect(),p=picker.getBoundingClientRect(),t=trigger.getBoundingClientRect();
+    return p.bottom<=a.bottom+1&&p.top>=a.top-1&&t.top>=a.top-1;
+   });
+   assert.equal(await page.evaluate(()=>scrollY),beforeScroll,"time disclosure scrolls only the editor body");
+   assert.equal(await trigger.getAttribute("aria-expanded"),"true");
+   const inputTime=chooser.locator("input");await inputTime.fill("12:30");
+   const apply=chooser.getByRole("button",{name:"Apply",exact:true});
+   await apply.click();await chooser.waitFor({state:"hidden"});assert.match(await trigger.innerText(),/12:30/);
+   console.log("Landscape time disclosure stays entirely visible without page scrolling",width,height);
    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
    await mobile.locator(".phone-add").click();await form.waitFor({state:"visible"});
    await form.locator("#quick-add-title").fill("landscape draft");
