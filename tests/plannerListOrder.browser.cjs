@@ -53,6 +53,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await mobile.locator(".phone-completed").waitFor();
   const sort=mobile.locator(".phone-sort-toggle"),sortNames=mobile.locator(".phone-sort-task-name");
   assert.equal(await sortNames.count(),0);
+  const shortHeader=await mobile.locator(".phone-section-title").evaluate(el=>{
+   const name=el.querySelector(".phone-section-name").getBoundingClientRect(),tools=el.querySelector(".phone-section-tools").getBoundingClientRect();
+   return {sameRow:Math.abs(name.top+name.height/2-tools.top-tools.height/2)<=2,head:el.getBoundingClientRect().height,tools:tools.width};
+  });
+  console.log("Short list header",JSON.stringify(shortHeader));
+  assert.ok(shortHeader.sameRow&&shortHeader.head<=50,JSON.stringify(shortHeader));
   await sort.tap();await sortNames.first().waitFor();
   assert.equal(await mobile.locator(".phone-task-detail").count(),0);
   const sorted=()=>sortNames.allTextContents();
