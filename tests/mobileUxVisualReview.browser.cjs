@@ -23,7 +23,7 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
      return {body:{top:r.top,bottom:r.bottom,height:r.height,scroll:body.scrollTop},pageScroll:scrollY,trigger:lens(".planner-date-trigger"),picker:lens("#task-date-popup"),header:lens("#task-date-popup .planner-date-header"),footer:lens("#task-date-popup .planner-date-footer"),days:lens("#task-date-popup .planner-date-grid"),focus:lens("#task-date-popup :focus")};
    });
    const before=await metrics();await trigger.tap();await calendar.waitFor({state:"visible"});await page.waitForTimeout(850);
-   console.log("UX_DATE_VIEWPORT",JSON.stringify({width,height,before,after:await metrics()}));
+   const after=await metrics();assert.ok(after.picker.visible>=after.picker.height-1&&after.header.visible>=after.header.height-1&&after.footer.visible>=after.footer.height-1,JSON.stringify({width,height,after}));assert.equal(after.pageScroll,before.pageScroll);if(width===390)assert.equal(after.body.scroll,before.body.scroll);assert.ok(after.focus?.visible>=after.focus?.height-1);console.log("UX_DATE_VIEWPORT",JSON.stringify({width,height,before,after}));
    await context.close();
   }
  } finally{await browser.close()}

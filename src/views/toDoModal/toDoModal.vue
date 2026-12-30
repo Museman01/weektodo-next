@@ -69,7 +69,7 @@
           </button>
         </div>
         <p v-if="moveError" class="small mx-3 my-2" role="alert">{{ $t("phone.saveError") }}</p>
-        <div class="modal-body" :inert="actionPending">
+        <div class="modal-body" :inert="actionPending" @touchmove.passive="cancelCalendarReveal" @wheel.passive="cancelCalendarReveal">
           <Transition name="task-disclosure" @before-leave="retireSection">
           <div v-if="narrowTask && extraTool" class="task-disclosure">
           <div>
@@ -131,7 +131,7 @@
               :options="destinationChoices" :disabled="movingTask" :leading-icon="narrowTask ? (showingCalendar ? 'bi-calendar3' : 'bi-list-task') : ''"
               @update:model-value="chooseTaskDestination" />
             <planner-calendar v-if="showingCalendar" id="task-date-popup" :key="editorRevision" v-model="pickedDate"
-              :week-starts-on="weekStartOnMonday" @open-change="queueTaskFieldVisibility" @layout-ready="queueTaskFieldVisibility" />
+              :week-starts-on="weekStartOnMonday" @open-change="onTaskCalendarOpen" @layout-ready="onTaskCalendarLayout" />
           </div>
               <time-picker :key="'task-time-' + editorRevision" id="task-time-field" :time="todo.time" :compact="narrowTask"
                 @time-selected="changeTime" />
@@ -294,6 +294,7 @@ export default {
       editingTitle: false,
       addingSubtask: false,
       scheduleOpen: false,
+      calendarRevealPending: false,
       extraTool: "",
       pickedDate: new Date(),
       pickedCList: "",
@@ -452,6 +453,36 @@ export default {
     },
     entryFocusTransfer(event) {
       return this.mobileEntryPending && event?.relatedTarget === this.$refs.taskDialog;
+    },
+    cancelCalendarReveal() { this.calendarRevealPending = false; },
+    onTaskCalendarOpen(open) {
+      this.calendarRevealPending = !!open && this.narrowTask;
+      this.queueTaskFieldVisibility();
+    },
+    onTaskCalendarLayout() {
+      if (!this.calendarRevealPending) { this.queueTaskFieldVisibility(); return; }
+      this.calendarRevealPending = false;
+      const body = this.$refs.taskDialog?.querySelector(".modal-body");
+      const picker = body?.querySelector("#task-date-popup");
+      const trigger = body?.querySelector(".planner-date-trigger[aria-expanded=true]");
+      if (!this.narrowTask || !body || !picker?.getClientRects().length || !trigger ||
+          !picker.contains(document.activeElement) || window.visualViewport?.scale > 1.01) {
+        this.queueTaskFieldVisibility();
+        return;
+      }
+      // After focusing the chosen day the calendar can still be cut off at
+      // its footer on short touch screens. Reveal the whole picker whenever
+      // it fits in the editor, rather than hiding Today/Tomorrow below it.
+      const area = body.getBoundingClientRect(), viewport = window.visualViewport;
+      const top = Math.max(area.top, viewport?.offsetTop ?? 0) + 8;
+      const bottom = Math.min(area.bottom, (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight)) - 8;
+      const panel = picker.getBoundingClientRect(), anchor = trigger.getBoundingClientRect();
+      const available = bottom - top;
+      if (panel.height > available) { this.queueTaskFieldVisibility(); return; }
+      const first = panel.bottom - anchor.top <= available ? anchor.top : panel.top;
+      const delta = first < top ? first - top : Math.max(0, panel.bottom - bottom);
+      if (Math.abs(delta) > 2) body.scrollBy({ top: delta,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     },
     queueTaskFieldVisibility() {
       if (!this.trackingTaskViewport || this.taskViewportFrame != null) return;
@@ -768,7 +799,7 @@ export default {
       this.endSubtaskDrag();
       this.$refs.taskClipboard?.dismiss();
       this.clearSubtaskEditor();
-      this.editingTitle = this.addingSubtask = this.scheduleOpen = false;
+      this.editingTitle = this.addingSubtask = this.scheduleOpen = this.calendarRevealPending = false;
       this.extraTool = "";
       this.$refs.taskDialog?.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(
         trigger => Dropdown.getInstance(trigger)?.hide()
