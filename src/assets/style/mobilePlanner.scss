@@ -58,9 +58,15 @@
   .phone-brand img { flex: none; }
   .phone-brand span { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
   .phone-toolbar { gap: 4px; flex: none; }
-  @media (max-width: 340px) {
-    .phone-planner[data-phone-view="week"] .phone-brand { font-size: .75rem; gap: 3px; padding-inline: 0; letter-spacing: 0; }
-    // At the very narrowest widths, wrapping is preferable to clipping the name.
+  // Week has one additional toolbar action, so keep its brand compact.
+  // Allow natural wrapping on very narrow screens rather than clipping it.
+  #app-container .phone-planner[data-phone-view="week"] .phone-brand {
+    font-size: .75rem; gap: 3px; padding-inline: 0; letter-spacing: 0;
+  }
+  @media (min-width: 420px) {
+    #app-container .phone-planner[data-phone-view="week"] .phone-brand {
+      font-size: .875rem; gap: 7px; padding-inline: 4px; letter-spacing: .01em;
+    }
   }
   .phone-planner .phone-icon {
     width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center;
