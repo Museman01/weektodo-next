@@ -12,8 +12,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install isolated browser test dependency
         run: npm install --prefix /tmp/weektodo-perf playwright@1.62.1 --no-audit --no-fund
-      - name: Compare fixed previews in one browser and runner
+      - name: Measure long-list completion geometry cost
         env:
           PLAYWRIGHT_MODULE: /tmp/weektodo-perf/node_modules/playwright
           CHROMIUM_PATH: /usr/bin/google-chrome
-        run: node tests/mobilePreviewPerformance.browser.cjs
+        run: node tests/mobilePreviewGeometry.browser.cjs
