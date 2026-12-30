@@ -1,4 +1,6 @@
 const assert=require("node:assert/strict");
+const {execFileSync}=require("node:child_process");
+process.env.PLAYWRIGHT_MODULE="/tmp/mobile-ux/node_modules/playwright";
 const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
 (async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});
 try{
@@ -41,9 +43,11 @@ try{
   await row.tap();await page.waitForFunction(()=>window.__entryResult);
   const result=await page.evaluate(()=>window.__entryResult);
   console.log("UX_ENTRY_FOCUS "+JSON.stringify({reducedMotion,attempt:i,...result}));
+  assert.ok(result.field&&result.focus,JSON.stringify(result));
   await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
  }
  await ctx.close();
  }
+ execFileSync(process.execPath,["tests/plannerTaskMenu.browser.cjs"],{env:process.env,stdio:"inherit"});
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

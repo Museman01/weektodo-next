@@ -1,6 +1,6 @@
 <template>
   <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
-    @focusin="queueTaskFieldVisibility" @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
+    @focusin="onTaskFocusIn" @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
     ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
@@ -289,6 +289,8 @@ export default {
       narrowTask: window.matchMedia(mobilePlannerQuery).matches,
       panelOpen: false,
       panelLeaving: false,
+      mobileEntryPending: false,
+      mobileEntryFocus: null,
       editingTitle: false,
       addingSubtask: false,
       scheduleOpen: false,
@@ -365,6 +367,7 @@ export default {
     this.panelViewport.addEventListener?.("change", this.updatePanelViewport);
     this.taskViewport.addEventListener?.("change", this.updateTaskViewport);
     this.$refs.taskDialog.addEventListener("show.bs.modal", this.openWideDetails);
+    this.$refs.taskDialog.addEventListener("shown.bs.modal", this.onTaskShown);
     document.addEventListener("keydown", this.panelEscape);
     document.addEventListener("click", this.panelOutside);
     window.addEventListener("keydown", this.onTaskMenuKey, true);
@@ -380,6 +383,7 @@ export default {
     this.taskViewport?.removeEventListener?.("change", this.updateTaskViewport);
     this.panelViewport?.removeEventListener?.("change", this.updatePanelViewport);
     this.$refs.taskDialog?.removeEventListener("show.bs.modal", this.openWideDetails);
+    this.$refs.taskDialog?.removeEventListener("shown.bs.modal", this.onTaskShown);
     document.removeEventListener("keydown", this.panelEscape);
     document.removeEventListener("click", this.panelOutside);
     window.removeEventListener("keydown", this.onTaskMenuKey, true);
@@ -423,6 +427,31 @@ export default {
       dialog.style.setProperty("--task-viewport-height", usable.height + "px");
       dialog.style.setProperty("--task-viewport-top", (window.innerHeight - usable.height - usable.bottom) + "px");
       this.queueTaskFieldVisibility();
+    },
+    onTaskFocusIn(event) {
+      const dialog = this.$refs.taskDialog;
+      if (this.mobileEntryPending && event.target instanceof HTMLElement && event.target !== dialog &&
+          dialog?.contains(event.target) && !event.target.closest("[inert]")) {
+        this.mobileEntryFocus = event.target;
+      }
+      this.queueTaskFieldVisibility();
+    },
+    onTaskShown() {
+      const dialog = this.$refs.taskDialog, focus = this.mobileEntryFocus, pending = this.mobileEntryPending;
+      this.mobileEntryPending = false;
+      this.mobileEntryFocus = null;
+      // Bootstrap activates its focus trap at the end of the opening
+      // animation. If the person already began editing, do not let that
+      // initial focus on the modal root dismiss their live input.
+      if (pending && document.activeElement === dialog && dialog?.classList.contains("show") &&
+          focus?.isConnected && dialog.contains(focus) && focus.getClientRects().length &&
+          !focus.disabled && !focus.closest("[inert]")) {
+        focus.focus({ preventScroll: true });
+        this.queueTaskFieldVisibility();
+      }
+    },
+    entryFocusTransfer(event) {
+      return this.mobileEntryPending && event?.relatedTarget === this.$refs.taskDialog;
     },
     queueTaskFieldVisibility() {
       if (!this.trackingTaskViewport || this.taskViewportFrame != null) return;
@@ -518,7 +547,13 @@ export default {
       this.mobileDetailReturn = this.narrowTask ? this.captureMobileDetailReturn(origin) : null;
       this.navigationListId = this.narrowTask && origin instanceof Element
         ? origin.closest(".phone-tasks")?.dataset.taskListId || null : null;
-      if (!this.canShowPanel()) { this.startTaskViewportTracking(); return; }
+      this.mobileEntryPending = false;
+      this.mobileEntryFocus = null;
+      if (!this.canShowPanel()) {
+        this.mobileEntryPending = this.narrowTask;
+        this.startTaskViewportTracking();
+        return;
+      }
       event.preventDefault();
       if (this.panelOpen) return;
       event.currentTarget.removeAttribute("aria-hidden");
@@ -592,6 +627,8 @@ export default {
       });
     },
     onDetailsHidden() {
+      this.mobileEntryPending = false;
+      this.mobileEntryFocus = null;
       this.stopTaskViewportTracking();
       this.endSubtaskDrag();
       const origin = this.detailReturnFocus;
@@ -711,6 +748,8 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
+      this.mobileEntryPending = false;
+      this.mobileEntryFocus = null;
       this.cancelSubtaskPointerDrag();
       this.saveTextEdits();
       this.editingTitle = false;
@@ -722,6 +761,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.mobileEntryFocus = null;
       this.cancelSubtaskPointerDrag();
       this.composingField = null;
       this.sortingSubtasks = false;
@@ -756,7 +796,8 @@ export default {
       this.editingTitle = true;
       this.$nextTick(() => this.$refs.taskTitleInput?.focus());
     },
-    finishTitle() {
+    finishTitle(event) {
+      if (this.entryFocusTransfer(event)) return;
       this.saveTextEdits();
       this.editingTitle = false;
     },
@@ -785,6 +826,7 @@ export default {
       if (this.editingSubtask === task) this.subtaskDraft = event.target.value;
     },
     leaveSubtaskEditor(event, task) {
+      if (this.entryFocusTransfer(event)) return;
       if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) this.doneEditSubTask(task);
     },
     clearSubtaskEditor() {
