@@ -336,4 +336,11 @@ export default {
   .repeat-inline .weekday-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
   .repeat-inline .weekday-grid label { min-height: 44px; }
 }
+/* Give the contemporary phone editor's native inputs and save action
+   the same finger-sized target as its custom selectors. Classic stays
+   exactly as it was. */
+#app-container:is([data-background-family="glass"], [data-background-family="m3e"]) #toDoModal.narrow-task .repeat-inline {
+  .re-form-row > button, .form-control, .weekday-grid label { min-height: 44px; }
+}
+
 </style>

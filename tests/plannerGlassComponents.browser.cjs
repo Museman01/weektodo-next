@@ -147,7 +147,24 @@ async function glass(locator,layer=false){
    }
    const details=page.locator("#toDoModal");await details.waitFor({state:"visible"});
    await sameMaterial(details.locator(".modal-content"));await glass(details.locator("#btnTaskOptionMenu"));
-   if(mobile){await details.locator(".task-schedule-summary .task-section-trigger").click();await glass(details.locator(".task-quick-date").last());}
+   if(mobile){
+    await details.locator(".task-schedule-summary .task-section-trigger").click();await glass(details.locator(".task-quick-date").last());
+    const tools=details.locator("#btnTaskOptionMenu"),panel=details.locator(".task-extra-panel");
+    const openTool=async name=>{await tools.tap();await details.getByRole("menuitem",{name,exact:true}).tap();await panel.waitFor({state:"visible"});};
+    await openTool("Color");
+    let material=await glass(panel);assert.ok(material.alpha>=110&&material.alpha<=165,JSON.stringify(material));
+    const swatch=await glass(panel.locator(".colors-menu-icons[aria-pressed=true]"));
+    assert.ok(swatch.alpha<255&&swatch.height>=44,JSON.stringify(swatch));
+    await panel.locator(".task-extra-heading button").tap();await panel.waitFor({state:"hidden"});
+    await openTool("Recurring tasks");
+    material=await glass(panel);assert.ok(material.alpha>=110&&material.alpha<=165,JSON.stringify(material));
+    await panel.locator("#task-repeat-frequency").tap();
+    await panel.getByRole("option",{name:"Daily",exact:true}).tap();
+    const interval=await glass(panel.locator("#repeat-interval")),apply=await glass(panel.getByRole("button",{name:"Done",exact:true}));
+    assert.ok(interval.alpha<255&&interval.height>=44&&apply.alpha<255&&apply.height>=44,JSON.stringify({interval,apply}));
+    await panel.locator(".task-extra-heading button").tap();await panel.waitFor({state:"hidden"});
+    console.log("Advanced liquid glass task panel, selected swatch and recurrence controls retain translucent paint and 44px touch targets.");
+   }
    if(!mobile){
     const repeat=details.locator("#reDropDown");await glass(repeat);
     const shape=await repeat.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {radius:s.borderRadius,width:r.width,height:r.height,style:s.borderStyle}});
