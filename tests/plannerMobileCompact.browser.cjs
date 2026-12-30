@@ -140,6 +140,31 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.waitForFunction(()=>document.querySelector("#toDoModal .task-subtasks-progress")?.textContent.trim()==="1/8");
   await detail.locator(".task-details-close").tap();await detail.waitFor({state:"hidden"});
   assert.match(await syntheticDetail.getAttribute("aria-description"),/1 of 8 subtasks complete/);
+  // Select all 80 tasks, then toggle one in and out. Membership checks must
+  // no longer scan the entire selected task array for every checkbox.
+  await mobile.locator(".batch-start").tap();
+  const batch=mobile.locator(".batch-controls-active"),selectedCount=batch.locator("[role=status]");
+  await batch.getByRole("button",{name:"Select all unfinished",exact:true}).tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="80 selected",await selectedCount.elementHandle());
+  await page.evaluate(()=>{
+    const original=Array.prototype.includes;window.batchLinearLookups=0;
+    Array.prototype.includes=function(...args){
+      if(this.length>=78&&typeof this[0]?.text==="string"&&this[0].text.startsWith("Metadata task "))window.batchLinearLookups++;
+      return original.apply(this,args);
+    };
+  });
+  const picked=synthetic.locator(".phone-check input");
+  assert.equal(await picked.isChecked(),true);await picked.tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="79 selected",await selectedCount.elementHandle());
+  assert.equal(await picked.isChecked(),false);await picked.tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="80 selected",await selectedCount.elementHandle());
+  assert.equal(await picked.isChecked(),true);
+  const linear=await page.evaluate(()=>window.batchLinearLookups);
+  assert.equal(linear,0,"large batch selection must not repeatedly search task arrays");
+  console.log("MOBILE_BATCH_LINEAR_LOOKUPS "+linear);
+  await batch.getByRole("button",{name:"Cancel",exact:true}).tap();await batch.waitFor({state:"hidden"});
+  assert.equal(await mobile.locator(".phone-task").count(),80);
+
   assert.deepEqual(errors,[]);
   console.log("Compact 320/390px portrait and week layout, 44px touch controls, task visibility and list-card size verified.");
   await ctx.close();

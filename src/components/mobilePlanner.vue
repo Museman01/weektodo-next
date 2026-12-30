@@ -133,7 +133,7 @@
           </div>
         </div>
         <task-batch-selection v-else ref="batchSelection" mobile :id="activeId" :tasks="tasksFor(activeId)" :enabled="!quickActionPending && (view === 'week' || view === 'today')"
-          v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
+          v-slot="{ active, isSelected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
           <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
             <li v-for="row in sortingTasks ? sortableRows : openRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
               <template v-if="sortingTasks">
@@ -150,7 +150,7 @@
               </template>
               <template v-else>
               <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
-                :checked="selected.includes(row.task)" :disabled="pending"
+                :checked="isSelected(row.task)" :disabled="pending"
                 :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
               <label v-else-if="!active" class="phone-check"><input type="checkbox" :checked="row.task.checked"
                 :disabled="quickActionPending" :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
@@ -190,7 +190,7 @@
             <component :is="rowListComponent" v-if="completedOpen" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
               <li v-for="row in doneRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
-                  :checked="selected.includes(row.task)" :disabled="pending"
+                  :checked="isSelected(row.task)" :disabled="pending"
                   :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
                 <label v-else-if="!active" class="phone-check"><input type="checkbox" checked
                   :disabled="quickActionPending" :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>

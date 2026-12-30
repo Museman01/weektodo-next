@@ -16,12 +16,13 @@
       <p v-if="error" role="alert">{{ $t("batch.failed") }}</p>
     </form>
   </div>
-  <slot :active="enabled && active" :selected="selected" :toggle="toggle" :eligible="eligible" :pending="pending" :cancel="cancel"
+  <slot :active="enabled && active" :is-selected="isSelected" :toggle="toggle" :eligible="eligible" :pending="pending" :cancel="cancel"
     :press-start="pressStart" :press-move="pressMove" :press-end="pressEnd" :detail-click="detailClick" />
 </template>
 
 <script>
 import moment from "moment";
+import { toRaw } from "vue";
 import plannerDateField from "./plannerDateField.vue";
 import repository from "../repositories/toDoListRepository";
 import notifications from "../helpers/notifications";
@@ -34,8 +35,18 @@ export default {
   emits: ["return-focus"],
   data: () => ({ active: false, selected: [], date: "", pending: false, error: false, press: null, suppressClick: null }),
   computed: {
-    indexes() { return this.tasks.flatMap((task, i) => this.eligible(task) && this.selected.includes(task) ? [i] : []); },
-    canSelectPending() { return this.tasks.some(task => this.eligible(task) && !task.checked && !this.selected.includes(task)); },
+    // Keep selection membership constant-time for large lists. toRaw matches
+    // Vue's array identity semantics if a task is passed as a reactive proxy.
+    selectedSet() { return new Set(this.selected.map(task => toRaw(task))); },
+    indexes() {
+      const indexes = [], selected = this.selectedSet;
+      for (let i = 0; i < this.tasks.length; i++) {
+        const task = this.tasks[i];
+        if (this.eligible(task) && selected.has(toRaw(task))) indexes.push(i);
+      }
+      return indexes;
+    },
+    canSelectPending() { return this.tasks.some(task => this.eligible(task) && !task.checked && !this.isSelected(task)); },
     validDate() {
       return moment(this.date, "YYYY-MM-DD", true).isValid() && this.date.replaceAll("-", "") !== this.id;
     },
@@ -110,6 +121,7 @@ export default {
       }
     },
     eligible(task) { return task.repeatingEvent == null; },
+    isSelected(task) { return this.selectedSet.has(toRaw(task)); },
     pickNextMonday() { this.date = moment(this.id, "YYYYMMDD").startOf("isoWeek").add(1, "week").format("YYYY-MM-DD"); },
     begin(focus = true, origin = null) {
       this.mobilePressOrigin = this.mobile && origin ? origin : null;
@@ -167,14 +179,14 @@ export default {
     },
     selectAllPending() {
       if (this.pending || !this.canSelectPending) return;
-      this.selected = this.tasks.filter(task => this.eligible(task) && (!task.checked || this.selected.includes(task)));
+      this.selected = this.tasks.filter(task => this.eligible(task) && (!task.checked || this.isSelected(task)));
     },
     clearSelection() {
       if (!this.pending) this.selected = [];
     },
     toggle(task) {
       if (this.pending || !this.eligible(task)) return;
-      this.selected = this.selected.includes(task) ? this.selected.filter(item => item !== task) : [...this.selected, task];
+      this.selected = this.isSelected(task) ? this.selected.filter(item => toRaw(item) !== toRaw(task)) : [...this.selected, task];
     },
     apply(changes) {
       for (const [id, tasks] of Object.entries(changes)) {
