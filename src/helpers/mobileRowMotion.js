@@ -6,7 +6,8 @@ const rows = new Set();
 const outside = new WeakSet();
 
 export const mobileRowMotion = {
-  mounted(row) {
+  mounted(row, binding) {
+    if (binding?.value === false) return;
     if (typeof window === "undefined" || typeof window.IntersectionObserver !== "function") return;
     if (!observer) {
       observer = new window.IntersectionObserver(entries => {
