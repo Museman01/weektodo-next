@@ -56,7 +56,24 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     console.log("UX_SELECTION_INLINE "+JSON.stringify({width,view:"today",...todaySelection}));
     await shot("today");
     const row=mobile.locator(".phone-task").filter({hasText:"准备周会"});
-    await row.locator(".phone-row-action-toggle").tap();
+    // Observe a real touch in progress in normal-motion mode.
+    const oldRow=await row.elementHandle();
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.waitForFunction(el=>!el.isConnected,oldRow);
+    const detail=row.locator(".phone-task-detail"),box=await detail.boundingBox(),x=box.x+box.width*.65,y=box.y+box.height/2;
+    const cdp=await ctx.newCDPSession(page),step=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+    await step("touchStart",[{x,y,id:1}]);await step("touchMove",[{x:x-32,y:y+1,id:1}]);
+    await page.waitForFunction(el=>el.getAttribute("data-phone-swipe-preview")==="open",await row.elementHandle());
+    const gesture=await row.evaluate(el=>({offset:parseFloat(el.style.getPropertyValue("--phone-task-swipe-offset")),actions:!!el.querySelector(".phone-row-actions")}));
+    assert.ok(gesture.offset<0&&!gesture.actions,JSON.stringify(gesture));
+    console.log("UX_SWIPE_PREVIEW "+JSON.stringify({width,...gesture}));
+    await shot("swipe-preview");
+    await step("touchMove",[{x:x-65,y:y+1,id:1}]);await step("touchEnd",[]);
+    await row.locator(".phone-row-actions").waitFor({state:"visible"});
+    await shot("swipe-actions");
+    const animatedRow=await row.elementHandle();
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await page.waitForFunction(el=>!el.isConnected,animatedRow);
     await row.getByRole("button",{name:"移至明天",exact:true}).tap();await row.waitFor({state:"detached"});
     const notice=page.locator(".task-undo-notice");await notice.getByText("已移至明天",{exact:true}).waitFor();
     assert.equal(await capture.count(),0);
@@ -87,6 +104,12 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     await mobile.locator(".phone-add").tap();await quick.locator("#quick-add-title").fill("阅读研究报告");
     await quick.locator(".quick-add-chip").first().locator("button").first().tap();await quick.locator("#quick-add-date-editor").waitFor({state:"visible"});
     await shot("capture-date");
+    await page.touchscreen.tap(2,2);await quick.locator("#quick-add-date-editor").waitFor({state:"hidden"});
+    await page.touchscreen.tap(2,2);
+    await quick.getByText("草稿尚未保存，点击关闭可放弃。",{exact:true}).waitFor();
+    assert.equal(await quick.locator("#quick-add-title").inputValue(),"阅读研究报告");
+    await shot("protected-draft");
+    console.log("UX_DRAFT_PROTECTED "+width);
     assert.deepEqual(errors,[]);
    }finally{await ctx.close()}
   }

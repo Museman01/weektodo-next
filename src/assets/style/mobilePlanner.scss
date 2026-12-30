@@ -214,6 +214,12 @@
     .phone-task-detail:active { background-color: color-mix(in srgb, var(--phone-tint) 45%, transparent); border-radius: 8px; }
   }
   .phone-task-actions-open, .phone-task:has(.phone-row-actions) { flex-wrap: wrap; }
+  .phone-task[data-phone-swipe-preview] {
+    translate: var(--phone-task-swipe-offset, 0px) 0;
+  }
+  #app-container .phone-task[data-phone-swipe-preview] .phone-row-action-toggle {
+    color: var(--phone-accent); background: var(--phone-tint);
+  }
   .phone-planner .phone-row-action-toggle { flex: 0 0 44px; min-height: 44px; margin-inline-end: 2px; }
   .phone-row-actions { flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; padding: 0 5px 5px; }
   .phone-row-actions .phone-error { flex: 1 0 100%; margin: 0 3px; }

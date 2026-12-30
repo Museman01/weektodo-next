@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="dialog" class="quick-add app-native-dialog" :class="{ 'quick-add-mobile': mobile }" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancel">
+  <dialog ref="dialog" class="quick-add app-native-dialog" :class="{ 'quick-add-mobile': mobile }" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancelBackdrop">
     <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save(false)" @keydown.capture="guardComposingKey" @keydown.esc="escapeEditor"
       @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
       <header class="quick-add-header">
@@ -52,6 +52,7 @@
       </div>
       <p v-if="error" class="quick-add-error" role="alert">{{ $t("quickAdd.error") }}</p>
       <p v-else-if="parsed.ambiguousDate || parsed.ambiguousTime" class="quick-add-hint" role="status">{{ $t("quickAdd.ambiguous") }}</p>
+      <p v-else-if="protectedDismiss" class="quick-add-hint" role="status">{{ $t("quickAdd.draftKept") }}</p>
       <p v-else-if="continuedFeedback && !raw.trim()" class="quick-add-hint quick-add-saved" role="status">{{ continuedFeedback }}</p>
       <p v-else class="quick-add-hint">{{ $t("quickAdd.hint") }}</p>
       <footer class="quick-add-actions">
@@ -94,7 +95,7 @@ export default {
   },
   emits: ["submit", "cancel"],
   data: () => ({
-    raw: "", inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, now: new Date(),
+    raw: "", inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, protectedDismiss: false, now: new Date(),
   }),
   computed: {
     parsed() { return parseQuickAdd(this.raw, this.now); },
@@ -127,6 +128,7 @@ export default {
     this.stopViewportTracking();
   },
   watch: {
+    raw() { this.protectedDismiss = false; },
     visible() { this.syncDialog(); },
     async error(value) {
       if (!value) return;
@@ -203,7 +205,7 @@ export default {
       this.destinationOverride = this.timeOverride = null;
       this.undatedListId = this.customLists.some(list => list.listId === this.context.listId) ? this.context.listId : inboxId;
       this.activeEditor = "";
-      this.composing = this.submitted = false;
+      this.composing = this.submitted = this.protectedDismiss = false;
       this.now = new Date();
     },
     toggleEditor(kind) {
@@ -279,6 +281,24 @@ export default {
       } else this.timeOverride = value || null;
       this.resizeEditor(() => { this.activeEditor = ""; });
       nextTick(() => this.$refs[kind + "Button"]?.focus({ preventScroll: true }));
+    },
+    cancelBackdrop() {
+      if (!this.mobile) return this.cancel();
+      if (this.busy || this.submitted || this.composing) return;
+      // On a phone, a thumb can easily land outside the capture sheet.
+      // Dismiss a nested editor first, or keep a nonempty unsaved draft.
+      if (this.activeEditor) {
+        const kind = this.activeEditor;
+        this.resizeEditor(() => { this.activeEditor = ""; });
+        nextTick(() => this.$refs[kind + "Button"]?.focus({ preventScroll: true }));
+        return;
+      }
+      if (this.raw.trim() || this.destinationOverride || this.timeOverride) {
+        this.protectedDismiss = true;
+        if (this.$refs.title === document.activeElement) this.$refs.title.blur();
+        return;
+      }
+      this.cancel();
     },
     cancel() {
       if (!this.busy && !this.submitted) this.$emit("cancel");

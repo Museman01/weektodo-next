@@ -157,7 +157,7 @@
               <label v-else-if="!active" class="phone-check"><input type="checkbox" :checked="row.task.checked"
                 :disabled="quickActionPending" :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
               <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescriptions.get(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
-                @touchstart="startTaskSwipe($event, row.task, active)" @touchmove="moveTaskSwipe" @touchend="finishTaskSwipe($event, row.task, active)" @touchcancel="taskTouch = null"
+                @touchstart="startTaskSwipe($event, row.task, active)" @touchmove="moveTaskSwipe" @touchend="finishTaskSwipe($event, row.task, active)" @touchcancel="clearTaskSwipePreview(false)"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="clickTaskDetail($event, row, detailClick)" :disabled="quickActionPending || (active && (pending || !eligible(row.task)))">
                 <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
@@ -198,7 +198,7 @@
                 <label v-else-if="!active" class="phone-check"><input type="checkbox" checked
                   :disabled="quickActionPending" :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
                 <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescriptions.get(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
-                @touchstart="startTaskSwipe($event, row.task, active)" @touchmove="moveTaskSwipe" @touchend="finishTaskSwipe($event, row.task, active)" @touchcancel="taskTouch = null"
+                @touchstart="startTaskSwipe($event, row.task, active)" @touchmove="moveTaskSwipe" @touchend="finishTaskSwipe($event, row.task, active)" @touchcancel="clearTaskSwipePreview(false)"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="clickTaskDetail($event, row, detailClick)" :disabled="quickActionPending || (active && (pending || !eligible(row.task)))">
                   <span><span class="task-title-ink" :class="{ 'task-title-ink--done': row.task.checked, 'task-title-ink--sweeping': row.task.checked && isTaskStriking(row.task) }">{{ row.task.text }}</span></span>
@@ -317,6 +317,14 @@ import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch
 import { findLiveTaskIndex } from "../helpers/liveTaskSelection.mjs";
 import { mobileRowMotion, prepareMobileCompletionMotion } from "../helpers/mobileRowMotion.js";
 
+// The gesture translation is separate from the completion list's FLIP
+// transform. Weak keys avoid retaining any retired task row.
+const taskSwipeSettles = new WeakMap();
+function stopTaskSwipeSettle(row) {
+  taskSwipeSettles.get(row)?.cancel();
+  taskSwipeSettles.delete(row);
+}
+
 export default {
   components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar, listClipboard },
   directives: { mobileRowMotion },
@@ -434,7 +442,7 @@ export default {
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
     canSortTasks(value) { if (!value) this.sortingTasks = false; },
-    activeId() { this.clearCompletionMotionWindow(); this.closeQuickActions(); this.taskTouch = this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
+    activeId() { this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
     doneRows() { this.$nextTick(this.restoreCompletionFocus); },
     taskRows(rows) {
       if (!this.quickActionPending && this.quickActionTask && !rows.some(row => row.task === this.quickActionTask)) this.closeQuickActions();
@@ -460,6 +468,7 @@ export default {
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
   },
   beforeUnmount() {
+    this.clearTaskSwipePreview(false);
     this.clearCompletionMotionWindow();
     this.stopComposerViewport();
     clearTimeout(this.listCopyTimer);
@@ -523,7 +532,10 @@ export default {
       if (date instanceof Date && Number.isFinite(date.getTime())) this.selectWeekDate(moment(date).format("YYYYMMDD"));
     },
     cancelWeekMultiTouch(event) {
-      if (event.touches.length !== 1) this.weekTouch = this.taskTouch = null;
+      if (event.touches.length !== 1) {
+        this.weekTouch = null;
+        this.clearTaskSwipePreview(false);
+      }
     },
     startWeekSwipe(event) {
       if (event.touches.length !== 1) { this.weekTouch = null; return; }
@@ -558,27 +570,58 @@ export default {
       this.shiftWeek(direction);
     },
     startTaskSwipe(event, task, active) {
+      this.clearTaskSwipePreview(false);
       this.swipeClick = null;
-      if (active || this.quickActionPending || this.sortingTasks || task.repeatingEvent != null || event.touches.length !== 1) {
-        this.taskTouch = null; return;
+      if (active || this.quickActionPending || this.undoPending || this.sortingTasks || task.repeatingEvent != null || event.touches.length !== 1) return;
+      const touch = event.touches[0], row = event.currentTarget.closest(".phone-task");
+      if (!row || row.classList.contains("week-row-move") || row.classList.contains("week-row-leave-active")) return;
+      stopTaskSwipeSettle(row);
+      const rect = row.getBoundingClientRect();
+      this.taskTouch = { task, row, id: touch.identifier, x: touch.clientX, y: touch.clientY,
+        left: -Math.min(20, Math.max(0, rect.left)), right: Math.min(12, Math.max(0, innerWidth - rect.right)) };
+    },
+    clearTaskSwipePreview(settle = false) {
+      const start = this.taskTouch;
+      this.taskTouch = null;
+      if (!start?.row) return start;
+      const row = start.row, offset = parseFloat(row.style.getPropertyValue("--phone-task-swipe-offset")) || 0;
+      row.removeAttribute("data-phone-swipe-preview");
+      row.style.removeProperty("--phone-task-swipe-offset");
+      if (settle && offset && this.taskListMotion && row.isConnected && row.animate) {
+        stopTaskSwipeSettle(row);
+        try {
+          const animation = row.animate([{ translate: offset + "px 0" }, { translate: "0px 0" }],
+            { duration: 155, easing: "cubic-bezier(.22,.68,.32,1)" });
+          taskSwipeSettles.set(row, animation);
+          const done = () => { if (taskSwipeSettles.get(row) === animation) taskSwipeSettles.delete(row); };
+          animation.finished.then(done, done);
+        } catch { /* The row is already at its original position. */ }
       }
-      const touch = event.touches[0];
-      this.taskTouch = { task, id: touch.identifier, x: touch.clientX, y: touch.clientY };
+      return start;
     },
     moveTaskSwipe(event) {
       const start = this.taskTouch;
       if (!start) return;
       const touch = event.touches[0];
-      if (event.touches.length !== 1 || touch.identifier !== start.id ||
+      if (event.touches.length !== 1 || touch.identifier !== start.id || !start.row.isConnected ||
           weekSwipeCancelled(start, { x: touch.clientX, y: touch.clientY })) {
-        this.taskTouch = null; return;
+        this.clearTaskSwipePreview(false); return;
       }
-      const x = Math.abs(touch.clientX - start.x), y = Math.abs(touch.clientY - start.y);
-      if (x >= 12 && x >= y * 1.5 && event.cancelable) event.preventDefault();
+      const delta = touch.clientX - start.x, x = Math.abs(delta), y = Math.abs(touch.clientY - start.y);
+      const opening = delta < 0 && this.quickActionTask !== start.task;
+      const closing = delta > 0 && this.quickActionTask === start.task;
+      if (x >= 12 && x >= y * 1.5 && (opening || closing)) {
+        if (event.cancelable) event.preventDefault();
+        start.row.setAttribute("data-phone-swipe-preview", opening ? "open" : "close");
+        const offset = this.taskListMotion ? Math.max(start.left, Math.min(start.right, delta * .24)) : 0;
+        start.row.style.setProperty("--phone-task-swipe-offset", offset + "px");
+      } else {
+        start.row.removeAttribute("data-phone-swipe-preview");
+        start.row.style.removeProperty("--phone-task-swipe-offset");
+      }
     },
     finishTaskSwipe(event, task, active) {
-      const start = this.taskTouch;
-      this.taskTouch = null;
+      const start = this.clearTaskSwipePreview(true);
       if (!start || start.task !== task || active || this.quickActionPending || this.sortingTasks ||
           event.touches.length || !this.tasksFor(this.activeId).includes(task)) return;
       const touch = Array.from(event.changedTouches).find(t => t.identifier === start.id);
@@ -707,6 +750,7 @@ export default {
     updateMotionPreference() {
       const motion = allowsMotion();
       if (motion === this.taskListMotion) return;
+      this.clearTaskSwipePreview(false);
       const focus = document.activeElement;
       const row = focus?.closest?.(".phone-task[data-phone-row-index]");
       const task = row && this.$el.contains(row) ? this.tasksFor(this.activeId)[Number(row.dataset.phoneRowIndex)] : null;
@@ -1143,6 +1187,8 @@ export default {
       event.stopPropagation();
     },
     retireTaskRow(row) {
+      if (this.taskTouch?.row === row) this.clearTaskSwipePreview(false);
+      stopTaskSwipeSettle(row);
       // An animated outgoing row must not expose stale checkbox indexes or
       // duplicate interactive controls while its replacement enters.
       row.inert = true;

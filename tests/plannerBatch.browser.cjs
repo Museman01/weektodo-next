@@ -121,15 +121,22 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     // move a task; reverse swipe, the explicit menu, and Escape close it.
     const swipeRow=mobile.locator(".phone-task").filter({hasText:"BatchFirst"});
     const detail=swipeRow.locator(".phone-task-detail"),more=swipeRow.locator(".phone-row-action-toggle"),actions=swipeRow.locator(".phone-row-actions");
-    async function swipe(dx,dy,multitouch=false) {
+    async function swipe(dx,dy,multitouch=false,normalMotion=false) {
       await detail.scrollIntoViewIfNeeded();
       const rect=await detail.boundingBox(),x=rect.x+rect.width*.6,y=rect.y+rect.height/2;
       const step=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
       await step("touchStart",[{x,y,id:1}]);
       await step("touchMove",[{x:x+dx/2,y:y+dy/2,id:1}]);
+      if(!multitouch&&Math.abs(dx)>=45&&Math.abs(dx)>=Math.abs(dy)*1.5){
+        await page.waitForFunction(el=>el.hasAttribute("data-phone-swipe-preview"),await swipeRow.elementHandle());
+        assert.equal(await actions.isVisible(),dx>0,"shortcut must not open or close before release");
+        const offset=await swipeRow.evaluate(el=>parseFloat(el.style.getPropertyValue("--phone-task-swipe-offset")));
+        assert.ok(normalMotion?Math.abs(offset)>0:offset===0,JSON.stringify({normalMotion,offset}));
+      }
       if(multitouch)await step("touchStart",[{x:x+dx/2,y:y+dy/2,id:1},{x:x+20,y:y+80,id:2}]);
       await step("touchMove",multitouch?[{x:x+dx,y:y+dy,id:1},{x:x+20,y:y+80,id:2}]:[{x:x+dx,y:y+dy,id:1}]);
       await step("touchEnd",[]);
+      await page.waitForFunction(el=>!el.hasAttribute("data-phone-swipe-preview"),await swipeRow.elementHandle());
     }
     await swipe(-65,1,true);assert.equal(await actions.isVisible(),false,"pinch must not reveal actions");
     await swipe(2,60);assert.equal(await actions.isVisible(),false,"vertical scroll must not reveal actions");
@@ -141,6 +148,17 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     const hitTargets=await actions.locator("button").evaluateAll(els=>els.every(el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.left>=0&&r.right<=innerWidth}));
     assert.ok(hitTargets);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await swipe(65,1);await actions.waitFor({state:"hidden"});
+    // Normal-motion mode follows the finger by a bounded displacement;
+    // reduced-motion mode changes only the action's visual emphasis.
+    const reducedRow=await swipeRow.elementHandle();
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.waitForFunction(el=>!el.isConnected,reducedRow);
+    await swipe(-65,1,false,true);await actions.waitFor({state:"visible"});
+    await swipe(65,1,false,true);await actions.waitFor({state:"hidden"});
+    const animatedRow=await swipeRow.elementHandle();
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await page.waitForFunction(el=>!el.isConnected,animatedRow);
+    console.log("Mobile task swipe previews direction while dragging, settles and opens on release; reduced motion stays stationary.");
     await more.focus();await page.keyboard.press("Enter");await actions.waitFor({state:"visible"});
     await actions.locator(".phone-row-action-danger").focus();await page.keyboard.press("Escape");await actions.waitFor({state:"hidden"});
     await page.waitForFunction(el=>document.activeElement===el,await more.elementHandle());
