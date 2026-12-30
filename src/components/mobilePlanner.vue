@@ -134,8 +134,8 @@
         </div>
         <task-batch-selection v-else ref="batchSelection" mobile :id="activeId" :tasks="tasksFor(activeId)" :enabled="!quickActionPending && (view === 'week' || view === 'today')"
           v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
-          <TransitionGroup tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
-            <li v-for="row in sortingTasks ? sortableRows : openRows" :key="row.key" v-mobile-row-motion class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
+          <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
+            <li v-for="row in sortingTasks ? sortableRows : openRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
               <template v-if="sortingTasks">
                 <span class="phone-sort-task-name">{{ row.task.text }}</span>
                 <div class="phone-sort-actions">
@@ -184,11 +184,11 @@
               <i v-else class="bi-chevron-right phone-task-chevron" aria-hidden="true"></i>
               </template>
             </li>
-          </TransitionGroup>
+          </component>
           <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen">
             <summary @click.prevent="toggleCompleted()">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
-            <TransitionGroup v-if="completedOpen" tag="ul" name="week-row" :css="taskListMotion" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
-              <li v-for="row in doneRows" :key="row.key" v-mobile-row-motion class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
+            <component :is="rowListComponent" v-if="completedOpen" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
+              <li v-for="row in doneRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                   :checked="selected.includes(row.task)" :disabled="pending"
                   :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
@@ -223,7 +223,7 @@
               </template>
               <i v-else class="bi-chevron-right phone-task-chevron" aria-hidden="true"></i>
               </li>
-            </TransitionGroup>
+            </component>
           </details>
         </task-batch-selection>
       </section>
@@ -278,6 +278,7 @@
 
 <script>
 import plannerCalendar from "./plannerCalendar.vue";
+import { TransitionGroup } from "vue";
 import listClipboard from "./listClipboard.vue";
 import { normalizedListName, MAX_LIST_NAME_LENGTH } from "../helpers/customListName.mjs";
 import { filterListNames } from "../helpers/filterListNames.mjs";
@@ -341,6 +342,9 @@ export default {
     validDraftName() { return normalizedListName(this.draft); },
     languageTag() { return this.$i18n.locale === "zh_cn" ? "zh-CN" : "en"; },
     dateLabeler() { return createMobileDateLabeler(this.languageTag); },
+    // Vue TransitionGroup records every child rectangle even with css=false.
+    // A plain keyed list is enough when the system requests reduced motion.
+    rowListComponent() { return this.taskListMotion ? TransitionGroup : "ul"; },
     brandLogo() { return process.env.BASE_URL + "img/logo-color.svg"; },
     config() { return this.$store.getters.config; },
     availableViews() { return visibleViews(this.config); },
@@ -665,7 +669,32 @@ export default {
         view: this.view, pickedDay: this.pickedDay, pickedList: this.pickedList,
       }));
     },
-    updateMotionPreference() { this.taskListMotion = allowsMotion(); },
+    updateMotionPreference() {
+      const motion = allowsMotion();
+      if (motion === this.taskListMotion) return;
+      const focus = document.activeElement;
+      const row = focus?.closest?.(".phone-task[data-phone-row-index]");
+      const task = row && this.$el.contains(row) ? this.tasksFor(this.activeId)[Number(row.dataset.phoneRowIndex)] : null;
+      const controls = el => Array.from(el.querySelectorAll("button,input"));
+      const controlIndex = task ? controls(row).indexOf(focus) : -1;
+      const listId = this.activeId;
+      this.clearCompletionMotionWindow();
+      this.taskListMotion = motion;
+      this.$nextTick(() => {
+        if (listId !== this.activeId) return;
+        const rowFor = target => {
+          const index = this.tasksFor(listId).indexOf(target);
+          return index < 0 ? null : this.$el.querySelector(`.phone-task[data-phone-row-index="${index}"]`);
+        };
+        if (this.quickActionTask && !this.quickActionOrigin?.isConnected) {
+          this.quickActionOrigin = rowFor(this.quickActionTask)?.querySelector(".phone-row-action-toggle") || null;
+        }
+        if (controlIndex < 0 || document.activeElement !== document.body) return;
+        const replacement = rowFor(task);
+        const target = replacement ? controls(replacement)[controlIndex] : null;
+        (target || this.$refs.sectionHeading)?.focus({ preventScroll: true });
+      });
+    },
     pickDay(day, event) {
       if (this.pickedDay === day) return;
       this.selectWeekDate(day);

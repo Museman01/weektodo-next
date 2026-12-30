@@ -105,6 +105,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.match(await syntheticDetail.getAttribute("aria-description"),/0 of 8 subtasks complete/);
   await page.evaluate(()=>{
     const original=Array.prototype.filter;window.cardMetadataFilters=0;
+    const originalRect=Element.prototype.getBoundingClientRect;window.reducedMotionRects=0;
+    Element.prototype.getBoundingClientRect=function(...args){
+      if(this.classList.contains("phone-task"))window.reducedMotionRects++;
+      return originalRect.apply(this,args);
+    };
     Array.prototype.filter=function(...args){
       if(typeof this[0]?.text==="string"&&this[0].text.startsWith("Metadata fixture child "))window.cardMetadataFilters++;
       return original.apply(this,args);
@@ -118,6 +123,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const filters=await page.evaluate(()=>window.cardMetadataFilters);
   assert.equal(filters,0,"opening and closing actions must not repeat all child metadata counts");
   console.log("MOBILE_CARD_METADATA_FILTERS "+filters);
+  const rects=await page.evaluate(()=>window.reducedMotionRects);
+  assert.equal(rects,0,"reduced motion list must not measure every unchanged row");
+  console.log("REDUCED_MOTION_ROW_RECTS "+rects);
+  // Switching the system motion preference keeps the same focused control.
+  await more.focus();const plainRow=await synthetic.elementHandle();
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.waitForFunction(el=>!el.isConnected,plainRow);
+  await page.waitForFunction(()=>document.activeElement?.classList.contains("phone-row-action-toggle"));
+  const animatedRow=await synthetic.elementHandle();
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.waitForFunction(el=>!el.isConnected,animatedRow);
+  await page.waitForFunction(()=>document.activeElement?.classList.contains("phone-row-action-toggle"));
   await syntheticDetail.tap();await detail.waitFor({state:"visible"});
   await detail.locator(".task-subtask-hit").first().tap();
   await page.waitForFunction(()=>document.querySelector("#toDoModal .task-subtasks-progress")?.textContent.trim()==="1/8");
