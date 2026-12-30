@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: c857a13ff68d424f76704ca10e6b1303c5f20682
+          ref: c04a06c4569cf12d35dfe0b4caa943eaa73f2564
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@v4

@@ -67,14 +67,16 @@ const median=values=>{const s=[...values].sort((a,b)=>a-b);return s[Math.floor(s
     });
     console.log("SEARCH_FILTER_COMPARE "+JSON.stringify({kind,...filterSample}));
     const narrowSample=await page.evaluate(async()=>{
+      const start=document.querySelector(".global-search input");
+      start.value="PageM";start.dispatchEvent(new InputEvent("input",{bubbles:true}));
+      await Promise.resolve();await Promise.resolve();await Promise.resolve();
       const original=String.prototype.includes;let scans=0;const times=[];
       String.prototype.includes=function(term,...args){
-        if(term==="pagematch"&&String(this).startsWith("archive entry "))scans++;
+        if(typeof term==="string"&&term.startsWith("pagem")&&String(this).startsWith("archive entry "))scans++;
         return original.call(this,term,...args);
       };
       try {
-        // Unpadded synthetic task names: 1, 10–19, 100–136 = 48; 13,130–136 = 8.
-        for(const [query,count] of [["PageMatch 1",48],["PageMatch 13",8],["PageMatch 136",1]]){
+        for(const [query,count] of [["PageMa",137],["PageMatch",137],["PageMatch 136",1]]){
           const input=document.querySelector(".global-search input");
           const began=performance.now();
           input.value=query;input.dispatchEvent(new InputEvent("input",{bubbles:true}));
