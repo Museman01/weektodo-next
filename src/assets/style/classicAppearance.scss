@@ -40,6 +40,16 @@
   }
 }
 
+// The other flat palettes define basic colors only; derive the additional
+// semantic accents from those colors rather than inheriting Material roles.
+#app-container[data-background-family="flat"]:not([data-week-background="classic"]) {
+  --week-petal: var(--week-raised);
+  --week-onPetal: var(--week-ink);
+  --week-spark: var(--week-primary);
+  --week-onSpark: var(--week-onPrimary);
+  --week-bloom: var(--week-surface);
+  --week-onBloom: var(--week-ink);
+}
 #app-container[data-background-family="flat"] {
   --task-radius: 5px;
   --classic-control-radius: 5px;
