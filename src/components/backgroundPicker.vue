@@ -176,6 +176,17 @@ export default {
   background-color: var(--week-canvas);
   background-image: var(--glass-coat, none);
 }
+/* A few quiet lines behind the first four sample panels make clarity,
+   matte opacity, soft sheen and icy tint visible at thumbnail scale. These
+   are decorative only and do not add a blur layer to the settings grid. */
+.choice-card:is([data-week-background="glassClear"], [data-week-background="glassSilk"], [data-week-background="glassPrism"], [data-week-background="glassFrost"]) .background-swatch::before {
+  content: "";
+  position: absolute;
+  inset: 7px 42% 5px 6px;
+  border-radius: 5px;
+  background: repeating-linear-gradient(to bottom, transparent 0 5px, color-mix(in srgb, var(--week-primary) 30%, transparent) 5px 6px, transparent 6px 9px);
+  pointer-events: none;
+}
 .choice-card[data-background-family="glass"] .swatch-block {
   background: var(--glass-coat, none), linear-gradient(135deg, var(--glass-reflection), transparent 70%), var(--glass-surface);
   border: 1px solid var(--glass-edge);

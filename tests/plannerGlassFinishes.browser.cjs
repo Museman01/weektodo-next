@@ -1,5 +1,6 @@
 const assert=require("node:assert/strict");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+const original=["glassClear","glassSilk","glassPrism","glassFrost"];
 const ids=["glassPearl","glassJade","glassAmber","glassSmoke","glassRose"];
 const names=["Moon Pearl","Jade","Amber","Smoked Quartz","Rose Satin"];
 const zh=["月光","翡翠","琥珀","烟晶","蔷薇"];
@@ -45,6 +46,39 @@ const zh=["月光","翡翠","琥珀","烟晶","蔷薇"];
     const mode=settings.locator("#setting-darkTheme");
     if(await mode.isChecked()!==dark)await mode.setChecked(dark);
     await page.waitForFunction(d=>document.querySelector("#app-container")?.classList.contains("dark-theme")===d,dark);
+    const originalSignatures=[];
+    for(const id of original){
+     const card=settings.locator('.choice-card[data-week-background="'+id+'"]');
+     const thumb=await card.evaluate(el=>{
+      const swatch=el.querySelector(".background-swatch"),block=swatch.querySelector(".swatch-block"),accent=swatch.querySelector(".swatch-accent");
+      const sample=getComputedStyle(swatch),front=getComputedStyle(block),label=getComputedStyle(el);
+      const rgb=color=>color.match(/[\d.]+/g).map(Number);
+      const lum=values=>values.slice(0,3).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+      const a=lum(rgb(label.color)),b=lum(rgb(label.backgroundColor));
+      return {canvas:sample.backgroundColor,surface:front.backgroundColor,accent:getComputedStyle(accent).backgroundColor,paint:front.backgroundImage,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+     });
+     assert.ok(thumb.contrast>=4.5,JSON.stringify({id,thumb}));
+     assert.ok(thumb.paint.includes("gradient"),JSON.stringify({id,thumb}));
+     await select(id);
+     const ui=await page.evaluate(mobile=>{
+      const root=document.querySelector("#app-container"),rail=root.querySelector(mobile?".phone-navigation":".desktop-planner > .side-bar"),surface=root.querySelector("#configModal .week-settings-surface");
+      const css=getComputedStyle(root);
+      return {canvas:css.getPropertyValue("--week-canvas").trim(),glass:css.getPropertyValue("--glass-surface").trim(),rail:getComputedStyle(rail).backgroundImage,railTone:getComputedStyle(rail).backgroundColor,surface:getComputedStyle(surface).backgroundImage,filter:getComputedStyle(rail).backdropFilter,expected:css.getPropertyValue(mobile?"--glass-mobile-filter":"--glass-filter").trim()};
+     },mobile);
+     const radius=value=>Number(value.match(/blur\(([.0-9]+)px\)/)[1]);
+     assert.equal(radius(ui.filter),radius(ui.expected),JSON.stringify({id,ui}));
+     assert.ok(ui.rail.includes("gradient")&&ui.surface.includes("gradient"));
+     originalSignatures.push({id,thumb,ui});
+    }
+    const rgb=color=>color.match(/[\d.]+/g).slice(0,3).map(Number);
+    const distance=(a,b)=>Math.hypot(...rgb(a).map((x,i)=>x-rgb(b)[i]));
+    for(let i=0;i<originalSignatures.length;i++)for(let j=i+1;j<originalSignatures.length;j++){
+      const a=originalSignatures[i],b=originalSignatures[j];
+      assert.ok(distance(a.thumb.canvas,b.thumb.canvas)>=9,JSON.stringify([a,b]));
+      assert.ok(distance(a.thumb.surface,b.thumb.surface)>=12,JSON.stringify([a,b]));
+      assert.notEqual(a.ui.glass,b.ui.glass);assert.notEqual(a.ui.rail,b.ui.rail);assert.notEqual(a.ui.surface,b.ui.surface);
+    }
+    console.log("ORIGINAL_GLASS_FINISHES "+JSON.stringify({width,dark,finishes:originalSignatures.map(x=>({id:x.id,thumb:x.thumb,canvas:x.ui.canvas,glass:x.ui.glass,filter:x.ui.filter}))}));
     const signature=[];
     for(const id of ids){
      await select(id);

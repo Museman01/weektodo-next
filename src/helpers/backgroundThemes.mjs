@@ -1,10 +1,29 @@
 import palettes from "./materialPalettes.mjs";
 
+// The original four glass finishes should read as different materials, not
+// four slight variations of the same grey-blue palette. Keep the existing
+// names and controls; only the tint, clarity and subtle wash differ.
 const glass = {
-  glassClear: { palette: "lagoon", opacity: [0.40, 0.67], blur: 7, saturation: 0.9, gloss: [0.30, 0.16], edge: [0.9, 0.28] },
-  glassSilk: { palette: "lagoon", opacity: [0.81, 0.88], blur: 25, saturation: 0.82, gloss: [0.12, 0.06], edge: [0.56, 0.15] },
-  glassPrism: { palette: "lagoon", opacity: [0.54, 0.75], blur: 15, saturation: 0.92, gloss: [0.52, 0.26], edge: [0.94, 0.35] },
-  glassFrost: { palette: "lagoon", opacity: [0.62, 0.8], blur: 14, saturation: 0.86, gloss: [0.34, 0.11], edge: [0.84, 0.18] },
+  glassClear: { palette: "graphite", opacity: [0.40, 0.57], blur: 7, saturation: 0.9, gloss: [0.24, 0.14], edge: [0.9, 0.28], chroma: 0.36,
+    tones: {
+      light: { canvas: "#f6fafc", floor: "#ffffff", surface: "#f5f8fa", raised: "#e6eef2", highest: "#dce7ec", primary: "#405b6c", onPrimary: "#ffffff" },
+      dark: { canvas: "#182229", floor: "#111a20", surface: "#2a3a44", raised: "#34434b", highest: "#414f57", primary: "#d3e3eb", onPrimary: "#263b46" },
+    } },
+  glassSilk: { palette: "walnut", opacity: [0.76, 0.85], blur: 25, saturation: 0.82, gloss: [0.12, 0.06], edge: [0.56, 0.15], chroma: 0.48, coat: "silk",
+    tones: {
+      light: { canvas: "#f4eee8", floor: "#faf5ef", surface: "#eee5dd", raised: "#e8ddd5", highest: "#e1d5cb" },
+      dark: { canvas: "#28231f", floor: "#211d1a", surface: "#3e3530", raised: "#493e37", highest: "#544941" },
+    } },
+  glassPrism: { palette: "mintRose", opacity: [0.52, 0.65], blur: 15, saturation: 0.92, gloss: [0.42, 0.23], edge: [0.94, 0.35], chroma: 0.65, coat: "prism",
+    tones: {
+      light: { canvas: "#f5f1f9", floor: "#fbf8fe", surface: "#eae5f2", raised: "#e3deef", highest: "#d9d3e9" },
+      dark: { canvas: "#222330", floor: "#191b27", surface: "#343244", raised: "#403d52", highest: "#4b4860" },
+    } },
+  glassFrost: { palette: "electricBlue", opacity: [0.62, 0.78], blur: 14, saturation: 0.86, gloss: [0.27, 0.11], edge: [0.84, 0.18], chroma: 0.78, coat: "frost", edgeColor: ["#edf7ff", "#aad4ff"],
+    tones: {
+      light: { canvas: "#e7f1ff", floor: "#f4f9ff", surface: "#dceaff", raised: "#d0e3fc", highest: "#c9ddf6" },
+      dark: { canvas: "#102139", floor: "#0c1a2e", surface: "#1e3852", raised: "#284260", highest: "#344f6d" },
+    } },
   glassDusk: { palette: "iris", opacity: [0.62, 0.8], blur: 14, saturation: 0.86, gloss: [0.34, 0.11], edge: [0.84, 0.18] },
   glassPearl: { palette: "material", opacity: [0.71, 0.81], blur: 19, saturation: 1.04, gloss: [0.47, 0.19], edge: [0.91, 0.31], chroma: 0.52, coat: "pearl" },
   glassJade: { palette: "pineFog", opacity: [0.47, 0.72], blur: 10, saturation: 1.10, gloss: [0.32, 0.13], edge: [0.84, 0.26], chroma: 0.76, coat: "jade", edgeColor: ["#eafff4", "#b7ebd6"] },
@@ -80,6 +99,9 @@ export function backgroundTokens(value, darkMode = false) {
   const roles = source.retainAccent ? source[mode] : Object.fromEntries(
     Object.entries(source[mode]).map(([role, value]) => [role, mutedColor(value, amount)])
   );
+  // Explicit surface tints are already restrained. Do not desaturate them
+  // back into the same gray, which would erase the visible distinction.
+  if (material?.tones) Object.assign(roles, material.tones[mode]);
   const tokens = Object.fromEntries(
     Object.entries(roles).map(([role, color]) => ["--week-" + role, color])
   );
@@ -105,6 +127,9 @@ export function backgroundTokens(value, darkMode = false) {
     // Derive the wash from the accessible palette so both color modes stay coherent.
     const tint = (role, light, dark) => rgba(roles[role], restrained(darkMode ? dark : light, 0.64));
     const finishes = {
+      silk: `linear-gradient(160deg, ${rgba("#ffffff", darkMode ? 0.025 : 0.12)}, transparent 50%, ${tint("floor", 0.22, 0.30)})`,
+      prism: `linear-gradient(123deg, ${rgba("#9edce0", darkMode ? 0.13 : 0.20)}, transparent 34%, ${rgba("#c6b0ef", darkMode ? 0.14 : 0.20)} 68%, ${rgba("#f1b8c9", darkMode ? 0.075 : 0.12)})`,
+      frost: `linear-gradient(155deg, ${rgba("#82baff", darkMode ? 0.15 : 0.16)}, transparent 58%, ${tint("bloom", 0.19, 0.16)})`,
       pearl: `linear-gradient(118deg, ${rgba("#ffffff", darkMode ? 0.045 : 0.13)}, transparent 26%, ${tint("bloom", 0.24, 0.20)} 56%, ${tint("accent", 0.20, 0.18)} 76%, transparent)`,
       jade: `linear-gradient(165deg, ${tint("bloom", 0.38, 0.32)}, transparent 58%, ${tint("primary", 0.12, 0.13)})`,
       amber: `radial-gradient(ellipse at 92% 8%, ${tint("primary", 0.19, 0.17)}, transparent 57%), linear-gradient(128deg, ${tint("bloom", 0.38, 0.33)}, transparent 58%, ${tint("accent", 0.18, 0.15)})`,
