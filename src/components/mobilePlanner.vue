@@ -3,7 +3,7 @@
     <div class="phone-header-stack" :class="{ 'phone-header-list-detail': view === 'lists' && pickedList }">
     <header class="phone-top">
       <div class="phone-brand" :class="{ 'phone-brand-week': view === 'week' }">
-        <img :src="brandLogo" alt="" width="22" height="22"><span :style="view === 'week' ? { fontSize: '.75rem', letterSpacing: '0' } : null">WeekToDo Next</span>
+        <img :src="brandLogo" alt="" width="22" height="22"><span :style="view === 'week' ? { fontSize: '12px', letterSpacing: '0' } : null">WeekToDo Next</span>
       </div>
       <div class="phone-toolbar">
         <button v-if="ready" class="phone-icon" type="button" :aria-label="$t('workspaceSearch.title')" @click="$emit('search')"><i class="bi-search" aria-hidden="true"></i></button>
