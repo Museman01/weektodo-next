@@ -148,6 +148,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await footer.evaluate(el=>el.focus({preventScroll:true}));await visibleFocus();
   await page.keyboard.press("Escape");await calendar.waitFor({state:"hidden"});await visibleFocus();
   assert.ok(await modal.isVisible());
+  // Reopening must also keep the selected last-week date in view. Check
+  // repeatedly so delayed in-flow entry/retirement cannot defeat focus.
+  for(let i=0;i<3;i++){
+    await dateTrigger.tap();await calendar.waitFor({state:"visible"});await visibleFocus();
+    await page.keyboard.press("Escape");await calendar.waitFor({state:"hidden"});await visibleFocus();
+  }
   await timeTrigger.tap();await timePicker.waitFor({state:"visible"});
   const manual=timePicker.locator("input");
   await manual.fill("23:59");await visibleFocus();
