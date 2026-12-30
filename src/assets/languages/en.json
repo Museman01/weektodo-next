@@ -13,6 +13,7 @@
     "failed": "Could not reschedule. Check the selection and try again."
   },
   "quickAdd": {
+    "draftKept": "Draft not saved. Use Close to discard.",
     "destination": "Add to",
     "manualTime": "Type time (HH:mm)",
     "useClock": "Use clock dial",

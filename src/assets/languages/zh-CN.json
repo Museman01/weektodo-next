@@ -13,6 +13,7 @@
     "failed": "改期失败。请检查所选任务后重试。"
   },
   "quickAdd": {
+    "draftKept": "草稿尚未保存，点击关闭可放弃。",
     "destination": "添加到",
     "manualTime": "手动输入（HH:mm）",
     "useClock": "使用时钟",
