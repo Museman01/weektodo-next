@@ -54,7 +54,7 @@
   .phone-icon, .phone-row-action, .phone-new-list, .phone-reorder-lists, .phone-list-filter-field, .custom-todo-input, .phone-week-today, .list-order-control, .list-clipboard-select,
   .date-field-close, .sync-confirm-cancel, .quick-add-close, .quick-add-continue, .search-close, .search-scope, .search-filters button, .search-page-controls button,
   .planner-select-trigger, .planner-date-trigger, .quick-add-chip,
-  .task-undo-notice .task-undo-close, .task-time-line button, .task-time-presets button,
+  .task-undo-notice :is(.task-undo-close,.task-undo-reveal), .task-time-line button, .task-time-presets button,
   .quick-time .time-footer button, #toDoModal .task-note-actions button, .quick-capture-open, .weekday-grid label {
     @include liquid-control;
     &:hover:not(:disabled), &:focus-visible:not(:disabled) { @include liquid-selected; }

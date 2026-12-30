@@ -38,6 +38,11 @@
     "add": "Add task"
   },
   "undo": {
+    "movedToday": "Moved to today",
+    "movedTomorrow": "Moved to tomorrow",
+    "reveal": "View",
+    "revealTask": "View moved task",
+    "revealFailed": "Could not locate task",
     "completed": "Task completed",
     "reopened": "Task reopened",
     "deleted": "Task deleted",

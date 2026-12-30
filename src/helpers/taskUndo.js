@@ -11,13 +11,14 @@ function listExists(vm, id) {
   return /^\d{8}$/.test(id) || vm.$store.getters.cTodoListIds.some((list) => list.listId === id);
 }
 
-export function offerTaskUndo(vm, kind, position, source, target = source, task, rebind) {
+export function offerTaskUndo(vm, kind, position, source, target = source, task, rebind, options = {}) {
   const record = recordTaskChange(kind, position, source, target, task);
   if (!record) return;
   const label = kind === "checked" ? (record.checked ? "completed" : "reopened")
     : kind === "moved" && source === target ? "reordered" : kind;
   taskUndo.value = {
-    label: "undo." + label,
+    label: label === "moved" && options.label ? options.label : "undo." + label,
+    reveal: label === "moved" && typeof options.reveal === "function" ? options.reveal : null,
     restore: async () => {
       if (taskUndoInProgress.value) return false;
       taskUndoInProgress.value = true;

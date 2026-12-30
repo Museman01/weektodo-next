@@ -644,7 +644,11 @@ export default {
           this.$store.commit("loadTodoLists", { todoListId: target, todoList: reuseUnchangedTaskRows(lists[target], saved.target) });
           notifications.refreshDayNotifications(this, id);
           notifications.refreshDayNotifications(this, target);
-          offerTaskUndo(this, "moved", saved.before, id, target, lists[target][saved.index]);
+          const moved = lists[target][saved.index], capturedList = lists[target].slice();
+          offerTaskUndo(this, "moved", saved.before, id, target, moved, undefined, {
+            label: action === "today" ? "undo.movedToday" : "undo.movedTomorrow",
+            reveal: () => this.revealMovedTask(target, capturedList, moved),
+          });
         }
         this.closeQuickActions();
         this.quickActionPending = false;
@@ -657,6 +661,28 @@ export default {
       } catch {
         if (this.activeId === id && this.quickActionTask === task) this.quickActionError = true;
       } finally { this.quickActionPending = false; }
+    },
+    async revealMovedTask(target, capturedList, moved) {
+      if (!this.$el?.isConnected || !this.config.calendar ||
+          findLiveTaskIndex(this.tasksFor(target), capturedList, moved) < 0) return false;
+      const view = target === this.today ? "today" : "week";
+      this.changeView(view);
+      const revision = this.dockNavigationRevision;
+      if (view === "week") this.selectWeekDate(target);
+      await this.$nextTick();
+      await this.loadCurrent();
+      await this.$nextTick();
+      if (!this.$el?.isConnected || this.activeId !== target || this.dockNavigationRevision !== revision) return false;
+      const index = findLiveTaskIndex(this.tasksFor(target), capturedList, moved);
+      if (index < 0) return false;
+      const row = this.$el.querySelector(`.phone-task-detail[data-task-index="${index}"]`);
+      if (!row) return false;
+      // Reveal the row on its actual day, without opening an inspector that
+      // could become stale if the user immediately undoes the move.
+      row.scrollIntoView({ block: "center", behavior: "instant" });
+      row.focus({ preventScroll: true });
+      this.setDock(false, true);
+      return true;
     },
     weekKeys(event) {
       const day = event.target?.dataset.weekDay;
