@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { indexedDB } from "fake-indexeddb";
-import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, workspaceSearchPage } from "../src/helpers/globalSearch.mjs";
+import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, workspaceSearchPage, searchContextLabels } from "../src/helpers/globalSearch.mjs";
 
 const fixture = [
   ["20261216", [{ text: "Ship résumé", desc: "Check with Casey", checked: true }, { text: "Send plan", desc: "Invoice" }]],
@@ -159,4 +159,23 @@ test("an optional task scope ranks and counts only the exact selected day or lis
   assert.equal(rankWorkspace(index,"shared","all","missing").total,0);
   assert.equal(rankWorkspace(index,"shared").total,71);
   assert.equal(rankWorkspace(index,"shared").counts.lists,2);
+});
+
+
+test("search context labels format each distinct date only once and retain localised status and time", () => {
+  const results = [
+    { kind: "task", dated: true, context: "2032-01-03", time: "09:00" },
+    { kind: "task", dated: true, context: "2032-01-03", checked: true },
+    { kind: "task", dated: true, context: "2032-01-04" },
+    { kind: "task", context: "收件箱", checked: true },
+    { kind: "list" },
+  ];
+  const calls = [];
+  const labels = searchContextLabels(results, date => {
+    assert.equal(date.getHours(), 12);
+    calls.push(date.getDate());
+    return `1月${date.getDate()}日`;
+  }, { list: "清单", pending: "待办", completed: "已完成" });
+  assert.deepEqual(labels, ["1月3日 · 09:00 · 待办", "1月3日 · 已完成", "1月4日 · 待办", "收件箱 · 已完成", "清单"]);
+  assert.deepEqual(calls, [3, 4]);
 });

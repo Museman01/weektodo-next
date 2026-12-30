@@ -124,6 +124,21 @@ export function workspaceSearchPage(ranked, page = 0, limit = SEARCH_PAGE_SIZE) 
     }) };
 }
 
+// Format each distinct date once per result page. Keeping the labels outside
+// the render loop also avoids reformatting every row on keyboard navigation.
+export function searchContextLabels(results, formatDate, labels) {
+  const dates = new Map();
+  return results.map(result => {
+    if (result.kind === "list") return labels.list;
+    let context = result.context;
+    if (result.dated) {
+      if (!dates.has(context)) dates.set(context, formatDate(new Date(context + "T12:00:00")));
+      context = dates.get(context);
+    }
+    return [context, result.time, result.checked ? labels.completed : labels.pending].filter(Boolean).join(" · ");
+  });
+}
+
 // Backwards-compatible first-page helper for direct callers.
 export function searchWorkspace(index, text, limit = SEARCH_PAGE_SIZE, filter = "all") {
   return workspaceSearchPage(rankWorkspace(index, text, filter), 0, limit);
