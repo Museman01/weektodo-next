@@ -82,6 +82,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    assert.ok(weekSelection.separate&&weekSelection.overlap>0&&weekSelection.hit&&weekSelection.nextRow,JSON.stringify(weekSelection));
    console.log("Compact selection entry",width,JSON.stringify({today:todaySelection,week:weekSelection}));
    if(width===320){
+    await page.waitForFunction(()=>{
+      const title=document.querySelector(".phone-brand span");
+      return title&&document.querySelector(".phone-planner")?.dataset.phoneView==="week"&&title.getBoundingClientRect().height<=21&&title.scrollWidth<=title.clientWidth+1;
+    });
     const heading=await mobile.locator(".phone-top").evaluate(el=>{
       const title=el.querySelector(".phone-brand span"),r=title.getBoundingClientRect(),
         actions=[...el.querySelectorAll(".phone-toolbar button")].map(b=>b.getBoundingClientRect());
