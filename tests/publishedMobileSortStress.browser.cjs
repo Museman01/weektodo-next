@@ -69,6 +69,3 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await context.close();
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
-  assert.deepEqual(errors,[]);await context.close();
- }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
