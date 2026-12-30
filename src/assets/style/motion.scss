@@ -195,7 +195,6 @@ body:has(.modal.fade[aria-modal="true"]:not(.show)) .modal-backdrop.fade.show::b
   --motion-theme: 240ms;
 
   .week-view-reveal,
-  .phone-completed[open] > .phone-task-list,
   .sync-settings[open] > form,
   .tab-pane.active.show, .toast.show {
     animation: week-view-arrive var(--motion-panel) var(--motion-enter) both;
