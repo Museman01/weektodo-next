@@ -33,12 +33,13 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
         return {theme:document.querySelector("#app-container").dataset.weekBackground,family:document.querySelector("#app-container").dataset.backgroundFamily,top:task.getBoundingClientRect().top,
           overlap:Math.min(tr.bottom,sr.bottom)-Math.max(tr.top,sr.top),separate:tr.right<=sr.left+1,hit:sr.width>=44&&sr.height>=44,
           width:sr.width,brand:br.height,overflow:brand.scrollWidth-brand.clientWidth,inside:sr.right<=innerWidth+1&&sr.left>=0,label:sync.getAttribute("aria-label"),
-          background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow};
+          background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,radius:style.borderRadius,alpha:(()=>{const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3]})()};
       });
       assert.equal(a.theme,theme);assert.ok(a.hit&&a.inside&&a.label&&a.overflow<=1,JSON.stringify(a));
       if(theme==="classic")assert.ok(a.overlap<=0,"classic keeps original separate sync strip");
       else assert.ok(a.overlap>0&&a.separate&&a.brand<=21,JSON.stringify(a));
-      console.log("UX_THEME_HEADER "+JSON.stringify({width,...a}));
+      if(theme==="glassSmoke")assert.ok(a.image.includes("gradient")&&a.shadow.includes("inset")&&a.alpha>0&&a.alpha<255&&parseFloat(a.radius)>=22,JSON.stringify(a));
+      console.log("UX_THEME_HEADER "+JSON.stringify({viewport:width,...a}));
       const screenshot=await page.screenshot({type:"jpeg",quality:77,animations:"disabled"}),base=screenshot.toString("base64");
       for(let i=0;i<base.length;i+=7000)console.log("UX_SCREEN "+width+"-"+theme+" "+(i/7000)+" "+base.slice(i,i+7000));
     }

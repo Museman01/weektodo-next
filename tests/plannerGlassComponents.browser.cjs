@@ -72,6 +72,11 @@ async function glass(locator,layer=false){
    await page.waitForFunction(el=>document.activeElement===el,await font.elementHandle());
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
    await glass(add);
+   const syncBadge=planner.locator(mobile?"#phone-sync-status-host .sync-indicator":".desktop-corner-actions .sync-indicator");
+   const syncSurface=await glass(syncBadge);
+   assert.ok(syncSurface.alpha>0&&syncSurface.alpha<255,"sync control must retain translucent glass paint");
+   assert.ok(await syncBadge.getAttribute("aria-label"));
+   console.log("Glass sync badge uses the shared translucent control surface",width,syncSurface.alpha);
    await add.click();await sameMaterial(quick);
    const capturePosition=await quick.evaluate(el=>{
     const r=el.getBoundingClientRect();return {bottom:innerHeight-r.bottom,center:Math.abs((r.top+r.bottom)/2-innerHeight/2)};
