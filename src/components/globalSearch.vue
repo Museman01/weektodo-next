@@ -65,7 +65,7 @@
 
 <script>
 import { nextTick, markRaw } from "vue";
-import { makeSearchIndexIncremental, readStoredTaskLists, rankWorkspace, workspaceSearchPage, searchContextLabels, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
+import { makeSearchIndexIncremental, readStoredTaskLists, rankWorkspace, filterWorkspaceRanked, workspaceSearchPage, searchContextLabels, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
 import { withDb } from "../repositories/withDb.js";
 import { captureViewport } from "../helpers/captureViewport.mjs";
 
@@ -79,7 +79,8 @@ export default {
     scopeId() { return this.hasScope && this.scoped ? this.scope.id : null; },
     filters() { return (this.scopeId ? ["all","pending","completed"] : ["all","pending","completed","lists"])
       .map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
-    ranked() { return rankWorkspace(this.index, this.query, this.filter, this.scopeId); },
+    rankedAll() { return rankWorkspace(this.index, this.query, "all", this.scopeId); },
+    ranked() { return filterWorkspaceRanked(this.rankedAll, this.filter); },
     matches() { return workspaceSearchPage(this.ranked, this.page); },
     results() { return this.matches.results; },
     total() { return this.matches.total; },

@@ -143,14 +143,23 @@ export function rankWorkspace(index, text, filter = "all", scopeId = null) {
     const kind = row.kind === "list" ? "lists" : row.checked ? "completed" : "pending";
     counts.all++;
     counts[kind]++;
-    if (filter !== "all" && filter !== kind) continue;
     const rank = title === query ? 0 : title.startsWith(query) ? 1
       : terms.every(term => title.includes(term)) ? 2 : note.includes(query) ? 3 : subtasks.some(subtask => terms.every(term => subtask.folded.includes(term))) ? 4 : 5;
     total++;
     const bucket = ranked[rank * 4 + Number(!!row.checked) * 2 + Number(row.kind !== "list")];
     bucket.push(row);
   }
-  return { total, counts, rows: ranked.flat(), query, terms };
+  return filterWorkspaceRanked({ total, counts, rows: ranked.flat(), query, terms }, filter);
+}
+
+// Changing only the completion/list filter should not search every archived
+// record again. Each filtered result is a stable subset of the full ranking.
+export function filterWorkspaceRanked(ranked, filter = "all") {
+  if (filter === "all" || !Object.hasOwn(ranked.counts, filter)) return ranked;
+  const rows = ranked.rows.filter(row => (
+    row.kind === "list" ? "lists" : row.checked ? "completed" : "pending"
+  ) === filter);
+  return { ...ranked, rows, total: rows.length };
 }
 
 // Rank once for a query/filter; construct snippets only for the visible page.
