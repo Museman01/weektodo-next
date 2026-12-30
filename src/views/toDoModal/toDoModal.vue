@@ -399,7 +399,11 @@ export default {
         if (!this.trackingTaskViewport || !this.narrowTask || window.visualViewport?.scale > 1.01) return;
         const body = this.$refs.taskDialog?.querySelector(".modal-body");
         const field = document.activeElement;
-        if (!body?.contains(field) || !field.matches("textarea,input:not([type=checkbox]):not([type=radio])") || !field.getClientRects().length) return;
+        if (!body?.contains(field) || !field.getClientRects().length) return;
+        // Calendar dates and time controls also receive focus with preventScroll.
+        // Keep keyboard navigation inside the visible editor, including when
+        // the OS keyboard changes visualViewport but not the layout viewport.
+        if (!field.matches("textarea,input:not([type=checkbox]):not([type=radio]),.planner-date button,.task-time-picker button")) return;
         const area = body.getBoundingClientRect(), rect = field.getBoundingClientRect();
         const top = area.top + 8, bottom = area.bottom - 8;
         // Scroll only the editor body, not the planner or visual viewport.
@@ -1782,12 +1786,16 @@ export default {
   #toDoModal .task-schedule-content { padding: 4px 0 8px; }
   #toDoModal .todo-list-selector :deep(.planner-select-trigger), #toDoModal .todo-list-selector :deep(.planner-date-trigger) { border-radius: 10px; min-height: 44px; }
   #toDoModal .todo-list-selector :deep(.planner-date-trigger) { white-space: nowrap; padding-inline: 7px; }
-  #toDoModal .todo-list-selector :deep(.planner-date-popover) { max-width: calc(100dvw - 38px); }
-
-}
-@media (max-height: 500px) and (pointer: coarse) {
-  #app-container #toDoModal.narrow-task :deep(.planner-date-popover) {
-    position: relative; top: auto; margin-block: 5px;
+  // In the narrow editor, the calendar is an in-flow disclosure: the
+  // body owns scrolling, and the last week/footer never cover other controls.
+  // This also works when a keyboard changes only visualViewport height.
+  #app-container #toDoModal.narrow-task :deep(#task-date-popup) {
+    position: relative; inset: auto; margin-block: 5px;
+    width: 100%; max-width: 100%; max-block-size: none;
+    overflow: visible;
+  }
+  #toDoModal.narrow-task :deep(.task-time-picker .time-options) {
+    height: clamp(88px, calc(var(--task-viewport-height, 100dvh) / 5), 142px);
   }
 }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
