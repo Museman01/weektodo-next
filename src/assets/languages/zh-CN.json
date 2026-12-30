@@ -589,6 +589,7 @@
     "untitled": "未命名清单",
     "allLists": "所有清单",
     "filterLists": "筛选清单",
+    "nextReviewPreviewLabel": "新版测试 · 示例任务",
     "compactPreviewLabel": "紧凑布局预览 · 示例任务",
     "clearListFilter": "清除筛选",
     "filteredListCount": "{total} 个清单中找到 {count} 个",
