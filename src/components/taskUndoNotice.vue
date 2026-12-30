@@ -140,6 +140,10 @@ export default {
     align-self: center; margin: 4px auto max(8px, env(safe-area-inset-bottom));
     max-width: calc(100% - 24px);
   }
+  /* The in-flow footer fades within its reserved space instead of sliding
+     into the viewport edge (even during the first reduced-motion frame). */
+  #toDoModal.narrow-task .modal-content > .task-undo-notice.undo-notice-enter-from,
+  #toDoModal.narrow-task .modal-content > .task-undo-notice.undo-notice-leave-to { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .undo-notice-enter-active, .undo-notice-leave-active { transition: none; } }
 </style>
