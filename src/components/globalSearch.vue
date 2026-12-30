@@ -327,10 +327,10 @@ export default {
 .search-mobile .search-copy { min-width: 0; gap: 1px; }
 .search-mobile .search-copy strong { font-size: 16px; font-weight: 550; line-height: 1.3; }
 .search-mobile .search-result-completed .search-copy strong { text-decoration: line-through; color: var(--search-muted); }
-#app-container:not([data-background-family="glass"]) .search-mobile .search-result:not(:last-child) {
+#app-container[data-background-family="m3e"] .search-mobile .search-result:not(:last-child) {
   border-radius: 0; box-shadow: inset 0 -1px 0 var(--search-line);
 }
-#app-container:not([data-background-family="glass"]) .search-mobile .search-result[aria-selected="true"] {
+#app-container[data-background-family="m3e"] .search-mobile .search-result[aria-selected="true"] {
   border-radius: 10px;
 }
 /* On a short screen, spend the available height on results rather than

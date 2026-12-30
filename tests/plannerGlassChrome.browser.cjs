@@ -26,8 +26,54 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await card.click();await page.waitForFunction(value=>document.querySelector("#app-container")?.dataset.weekBackground===value,name);
    }
    async function box(el){return el.evaluate(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {width:r.width,left:r.left,right:r.right,radius:s.borderRadius,image:s.backgroundImage,blur:s.backdropFilter,shadow:s.boxShadow,margin:s.marginLeft,overflow:e.scrollWidth-e.clientWidth}})}
-   await open();await select("lagoon");
+   // The default and the explicitly selected Classic family must really
+   // use the original palette and controls rather than the modern skin.
+   const root=page.locator("#app-container");
+   assert.equal(await root.getAttribute("data-week-background"),"classic");
+   const capture=page.locator(".quick-add"),add=planner.locator(mobile?".phone-add":".desktop-quick-add");
+   await add.click();await capture.locator("#quick-add-title").fill("Theme identity task");
+   await capture.locator(".quick-add-submit").click();await capture.waitFor({state:"hidden"});
+   const task=planner.locator(mobile?".phone-task":".task-pill").filter({hasText:"Theme identity task"}).first();
+   await task.waitFor({state:"visible"});
+   async function verifyClassic(){
+    const ui=await root.evaluate((el,mobile)=>{
+      const style=s=>getComputedStyle(el.querySelector(s)),p=style(mobile?".phone-task":".desktop-planner .task-pill:not(.task-pill--entry)"),
+        c=style(mobile?".phone-check input[data-completion-index]":".desktop-planner .inline-todo-item input[type=checkbox]"),
+        rail=style(mobile?".phone-navigation":".desktop-planner > .side-bar");
+      const r=getComputedStyle(el);
+      return {accent:r.getPropertyValue("--week-primary").trim(),canvas:r.getPropertyValue("--week-canvas").trim(),
+        radius:p.borderRadius,checkbox:c.borderRadius,appearance:c.appearance,railRadius:rail.borderRadius,blur:rail.backdropFilter,image:rail.backgroundImage,dark:el.classList.contains("dark-theme")};
+    },mobile);
+    assert.equal(ui.accent,ui.dark?"#527397":"#44617d");assert.equal(ui.canvas,ui.dark?"#13171d":"#fff");
+    assert.equal(ui.blur,"none");assert.equal(ui.image,"none");assert.ok(parseFloat(ui.radius)<=5,JSON.stringify(ui));
+    assert.ok(parseFloat(ui.checkbox)<10,JSON.stringify(ui));
+    if(mobile)assert.equal(ui.appearance,"auto");
+    console.log("Classic palette and controls",JSON.stringify({width,height,ui}));
+   }
+   await verifyClassic();
+   if(mobile){
+    const detail=page.locator("#toDoModal");
+    await task.locator(".phone-task-detail").click();await detail.waitFor({state:"visible"});
+    const checkbox=detail.locator("#todo-header");
+    assert.ok(parseFloat(await checkbox.evaluate(el=>getComputedStyle(el).borderRadius))<10);
+    const title=await detail.locator(".task-title-display").evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+    assert.equal(title,18);
+    await detail.locator(".task-details-close").click();await detail.waitFor({state:"hidden"});
+   }
+   await open();
+   const classic=await box(surface),classicRail=await box(rail);
+   assert.ok(parseFloat(classic.radius)<20&&classic.blur==="none");
+   const switchTrack=settings.locator("#setting-darkTheme + .settings-switch-track");
+   const track=await switchTrack.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height}));
+   assert.equal(track.width,38);assert.equal(track.height,20);
+   await select("lagoon");
    const material=await box(surface),materialRail=await box(rail);
+   assert.notEqual(material.radius,classic.radius);
+   if(mobile){
+    const modernCheck=task.locator(".phone-check input");
+    assert.equal(await modernCheck.evaluate(el=>getComputedStyle(el).borderRadius),"50%");
+    assert.notEqual(materialRail.radius,classicRail.radius);
+   }
    // Solid mobile themes use readable, flat rows; desktop keeps its original cards.
    if(mobile){
     await settings.locator(".settings-back").click();await nav.waitFor({state:"visible"});
@@ -96,6 +142,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    }
    await open();await select("lagoon");assert.equal((await box(surface)).radius,material.radius);
    assert.equal((await box(rail)).width,materialRail.width);
+   const traditional=settings.locator(".background-picker .theme-categories").getByRole("button",{name:"Classic",exact:true});
+   await traditional.click();
+   assert.equal(await root.getAttribute("data-background-family"),"m3e","browsing a category must not change the selected theme");
+   await select("classic");await verifyClassic();
+   assert.equal((await box(surface)).radius,classic.radius);
+   // Other classic colors use the same legacy controls without forcing
+   // Original's neutral colors or carrying any Material/Glass styling.
+   await select("paper");assert.equal(await root.getAttribute("data-background-family"),"flat");
+   assert.equal((await box(surface)).radius,classic.radius);
+   assert.equal((await box(rail)).blur,"none");
+   assert.notEqual(await root.evaluate(el=>getComputedStyle(el).getPropertyValue("--week-canvas").trim()),"#13171d");
+   await select("classic");await verifyClassic();
+   await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+   await page.reload();await task.waitFor({state:"visible"});await verifyClassic();
+   assert.equal(await task.count(),1);
    assert.deepEqual(errors,[]);
    console.log(width+"x"+height+" readable settings rows, switch targets, back focus, distinct glass rail/settings and Material restoration passed.");
    await ctx.close();

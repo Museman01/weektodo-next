@@ -1,0 +1,177 @@
+// The traditional family is the original planner skin, not a recolored
+// Material or liquid-glass surface. Keep the legacy palette and simple
+// controls while sharing the repaired task/navigation/data logic.
+#app-container[data-week-background="classic"] {
+  --week-canvas: #fff;
+  --week-floor: #fff;
+  --week-surface: #f8f8f8;
+  --week-raised: #f4f4f4;
+  --week-ink: #212529;
+  --week-muted: #5c5c5c;
+  --week-line: #eaecef;
+  --week-primary: #44617d;
+  --week-onPrimary: #fff;
+  --week-petal: #eaecef;
+  --week-onPetal: #212529;
+  --week-spark: #e9e9e9;
+  --week-onSpark: #212529;
+  --week-bloom: #eaecef;
+  --week-onBloom: #212529;
+  background-color: #fff;
+  color: #212529;
+  &.dark-theme {
+    --week-canvas: #13171d;
+    --week-floor: #21262d;
+    --week-surface: #21262d;
+    --week-raised: #2e353d;
+    --week-ink: #c9d1d9;
+    --week-muted: #ababab;
+    --week-line: #30363d;
+    --week-primary: #527397;
+    --week-onPrimary: #fff;
+    --week-petal: #303940;
+    --week-onPetal: #c9d1d9;
+    --week-spark: #354048;
+    --week-onSpark: #c9d1d9;
+    --week-bloom: #303940;
+    --week-onBloom: #c9d1d9;
+    background-color: #13171d;
+    color: #c9d1d9;
+  }
+}
+
+#app-container[data-background-family="flat"] {
+  --task-radius: 5px;
+  --classic-control-radius: 5px;
+  --classic-panel-radius: 7px;
+  .desktop-planner > .side-bar {
+    --rail-radius: var(--classic-control-radius);
+    background: var(--week-floor);
+    box-shadow: none;
+  }
+  .desktop-planner .task-pill {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: inset 0 -1px 0 var(--week-line);
+  }
+  .desktop-planner .task-pill--completed { background: transparent; }
+  .desktop-planner .item-drop-zone:hover .task-pill,
+  #todo-item-active.task-pill { background: var(--week-raised); border-radius: 5px; box-shadow: inset 0 -1px 0 var(--week-line); }
+  .desktop-planner .task-pill--entry {
+    border: 0; border-bottom: 1px solid var(--week-line); border-radius: 0;
+    box-shadow: none; background: transparent;
+  }
+  .desktop-planner .task-pill--entry:focus-within { border-bottom-color: var(--week-primary); background: var(--week-floor); }
+  .desktop-planner .task-pill--entry .task-entry-details,
+  .desktop-quick-add, .week-day-arrow, .workspace-today-button,
+  .list-menu-button, .list-order-control { border-radius: var(--classic-control-radius); box-shadow: none; }
+  .day-header-today { border-radius: 0; }
+  .planner-date .planner-date-trigger, .planner-date-header button,
+  .planner-date-grid button, .planner-date-periods button, .planner-date-footer button,
+  .planner-select-trigger, .planner-select-option { border-radius: var(--classic-control-radius); }
+  .planner-date-popover, .planner-select-popover, .task-time-picker,
+  .dropdown-menu { border-radius: var(--classic-panel-radius); }
+  :is(.quick-add,.global-search) {
+    border-radius: .9rem;
+    background-color: var(--week-floor);
+    box-shadow: 0 2px 11px 6px rgba(0,0,0,.11);
+  }
+  .quick-add .quick-add-destination { --planner-select-radius: var(--classic-control-radius); }
+  .quick-add :is(.quick-add-title,.quick-add-close,.quick-add-chip,.quick-add-chip button,.quick-add-continue,.quick-add-submit),
+  .global-search :is(.search-close,.search-field,.search-filters button,.search-result,.search-page-controls button) {
+    border-radius: var(--classic-control-radius);
+  }
+  :is(#configModal,#welcomeModal) {
+    --settings-bg: var(--week-surface);
+    --settings-sheet: var(--week-floor);
+    --settings-row: var(--week-raised);
+    --settings-ink: var(--week-ink);
+    --settings-muted: var(--week-muted);
+    --settings-accent: var(--week-primary);
+    --settings-tint: var(--week-petal);
+    --settings-stroke: var(--week-line);
+    --settings-radius: .9rem;
+    --settings-card-radius: var(--classic-panel-radius);
+    .settings-switch-track {
+      width: 38px; height: 20px; border-width: 1px; border-radius: 10px;
+      background: var(--week-floor);
+    }
+    .settings-switch-thumb {
+      inset-block-start: 1px; inset-inline-start: 2px; width: 16px; height: 16px; scale: 1;
+      background: var(--week-muted); transition: translate 150ms linear, background-color 150ms linear;
+    }
+    .settings-switch-thumb i { display: none; }
+    .settings-switch .form-check-input:checked + .settings-switch-track .settings-switch-thumb {
+      --thumb-offset: 17px; background: var(--week-onPrimary); scale: 1;
+    }
+    .settings-switch:dir(rtl) .form-check-input:checked + .settings-switch-track .settings-switch-thumb { --thumb-offset: -17px; }
+    .settings-switch .form-check-input:active + .settings-switch-track .settings-switch-thumb { scale: 1; }
+    .settings-icon-button, .settings-action-row, .settings-value, .pwa-install-button,
+    .settings-font-card .font-sample, .settings-danger #clear-data-btn,
+    .theme-categories, .theme-categories::before, .theme-categories button,
+    .welcome-style-card { border-radius: var(--classic-control-radius); box-shadow: none; }
+  }
+  #configModal {
+    .settings-navigation { background: var(--week-floor); }
+    .settings-nav-row { border-radius: var(--classic-control-radius); }
+    .settings-nav-icon { background: transparent; border: 0; border-radius: 0; color: var(--week-muted); scale: none; }
+    .settings-nav-row[aria-current="page"] .settings-nav-icon { background: transparent; scale: none; }
+    .settings-options,.settings-card { border: 1px solid var(--week-line); background: var(--week-floor); border-radius: var(--classic-panel-radius); }
+  }
+  #toDoModal {
+    .task-details-close, .task-menu-trigger, .task-editor-action,
+    .task-title-editor, .edit-sub-task, .task-quick-date,
+    .task-section-trigger, .task-detail-nav-button { border-radius: var(--classic-control-radius); }
+  }
+}
+
+@media screen and (max-width: 700px), screen and (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  #app-container[data-background-family="flat"] .phone-planner {
+    .phone-title {
+      flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 3px 9px; margin: 4px 0 9px;
+    }
+    .phone-title h1 { order: -1; font-size: clamp(25px, 6.5vw, 31px); font-weight: 720; line-height: 1.2; }
+    .phone-kicker { flex: 1 1 100px; min-width: 0; text-align: end; font-size: 12px; font-weight: 550; }
+    .phone-section-title h2 { font-size: 17px; font-weight: 680; }
+    .phone-summary {
+      padding: 7px 12px; min-height: 48px; margin-bottom: 8px; border-radius: var(--classic-panel-radius);
+      background: var(--week-petal); color: var(--week-onPetal);
+    }
+    .phone-progress { inline-size: 36px; block-size: 36px; flex-basis: 36px; }
+    .phone-week { border: 1px solid var(--phone-line); border-radius: var(--classic-panel-radius); }
+    .phone-task-list, .phone-list-index { gap: 3px; }
+    .phone-task, .phone-list-card {
+      border-radius: var(--classic-control-radius); background: var(--phone-card);
+      box-shadow: inset 0 0 0 1px var(--phone-line);
+    }
+    .phone-task-detail span { font-weight: 550; }
+    .phone-list-icon { background: transparent; color: var(--week-muted); border-radius: var(--classic-control-radius); }
+    .phone-icon, .phone-new-list, .phone-reorder-lists, .phone-list-filter-field,
+    .phone-add, .phone-week-grid button, .phone-week-today, .phone-row-action,
+    .phone-composer, .phone-dock-toggle, .phone-nav-icon, .phone-dock-destinations button {
+      border-radius: var(--classic-control-radius);
+    }
+    .phone-navigation {
+      border-radius: var(--classic-panel-radius);
+      background: var(--phone-card); border: 1px solid var(--phone-line);
+      backdrop-filter: none; -webkit-backdrop-filter: none;
+      box-shadow: 0 2px 6px rgba(0,0,0,.10);
+    }
+    .phone-dock-destinations::before { clip-path: inset(0 max(4px, calc((100% - 52px) / 2)) round 5px); }
+    .phone-add { box-shadow: none; }
+  }
+  #app-container[data-background-family="flat"] #configModal {
+    --settings-radius: .9rem;
+    .settings-header-title h1 { font-size: 18px; font-weight: 650; }
+    .settings-nav-copy strong { font-size: 15px; font-weight: 600; }
+    .settings-nav-copy small { font-size: 12px; }
+    .settings-nav-row { min-height: 52px; background: transparent; border-bottom-color: var(--settings-stroke); }
+    .settings-nav-row + .settings-nav-row { margin-top: 0; }
+    .settings-nav-row:hover, .settings-nav-row:focus-visible { background: var(--settings-row); }
+    .settings-row { font-size: 14px; }
+    .settings-category-heading h2 { font-size: 19px; }
+  }
+  #app-container[data-background-family="flat"] #toDoModal.narrow-task {
+    .task-title-display,.task-title-editor { font-size: 18px; font-weight: 550; }
+  }
+}
