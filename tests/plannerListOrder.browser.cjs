@@ -220,7 +220,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await send("touchEnd",[]);
   await page.waitForFunction(()=>document.querySelector(".phone-sort-task-name")?.textContent!=="Sort stress 00");
   const reordered=await sorted(),from=reordered.indexOf("Sort stress 00"),at=reordered.indexOf(drop.title);
-  assert.ok(from>0&&Math.abs(from-at)===1,JSON.stringify({drop,from,at}));
+  assert.ok(from>0&&from===at+(drop.side==="after"?1:-1),JSON.stringify({drop,from,at}));
   assert.equal(reordered.length,72);
   await dragUndo.click();await page.locator(".task-undo-notice").getByText("Undone",{exact:true}).waitFor();
   assert.equal((await sorted())[0],"Sort stress 00");

@@ -1431,6 +1431,12 @@ export default {
       event.preventDefault();
       drag.started = true;
       drag.row.dataset.sortDragging = "true";
+      // Stop a queued edge scroll immediately when the finger leaves the
+      // edge area. The insertion marker then remains stable under the finger.
+      if (drag.frame && !this.sortScrollStep(drag)) {
+        cancelAnimationFrame(drag.frame);
+        drag.frame = 0;
+      }
       this.previewSortDrop(drag);
       this.queueSortScroll(drag);
     },
@@ -1447,12 +1453,13 @@ export default {
     finishSortDrag(event) {
       const drag = this.sortDrag;
       if (!drag || drag.pointerId !== event.pointerId) return;
-      if (drag.started) {
-        drag.y = event.clientY;
-        drag.clientX = event.clientX;
-        this.previewSortDrop(drag);
-      }
-      const target = drag.target, after = drag.after;
+      // Commit the displayed insertion marker, not a newly hit-tested
+      // location on pointerup. Browser scroll/dock motion can otherwise
+      // change the anchor between the last visible preview and release.
+      const { top, bottom } = this.sortDragBounds();
+      const inside = event.clientX >= 0 && event.clientX <= innerWidth &&
+        event.clientY >= top && event.clientY <= bottom;
+      const target = inside && drag.marker?.isConnected ? drag.target : null, after = drag.after;
       this.cancelSortDrag(event);
       if (!drag.started || !target || drag.id !== this.activeId) return;
       event.preventDefault();

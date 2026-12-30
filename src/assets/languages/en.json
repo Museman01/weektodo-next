@@ -678,6 +678,7 @@
   },
   "workspaceSearch": {
     "clear": "Clear search text",
+    "mobilePrompt": "Search tasks or lists",
     "repeat": "Search again: {query}",
     "repeatGlobal": "Search all: {query}",
     "tapHint": "Tap a result to open it",
