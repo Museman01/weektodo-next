@@ -110,7 +110,7 @@
   // moves as a unit only when the title and all controls cannot share a row.
   .phone-planner[data-phone-view="lists"] {
     .phone-section-title { flex-wrap: wrap; column-gap: 4px; }
-    .phone-section-name { gap: 4px; }
+    .phone-section-name { gap: 4px; flex-basis: max-content; width: max-content; }
     .phone-section-tools { gap: 2px; }
   }
   .phone-copy-feedback { color: var(--phone-accent); margin: 4px 0 8px; font-size: 14px; }
