@@ -101,3 +101,22 @@ test("rich unchanged rows keep their identity with one signature per previous an
  fresh[34].desc="updated";const edited=reuseUnchangedTaskRows(old,fresh);
  assert.equal(edited[34],fresh[34]);assert.equal(edited[33],old[33]);
 });
+
+test("undo automatic parent completion restores the triggering child and original order, preserving later parent fields", async()=>{
+ const db=await open();try{
+  const row=task("Parent"),id=row.listId,other=task("Other");
+  row.subTaskList=[{text:"Last pending",checked:false},{text:"Already done",checked:true}];
+  const pos=taskPosition([row,other],0);
+  row.subTaskList[0].checked=true;row.subTaskList.push(row.subTaskList.shift());row.checked=true;
+  const event=recordTaskChange("checked",pos,id,id,row,{childCompletion:true});
+  row.desc="Later parent note";
+  const current={[id]:[other,row]},proof=taskUndoProof(event,current);
+  await write(db,current);
+  const plan=await undoTaskTransaction(db,event,proof),restored=plan.changes[id][0];
+  assert.equal(restored.checked,false);assert.equal(restored.desc,"Later parent note");
+  assert.deepEqual(restored.subTaskList,pos.before.subTaskList);
+  assert.deepEqual(await read(db,id),plan.changes[id]);
+  row.subTaskList[0].text="Later child edit";
+  assert.equal(taskUndoProof(event,current),null);
+ }finally{db.close();}
+});

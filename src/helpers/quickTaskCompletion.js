@@ -44,7 +44,7 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config, 
       notifications.refreshDayNotifications(vm,id);
       if (parentChanged && action === latestAction && taskUndo.value === existingUndo &&
           current?.includes(target) && target.checked === options.checked) {
-        offerTaskUndo(vm,"checked",before,id,id,target,rebind);
+        offerTaskUndo(vm,"checked",before,id,id,target,rebind,{childCompletion:!!childChange});
       }
     } catch {
       const current = store.getters.todoLists[id];
