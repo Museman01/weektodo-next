@@ -677,6 +677,8 @@
   },
   "workspaceSearch": {
     "clear": "Clear search text",
+    "repeat": "Search again: {query}",
+    "repeatGlobal": "Search all: {query}",
     "tapHint": "Tap a result to open it",
     "title": "Search workspace",
     "close": "Close search",
