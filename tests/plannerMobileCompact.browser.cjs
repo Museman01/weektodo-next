@@ -103,7 +103,33 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   // its list membership after Undo.
   await add.tap();await quick.locator("#quick-add-title").fill("Custom quick date");await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});
   const customTask=mobile.locator(".phone-task").filter({hasText:"Custom quick date"});
-  await customTask.waitFor();await customTask.locator(".phone-row-action-toggle").tap();
+  await customTask.waitFor();
+  const listSync=mobile.locator("#phone-sync-status-host .sync-indicator");
+  await listSync.waitFor();
+  const statusHost=await listSync.elementHandle();
+  for(const width of [280,320,390]){
+    await page.setViewportSize({width,height:800});await page.evaluate(()=>scrollTo(0,0));
+    const header=await mobile.locator(".phone-header-stack").evaluate(el=>{
+      const br=el.querySelector(".phone-brand span"),brand=br.getBoundingClientRect(),
+        toolbar=el.querySelector(".phone-toolbar").getBoundingClientRect(),status=el.querySelector(".sync-indicator"),
+        sync=status.getBoundingClientRect(),row=el.getBoundingClientRect(),title=document.querySelector(".phone-section-title").getBoundingClientRect();
+      return {height:row.height,overlap:Math.min(toolbar.bottom,sync.bottom)-Math.max(toolbar.top,sync.top),
+        separate:brand.right<=toolbar.left+1&&toolbar.right<=sync.left+1,hit:sync.height>=44&&sync.width>=44,
+        brandFits:br.scrollWidth<=br.clientWidth+1,brandHeight:brand.height,titleGap:title.top-row.bottom,
+        inside:sync.right<=innerWidth+1&&sync.left>=0,label:status.getAttribute("aria-label"),
+        copy:getComputedStyle(status.querySelector(".sync-indicator-copy")).display};
+    });
+    assert.ok(header.height<=64&&header.overlap>0&&header.separate&&header.hit&&header.brandFits&&header.inside&&header.label&&header.titleGap<=16&&header.titleGap>=-1,JSON.stringify(header));
+    if(width>=320)assert.ok(header.brandHeight<=21,JSON.stringify(header));
+    assert.equal(header.copy==="none",width<=360);
+    console.log("Compact selected list header",width,JSON.stringify(header));
+  }
+  await page.setViewportSize({width:320,height:800});
+  await listSync.tap();const syncModal=page.locator("#configModal");await syncModal.waitFor({state:"visible"});
+  await page.waitForFunction(()=>document.querySelector(".sync-settings")?.open);
+  await syncModal.locator(".settings-close").tap();await syncModal.waitFor({state:"hidden"});
+  assert.ok(await listSync.evaluate((el,original)=>el===original,statusHost),"sync button stays the same live control");
+  await customTask.locator(".phone-row-action-toggle").tap();
   const dateActions=customTask.locator(".phone-row-actions");await dateActions.waitFor({state:"visible"});
   const compactButtons=await dateActions.locator("button").evaluateAll(els=>els.map(el=>{
     const r=el.getBoundingClientRect();return {top:r.top,height:r.height,left:r.left,right:r.right,text:el.textContent.trim()};

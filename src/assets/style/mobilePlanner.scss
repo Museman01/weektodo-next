@@ -481,12 +481,33 @@
 }
 /* On modern and glass phones, the actual status remains readable and
    tappable next to the page title instead of consuming its own empty row.
-   The legacy skin and the selected-list heading retain their existing layout. */
+   The legacy skin retains its existing layout. */
 @media screen and (max-width: 700px), screen and (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
   #app-container:not([data-background-family="flat"]) .phone-heading-row:not(.phone-heading-list-detail) {
     display: flex; align-items: center; gap: 8px;
     .phone-title { order: -1; flex: 1 1 auto; min-width: 0; }
     #phone-sync-status-host:not(:empty) { flex: 0 1 auto; min-width: 0; max-width: 52%; margin: 0 0 4px; }
+  }
+  // A selected list already has its own title and list-specific actions.
+  // Keep the sync host stable but place it beside the global toolbar rather
+  // than leaving an entire empty strip between the toolbar and list title.
+  #app-container:not([data-background-family="flat"]) .phone-header-list-detail {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px;
+    max-width: 540px; margin-inline: auto;
+    .phone-top, .phone-heading-row { min-width: 0; max-width: none; margin: 0; }
+    .phone-brand { font-size: .75rem; gap: 3px; padding-inline: 0; letter-spacing: 0; }
+    .phone-heading-row { max-width: min(136px, 35vw); }
+    #phone-sync-status-host:not(:empty) { margin: 0; max-width: 100%; }
+    .sync-indicator { min-height: 44px; min-width: 44px; padding-inline: 7px; gap: 4px; }
+    .sync-indicator-copy { min-width: 0; overflow-wrap: anywhere; }
+    .sync-indicator-time { display: none; }
+  }
+}
+
+@media screen and (max-width: 360px) {
+  #app-container:not([data-background-family="flat"]) .phone-header-list-detail {
+    .sync-indicator { width: 44px; height: 44px; padding: 0; justify-content: center; }
+    .sync-indicator-copy { display: none; } // full status stays in the button's accessible label
   }
 }
 
