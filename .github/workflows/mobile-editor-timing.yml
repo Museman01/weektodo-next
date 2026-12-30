@@ -1,0 +1,45 @@
+name: Compare mobile editing response at simulated 4x CPU slowdown
+on:
+  push:
+    branches: ["qa/mobile-editor-timing-20261230"]
+permissions:
+  contents: read
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 77021f10c42a7a1b97bf011e8213c4ace1d15083
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download verified published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/editor-timing/baseline
+          gh release download v2.6.2 --repo "$GITHUB_REPOSITORY" --pattern "weektodo-next-v2.6.2-web.zip" --dir /tmp/editor-timing
+          echo '78b13a33c2acb3864312640f80055258f329f426fd979cbe8631ab9bd1f561e9  /tmp/editor-timing/weektodo-next-v2.6.2-web.zip' | sha256sum -c -
+          unzip -q /tmp/editor-timing/weektodo-next-v2.6.2-web.zip -d /tmp/editor-timing/baseline
+      - name: Build exact candidate
+        working-directory: candidate
+        run: |
+          npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+          NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+      - name: Install browser
+        run: |
+          npm install --prefix /tmp/editor-timing playwright@1.62.1 --no-audit --no-fund
+          /tmp/editor-timing/node_modules/.bin/playwright install --with-deps chromium
+      - name: Alternate measured editor interactions
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory /tmp/editor-timing/baseline >/tmp/editor-baseline.log 2>&1 &
+          before=$!
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory candidate/dist >/tmp/editor-candidate.log 2>&1 &
+          after=$!
+          trap 'kill "$before" "$after" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && curl -fsS http://127.0.0.1:8766/ >/dev/null && break; sleep 1; done
+          node tests/mobileEditorTiming.browser.cjs
