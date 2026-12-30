@@ -128,6 +128,15 @@
   }
   .phone-empty i { font-size: 18px; color: var(--phone-accent); }
   .phone-empty strong { font-size: 15px; color: var(--phone-ink); }
+  .phone-task-empty {
+    grid-template-columns: 40px minmax(0, 1fr); align-items: center; justify-items: start;
+    text-align: start; gap: 10px; min-height: 64px; padding: 9px 10px;
+  }
+  .phone-task-empty > i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+    background: var(--phone-tint); color: var(--phone-accent); font-size: 21px; }
+  .phone-empty-copy { display: grid; min-width: 0; gap: 2px; line-height: 1.35; overflow-wrap: anywhere; }
+  .phone-empty-copy strong { font-size: 16px; font-weight: 600; }
+
 
   .phone-task-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
   .phone-task, .phone-list-card {
@@ -468,6 +477,7 @@
     .phone-row-action-toggle[aria-expanded="true"] { color: var(--phone-accent); background: var(--phone-tint); }
     .phone-summary { background: transparent; color: var(--phone-ink); border: 0; box-shadow: none; padding-inline: 4px; }
     .phone-summary p { color: var(--phone-muted); }
+    .phone-task-empty { background: transparent; border-radius: 0; }
     .phone-progress-track { stroke: var(--phone-line); }
     .phone-week { border: 0; border-radius: 12px; }
     .phone-list-index { gap: 0; }

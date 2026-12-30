@@ -21,19 +21,19 @@
         <div v-if="view === 'today'" class="phone-kicker">{{ displayDate(today, { weekday: 'long', month: 'long', day: 'numeric' }) }}</div>
       </div>
 
-      <div v-if="view === 'today'" class="phone-summary phone-scene" :class="{ 'phone-summary--all': progress.total > 0 && percentage === 100 }">
+      <div v-if="view === 'today' && isLoaded && progress.total" class="phone-summary phone-scene" :class="{ 'phone-summary--all': progress.total > 0 && percentage === 100 }">
         <div>
           <p>{{ $t('phone.completion') }}</p>
           <strong>{{ $t('phone.progress', progress) }}</strong>
         </div>
         <span class="phone-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-label="$t('phone.completion')"
-          :aria-valuenow="percentage" :aria-valuetext="progress.total ? undefined : $t('overview.noTasksToday')">
+          :aria-valuenow="percentage">
           <svg viewBox="0 0 52 52" aria-hidden="true">
             <circle class="phone-progress-track" cx="26" cy="26" r="22" />
             <circle class="phone-progress-fill" cx="26" cy="26" r="22" pathLength="100"
               :stroke-dasharray="percentage + ' 100'" transform="rotate(-90 26 26)" />
           </svg>
-          <span>{{ progress.total ? percentage + '%' : '—' }}</span>
+          <span>{{ percentage + '%' }}</span>
         </span>
       </div>
 
@@ -102,7 +102,7 @@
           <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
           <div class="phone-section-heading">
             <h2 ref="sectionHeading" tabindex="-1">{{ sectionTitle }}</h2>
-            <p v-if="view === 'week' && selectedDayWorkload" class="phone-day-workload" aria-live="polite" aria-atomic="true">
+            <p v-if="view === 'week' && selectedDayWorkload?.total" class="phone-day-workload" aria-live="polite" aria-atomic="true">
               {{ $t("overview.dayWorkload", selectedDayWorkload) }}
             </p>
           </div>
@@ -121,9 +121,12 @@
         <p v-if="!isLoaded" role="status" class="phone-empty d-flex align-items-center justify-content-center gap-2">
           <loading-indicator />{{ $t('phone.loading') }}
         </p>
-        <div v-else-if="!taskRows.length" class="phone-empty">
-          <i class="bi-check2-square" aria-hidden="true"></i>
-          <strong>{{ $t('phone.empty') }}</strong><span>{{ $t('phone.emptyHint') }}</span>
+        <div v-else-if="!taskRows.length" class="phone-empty phone-task-empty" role="status">
+          <i :class="view === 'lists' ? 'bi-list-task' : 'bi-calendar2'" aria-hidden="true"></i>
+          <div class="phone-empty-copy">
+            <strong>{{ $t(view === 'lists' ? 'phone.emptyList' : activeId === today ? 'overview.noTasksToday' : 'phone.emptyDate') }}</strong>
+            <span>{{ $t('phone.emptyHint') }}</span>
+          </div>
         </div>
         <task-batch-selection v-else ref="batchSelection" mobile :id="activeId" :tasks="tasksFor(activeId)" :enabled="!quickActionPending && (view === 'week' || view === 'today')"
           v-slot="{ active, selected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">

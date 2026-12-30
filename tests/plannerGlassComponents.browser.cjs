@@ -93,6 +93,7 @@ async function glass(locator,layer=false){
    if(mobile){
     const tabs=planner.locator(".phone-dock-destinations button");
     await tabs.nth(0).click();
+    await glass(planner.locator(".phone-task-empty"));
     await add.click();await sameMaterial(quick);await glass(quick.locator(".quick-add-submit"));await glass(quick.locator(".quick-add-continue"));
     await glass(quick.locator(".quick-add-chip").first());
     await quick.locator("#quick-add-title").fill("Glassy task");
