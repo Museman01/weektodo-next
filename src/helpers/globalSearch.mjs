@@ -126,8 +126,9 @@ function snippet(note, terms) {
   const end = start + 180;
   return (start ? "…" : "") + compact.slice(start, end) + (end < compact.length ? "…" : "");
 }
-export function rankWorkspace(index, text, filter = "all", scopeId = null) {
-  const query = fold(text).trim().replace(/\s+/gu, " ");
+const normalizeQuery = text => fold(text).trim().replace(/\s+/gu, " ");
+export function rankWorkspace(index, text, filter = "all", scopeId = null, matchedRecords = null) {
+  const query = normalizeQuery(text);
   const counts = { all: 0, pending: 0, completed: 0, lists: 0 };
   if (!query) return { rows: [], total: 0, counts, query, terms: [] };
   if (!Object.hasOwn(counts, filter)) filter = "all";
@@ -141,6 +142,7 @@ export function rankWorkspace(index, text, filter = "all", scopeId = null) {
     const { foldedTitle: title, foldedContext: context, foldedNote: note, subtasks = [] } = row;
     if (!terms.every(term => title.includes(term) || context.includes(term) || note.includes(term) || subtasks.some(subtask => subtask.folded.includes(term)))) continue;
     const kind = row.kind === "list" ? "lists" : row.checked ? "completed" : "pending";
+    if (matchedRecords) matchedRecords.push(row);
     counts.all++;
     counts[kind]++;
     const rank = title === query ? 0 : title.startsWith(query) ? 1
@@ -150,6 +152,32 @@ export function rankWorkspace(index, text, filter = "all", scopeId = null) {
     bucket.push(row);
   }
   return filterWorkspaceRanked({ total, counts, rows: ranked.flat(), query, terms }, filter);
+}
+
+// Keep only the last query's matches, in original index order rather than
+// ranked order: narrowing can safely reuse them if every previous term is
+// contained in at least one new term. Re-ranking must preserve original tie
+// order. Broader/replaced queries and new snapshots/scopes scan from scratch.
+export function createWorkspaceRanker() {
+  let previous = null;
+  return {
+    rank(index, text, scopeId = null) {
+      const query = normalizeQuery(text);
+      if (!query) {
+        previous = null;
+        return rankWorkspace(index, "", "all", scopeId);
+      }
+      const terms = query.split(" ");
+      const sameScope = previous?.index === index && previous.scopeId === scopeId;
+      if (sameScope && previous.query === query) return previous.ranked;
+      const narrowed = sameScope && previous.terms.every(old => terms.some(term => term.includes(old)));
+      const matchedRecords = [];
+      const ranked = rankWorkspace(narrowed ? previous.matches : index, query, "all", scopeId, matchedRecords);
+      previous = { index, scopeId, query, terms, matches: matchedRecords, ranked };
+      return ranked;
+    },
+    clear() { previous = null; },
+  };
 }
 
 // Changing only the completion/list filter should not search every archived

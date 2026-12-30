@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { indexedDB } from "fake-indexeddb";
-import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, makeSearchIndexIncremental, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, filterWorkspaceRanked, workspaceSearchPage, searchContextLabels } from "../src/helpers/globalSearch.mjs";
+import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, makeSearchIndexIncremental, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, createWorkspaceRanker, filterWorkspaceRanked, workspaceSearchPage, searchContextLabels } from "../src/helpers/globalSearch.mjs";
 
 const fixture = [
   ["20261216", [{ text: "Ship résumé", desc: "Check with Casey", checked: true }, { text: "Send plan", desc: "Invoice" }]],
@@ -225,5 +225,28 @@ test("completion filtering reuses the full ranked set without examining archive 
     }
     assert.equal(filterWorkspaceRanked(ranked,"all"),ranked);
     assert.equal(filterWorkspaceRanked(ranked,"unknown"),ranked);
+  }
+});
+
+test("incremental query narrowing matches fresh ranking across edits, scope, Unicode, and index replacement", ()=>{
+  const words=["Résumé alpha","alpha résumé","beta budget","预算复核","ＡＢＣ","ab,c","alpha","beta","budget","review"];
+  let seed=723;const random=n=>{seed=(1664525*seed+1013904223)>>>0;return seed%n};
+  const stored=[["20261216",Array.from({length:500},(_,i)=>({
+    text:words[random(words.length)]+" "+i,desc:words[random(words.length)],
+    checked:!!random(2),subTaskList:[{text:words[random(words.length)]}]
+  }))],["project",Array.from({length:60},(_,i)=>({text:words[random(words.length)]+" "+i}))]];
+  const index=makeSearchIndex(stored,[{listId:"project",listName:"alpha"}]);
+  const ranker=createWorkspaceRanker();
+  const queries=["","a","al","alp","alpha","alpha r","alpha ré","résumé alpha","alpha","beta","预算","预算复","预","Ａ","ＡＢ","ABC","ab,","ab,c","review budget","budget review","review","no match","no matching"];
+  let query="",scope=null;
+  for(let i=0;i<1000;i++){
+    if(i%3===0) query=queries[random(queries.length)];
+    else if(i%3===1)query+=words[random(words.length)].slice(0,random(4));
+    else query=query.slice(0,-1);
+    if(i%11===0)scope=[null,"20261216","project"][random(3)];
+    const activeIndex=i%17===0?index.slice():index;
+    if(i%23===0)ranker.clear();
+    const actual=ranker.rank(activeIndex,query,scope);
+    assert.deepEqual(actual,rankWorkspace(activeIndex,query,"all",scope));
   }
 });
