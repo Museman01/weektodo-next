@@ -1,6 +1,34 @@
 const copy = (task) => JSON.parse(JSON.stringify(task));
 const identity = (task) => JSON.stringify(task);
 
+// A proof is built synchronously against one snapshot. Index exact JSON
+// signatures once, scoped to that proof, rather than serializing every row
+// again for each anchor. Do not cache across mutations or transactions.
+function snapshotSignatures() {
+  const rows = new WeakMap(), lists = new WeakMap(), wholeLists = new WeakMap();
+  const signature = row => {
+    if (row === null || typeof row !== "object") return identity(row);
+    if (!rows.has(row)) rows.set(row, identity(row));
+    return rows.get(row);
+  };
+  const matching = (list, target) => {
+    if (!lists.has(list)) {
+      const index = new Map();
+      list.forEach((row, i) => {
+        const key = signature(row), matches = index.get(key) || [];
+        matches.push(i); index.set(key, matches);
+      });
+      lists.set(list, index);
+    }
+    return lists.get(list).get(target) || [];
+  };
+  const whole = list => {
+    if (!wholeLists.has(list)) wholeLists.set(list, identity(list));
+    return wholeLists.get(list);
+  };
+  return { signature, matching, whole };
+}
+
 export function taskPosition(list, index, previousChecked) {
   const task = list?.[index];
   if (!task) return null;
@@ -66,29 +94,29 @@ export function planTaskUndo(record, lists) {
 export function taskUndoProof(record, lists) {
   if (!planTaskUndo(record, lists)) return null;
   const original = lists[record.source], destination = lists[record.target];
-  const matching = (list, signature) => list.flatMap((row,i) => identity(row) === signature ? [i] : []);
+  const { signature: rowSignature, matching, whole } = snapshotSignatures();
   const anchor = row => {
     if (row == null) return null;
-    const signature = identity(row);
+    const signature = rowSignature(row);
     const direct = original.indexOf(row);
     const candidates = matching(original, signature);
     const index = direct >= 0 ? direct : candidates.length === 1 ? candidates[0] : -1;
     return { signature, index, count: candidates.length };
   };
   const proof = {
-    sourceSignature: identity(original),
+    sourceSignature: whole(original),
     previous: anchor(record.position.previous), next: anchor(record.position.next),
   };
   if (record.kind === "deleted") {
     // If another tab has restored an identical row since this view's
     // snapshot, do not insert another copy of a potentially restored task.
-    proof.deletedMatches = matching(original, identity(record.position.before)).length;
+    proof.deletedMatches = matching(original, rowSignature(record.position.before)).length;
     return proof;
   }
   const index = indexOfTask(destination, record);
   if (index < 0) return null;
-  const signature = identity(destination[index]);
-  return { ...proof, targetSignature: identity(destination), row: { signature, index, count: matching(destination, signature).length } };
+  const signature = rowSignature(destination[index]);
+  return { ...proof, targetSignature: whole(destination), row: { signature, index, count: matching(destination, signature).length } };
 }
 
 // Apply the same undo plan to latest storage records only after mapping the
@@ -96,12 +124,12 @@ export function taskUndoProof(record, lists) {
 export function planPersistedTaskUndo(record, lists, proof) {
   const original = lists[record.source], destination = lists[record.target];
   if (!proof || !Array.isArray(original) || !Array.isArray(destination)) return null;
-  const matching = (list, signature) => list.flatMap((row,i) => identity(row) === signature ? [i] : []);
+  const { signature: rowSignature, matching, whole } = snapshotSignatures();
   const resolve = (list, hint, signature) => {
     if (!hint) return undefined;
     const candidates = matching(list,hint.signature);
     if (hint.count <= 1 && candidates.length === 1) return list[candidates[0]];
-    if (hint.index >= 0 && identity(list) === signature && candidates.includes(hint.index)) return list[hint.index];
+    if (hint.index >= 0 && whole(list) === signature && candidates.includes(hint.index)) return list[hint.index];
     return undefined;
   };
   const position = {
@@ -110,7 +138,7 @@ export function planPersistedTaskUndo(record, lists, proof) {
     next: resolve(original, proof.next, proof.sourceSignature),
   };
   if (record.kind === "deleted") {
-    const count = matching(original, identity(position.before)).length;
+    const count = matching(original, rowSignature(position.before)).length;
     if (count > proof.deletedMatches) return null;
     return planTaskUndo({ ...record, position }, lists);
   }
@@ -129,12 +157,10 @@ export function reuseUnchangedTaskRows(previous, fresh) {
     const key = identity(row), matches = before.get(key) || [];
     matches.push(row); before.set(key, matches);
   }
-  for (const row of fresh) {
-    const key = identity(row);
-    counts.set(key, (counts.get(key) || 0) + 1);
-  }
-  return fresh.map(row => {
-    const key = identity(row), matches = before.get(key);
+  const freshSignatures = fresh.map(row => identity(row));
+  for (const key of freshSignatures) counts.set(key, (counts.get(key) || 0) + 1);
+  return fresh.map((row, index) => {
+    const key = freshSignatures[index], matches = before.get(key);
     return matches?.length === 1 && counts.get(key) === 1 ? matches[0] : row;
   });
 }
