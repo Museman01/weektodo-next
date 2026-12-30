@@ -179,9 +179,10 @@ async function imeKeys(field,enter="Enter"){
     async function timeHeightTrace(selector,duration=360){
       return timeContainer.evaluate(async(el,{selector,duration})=>{
         const start=performance.now(),frames=[el.getBoundingClientRect().height];
-        el.querySelector(selector).click();
+        const trigger=el.querySelector(selector), controlled=trigger.getAttribute("aria-controls");
+        trigger.click();
         let inertExit=false;
-        do{await new Promise(r=>requestAnimationFrame(r));frames.push(el.getBoundingClientRect().height);if(el.querySelector(".time-picker-disclosure[inert]"))inertExit=true;}while(performance.now()-start<duration);
+        do{await new Promise(r=>requestAnimationFrame(r));frames.push(el.getBoundingClientRect().height);if(document.getElementById(controlled)?.closest(".time-picker-disclosure[inert]"))inertExit=true;}while(performance.now()-start<duration);
         const lo=Math.min(...frames),hi=Math.max(...frames);
         return {start:frames[0],end:frames.at(-1),middle:frames.filter(h=>h>lo+1&&h<hi-1).length,inertExit};
       },{selector,duration});

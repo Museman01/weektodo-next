@@ -87,7 +87,7 @@ export default {
 </script>
 
 <style scoped>
-.task-time-picker { display: grid; gap: 4px; margin-block: 12px 8px; color: inherit; }
+.task-time-picker { display: grid; gap: 0; margin-block: 12px 8px; color: inherit; }
 .task-time-line, .task-time-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; }
 .task-time-line label { font-size: 13px; color: var(--week-muted, inherit); }
 .task-time-line input, .task-time-picker button {
@@ -113,6 +113,7 @@ export default {
    following task fields jumping when the controls are mounted or retired. */
 .time-picker-disclosure { display: grid; grid-template-rows: 1fr; min-height: 0; }
 .time-picker-clip { min-height: 0; }
+.time-picker-clip > :first-child { margin-top: 4px; }
 .time-picker-reveal-enter-active, .time-picker-reveal-leave-active {
   /* Clip only height; fading an ancestor changes the glass backdrop root. */
   transition: grid-template-rows 220ms var(--motion-enter, cubic-bezier(.2,.7,.25,1));
@@ -122,5 +123,7 @@ export default {
 .time-picker-disclosure[inert] { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .task-time-picker button, .time-picker-reveal-enter-active, .time-picker-reveal-leave-active { transition: none; }
+  /* Vue keeps its enter class for a frame even without CSS motion. */
+  .time-picker-reveal-enter-from, .time-picker-reveal-leave-to { grid-template-rows: 1fr; }
 }
 </style>
