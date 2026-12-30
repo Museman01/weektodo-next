@@ -214,10 +214,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await send("touchStart",[{x,y,id:1}]);
   await send("touchMove",[{x,y:edge,id:1}]);
   await page.waitForFunction(()=>window.scrollY>100);
+  // CDP can coalesce touch moves onto the following compositor frame.
+  // Wait for the actual final PointerEvent, and record the displayed marker
+  // in the capture phase of the actual release (before the app removes it).
+  await page.evaluate(()=>{
+    window.sortLastPointerY=null;window.sortReleaseMarker=null;
+    document.addEventListener("pointermove",e=>{window.sortLastPointerY=e.clientY},{capture:true,once:true});
+    document.addEventListener("pointerup",()=>{
+      const el=document.querySelector(".phone-task[data-sort-drop]");
+      window.sortReleaseMarker=el?{title:el.querySelector(".phone-sort-task-name").textContent,side:el.dataset.sortDrop}:null;
+    },{capture:true,once:true});
+  });
   await send("touchMove",[{x,y:edge-90,id:1}]);
+  await page.waitForFunction(y=>Math.abs(window.sortLastPointerY-y)<2,edge-90);
   await page.waitForFunction(()=>document.querySelector(".phone-task[data-sort-drop]"));
-  const drop=await mobile.locator(".phone-task[data-sort-drop]").evaluate(el=>({title:el.querySelector(".phone-sort-task-name").textContent,side:el.dataset.sortDrop}));
   await send("touchEnd",[]);
+  const drop=await page.evaluate(()=>window.sortReleaseMarker);
+  assert.ok(drop,"a visible insertion marker must exist at release");
   await page.waitForFunction(()=>document.querySelector(".phone-sort-task-name")?.textContent!=="Sort stress 00");
   const reordered=await sorted(),from=reordered.indexOf("Sort stress 00"),at=reordered.indexOf(drop.title);
   assert.ok(from>0&&from===at+(drop.side==="after"?1:-1),JSON.stringify({drop,from,at}));
