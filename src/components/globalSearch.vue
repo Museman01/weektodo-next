@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="dialog" class="global-search app-native-dialog" :class="{ 'search-visual-limited': viewportLimited, 'search-compact': viewportCompact, 'search-tiny': viewportTiny }" aria-labelledby="workspace-search-title" @cancel.prevent="cancelFromKeyboard" @click.self="$emit('close')">
+  <dialog ref="dialog" class="global-search app-native-dialog" :class="{ 'search-visual-limited': viewportLimited, 'search-compact': viewportCompact, 'search-tiny': viewportTiny, 'search-mobile': mobile }" aria-labelledby="workspace-search-title" @cancel.prevent="cancelFromKeyboard" @click.self="$emit('close')">
     <div class="global-search-panel">
       <div class="search-top">
       <header class="search-heading">
@@ -34,7 +34,7 @@
       <div class="search-results" id="workspace-search-results" ref="results" role="listbox" :aria-label="$t('workspaceSearch.results')" v-show="results.length">
         <div v-for="(result, i) in results" :id="'workspace-search-option-' + i"
           :key="result.kind + ':' + result.id + ':' + (result.index ?? '')"
-          class="search-result" role="option" :aria-selected="active === i" @click="take(result)">
+          class="search-result" :class="{ 'search-result-completed': result.kind === 'task' && result.checked }" role="option" :aria-selected="active === i" @click="take(result)">
           <i :class="result.kind === 'list' ? 'bi-list-task' : result.checked ? 'bi-check-circle' : 'bi-circle'" aria-hidden="true"></i>
           <div class="search-copy">
             <strong>{{ result.title }}</strong>
@@ -317,6 +317,22 @@ export default {
 .search-page-controls button:disabled { opacity: .45; cursor: default; }
 .search-page-controls button:focus-visible { outline: 2px solid var(--search-accent); outline-offset: 2px; }
 .search-footer kbd { background: var(--search-tint); color: var(--search-ink); }
+/* Match the mobile task and list navigation hierarchy without changing
+   the desktop search or the glass material of its dialog and controls. */
+.search-mobile .search-result {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px;
+  align-items: start; padding: 8px 6px; min-height: 54px;
+}
+.search-mobile .search-result > i { font-size: 19px; line-height: 1.2; text-align: center; margin-block-start: 1px; }
+.search-mobile .search-copy { min-width: 0; gap: 1px; }
+.search-mobile .search-copy strong { font-size: 16px; font-weight: 550; line-height: 1.3; }
+.search-mobile .search-result-completed .search-copy strong { text-decoration: line-through; color: var(--search-muted); }
+#app-container:not([data-background-family="glass"]) .search-mobile .search-result:not(:last-child) {
+  border-radius: 0; box-shadow: inset 0 -1px 0 var(--search-line);
+}
+#app-container:not([data-background-family="glass"]) .search-mobile .search-result[aria-selected="true"] {
+  border-radius: 10px;
+}
 /* On a short screen, spend the available height on results rather than
    scrolling the entire dialog and losing the query, filters and footer. */
 @media (min-height: 320px) and (max-height: 500px) and (pointer: coarse) {

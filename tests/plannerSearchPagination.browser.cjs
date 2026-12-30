@@ -56,6 +56,23 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   for(const key of ["Enter","Escape"]) assert.equal(await input.evaluate((el,key)=>el.dispatchEvent(new KeyboardEvent("keydown",{key,keyCode:229,bubbles:true,cancelable:true})),key),false);
   await input.press("ArrowUp");await checkActive("PageMatch 136","121–137 of 137");
   await input.press("ArrowDown");await checkActive("PageMatch 000","1–60 of 137");
+  for(const viewport of [{width:320,height:800},{width:390,height:840},{width:667,height:375}]){
+    await page.setViewportSize(viewport);
+    const layout=await options.first().evaluate(el=>{
+      const r=el.getBoundingClientRect(),icon=el.querySelector(":scope > i"),title=el.querySelector("strong"),
+        i=icon.getBoundingClientRect(),t=title.getBoundingClientRect(),parent=el.closest(".search-results");
+      return {height:r.height,title:parseFloat(getComputedStyle(title).fontSize),icon:parseFloat(getComputedStyle(icon).fontSize),
+        aligned:Math.abs(i.top-t.top)<=5,nonoverlap:i.right<t.left,overflow:parent.scrollWidth>parent.clientWidth+1};
+    });
+    assert.ok(layout.height>=44&&layout.title>=16&&layout.icon>=19&&layout.aligned&&layout.nonoverlap&&!layout.overflow,JSON.stringify(layout));
+  }
+  await page.setViewportSize({width:320,height:800});
+  await input.press("ArrowUp");await checkActive("PageMatch 136","121–137 of 137");
+  assert.match(await selected.evaluate(el=>getComputedStyle(el).textDecorationLine),/line-through/);
+  await input.press("ArrowDown");await checkActive("PageMatch 000","1–60 of 137");
+  assert.equal(await selected.evaluate(el=>getComputedStyle(el).textDecorationLine),"none");
+  console.log("320/390 portrait and landscape search rows: aligned leading icons, readable title and completed strike passed.");
+
   await input.press("PageDown");await checkActive("PageMatch 060","61–120 of 137");
   await input.press("ArrowUp");await checkActive("PageMatch 059","1–60 of 137");
   await input.press("ArrowDown");await checkActive("PageMatch 060","61–120 of 137");

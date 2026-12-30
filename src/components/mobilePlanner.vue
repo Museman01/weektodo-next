@@ -86,11 +86,15 @@
         </div>
         <button v-for="list in filteredLists" :key="list.listId" type="button" class="phone-list-card" :data-list-id="list.listId" @click="selectList(list.listId, $event.currentTarget)">
           <span class="phone-list-icon"><i class="bi-list-check" aria-hidden="true"></i></span>
-          <span><strong>{{ list.listName || $t('phone.untitled') }}</strong>
-            <small>{{ $t('phone.progress', listProgress(tasksFor(list.listId))) }}</small></span>
+          <span class="phone-list-name"><strong>{{ list.listName || $t('phone.untitled') }}</strong>
+            <span v-if="listSummaries[list.listId]" class="visually-hidden">{{ $t('phone.progress', listSummaries[list.listId]) }}</span></span>
+          <span class="phone-list-count" aria-hidden="true">
+            <template v-if="listSummaries[list.listId]?.pending">{{ listSummaries[list.listId].pending }}</template>
+            <i v-else-if="listSummaries[list.listId]?.total" class="bi-check2" aria-hidden="true"></i>
+          </span>
           <i class="bi-chevron-right phone-list-chevron" aria-hidden="true"></i>
         </button>
-        <button class="phone-new-list" type="button" @click="openComposer('list', $event.currentTarget)"><i class="bi-plus-lg" aria-hidden="true"></i> {{ $t('phone.newList') }}</button>
+        <button class="phone-new-list" type="button" @click="openComposer('list', $event.currentTarget)"><span class="phone-list-icon"><i class="bi-plus-lg" aria-hidden="true"></i></span><span>{{ $t('phone.newList') }}</span></button>
       </div>
 
       <section v-else :key="activeId || 'tasks'" class="phone-tasks" :data-task-list-id="activeId" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="escapeTaskMode">
@@ -338,6 +342,15 @@ export default {
     activeTab() { return this.tabs.find((tab) => tab.id === this.view); },
     lists() { return this.$store.getters.cTodoListIds; },
     filteredLists() { return filterListNames(this.lists, this.listQuery, this.$t("phone.untitled")); },
+    listSummaries() {
+      if (this.view !== "lists" || this.pickedList) return {};
+      const loaded = this.$store.getters.todoLists;
+      return Object.fromEntries(this.filteredLists.flatMap(({ listId }) => {
+        if (!Array.isArray(loaded[listId])) return [];
+        const summary = listProgress(loaded[listId]);
+        return [[listId, { ...summary, pending: summary.total - summary.completed }]];
+      }));
+    },
     selectedList() { return this.lists.find((list) => list.listId === this.pickedList); },
     activeId() { return this.view === "today" ? this.today : this.view === "week" ? this.pickedDay : this.selectedList?.listId; },
     isLoaded() {
