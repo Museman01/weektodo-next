@@ -1023,7 +1023,12 @@ export default {
       if (id === "lists" && this.view === "lists" && this.pickedList) this.selectList("");
       if (id !== this.view) {
         this.clearWeekSwipePreview(false);
-        this.listReturnContext = null;
+        // Dock navigation temporarily hides a list without leaving its
+        // detail. Keep the unfiltered index's exact return anchor while
+        // the same list remains selected. Filtered indexes still reset on
+        // leaving Lists, and selecting a different list replaces the anchor.
+        if (!this.pickedList || this.listReturnContext?.id !== this.pickedList ||
+            this.listReturnContext.query !== "" || !this.selectedList) this.listReturnContext = null;
         this.weekSceneDirection = 0;
         this.taskSceneDirection = 0;
         this.returningToLists = false;
