@@ -99,6 +99,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     // A single footer tap goes to the next local day regardless of the
     // displayed month/year. December 31 rolls over to January 1.
     const tomorrowButton=popover.locator(".planner-date-footer").getByRole("button",{name:"Tomorrow",exact:true});
+    await page.waitForFunction(el=>{
+      const r=el.getBoundingClientRect();
+      return r.height>=44&&r.width>=44&&r.left>=0&&r.right<=321;
+    },await tomorrowButton.elementHandle());
     const target=await tomorrowButton.boundingBox();assert.ok(target.height>=44&&target.width>=44&&target.x>=0&&target.x+target.width<=321,JSON.stringify(target));
     await tomorrowButton.tap();await popover.waitFor({state:"hidden"});
     assert.equal(await active.getAttribute("data-week-day"),"20270101");
