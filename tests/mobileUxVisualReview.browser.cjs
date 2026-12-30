@@ -39,6 +39,7 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     }
     if(await detail.locator(".task-child-submit").isVisible())await detail.locator(".task-child-submit").tap();
     await detail.locator(".task-subtask-sort-toggle").tap();
+    assert.equal(await detail.locator(".task-add-subtask,#new-sub-task").count(),0);
     const names=detail.locator(".task-subtask-label > span"),original=await names.allTextContents();
     assert.deepEqual(original,["整理会议资料","确认参会时间","发送议程"]);
     const handle=detail.locator(".sub-task").filter({hasText:"发送议程"}).locator(".task-subtask-sort-handle");
@@ -57,7 +58,12 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     await page.waitForFunction(()=>document.querySelector("#toDoModal .task-subtask-label > span")?.textContent==="发送议程");
     const undo=detail.locator(".task-undo-notice");await undo.getByText("已调整子任务顺序",{exact:true}).waitFor();
     await shot("subtask-moved");
-    await undo.locator(".task-undo-apply").tap();await undo.getByText("已撤销",{exact:true}).waitFor();
+    const undoButton=undo.locator(".task-undo-apply");await undoButton.waitFor({state:"visible"});
+    await page.waitForFunction(()=>document.querySelector("#toDoModal .task-undo-apply")?.getAttribute("aria-disabled")!=="true");
+    await page.evaluate(()=>{window.subUndoEvents=[];for(const type of ["pointerup","touchend","click"])document.addEventListener(type,e=>window.subUndoEvents.push({type,target:e.target.closest?.("button")?.className,active:document.activeElement?.className}),{capture:true,passive:true});});
+    await undoButton.tap();
+    try{await undo.getByText("已撤销",{exact:true}).waitFor({timeout:8000});}
+    catch(e){console.log("UX_SUBTASK_UNDO_FAILURE "+JSON.stringify({width,glass,notice:await undo.innerText().catch(()=>"no notice"),order:await names.allTextContents(),events:await page.evaluate(()=>window.subUndoEvents),errors}));await shot("subtask-undo-failed");throw e;}
     assert.deepEqual(await names.allTextContents(),original);
     console.log("UX_SUBTASK_UNDO "+JSON.stringify({width,glass,order:await names.allTextContents()}));
     assert.deepEqual(errors,[]);

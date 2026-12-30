@@ -52,15 +52,15 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
   };
 }
 
-// A subtask reorder is reversed only against the exact parent snapshot that
-// was saved. Do not replace its child list after an intervening edit, and
-// keep unrelated rows from other tabs through the same row transaction.
+// Undo only the child order, preserving later edits to the same parent's
+// title, notes or other fields. Fail closed if the children themselves have
+// changed or the parent cannot be identified exactly.
 export function offerSubtaskOrderUndo(vm, id, parent, fromIndex, toIndex) {
   const original = vm.$store.getters.todoLists[id];
   const index = original?.indexOf(parent) ?? -1;
   const position = taskPosition(original, index);
   if (!position || fromIndex === toIndex || !Array.isArray(parent.subTaskList)) return;
-  const signature = JSON.stringify(position.before);
+  const childrenSignature = JSON.stringify(position.before.subTaskList);
   const listSignature = JSON.stringify(original);
   taskUndo.value = {
     label: "undo.subtasksReordered",
@@ -79,7 +79,8 @@ export function offerSubtaskOrderUndo(vm, id, parent, fromIndex, toIndex) {
         // list is unchanged. Otherwise fail closed rather than guessing.
         if (index < 0 && JSON.stringify(current) === listSignature) index = position.index;
         const before = taskPosition(current, index);
-        if (!before || JSON.stringify(before.before) !== signature) return false;
+        if (!before || JSON.stringify(before.before.subTaskList) !== childrenSignature) return false;
+        const parentSignature = JSON.stringify(before.before);
         let restored;
         try {
           restored = await toDoListRepository.applyRowAction(id, before, "reorder-subtasks", {
@@ -87,7 +88,7 @@ export function offerSubtaskOrderUndo(vm, id, parent, fromIndex, toIndex) {
           });
         } catch { return false; }
         const live = lists[id], merged = reuseUnchangedTaskRows(live, restored.list);
-        if (live?.includes(before.task) && JSON.stringify(before.task) === signature) {
+        if (live?.includes(before.task) && JSON.stringify(before.task) === parentSignature) {
           const children = before.task.subTaskList;
           children.splice(fromIndex, 0, children.splice(toIndex, 1)[0]);
           merged[restored.index] = before.task;
