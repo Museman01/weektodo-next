@@ -42,7 +42,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await toggle.tap();assert.equal(await toggle.getAttribute("aria-pressed"),"true");
   await rows.filter({hasText:"Prepare shopping list"}).waitFor();
   await waitStoredParent({child:"Prepare shopping list"});
-  assert.equal(await modal.locator(".task-add-subtask,#new-sub-task").count(),0,"sorting hides unrelated add controls without losing the draft");
+  const leavingAddControls=modal.locator(".task-add-subtask,#new-sub-task");
+  if(await leavingAddControls.count()) assert.ok(await leavingAddControls.evaluateAll(els=>els.every(el=>!!el.closest("[inert]"))),
+    "the exiting add editor must not accept input");
+  await leavingAddControls.waitFor({state:"detached"});
+  assert.equal(await leavingAddControls.count(),0,"sorting hides unrelated add controls without losing the draft");
   const handle=modal.getByRole("button",{name:"Drag Pick up basil to reorder",exact:true});
   const cdp=await context.newCDPSession(page);
   const send=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
