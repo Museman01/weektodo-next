@@ -156,7 +156,7 @@
               {{ $t(sortingSubtasks ? 'todoDetails.done' : 'ui.reorder') }}
             </button>
           </div>
-          <ul class="sub-tasks">
+          <ul class="sub-tasks" @click.capture="guardSubtaskMotionClick">
             <li v-for="(subTask, subTaskPosition) in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task"
               :data-subtask-sort-index="narrowTask && sortingSubtasks ? subTaskPosition : undefined">
               <div v-show="editingSubtask !== subTask" :draggable="!narrowTask || !sortingSubtasks" @dragstart="startDrag($event, subTask)" @dragend="endSubtaskDrag">
@@ -250,7 +250,7 @@
 
 <script>
 import { celebrateToday } from "../../helpers/dailyConfetti.mjs";
-import { completionCue } from "../../helpers/uiMotion.mjs";
+import { allowsMotion, completionCue } from "../../helpers/uiMotion.mjs";
 import { markTaskStrike } from "../../helpers/taskStrike.js";
 import { persistQuickCompletion } from "../../helpers/quickTaskCompletion.js";
 import { findLiveTaskIndex } from "../../helpers/liveTaskSelection.mjs";
@@ -345,6 +345,7 @@ export default {
     descriptionTextArea
   },
   mounted() {
+    this.subtaskMotionAnimations = new Map();
     this.subtaskPointerController = createPointerReorder({
       enabled: () => this.narrowTask && this.sortingSubtasks && !this.actionPending && !this.movingTask && !this.undoPending &&
         !!this.$refs.taskDialog?.classList.contains("show"),
@@ -376,6 +377,7 @@ export default {
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   beforeUnmount() {
+    this.clearSubtaskMotion();
     this.cancelSubtaskPointerDrag();
     document.removeEventListener("touchstart", this.cancelSubtaskMultiTouch, true);
     window.removeEventListener("blur", this.cancelSubtaskPointerDrag);
@@ -779,6 +781,7 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
+      this.clearSubtaskMotion();
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
       this.cancelSubtaskPointerDrag();
@@ -792,6 +795,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.clearSubtaskMotion();
       this.mobileEntryFocus = null;
       this.cancelSubtaskPointerDrag();
       this.composingField = null;
@@ -1108,6 +1112,57 @@ export default {
       if (!this.subtaskKeys.has(task)) this.subtaskKeys.set(task, "detail-subtask-" + ++nextDetailSubtaskKey);
       return this.subtaskKeys.get(task);
     },
+    clearSubtaskMotion() {
+      const animations = this.subtaskMotionAnimations;
+      animations?.forEach(animation => animation.cancel());
+      animations?.clear();
+    },
+    captureSubtaskMotion() {
+      if (!this.narrowTask || !allowsMotion()) return null;
+      const body = this.$refs.taskDialog?.querySelector(".modal-body");
+      const list = body?.querySelector(".sub-tasks");
+      if (!body || !list) return null;
+      const area = body.getBoundingClientRect();
+      const rows = new Map();
+      for (const row of list.children) {
+        if (!row.animate) continue;
+        const r = row.getBoundingClientRect();
+        if (r.bottom > area.top && r.top < area.bottom)
+          rows.set(row, r.top - area.top + body.scrollTop);
+      }
+      // A repeated keyboard completion may arrive mid-flight. Begin its new
+      // move at the actual visible position, never a stale transform.
+      this.clearSubtaskMotion();
+      return { body, list, rows };
+    },
+    playSubtaskMotion(task, snapshot) {
+      if (!snapshot || this.todo !== task || !this.narrowTask || !allowsMotion() ||
+          !snapshot.list.isConnected || !this.$refs.taskDialog?.classList.contains("show")) return;
+      const { body, list, rows } = snapshot, area = body.getBoundingClientRect();
+      for (const [row, start] of rows) {
+        if (row.parentElement !== list) continue;
+        const r = row.getBoundingClientRect();
+        if (r.top >= area.bottom || r.bottom <= area.top) continue;
+        const delta = start - (r.top - area.top + body.scrollTop);
+        if (Math.abs(delta) < 1) continue;
+        const animation = row.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
+          { duration: 220, easing: "linear" });
+        this.subtaskMotionAnimations.set(row, animation);
+        const finish = () => {
+          if (this.subtaskMotionAnimations.get(row) === animation) this.subtaskMotionAnimations.delete(row);
+        };
+        animation.onfinish = animation.oncancel = finish;
+      }
+    },
+    guardSubtaskMotionClick(event) {
+      // The old checkbox coordinate can now belong to a different child.
+      // Guard pointer clicks only during the actual visible movement;
+      // keyboard activation, scrolling and the surrounding controls remain live.
+      if (!event.detail || !allowsMotion() || !this.subtaskMotionAnimations?.size ||
+          !event.target?.closest(".task-subtask-row")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
     onSubtaskCheckbox(subtask, event) {
       const origin = event.currentTarget;
       const task = this.todo;
@@ -1120,8 +1175,11 @@ export default {
       }
       const before = taskPosition(tasks, tasks.indexOf(task));
       const sourceSignature = JSON.stringify(tasks);
+      const motion = origin.checked && this.moveSubtaskToBotttom && index < list.length - 1
+        ? this.captureSubtaskMotion() : null;
       const childrenBefore = [...list];
       const restoreChildren = () => {
+        this.clearSubtaskMotion();
         const saved = before.before.subTaskList;
         childrenBefore.forEach((child,i) => { child.checked = saved[i].checked; });
         list.splice(0,list.length,...childrenBefore);
@@ -1159,6 +1217,7 @@ export default {
           }
         });
       }
+      if (motion) this.$nextTick(() => this.playSubtaskMotion(task, motion));
     },
     onTaskCheckbox(event) {
       this.saveTextEdits();

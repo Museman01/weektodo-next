@@ -22,10 +22,10 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     const start=performance.now();const sample=()=>{window.subMotion.push({ms:performance.now()-start,y:row.getBoundingClientRect().top,order:[...list.querySelectorAll(".sub-task")].map(x=>x.querySelector(".task-subtask-label").innerText.trim())});if(performance.now()-start<650)requestAnimationFrame(sample);};sample();
   });
   const first=modal.locator(".sub-task").filter({hasText:"Alpha first"}),hit=first.locator(".task-subtask-hit"),box=await hit.boundingBox();
-  await trace();await hit.tap();await page.waitForTimeout(670);
+  await trace();await hit.tap();if(motion==="no-preference"){await page.waitForFunction(()=>[...document.querySelectorAll("#toDoModal .sub-task")].some(row=>row.getAnimations().some(a=>a.playState==="running")));const cdp=await ctx.newCDPSession(page);await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2,id:1}]});await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});}await page.waitForTimeout(670);assert.equal(await modal.locator(".task-subtask-row.checked").count(),1);
   const frames=await page.evaluate(()=>window.subMotion);const lo=Math.min(...frames.map(f=>f.y)),hi=Math.max(...frames.map(f=>f.y));const result={motion,start:frames[0].y,end:frames.at(-1).y,middle:frames.filter(f=>f.y>lo+1&&f.y<hi-1).length,finalOrder:frames.at(-1).order};
   console.log("UX_SUBTASK_COMPLETION",JSON.stringify(result));
-  assert.equal(result.finalOrder.at(-1),"Alpha first");
+  assert.match(result.finalOrder.at(-1),/Alpha first/);assert.ok(motion==="reduce"?result.middle===0:result.middle>=3,JSON.stringify(result));
   await ctx.close();
  }
  }finally{await browser.close()}
