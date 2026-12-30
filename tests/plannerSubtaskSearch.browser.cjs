@@ -65,10 +65,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await previewDrag();await send("touchCancel",[]);
   assert.equal(await modal.locator("[data-sort-drop],[data-sort-dragging]").count(),0);
   assert.match(await rows.first().innerText(),/Buy fresh pears/);
-  await previewDrag();await send("touchEnd",[]);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.waitForFunction(()=>matchMedia("(prefers-reduced-motion: no-preference)").matches);
+  const traceSort=()=>childBefore.evaluate(el=>{
+    window.subtaskSortPositions=[];const start=performance.now();
+    function frame(){window.subtaskSortPositions.push(el.getBoundingClientRect().top);if(performance.now()-start<480)requestAnimationFrame(frame);}
+    frame();
+  });
+  const assertSortMotion=async()=>{await page.waitForTimeout(500);const points=await page.evaluate(()=>window.subtaskSortPositions);
+    const lo=Math.min(...points),hi=Math.max(...points);
+    assert.ok(hi-lo>=30&&points.filter(y=>y>lo+1&&y<hi-1).length>=3,JSON.stringify(points));};
+  await previewDrag();await traceSort();await send("touchEnd",[]);
   await page.waitForFunction(()=>document.querySelector("#toDoModal .task-subtask-row")?.textContent.includes("Pick up basil"));
   const undo=modal.locator(".task-undo-notice");
   await undo.getByText("Subtask order changed",{exact:true}).waitFor();
+  await assertSortMotion();
   assert.ok(await childBefore.evaluate(el=>el===document.querySelector("#toDoModal .task-subtask-row")));
   await page.evaluate(() => {
     window.__subtaskUndoTrace = [];
@@ -77,7 +88,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       window.__subtaskUndoTrace.push({type, className: typeof target?.className === "string" ? target.className : "", label: target?.getAttribute?.("aria-label"), text: target?.textContent?.trim().slice(0,80)});
     }, true);
   });
-  await undo.locator(".task-undo-apply").tap();
+  await traceSort();await undo.locator(".task-undo-apply").tap();
   try {
     await undo.getByText("Undone",{exact:true}).waitFor({timeout:10000});
   } catch (error) {
@@ -87,9 +98,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     }))));
     throw error;
   }
+  await assertSortMotion();
   assert.match(await rows.first().innerText(),/Buy fresh pears/);
   assert.ok(await childBefore.evaluate(el=>el===document.querySelectorAll("#toDoModal .task-subtask-row")[1]));
+  await page.emulateMedia({reducedMotion:"reduce"});await page.waitForFunction(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
   await undo.locator(".task-undo-close").tap();
+  console.log("Mobile direct subtask reorder and Undo move the same row through intermediate positions.");
   console.log("Real subtask handle preview and release, cancelled touch, exact undo and live child identity passed.");
   const up=modal.getByRole("button",{name:"Move Pick up basil up",exact:true});
   const box=await up.boundingBox();assert.ok(box.width>=44&&box.height>=44);

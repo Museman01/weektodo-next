@@ -94,12 +94,15 @@ export function offerSubtaskOrderUndo(vm, id, parent, fromIndex, toIndex) {
           });
         } catch { return false; }
         const live = lists[id], merged = reuseUnchangedTaskRows(live, restored.list);
+        let motion = null;
         if (live?.includes(before.task) && JSON.stringify(before.task) === parentSignature) {
+          if (vm.todo === before.task) motion = vm.captureSubtaskMotion?.();
           const children = before.task.subTaskList;
           children.splice(fromIndex, 0, children.splice(toIndex, 1)[0]);
           merged[restored.index] = before.task;
         }
         vm.$store.commit("loadTodoLists", { todoListId: id, todoList: merged });
+        if (motion) vm.$nextTick(() => vm.playSubtaskMotion?.(before.task, motion));
         notifications.refreshDayNotifications(vm, id);
         return true;
       } finally { taskUndoInProgress.value = false; }

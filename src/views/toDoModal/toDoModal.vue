@@ -1029,7 +1029,10 @@ export default {
         control.focus({ preventScroll: true });
       }
     },
-    startSubtaskPointerDrag(event, task) { this.subtaskPointerController?.start(event, task); },
+    startSubtaskPointerDrag(event, task) {
+      if (allowsMotion() && this.subtaskMotionAnimations?.size) return;
+      this.subtaskPointerController?.start(event, task);
+    },
     moveSubtaskPointerDrag(event) { this.subtaskPointerController?.move(event); },
     finishSubtaskPointerDrag(event) { return this.subtaskPointerController?.finish(event); },
     cancelSubtaskPointerDrag(event) { return this.subtaskPointerController?.cancel(event); },
@@ -1097,7 +1100,9 @@ export default {
         const merged = reuseUnchangedTaskRows(current, saved.list);
         // Match the exact successful row and retain its actual child
         // objects, so the drawer stays open without rebuilding controls.
+        let motion = null;
         if (current?.includes(task) && JSON.stringify(task) === JSON.stringify(before.before)) {
+          motion = this.captureSubtaskMotion();
           children.splice(toIndex, 0, children.splice(fromIndex, 1)[0]);
           merged[saved.index] = task;
         }
@@ -1105,6 +1110,7 @@ export default {
         notifications.refreshDayNotifications(this,id);
         this.currentTaskList();
         if (offerUndo) offerSubtaskOrderUndo(this, id, this.$store.getters.todoLists[id][saved.index], fromIndex, toIndex);
+        if (motion) this.$nextTick(() => this.playSubtaskMotion(task, motion));
       } catch { this.moveError = true; }
       finally { this.actionPending = false; this.$nextTick(this.reconcileLiveTask); }
     },
