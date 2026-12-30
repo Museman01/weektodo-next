@@ -28,7 +28,7 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
    function frame(){window.sortFrames.push(row.getBoundingClientRect().top);if(performance.now()-start<650)requestAnimationFrame(frame)}frame();
   });
   await send("touchEnd",[]);await page.waitForFunction(()=>document.querySelector("#toDoModal .sub-task")?.textContent.includes("Delta fourth"));await page.waitForTimeout(670);
-  const frames=await page.evaluate(()=>window.sortFrames),lo=Math.min(...frames),hi=Math.max(...frames);console.log("UX_SUBTASK_SORT_MOTION",JSON.stringify({motion,start:frames[0],end:frames.at(-1),middle:frames.filter(y=>y>lo+1&&y<hi-1).length}));
+  const frames=await page.evaluate(()=>window.sortFrames),lo=Math.min(...frames),hi=Math.max(...frames);const middle=frames.filter(y=>y>lo+1&&y<hi-1).length;console.log("UX_SUBTASK_SORT_MOTION",JSON.stringify({motion,start:frames[0],end:frames.at(-1),middle}));assert.ok(motion==="reduce"?middle===0:middle>=3,JSON.stringify(frames));
   await ctx.close();
  }
  }finally{await browser.close()}
