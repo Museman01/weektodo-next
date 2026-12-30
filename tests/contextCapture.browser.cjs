@@ -330,8 +330,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     console.log("320px repeat capture saves three tasks with one opening, resets overrides, restores focus, survives failure, IME and rapid taps.");
     // Review the tasks in their actual visible order without returning to the list.
     const completedTask=mobile.locator(".phone-task").filter({hasText:"Keyboard viewport draft"});
-    await completedTask.locator(".phone-check input").check();
+    await completedTask.locator(".phone-check input").click();
     await mobile.locator(".phone-completed").waitFor({state:"visible"});
+    await completedTask.waitFor({state:"detached"});
     const rows=mobile.locator(".phone-tasks > .phone-task-list .phone-task-detail");
     // The list is slotted into the task batch component; its rows remain direct children.
     const order=await rows.locator(".task-title-ink").allTextContents();

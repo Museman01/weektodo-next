@@ -21,7 +21,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       await mobile.getByText(title,{exact:true}).waitFor();
     }
     await mobile.getByRole("checkbox",{name:"Toggle completion for BatchCompleted"}).click();
-    await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"attached"});
+    await mobile.locator(".phone-completed summary").click();
+    await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).waitFor({state:"visible"});
     const dismiss=page.locator(".task-undo-notice .task-undo-close");
     if(await dismiss.isVisible()) await dismiss.click();
     const start=mobile.getByRole("button",{name:"Select tasks",exact:true});

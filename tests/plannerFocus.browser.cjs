@@ -112,7 +112,9 @@ async function search(page, title, mobile=false) {
     await quickAdd(page,mobile.locator(".phone-add"),"FocusPendingTask");
     await quickAdd(page,mobile.locator(".phone-add"),"FocusCompletedTask");
     const completed=mobile.locator(".phone-task").filter({hasText:"FocusCompletedTask"});
-    await completed.locator("input[type=checkbox]").check();
+    await completed.locator("input[type=checkbox]").click();
+    await mobile.locator(".phone-completed summary").waitFor();
+    await completed.waitFor({state:"detached"});
     const notice=page.locator(".task-undo-notice .task-undo-close");if(await notice.isVisible()) await notice.click();
     const pendingButton=mobile.locator(".phone-task-detail").filter({hasText:"FocusPendingTask"});
     await pendingButton.click();
