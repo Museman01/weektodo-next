@@ -32,7 +32,7 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
    assert.ok(await modal.locator("#todo-header").isChecked());
    const notice=modal.locator(".task-undo-notice");await notice.locator(".task-undo-apply").waitFor();
    await notice.locator(".task-undo-apply").tap();await notice.getByText("Undone",{exact:true}).waitFor();
-   console.log("UX_LAST_CHILD_UNDO",JSON.stringify({parentChecked:await modal.locator("#todo-header").isChecked(),childrenChecked:await modal.locator(".task-subtask-row.checked").count(),order:await modal.locator(".sub-task .task-subtask-label > span").allTextContents()}));
+   const outcome={parentChecked:await modal.locator("#todo-header").isChecked(),childrenChecked:await modal.locator(".task-subtask-row.checked").count(),order:await modal.locator(".sub-task .task-subtask-label > span").allTextContents()};console.log("UX_LAST_CHILD_UNDO",JSON.stringify(outcome));assert.equal(outcome.parentChecked,false);assert.equal(outcome.childrenChecked,3);assert.equal(outcome.order[0],"Alpha first");assert.equal(await modal.locator(".sub-task").filter({hasText:"Alpha first"}).locator("input").isChecked(),false);
   }
   await ctx.close();
  }

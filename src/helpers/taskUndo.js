@@ -12,7 +12,7 @@ function listExists(vm, id) {
 }
 
 export function offerTaskUndo(vm, kind, position, source, target = source, task, rebind, options = {}) {
-  const record = recordTaskChange(kind, position, source, target, task);
+  const record = recordTaskChange(kind, position, source, target, task, options);
   if (!record) return;
   const label = kind === "checked" ? (record.checked ? "completed" : "reopened")
     : kind === "moved" && source === target ? "reordered" : kind;

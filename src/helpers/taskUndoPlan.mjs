@@ -37,10 +37,11 @@ export function taskPosition(list, index, previousChecked) {
   return { task, before, index, previous: list[index - 1], next: list[index + 1] };
 }
 
-export function recordTaskChange(kind, position, source, target = source, task = position?.task) {
+export function recordTaskChange(kind, position, source, target = source, task = position?.task, options = {}) {
   if (!position || (kind !== "deleted" && !task)) return null;
   return { kind, position, source, target, task, signature: identity(task),
-    checked: task?.checked, recurrence: task?.repeatingEvent };
+    checked: task?.checked, recurrence: task?.repeatingEvent,
+    childCompletionSignature: options.childCompletion && Array.isArray(task?.subTaskList) ? identity(task.subTaskList) : undefined };
 }
 
 function indexOfTask(list, record) {
@@ -75,7 +76,17 @@ export function planTaskUndo(record, lists) {
     if (record.kind === "checked" && current.checked !== record.checked) return null;
     if (record.kind === "moved" && current.repeatingEvent !== record.recurrence) return null;
     restored = { ...current };
-    if (record.kind === "checked") restored.checked = position.before.checked;
+    if (record.kind === "checked") {
+      restored.checked = position.before.checked;
+      // Completing the final child changes both parent and child state.
+      // Undo the original child state/order only if no subsequent child
+      // edit changed that exact list; keep unrelated parent fields intact.
+      if (record.childCompletionSignature !== undefined) {
+        if (identity(current.subTaskList) !== record.childCompletionSignature ||
+            !Array.isArray(position.before.subTaskList)) return null;
+        restored.subTaskList = copy(position.before.subTaskList);
+      }
+    }
     if (record.kind === "moved") {
       restored.listId = record.source;
       restored.repeatingEvent = position.before.repeatingEvent;
