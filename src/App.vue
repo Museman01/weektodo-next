@@ -157,7 +157,7 @@
       <task-undo-notice />
       <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
-      <quick-add :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
+      <quick-add :mobile="!isDesktop && mobileViewport" :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
         :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" />
       <div :class="['quick-capture-feedback', { 'has-feedback': quickAddFeedback, 'quick-capture-actionable': quickAddTarget && !isDesktop && mobileViewport }]"
         @focusin="pauseQuickFeedback" @focusout="resumeQuickFeedback">

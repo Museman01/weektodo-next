@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="dialog" class="quick-add app-native-dialog" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancel">
+  <dialog ref="dialog" class="quick-add app-native-dialog" :class="{ 'quick-add-mobile': mobile }" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancel">
     <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save(false)" @keydown.capture="guardComposingKey" @keydown.esc="escapeEditor"
       @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
       <header class="quick-add-header">
@@ -12,9 +12,10 @@
       <input ref="title" id="quick-add-title" class="quick-add-title" v-model="raw" :placeholder="$t('quickAdd.placeholder')"
         :disabled="busy" autocomplete="off" enterkeyhint="done" autofocus @keydown="continueFromTitle" />
       <div class="quick-add-destination">
-        <label for="quick-add-destination">{{ $t("quickAdd.destination") }}</label>
+        <label for="quick-add-destination" :class="{ 'visually-hidden': mobile }">{{ $t("quickAdd.destination") }}</label>
         <planner-select ref="destinationPicker" id="quick-add-destination" :label="$t('quickAdd.destination')"
           :model-value="destinationValue" :options="destinationOptions" :disabled="busy"
+          :leading-icon="mobile ? (date ? 'bi-calendar3' : 'bi-list-task') : ''"
           @update:model-value="chooseDestination" />
       </div>
       <div class="quick-add-chips" role="group" :aria-label="$t('quickAdd.schedule')">
@@ -82,6 +83,7 @@ export default {
   components: { quickTimePicker, plannerCalendar, plannerSelect },
   props: {
     visible: Boolean,
+    mobile: Boolean,
     busy: Boolean,
     error: Boolean,
     continuedFeedback: { type: String, default: "" },
@@ -369,6 +371,35 @@ export default {
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-block: 12px;
+  }
+  /* Make capture feel like an extension of the phone's task list rather
+     than a desktop form. Keep the full dialog scrollable with the keyboard. */
+  .quick-add-mobile .quick-add-panel { gap: 8px; padding: 12px; }
+  .quick-add-mobile .quick-add-header h2 { font-size: 20px; font-weight: 710; }
+  .quick-add-mobile .quick-add-title { min-height: 52px; font-size: 18px; line-height: 1.35; }
+  .quick-add-mobile .quick-add-destination { min-width: 0; }
+  .quick-add-mobile :deep(.planner-select-trigger) { min-height: 44px; font-size: 15px; padding-inline: 8px; gap: 6px; }
+  .quick-add-mobile :deep(.planner-select-leading) { font-size: 18px; width: 24px; text-align: center; }
+  .quick-add-mobile .quick-add-chips { gap: 6px; min-width: 0; }
+  .quick-add-mobile .quick-add-chip { min-width: 0; max-width: 100%; }
+  .quick-add-mobile .quick-add-chip button:not(.quick-add-chip-clear) {
+    min-width: 0; font-size: 14px; padding-inline: 8px; text-align: start; overflow-wrap: anywhere;
+  }
+  .quick-add-mobile .quick-add-chip button:not(.quick-add-chip-clear) i {
+    flex: 0 0 24px; font-size: 17px; text-align: center;
+  }
+  .quick-add-mobile .quick-add-chip-clear { flex: 0 0 44px; }
+  .quick-add-mobile .quick-add-editor-slot { margin-block-start: -8px; }
+  .quick-add-mobile .quick-add-editor-content { padding-block-start: 8px; }
+  .quick-add-mobile .quick-add-actions { gap: 8px; }
+  .quick-add-mobile .quick-add-continue { flex: 1 1 120px; padding-inline: 10px; }
+  .quick-add-mobile .quick-add-submit { flex: 1.15 1 120px; font-weight: 680; padding-inline: 10px; }
+  #app-container:not([data-background-family="glass"]) .quick-add-mobile .quick-add-close { border-radius: 50%; }
+  #app-container:not([data-background-family="glass"]) .quick-add-mobile .quick-add-continue {
+    background: transparent; color: var(--quick-accent); border: 1px solid var(--quick-line);
+  }
+  #app-container:not([data-background-family="glass"]) .quick-add-mobile .quick-add-chip:not(.has-value):not(.is-active) {
+    background: transparent;
   }
   @media (prefers-reduced-motion: no-preference) {
     @supports (transition-behavior: allow-discrete) {
