@@ -68,10 +68,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await add("DailyUntilTest");let panel=await open("DailyUntilTest");
    await choose(panel,"task-repeat-frequency","Daily");
    await choose(panel,"task-repeat-end","Until Date");
-   await panel.locator("#repeat-until-date-trigger").click();
+   const trigger=panel.locator("#repeat-until-date-trigger");
+   assert.equal(await trigger.getAttribute("aria-invalid"),"true");
+   assert.equal(await trigger.getAttribute("aria-describedby"),"repeat-enddate-error");
+   assert.ok(await panel.locator("#repeat-enddate-error").isVisible());
+   await trigger.click();
    const dateDialog=panel.locator("#repeat-until-date-dialog");await dateDialog.waitFor({state:"visible"});
    const invalid=dateDialog.locator("#repeat-until-date-input");
+   const draftError=dateDialog.locator("#repeat-until-date-draft-error");
+   await invalid.fill("2026-02-31");
+   assert.equal(await invalid.getAttribute("aria-invalid"),"true");
+   assert.equal(await invalid.getAttribute("aria-describedby"),"repeat-until-date-draft-error");
+   assert.equal(await draftError.textContent(),"Enter a valid date (YYYY-MM-DD).");
    await invalid.fill("2026-12-30");assert.ok(await dateDialog.getByRole("button",{name:"Done",exact:true}).isDisabled());
+   assert.equal(await draftError.textContent(),"Choose a date on or after 2026-12-31.");
+   const gap=await invalid.evaluate(el=>document.getElementById("repeat-until-date-draft-error").getBoundingClientRect().top-el.getBoundingClientRect().bottom);
+   assert.ok(gap>=0&&gap<=12,"date error directly follows field: "+gap);
    const calendar=dateDialog.locator(".planner-date-popover");
    assert.ok(await calendar.getByRole("button",{name:"Previous period"}).isDisabled());
    const minDay=calendar.locator('[data-day="2026-12-31"]');
@@ -80,10 +92,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await minDay.focus();await page.keyboard.press("PageUp");
    await page.waitForFunction(()=>document.activeElement?.dataset.day==="2026-12-31");
    await invalid.fill("2027-01-02");
+   assert.equal(await invalid.getAttribute("aria-invalid"),null);
+   assert.equal(await invalid.getAttribute("aria-describedby"),null);
+   assert.equal(await draftError.count(),0);
    // The calendar follows a valid typed date and never steals text input focus.
    await calendar.locator('[data-day="2027-1-2"][aria-pressed=true][tabindex="0"]').waitFor();
    assert.ok(await invalid.evaluate(el=>document.activeElement===el));
    await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
+   assert.equal(await trigger.getAttribute("aria-invalid"),null);
+   assert.equal(await panel.locator("#repeat-enddate-error").count(),0);
    await save(panel);
    for(const date of ["2026-12-31","2027-01-01","2027-01-02"]) {
      await gotoDay(date);await mobile.getByText("DailyUntilTest",{exact:true}).waitFor();
@@ -94,7 +111,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      for(const [title,days] of [["MonthMixedTest","15,-1"],["MonthLastTest","-1"]]) {
        await add(title);panel=await open(title);
        await choose(panel,"task-repeat-frequency","Days of Month");
-       await panel.locator(".day-of-month").fill(days);
+       const dayField=panel.locator(".day-of-month");
+       await dayField.fill("0,32");
+       assert.equal(await dayField.getAttribute("aria-invalid"),"true");
+       assert.equal(await dayField.getAttribute("aria-describedby"),"repeat-monthday-error");
+       assert.ok(await panel.locator("#repeat-monthday-error").isVisible());
+       await dayField.fill(days);
+       assert.equal(await dayField.getAttribute("aria-invalid"),null);
+       assert.equal(await panel.locator("#repeat-monthday-error").count(),0);
        await save(panel);
      }
      for(const [date,mixed,last] of [["2027-01-31",true,true],["2027-02-15",true,false],["2027-02-28",true,true],["2027-03-01",false,false]]) {

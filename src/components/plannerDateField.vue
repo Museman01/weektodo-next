@@ -3,7 +3,8 @@
     <button ref="trigger" :id="id + '-trigger'" class="planner-date-trigger date-field-trigger"
       type="button" :aria-label="label + (modelValue ? ': ' + formatted : '')"
       aria-haspopup="dialog" :aria-expanded="open" :aria-controls="id + '-dialog'"
-      :data-selected-value="modelValue || ''" :disabled="disabled" @click="show">
+      :data-selected-value="modelValue || ''" :disabled="disabled"
+      :aria-invalid="invalid || undefined" :aria-describedby="describedBy" @click="show">
       <i class="bi-calendar-event" aria-hidden="true"></i><span>{{ formatted || label }}</span>
     </button>
     <dialog ref="dialog" :id="id + '-dialog'" class="app-date-dialog app-native-dialog"
@@ -16,10 +17,12 @@
       <div class="date-field-entry">
         <input :id="id + '-input'" :aria-label="label" v-model.trim="draft" type="text"
           placeholder="YYYY-MM-DD" autocomplete="off"
-          :aria-invalid="draft && !validDraft ? 'true' : undefined"
+          :aria-invalid="draftError ? 'true' : undefined"
+          :aria-describedby="draftError ? id + '-draft-error' : undefined"
           @keydown.enter.prevent.stop="applyDraft" />
         <button type="button" class="date-field-done" :disabled="!validDraft" @click="applyDraft">{{ $t('todoDetails.done') }}</button>
       </div>
+      <p v-if="draftError" :id="id + '-draft-error'" class="date-field-error" role="status">{{ draftError }}</p>
       <planner-calendar v-if="open" :id="id + '-calendar'" inline
         :model-value="parsedDraft" :min-date="minimum"
         :week-starts-on="$store.getters.config.weekStartOnMonday ? 1 : 0"
@@ -48,13 +51,19 @@ function iso(date) {
 export default {
   components: { plannerCalendar },
   props: { id: { type: String, required: true }, label: { type: String, required: true },
-    modelValue: { type: String, default: null }, minDate: { type: String, default: "" }, disabled: Boolean },
+    modelValue: { type: String, default: null }, minDate: { type: String, default: "" }, disabled: Boolean,
+    invalid: Boolean, describedBy: { type: String, default: undefined } },
   emits: ["update:modelValue"],
   data: () => ({ open: false, draft: "" }),
   computed: {
     parsedDraft() { return parseDate(this.draft); },
     minimum() { return parseDate(this.minDate); },
     validDraft() { return !!this.parsedDraft && (!this.minimum || this.parsedDraft >= this.minimum); },
+    draftError() {
+      if (!this.draft || this.validDraft) return "";
+      if (!this.parsedDraft) return this.$t("todoDetails.dateEntryInvalid");
+      return this.$t("todoDetails.dateEntryTooEarly", { date: iso(this.minimum) });
+    },
     formatted() {
       const date = parseDate(this.modelValue);
       return date ? new Intl.DateTimeFormat(this.$i18n.locale === "zh_cn" ? "zh-CN" : "en", {dateStyle:"medium"}).format(date) : "";
@@ -101,6 +110,7 @@ export default {
 .date-field-entry input { min-width:0; flex:1; min-height:44px; font-size:16px; padding:5px 9px;
   border:1px solid var(--week-line,#b2bdc6); border-radius:12px; color:inherit; background:var(--week-floor,#fff); user-select:text; }
 .date-field-entry input[aria-invalid="true"] { border-color:var(--week-danger,#ac354a); }
+.date-field-error { color:var(--bs-danger-text-emphasis,#b34848); margin:0 0 8px; font-size:13px; line-height:1.4; }
 .date-field-entry button:disabled { opacity:.45; cursor:default; }
 .app-date-dialog::backdrop { background: rgba(20,30,40,.32); }
 #app-container .app-date-dialog :deep(.planner-date-popover--inline) { position:static; width:100%; max-width:100%; box-shadow:none; }
