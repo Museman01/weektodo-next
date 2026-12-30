@@ -46,6 +46,32 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   console.log("PUBLISHED_CARD_METADATA_FILTERS "+filters);
   const rects=await page.evaluate(()=>window.reducedMotionRects);assert.ok(rects>0);console.log("PUBLISHED_REDUCED_MOTION_ROW_RECTS "+rects);
 
+  // Select all 80 tasks, then toggle one in and out. Membership checks must
+  // no longer scan the entire selected task array for every checkbox.
+  await mobile.locator(".batch-start").tap();
+  const batch=mobile.locator(".batch-controls-active"),selectedCount=batch.locator("[role=status]");
+  await batch.getByRole("button",{name:"Select all unfinished",exact:true}).tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="80 selected",await selectedCount.elementHandle());
+  await page.evaluate(()=>{
+    const original=Array.prototype.includes;window.batchLinearLookups=0;
+    Array.prototype.includes=function(...args){
+      if(this.length>=78&&typeof this[0]?.text==="string"&&this[0].text.startsWith("Metadata task "))window.batchLinearLookups++;
+      return original.apply(this,args);
+    };
+  });
+  const picked=synthetic.locator(".phone-check input");
+  assert.equal(await picked.isChecked(),true);await picked.tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="79 selected",await selectedCount.elementHandle());
+  assert.equal(await picked.isChecked(),false);await picked.tap();
+  await page.waitForFunction(el=>el.textContent.trim()==="80 selected",await selectedCount.elementHandle());
+  assert.equal(await picked.isChecked(),true);
+  const linear=await page.evaluate(()=>window.batchLinearLookups);
+  assert.ok(linear>0,"published baseline searches selected arrays");
+  console.log("PUBLISHED_BATCH_LINEAR_LOOKUPS "+linear);
+  await batch.getByRole("button",{name:"Cancel",exact:true}).tap();await batch.waitFor({state:"hidden"});
+  assert.equal(await mobile.locator(".phone-task").count(),80);
+
+
   assert.deepEqual(errors,[]);await ctx.close();
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
