@@ -18,7 +18,9 @@
         v-model="repeatingType" :options="frequencies" :disabled="!!repeatingEvent" />
 
       <div v-if="hasFrequency" class="d-flex flex-column">
-        <fieldset v-show="repeatingType == '5' || (repeatingEvent && repeatingType == '2')" class="weekDays-selector mt-3 mb-1">
+        <fieldset v-show="repeatingType == '5' || (repeatingEvent && repeatingType == '2')" class="weekDays-selector mt-3 mb-1"
+          :aria-invalid="invalidField('repeatWeekdayError') || undefined"
+          :aria-describedby="invalidField('repeatWeekdayError') ? 'repeat-weekday-error' : undefined">
           <legend>{{ $t("todoDetails.repeatOn") }}</legend>
           <div class="weekday-grid">
             <template v-for="day in weekdayOptions" :key="day.key">
@@ -27,6 +29,7 @@
               <label :for="'weekday-' + day.key" :title="day.full">{{ day.short }}</label>
             </template>
           </div>
+          <p v-if="invalidField('repeatWeekdayError')" id="repeat-weekday-error" class="repeat-error" role="alert">{{ $t("todoDetails.repeatWeekdayError") }}</p>
         </fieldset>
 
         <div v-show="repeatingType == '6'" class="mt-3 mb-1">
@@ -36,13 +39,20 @@
             class="form-control day-of-month"
             :disabled="repeatingEvent"
             :aria-label="$t('todoDetails.daysOfMonth')" placeholder="1,2,15,-1"
+            :aria-invalid="invalidField('repeatMonthDayError') || undefined"
+            :aria-describedby="invalidField('repeatMonthDayError') ? 'repeat-monthday-error' : undefined"
           />
+          <p v-if="invalidField('repeatMonthDayError')" id="repeat-monthday-error" class="repeat-error" role="alert">{{ $t("todoDetails.repeatMonthDayError") }}</p>
         </div>
 
         <div class="d-flex align-items-center justify-content-between re-input">
           <label for="repeat-interval" class="opacity-50">{{ $t("todoDetails.interval") }}</label>
-          <input id="repeat-interval" type="number" min="1" step="1" class="form-control lex-shrink-1 counter" v-model="interval" :disabled="!!repeatingEvent" />
+          <input id="repeat-interval" type="number" min="1" step="1" class="form-control lex-shrink-1 counter" v-model="interval" :disabled="!!repeatingEvent"
+            :aria-invalid="invalidField('repeatIntervalError') || undefined"
+            :aria-describedby="invalidField('repeatIntervalError') ? 'repeat-interval-error' : undefined" />
         </div>
+
+        <p v-if="invalidField('repeatIntervalError')" id="repeat-interval-error" class="repeat-error" role="alert">{{ $t("todoDetails.repeatIntervalError") }}</p>
 
         <planner-select class="re-input" id="task-repeat-end" :label="$t('todoDetails.repeatEnd')"
           v-model="ocurrencesType" :options="endOptions" :disabled="!!repeatingEvent" />
@@ -53,13 +63,18 @@
           class="form-control re-input last-input"
           v-model="ocurrences"
           :disabled="repeatingEvent"
+          :aria-invalid="invalidField('repeatCountError') || undefined"
+          :aria-describedby="invalidField('repeatCountError') ? 'repeat-count-error' : undefined"
         />
+        <p v-if="invalidField('repeatCountError')" id="repeat-count-error" class="repeat-error" role="alert">{{ $t("todoDetails.repeatCountError") }}</p>
         <planner-date-field v-if="ocurrencesType === 'untilDate'" id="repeat-until-date"
           class="re-input" v-model="untilDate" :min-date="startDate"
-          :label="$t('todoDetails.untilDate')" :disabled="!!repeatingEvent" />
+          :label="$t('todoDetails.untilDate')" :disabled="!!repeatingEvent"
+          :invalid="invalidField('repeatEndDateError')"
+          :described-by="invalidField('repeatEndDateError') ? 'repeat-enddate-error' : undefined" />
+        <p v-if="invalidField('repeatEndDateError')" id="repeat-enddate-error" class="repeat-error" role="alert">{{ $t("todoDetails.repeatEndDateError") }}</p>
       </div>
 
-      <p v-if="!repeatingEvent && formError" class="repeat-error" role="alert">{{ $t("todoDetails." + formError) }}</p>
       <div class="d-flex flex-row re-form-row re-input">
         <button v-if="!repeatingEvent" type="button" class="btn flex-fill" :disabled="!!formError" @click="done">
           {{ $t("todoDetails.done") }}
@@ -105,6 +120,7 @@ export default {
     todo: { required: true, type: [Object, null] },
   },
   methods: {
+    invalidField(error) { return !this.repeatingEvent && this.formError === error; },
     done() {
       if (this.formError) return;
       const rule = this.repeatingEventRule();
