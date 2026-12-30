@@ -34,6 +34,10 @@
       <p v-else-if="loading" class="search-message" role="status">{{ $t("workspaceSearch.loading") }}</p>
       <p v-else-if="query.trim() && !results.length" class="search-message" role="status">{{ $t("workspaceSearch.empty") }}</p>
       <p v-else-if="!query.trim()" class="search-message">{{ $t("workspaceSearch.hint") }}</p>
+      <button v-if="mobile && !query.trim() && lastSearch && !failed" type="button" class="search-repeat"
+        :aria-label="repeatLabel" :title="repeatLabel" @click="repeatSearch">
+        <i class="bi-clock" aria-hidden="true"></i><span>{{ repeatLabel }}</span><i class="bi-chevron-right" aria-hidden="true"></i>
+      </button>
       <div class="search-results" id="workspace-search-results" ref="results" role="listbox" :aria-label="$t('workspaceSearch.results')" v-show="results.length">
         <div v-for="(result, i) in results" :id="'workspace-search-option-' + i"
           :key="result.kind + ':' + result.id + ':' + (result.index ?? '')"
@@ -76,10 +80,16 @@ export default {
   name: "globalSearch",
   props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" }, scope: { type: Object, default: null } },
   emits: ["close", "navigate"],
-  data: () => ({ ranker: markRaw(createWorkspaceRanker()), composing: false, query: "", filter: "all", scoped: false, page: 0, index: [], active: 0, generation: 0, failed: false, loading: false, viewportLimited: false, viewportCompact: false, viewportTiny: false }),
+  data: () => ({ ranker: markRaw(createWorkspaceRanker()), composing: false, query: "", lastSearch: null, filter: "all", scoped: false, page: 0, index: [], active: 0, generation: 0, failed: false, loading: false, viewportLimited: false, viewportCompact: false, viewportTiny: false }),
   computed: {
     hasScope() { return this.mobile && !!this.scope?.id; },
     scopeId() { return this.hasScope && this.scoped ? this.scope.id : null; },
+    repeatLabel() {
+      const previous = this.lastSearch;
+      if (!previous) return "";
+      return this.$t(previous.scopeId && previous.scopeId !== this.scope?.id && !this.scoped ? "workspaceSearch.repeatGlobal" : "workspaceSearch.repeat",
+        { query: previous.query });
+    },
     filters() { return (this.scopeId ? ["all","pending","completed"] : ["all","pending","completed","lists"])
       .map(key => ({ key, label: this.$t("workspaceSearch." + key) })); },
     rankedAll() { return this.ranker.rank(this.index, this.query, this.scopeId); },
@@ -196,6 +206,7 @@ export default {
       nextTick(() => { if (this.$refs.results) this.$refs.results.scrollTop = 0; });
     },
     clearQuery() {
+      this.lastSearch = null;
       this.query = "";
       this.filter = "all";
       this.composing = false;
@@ -226,8 +237,25 @@ export default {
       this.active = 0;
       if (event.detail === 0) this.$refs.input.focus({ preventScroll: true });
     },
+    repeatSearch() {
+      const previous = this.lastSearch;
+      if (!this.mobile || !previous) return;
+      // Recall only a search that was actually used to open an item. The
+      // index is always refreshed when opening search; never cache results.
+      this.scoped = this.hasScope && (this.scoped || !!previous.scopeId && previous.scopeId === this.scope?.id);
+      this.filter = this.scoped && previous.filter === "lists" ? "all" : previous.filter;
+      this.query = previous.query;
+      this.composing = false;
+      this.resetResults();
+      nextTick(() => this.$refs.input?.focus({ preventScroll: true }));
+    },
     take(result) {
-      if (result) this.$emit("navigate", result);
+      if (!result) return;
+      if (this.mobile && this.query.trim()) {
+        // Ephemeral single-use query, no search history or storage writes.
+        this.lastSearch = { query: this.query.trim(), scopeId: this.scopeId, filter: this.filter };
+      }
+      this.$emit("navigate", result);
     },
     async focusMatch(position) {
       if (!this.total) return;
@@ -328,6 +356,15 @@ export default {
 .search-results { max-height: min(48dvh, 420px); overflow: auto; overscroll-behavior: contain; }
 .search-result { padding: 8px 9px; min-height: 53px; border-radius: 12px; cursor: pointer; overflow-wrap: anywhere; }
 .search-result[aria-selected="true"], .search-result:hover { background: var(--search-tint); color: var(--week-onPetal, #193747); }
+.search-repeat {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) 18px; align-items: center; gap: 8px;
+  min-height: 44px; min-width: 0; padding: 6px 10px; text-align: start; border: 1px solid var(--search-line);
+  border-radius: 12px; color: var(--search-ink); background: transparent; font-size: 14px; flex: 0 0 auto;
+}
+.search-repeat span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-repeat i { color: var(--search-accent); text-align: center; }
+.search-repeat:hover { background: var(--search-tint); }
+.search-repeat:focus-visible { outline: 2px solid var(--search-accent); outline-offset: 2px; }
 .search-copy { display: grid; gap: 2px; }
 .search-copy strong { font-size: 14px; }
 .search-copy small { font-size: 12px; color: var(--search-muted); }

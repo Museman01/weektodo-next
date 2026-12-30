@@ -677,6 +677,8 @@
   },
   "workspaceSearch": {
     "clear": "清除搜索内容",
+    "repeat": "继续搜索：{query}",
+    "repeatGlobal": "全局搜索：{query}",
     "tapHint": "点击结果即可打开",
     "title": "搜索工作区",
     "close": "关闭搜索",

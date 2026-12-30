@@ -88,7 +88,7 @@
   }
   .quick-add .quick-add-destination { --planner-select-radius: var(--classic-control-radius); }
   .quick-add :is(.quick-add-title,.quick-add-close,.quick-add-chip,.quick-add-chip button,.quick-add-continue,.quick-add-submit),
-  .global-search :is(.search-close,.search-field,.search-filters button,.search-result,.search-page-controls button) {
+  .global-search :is(.search-close,.search-repeat,.search-field,.search-filters button,.search-result,.search-page-controls button) {
     border-radius: var(--classic-control-radius);
   }
   :is(#configModal,#welcomeModal) {
