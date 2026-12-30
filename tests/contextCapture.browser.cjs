@@ -66,11 +66,25 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await searchDialog.getByText("No matches",{exact:true}).waitFor();
     assert.equal(await searchDialog.locator(".search-footer").count(),0,"no misleading tap-result hint for zero matches");
     await searchDialog.locator(".search-close").click();await searchDialog.waitFor({state:"hidden"});
-    await begin("IME draft");
     const titleInput=form.locator("#quick-add-title");
     const dateButton=form.locator(".quick-add-chip").first().locator("button").first();
-    await dateButton.click();
     const dateEditor=form.locator("#quick-add-date-editor");
+    // Native mobile backdrop taps close nested controls without losing
+    // a draft, and only explicitly closing the capture discards its input.
+    await begin("Protected capture draft");
+    await dateButton.tap();await dateEditor.waitFor({state:"visible"});
+    const outside=await form.boundingBox();assert.ok(outside.y>4,"tap must land outside the native sheet");
+    await page.touchscreen.tap(2,2);await dateEditor.waitFor({state:"hidden"});
+    assert.ok(await form.isVisible());assert.equal(await titleInput.inputValue(),"Protected capture draft");
+    await page.touchscreen.tap(2,2);
+    assert.ok(await form.isVisible());assert.equal(await titleInput.inputValue(),"Protected capture draft");
+    await form.getByRole("status").filter({hasText:"Draft not saved. Use Close to discard."}).waitFor();
+    await form.locator(".quick-add-close").tap();await form.waitFor({state:"hidden"});
+    assert.equal(await mobile.getByText("Protected capture draft",{exact:true}).count(),0);
+    await begin("");await page.touchscreen.tap(2,2);await form.waitFor({state:"hidden"});
+    console.log("Mobile backdrop taps protect unsaved task and nested date editor; explicit close and empty backdrop still dismiss.");
+    await begin("IME draft");
+    await dateButton.click();
     await dateEditor.waitFor({state:"visible"});
     await titleInput.focus();
     await titleInput.dispatchEvent("compositionstart",{data:""});
