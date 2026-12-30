@@ -72,6 +72,29 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await mobile.locator(".phone-task").count(),80);
 
 
+  await syntheticDetail.tap();const detail=page.locator("#toDoModal");await detail.waitFor({state:"visible"});
+  await detail.locator(".task-subtask-hit").first().tap();
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .task-subtasks-progress")?.textContent.trim()==="1/8");
+  await detail.locator(".task-details-close").tap();await detail.waitFor({state:"hidden"});
+  // Rich-list move and undo must keep unrelated row identities, including
+  // when cached signatures reconcile the persisted copies.
+  const peer=await mobile.locator(".phone-task").filter({hasText:"Metadata task 01"}).elementHandle();
+  await page.evaluate(()=>{
+    const original=JSON.stringify;window.richRowSerializations=0;
+    JSON.stringify=function(value,...args){if(value?.text?.startsWith("Metadata task "))window.richRowSerializations++;return original(value,...args)};
+  });
+  await more.tap();await actions.waitFor({state:"visible"});
+  await actions.getByRole("button",{name:"Move to tomorrow",exact:true}).tap();
+  await synthetic.waitFor({state:"detached"});assert.ok(await peer.evaluate(el=>el.isConnected));
+  const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.waitFor();await undo.tap();
+  await synthetic.waitFor();assert.equal(await mobile.locator(".phone-task").count(),80);
+  assert.ok(await peer.evaluate(el=>el.isConnected));
+  assert.match(await syntheticDetail.getAttribute("aria-description"),/1 of 8 subtasks complete/);
+  const serializations=await page.evaluate(()=>window.richRowSerializations);
+  console.log("PUBLISHED_RICH_LIST_MOVE_UNDO_SERIALIZATIONS "+serializations);
+
+
+
   assert.deepEqual(errors,[]);await ctx.close();
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
