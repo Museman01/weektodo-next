@@ -135,14 +135,14 @@
         <task-batch-selection v-else ref="batchSelection" mobile :id="activeId" :tasks="tasksFor(activeId)" :enabled="!quickActionPending && (view === 'week' || view === 'today')"
           v-slot="{ active, isSelected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
           <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
-            <li v-for="row in sortingTasks ? sortableRows : openRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
+            <li v-for="(row, rowPosition) in sortingTasks ? sortableRows : openRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
               <template v-if="sortingTasks">
                 <span class="phone-sort-task-name">{{ row.task.text }}</span>
                 <div class="phone-sort-actions">
                   <button v-for="direction in [-1, 1]" :key="direction" type="button" class="phone-icon"
                     :data-sort-index="row.index" :data-sort-direction="direction"
                     :aria-label="$t(direction < 0 ? 'ui.moveListUp' : 'ui.moveListDown', { list: row.task.text })"
-                    :aria-disabled="sortPending || undoPending || !sortNeighbor(row.task, direction)"
+                    :aria-disabled="sortPending || undoPending || !sortableRows[rowPosition + direction]"
                     @click="movePhoneTask(row.task, direction, $event.currentTarget)">
                     <i :class="direction < 0 ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
                   </button>

@@ -157,7 +157,7 @@
             </button>
           </div>
           <ul class="sub-tasks">
-            <li v-for="subTask in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
+            <li v-for="(subTask, subTaskPosition) in todo.subTaskList" :key="subtaskKey(subTask)" class="sub-task">
               <div v-show="editingSubtask !== subTask" draggable="true" @dragstart="startDrag($event, subTask)" @dragend="endSubtaskDrag">
                 <div class="task-subtask-row" :class="{ checked: subTask.checked, 'sort-subtasks': sortingSubtasks }"
                   @dragenter="onDragenter" @dragleave="onDragleave" @dragover.prevent @drop.prevent="onDrop($event, subTask)">
@@ -177,7 +177,7 @@
                   <div v-if="sortingSubtasks" class="task-subtask-sort-actions" @keydown.esc="exitSubtaskSort">
                     <button v-for="direction in [-1, 1]" :key="direction" type="button" class="task-editor-action"
                       :aria-label="$t(direction < 0 ? 'ui.moveListUp' : 'ui.moveListDown', { list: subTask.text })"
-                      :aria-disabled="actionPending || movingTask || !todo.subTaskList[todo.subTaskList.indexOf(subTask) + direction]"
+                      :aria-disabled="actionPending || movingTask || !todo.subTaskList[subTaskPosition + direction]"
                       @click="moveSubtask(subTask, direction, $event)">
                       <i :class="direction < 0 ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
                     </button>
