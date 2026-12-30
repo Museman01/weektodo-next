@@ -110,6 +110,21 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await titleInput.press("Enter");
     await form.waitFor({state:"hidden"});
     await mobile.getByText("ContextTodayUnique", { exact: true }).waitFor();
+    await page.setViewportSize({width:320,height:820});
+    const captureFeedback=page.locator(".quick-capture-feedback.has-feedback");
+    await captureFeedback.waitFor();
+    const checkFeedbackPosition=async()=>{
+      const layout=await captureFeedback.evaluate(el=>{
+        const r=el.getBoundingClientRect(),header=document.querySelector(".phone-top").getBoundingClientRect(),
+          dock=document.querySelector(".phone-bottom").getBoundingClientRect(),span=el.querySelector("span"),sr=span.getBoundingClientRect();
+        return {header:header.bottom,top:r.top,bottom:r.bottom,dock:dock.top,left:r.left,right:r.right,
+          width:innerWidth,spanHeight:sr.height,scroll:el.scrollWidth,client:el.clientWidth};
+      });
+      assert.ok(layout.top>layout.header&&layout.bottom<=layout.dock-1&&layout.left>=0&&layout.right<=layout.width&&layout.scroll<=layout.client+1,JSON.stringify(layout));
+      return layout;
+    };
+    assert.ok((await checkFeedbackPosition()).spanHeight<=25,"short confirmation should fit one line");
+    await page.setViewportSize({width:390,height:840});
     assert.equal(await empty.count(),0);
     assert.match(await mobile.locator(".phone-summary strong").textContent(),/0 of 1 complete/);
     const existingRow=await mobile.locator(".phone-task").filter({hasText:"ContextTodayUnique"}).elementHandle();
@@ -173,6 +188,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       assert.equal(await destination.getAttribute("data-selected-value"),"list:weektodo-inbox");
       await save();
       await openCapture.waitFor();
+      await checkFeedbackPosition();
       assert.match(await page.locator(".quick-capture-feedback").innerText(),/Added to Inbox/);
       const r=await openCapture.evaluate(el=>{const b=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();return {w:b.width,h:b.height,x:b.x,right:b.right,viewport:innerWidth,parent:{left:parent.left,right:parent.right},style:getComputedStyle(el).minHeight};});
       assert.ok(r.w>=44&&r.h>=44&&r.x>=0&&r.right<=321,JSON.stringify(r));

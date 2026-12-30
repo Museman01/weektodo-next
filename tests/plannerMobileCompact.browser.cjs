@@ -64,6 +64,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    // The standard theme groups list rows; glass deliberately remains translucent.
    if(await page.locator("#app-container").getAttribute("data-background-family")!=="glass") assert.ok(appearance.gap===0&&appearance.rowRadius==="0px",JSON.stringify(appearance));
    await tabs.nth(1).click();
+   if(width===320){
+    const heading=await mobile.locator(".phone-top").evaluate(el=>{
+      const title=el.querySelector(".phone-brand span"),r=title.getBoundingClientRect(),
+        actions=[...el.querySelectorAll(".phone-toolbar button")].map(b=>b.getBoundingClientRect());
+      return {height:r.height,scroll:title.scrollWidth,client:title.clientWidth,hits:actions.every(b=>b.width>=44&&b.height>=44&&b.left>=0&&b.right<=innerWidth)};
+    });
+    assert.ok(heading.height<=21&&heading.scroll<=heading.client+1&&heading.hits,JSON.stringify(heading));
+   }
    const week=await mobile.locator(".phone-week").evaluate(el=>({height:el.getBoundingClientRect().height,targets:[...el.querySelectorAll(".phone-week-grid button")].map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height}))}));
    console.log("Compact week",width,JSON.stringify(week));assert.ok(week.height<=155&&week.targets.every(t=>t.w>=43.8&&t.h>=44),JSON.stringify(week));
    await tabs.nth(0).click();
