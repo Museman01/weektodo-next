@@ -99,6 +99,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     // A single footer tap goes to the next local day regardless of the
     // displayed month/year. December 31 rolls over to January 1.
     const tomorrowButton=popover.locator(".planner-date-footer").getByRole("button",{name:"Tomorrow",exact:true});
+    // In reduced-motion mode, even the initial Vue transition class must
+    // retain full target size, not shrink for a frame before settling.
+    const initial=await popover.evaluate(el=>{
+      const style=getComputedStyle(el),r=el.querySelector(".planner-date-footer button:last-child").getBoundingClientRect();
+      return {scale:style.scale,height:r.height,opacity:style.opacity};
+    });
+    assert.ok(initial.height>=44&&Number(initial.opacity)===1&&(initial.scale==="none"||initial.scale==="1"),JSON.stringify(initial));
     await page.waitForFunction(el=>{
       const r=el.getBoundingClientRect();
       return r.height>=44&&r.width>=44&&r.left>=0&&r.right<=321;
