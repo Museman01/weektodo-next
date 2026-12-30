@@ -270,7 +270,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const finalState=await page.evaluate(()=>({parent:document.querySelector("#todo-header")?.checked, child:document.querySelector("#toDoModal .task-subtask-check")?.checked, childCount:document.querySelectorAll("#toDoModal .task-subtask-check").length}));
   console.log("Final child immediate state",JSON.stringify(finalState));
   assert.deepEqual(finalState,{parent:true,child:true,childCount:1});
-  await page.locator(".task-undo-notice:visible .task-undo-apply").waitFor();
+  await page.locator(".task-undo-notice:visible").getByText("Task completed",{exact:true}).waitFor();
   assert.equal(await modal.locator("#todo-header").isChecked(),true);
   assert.ok(await modal.isVisible());
   await page.locator(".task-undo-notice:visible .task-undo-apply").click();
@@ -292,7 +292,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   // Move outside the card before asserting dismissal and using Undo.
   await page.mouse.move(15,15);
   await active.waitFor({state:"hidden"});
-  await page.locator(".task-undo-notice:visible .task-undo-apply:not(.task-undo-apply--spacer)").waitFor();
+  await page.locator(".task-undo-notice:visible").getByText("Task completed",{exact:true}).waitFor();
   await page.locator(".task-undo-notice:visible .task-undo-apply").click();
   await page.waitForFunction(()=>[...document.querySelectorAll(".inline-todo-item")].find(el=>el.textContent.includes("Final child parent"))?.querySelector(".inline-task-check")?.getAttribute("aria-pressed")==="false");
   await finalParent.locator(".inline-task-details").focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});

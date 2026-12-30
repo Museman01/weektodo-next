@@ -41,7 +41,9 @@ export function recordTaskChange(kind, position, source, target = source, task =
   if (!position || (kind !== "deleted" && !task)) return null;
   return { kind, position, source, target, task, signature: identity(task),
     checked: task?.checked, recurrence: task?.repeatingEvent,
-    childCompletionSignature: options.childCompletion && Array.isArray(task?.subTaskList) ? identity(task.subTaskList) : undefined };
+    childCompletionSignature: options.childCompletion && Array.isArray(task?.subTaskList)
+      ? (options.childCompletionSignature ?? identity(task.subTaskList)) : undefined,
+    childChange: options.childCompletion && typeof options.childCompletion === "object" ? { ...options.childCompletion } : null };
 }
 
 function indexOfTask(list, record) {
@@ -73,7 +75,15 @@ export function planTaskUndo(record, lists) {
     const index = indexOfTask(destination, record);
     if (index < 0) return null;
     const current = destination[index];
-    if (record.kind === "checked" && current.checked !== record.checked) return null;
+    if ((record.kind === "checked" || record.kind === "subtask-checked") && current.checked !== record.checked) return null;
+    if (record.kind === "subtask-checked") {
+      // A standalone child completion never reorders or changes its parent.
+      if (record.source !== record.target || record.childCompletionSignature === undefined ||
+          identity(current.subTaskList) !== record.childCompletionSignature ||
+          !Array.isArray(position.before.subTaskList)) return null;
+      restoredList[index] = { ...current, subTaskList: copy(position.before.subTaskList) };
+      return { changes: { [record.source]: restoredList }, listId: record.source, index };
+    }
     if (record.kind === "moved" && current.repeatingEvent !== record.recurrence) return null;
     restored = { ...current };
     if (record.kind === "checked") {
@@ -190,4 +200,24 @@ export function reuseRowsAfterAppend(previous, saved) {
     ? [...previous] : reuseUnchangedTaskRows(previous, existing);
   merged.splice(index, 0, list[index]);
   return merged;
+}
+
+// A successful child undo can keep the parent's actual editor and the exact
+// child nodes, even for duplicate titles. Reuse only when the live row still
+// matches the transaction proof and the mapped result equals persisted data.
+export function reuseChildCompletionRow(record, live, restored, proof) {
+  const change = record.childChange;
+  if (!change || !live || !restored || identity(live) !== proof?.row?.signature ||
+      !Array.isArray(live.subTaskList) || !Array.isArray(restored.subTaskList)) return restored;
+  const children = [...live.subTaskList], index = change.index;
+  if (!Number.isInteger(index) || index < 0 || index >= children.length) return restored;
+  if (change.checked && change.moveToBottom) children.splice(index, 0, children.pop());
+  const previous = restored.subTaskList[index];
+  if (!previous) return restored;
+  const mapped = children.map((child,i)=>i === index ? { ...child, checked: previous.checked } : child);
+  if (identity({ ...live, checked: restored.checked, subTaskList: mapped }) !== identity(restored)) return restored;
+  children[index].checked = previous.checked;
+  live.subTaskList.splice(0, live.subTaskList.length, ...children);
+  live.checked = restored.checked;
+  return live;
 }

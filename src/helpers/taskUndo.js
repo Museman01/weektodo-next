@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import notifications from "./notifications";
 import toDoListRepository from "../repositories/toDoListRepository";
-import { taskUndoProof, recordTaskChange, taskPosition, reuseUnchangedTaskRows } from "./taskUndoPlan.mjs";
+import { taskUndoProof, recordTaskChange, taskPosition, reuseUnchangedTaskRows, reuseChildCompletionRow } from "./taskUndoPlan.mjs";
 
 export { taskPosition };
 export const taskUndo = shallowRef(null);
@@ -15,12 +15,13 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
   const record = recordTaskChange(kind, position, source, target, task, options);
   if (!record) return;
   const label = kind === "checked" ? (record.checked ? "completed" : "reopened")
+    : kind === "subtask-checked" ? (record.childChange?.checked ? "subtaskCompleted" : "subtaskReopened")
     : kind === "moved" && source === target ? "reordered" : kind;
   taskUndo.value = {
     label: label === "moved" && options.label ? options.label : "undo." + label,
     reveal: label === "moved" && typeof options.reveal === "function" ? options.reveal : null,
     restore: async () => {
-      if (taskUndoInProgress.value) return false;
+      if (taskUndoInProgress.value || (record.childChange && (vm.actionPending || vm.movingTask))) return false;
       taskUndoInProgress.value = true;
       try {
         const ids = [...new Set([record.source, record.target])];
@@ -40,12 +41,17 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
         // Publish only after the database transaction commits. The returned
         // lists contain unrelated additions/edits from other tabs.
         for (const [id, list] of Object.entries(plan.changes)) {
-          vm.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseUnchangedTaskRows(lists[id], list) });
+          const live = lists[id], merged = reuseUnchangedTaskRows(live, list);
+          if (id === plan.listId && record.childChange && live?.includes(record.task)) {
+            merged[plan.index] = reuseChildCompletionRow(record, record.task, list[plan.index], proof);
+          }
+          vm.$store.commit("loadTodoLists", { todoListId: id, todoList: merged });
         }
         const restored = lists[plan.listId]?.[plan.index];
         for (const id of ids) notifications.refreshDayNotifications(vm, id);
         const index = lists[plan.listId]?.indexOf(restored) ?? -1;
-        if (restored?.listId === plan.listId && index >= 0) rebind?.(record.task, restored, index);
+        if (restored?.listId === plan.listId && index >= 0 && !(record.childChange && restored === record.task))
+          rebind?.(record.task, restored, index);
         return true;
       } finally { taskUndoInProgress.value = false; }
     },
