@@ -108,7 +108,11 @@
   .phone-section-tools { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; margin-inline-start: auto; }
   // Keep the full list name and its back action together. The action strip
   // moves as a unit only when the title and all controls cannot share a row.
-  .phone-planner[data-phone-view="lists"] .phone-section-title { flex-wrap: wrap; }
+  .phone-planner[data-phone-view="lists"] {
+    .phone-section-title { flex-wrap: wrap; column-gap: 4px; }
+    .phone-section-name { gap: 4px; }
+    .phone-section-tools { gap: 2px; }
+  }
   .phone-copy-feedback { color: var(--phone-accent); margin: 4px 0 8px; font-size: 14px; }
   .phone-section-heading { flex: 1; min-width: 0; }
   // Keep the selection count and reschedule/cancel actions reachable when
