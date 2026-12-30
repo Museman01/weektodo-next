@@ -1,4 +1,6 @@
 const assert=require("node:assert/strict");
+const {execFileSync}=require("node:child_process");
+process.env.PLAYWRIGHT_MODULE="/tmp/mobile-ux/node_modules/playwright";
 const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
 (async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});
 try{
@@ -23,10 +25,11 @@ try{
  }
  for(const [selector,label] of [["#task-time-field","picker"],[".task-time-more","presets"]]){
   const open=await trace(selector),close=await trace(selector);
-  assert.ok(open.end-open.start>=35&&close.start-close.end>=35,JSON.stringify({open,close}));
+  assert.ok(open.end-open.start>=35&&close.start-close.end>=35&&open.middle>=3&&close.middle>=3&&close.inertExit,JSON.stringify({open,close}));
   console.log("UX_TIME_DISCLOSURE "+JSON.stringify({width,label,open,close}));
  }
  await ctx.close();
  }
+ execFileSync(process.execPath,["tests/plannerTaskMenu.browser.cjs"],{env:process.env,stdio:"inherit"});
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
