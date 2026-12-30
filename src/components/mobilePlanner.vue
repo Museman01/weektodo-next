@@ -309,7 +309,7 @@ import { captureViewport } from "../helpers/captureViewport.mjs";
 import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
 import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
 import { findLiveTaskIndex } from "../helpers/liveTaskSelection.mjs";
-import { mobileRowMotion } from "../helpers/mobileRowMotion.js";
+import { mobileRowMotion, prepareMobileCompletionMotion } from "../helpers/mobileRowMotion.js";
 
 export default {
   components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar, listClipboard },
@@ -331,7 +331,7 @@ export default {
       sortingTasks: false, sortPending: false, sortError: false,
       quickActionTask: null, quickActionOrigin: null, quickActionPending: false, quickActionError: false,
       taskTouch: null, swipeClick: null,
-      taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedPreferences: new Map(), completionFocus: null,
+      taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null, listReturnContext: null,
       weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
     };
@@ -415,7 +415,7 @@ export default {
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
     canSortTasks(value) { if (!value) this.sortingTasks = false; },
-    activeId() { this.closeQuickActions(); this.taskTouch = this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
+    activeId() { this.clearCompletionMotionWindow(); this.closeQuickActions(); this.taskTouch = this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
     doneRows() { this.$nextTick(this.restoreCompletionFocus); },
     taskRows(rows) {
       if (!this.quickActionPending && this.quickActionTask && !rows.some(row => row.task === this.quickActionTask)) this.closeQuickActions();
@@ -441,6 +441,7 @@ export default {
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
   },
   beforeUnmount() {
+    this.clearCompletionMotionWindow();
     this.stopComposerViewport();
     clearTimeout(this.listCopyTimer);
     clearTimeout(this.dayTimer);
@@ -1021,6 +1022,19 @@ export default {
         }
       }
     },
+    clearCompletionMotionWindow() {
+      clearTimeout(this.completionMotionTimer);
+      this.completionMotionTimer = 0;
+      this.completionMotionCleanup?.();
+      this.completionMotionCleanup = null;
+    },
+    prepareCompletionMotionWindow() {
+      this.clearCompletionMotionWindow();
+      if (!this.taskListMotion) return;
+      this.completionMotionCleanup = prepareMobileCompletionMotion(this.$el);
+      // Covers the strike cue and both the 220ms move and 180ms leave.
+      this.completionMotionTimer = window.setTimeout(() => this.clearCompletionMotionWindow(), 650);
+    },
     guardTaskMotionClick(event) {
       // A second pointer tap at the old checkbox coordinate may otherwise
       // complete the next task while cards are sliding into their new slots.
@@ -1074,6 +1088,7 @@ export default {
       const sourceSignature = JSON.stringify(this.tasksFor(toDoListId));
       const task = before?.task;
       if (!task) return;
+      this.prepareCompletionMotionWindow();
       this.planCompletionFocus(task, event?.target);
       // Reopening a task from an automatically expanded all-done section should
       // not hide the remaining completed tasks mid-operation.

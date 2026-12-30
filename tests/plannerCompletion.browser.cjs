@@ -243,25 +243,51 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await page.reload();
         const group=mobile.locator(".phone-tasks > .phone-task-list"),first=group.locator(".phone-task").first(),last=group.locator(".phone-task").last();
         await group.getByText("Motion budget 79",{exact:true}).waitFor({state:"attached"});
-        await page.waitForFunction(()=>document.querySelectorAll(".phone-tasks > .phone-task-list [data-phone-motion-offscreen]").length>=50);
-        const duration=el=>el.evaluate(row=>{row.classList.add("week-row-move");const s=getComputedStyle(row),result={duration:s.transitionDuration,timing:s.transitionTimingFunction};row.classList.remove("week-row-move");return result;});
-        assert.deepEqual(await duration(first),{duration:"0.22s",timing:"linear"});
-        assert.deepEqual(await duration(last),{duration:"0.001s",timing:"linear"});
+        // During ordinary scrolling there must be no observer-driven DOM
+        // attributes. They exist only for a bounded completion animation.
+        assert.equal(await group.locator("[data-phone-motion-offscreen]").count(),0);
         const beforeHeight=await page.evaluate(()=>document.documentElement.scrollHeight);
         await last.scrollIntoViewIfNeeded();
-        await page.waitForFunction(()=>{const list=document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task");return list[0]?.hasAttribute("data-phone-motion-offscreen")&&!list[list.length-1]?.hasAttribute("data-phone-motion-offscreen")});
-        assert.deepEqual(await duration(last),{duration:"0.22s",timing:"linear"});
-        assert.deepEqual(await duration(first),{duration:"0.001s",timing:"linear"});
+        await page.waitForTimeout(200);
+        assert.equal(await group.locator("[data-phone-motion-offscreen]").count(),0);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight),beforeHeight);
         await last.locator(".phone-task-detail").click();await taskModal.waitFor({state:"visible"});
         await taskModal.locator(".task-details-close").click();await taskModal.waitFor({state:"hidden"});
-        await first.scrollIntoViewIfNeeded();
-        await page.waitForFunction(()=>!document.querySelector(".phone-tasks > .phone-task-list .phone-task")?.hasAttribute("data-phone-motion-offscreen"));
+        const firstName=await first.locator(".task-title-ink").innerText(), lastName=await last.locator(".task-title-ink").innerText();
+        async function startRecording(){
+          await page.evaluate(()=>{
+            window.__markedRows=new Set();
+            window.__motionObserver?.disconnect();
+            window.__motionObserver=new MutationObserver(records=>{
+              for(const record of records){
+                const row=record.target;
+                if(row.hasAttribute("data-phone-motion-offscreen"))window.__markedRows.add(row.querySelector(".task-title-ink")?.textContent);
+              }
+            });
+            window.__motionObserver.observe(document.querySelector(".phone-tasks"),{attributes:true,subtree:true,attributeFilter:["data-phone-motion-offscreen"]});
+          });
+        }
+        await startRecording();
         const count=await group.locator(".phone-task").count();
-        await first.locator(".phone-check").tap();
+        await last.locator(".phone-check").tap();
+        await page.waitForFunction(()=>window.__markedRows.size>=50);
+        let marks=await page.evaluate(()=>[...window.__markedRows]);
+        assert.ok(marks.includes(firstName)&&!marks.includes(lastName),JSON.stringify(marks));
         await page.waitForFunction(n=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===n,count-1);
-        assert.equal(await group.locator(".phone-task").count(),count-1);
-        console.log("Viewport-bounded linear completion: visible 220ms, far rows 1ms; scrolling restores full motion at both ends without changing list height.");
+        await page.waitForFunction(()=>document.querySelectorAll(".phone-task[data-phone-motion-offscreen]").length===0);
+        const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.click();
+        await group.getByText(lastName,{exact:true}).waitFor({state:"attached"});
+        await first.scrollIntoViewIfNeeded();await page.waitForTimeout(200);
+        assert.equal(await group.locator("[data-phone-motion-offscreen]").count(),0);
+        await startRecording();
+        await first.locator(".phone-check").tap();
+        await page.waitForFunction(()=>window.__markedRows.size>=50);
+        marks=await page.evaluate(()=>[...window.__markedRows]);
+        assert.ok(marks.includes(lastName)&&!marks.includes(firstName),JSON.stringify(marks));
+        await page.waitForFunction(n=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===n,count-1);
+        await page.waitForFunction(()=>document.querySelectorAll(".phone-task[data-phone-motion-offscreen]").length===0);
+        await page.evaluate(()=>window.__motionObserver.disconnect());
+        console.log("Completion-only offscreen marking: no DOM attribute churn during scroll, correct far rows at both ends, marks cleared after motion.");
       }
       assert.deepEqual(errors,[]);
       console.log("Mobile continuous keyboard completion/reopen, cross-tab addition, stale-check rollback and persistent disclosure passed ("+reducedMotion+").");
