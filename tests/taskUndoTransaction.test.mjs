@@ -89,3 +89,15 @@ test("refreshing after undo retains unique unchanged row identities but never gu
  assert.equal(result[2],current[2]);assert.equal(result[3],current[3]);assert.equal(result[4],current[4]);
  assert.deepEqual(result,current);
 });
+
+
+test("rich unchanged rows keep their identity with one signature per previous and fresh row",()=>{
+ const old=Array.from({length:80},(_,i)=>({text:"Rich fixture "+i,listId:"20261230",checked:false,desc:"notes ".repeat(70),subTaskList:[{text:"one",checked:false}]}));
+ const fresh=structuredClone(old);
+ const original=JSON.stringify;let calls=0;
+ JSON.stringify=function(value,...args){if(value?.text?.startsWith("Rich fixture "))calls++;return original(value,...args)};
+ let merged;try{merged=reuseUnchangedTaskRows(old,fresh)}finally{JSON.stringify=original}
+ assert.equal(calls,160);assert.ok(merged.every((row,i)=>row===old[i]));
+ fresh[34].desc="updated";const edited=reuseUnchangedTaskRows(old,fresh);
+ assert.equal(edited[34],fresh[34]);assert.equal(edited[33],old[33]);
+});
