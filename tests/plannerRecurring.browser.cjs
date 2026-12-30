@@ -70,7 +70,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await child.fill("First step");await child.press("Enter");
   await child.fill("Second step");await child.press("Enter");
   await modal.locator(".new-sub-task").getByRole("button",{name:"Done",exact:true}).click();
-  await modal.locator(".sub-task").filter({hasText:"First step"}).locator("input").first().check();
+  await modal.locator(".sub-task").filter({hasText:"First step"}).locator("label.task-subtask-hit").click();
   await modal.locator(".task-schedule-summary button").click();
   await modal.locator("#task-time-field").click();
   const time=modal.locator("#task-time-field-chooser input");
