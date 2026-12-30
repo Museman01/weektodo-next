@@ -90,6 +90,39 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await session.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y-60}]});
   await session.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
   assert.equal(await mobile.locator(".week-press-layer").count(),0);
+  // Populate a fresh synthetic list with rich metadata. Reopening actions
+  // must not recompute accessible text for all the unrelated rows.
+  await page.evaluate(async()=>{
+    const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("");
+    const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});
+    try{await new Promise((ok,fail)=>{const tx=db.transaction("todo_lists","readwrite");tx.oncomplete=ok;tx.onabort=()=>fail(tx.error);
+      tx.objectStore("todo_lists").put(Array.from({length:80},(_,i)=>({text:"Metadata task "+String(i).padStart(2,"0"),listId:date,checked:false,desc:"Reference note",time:"09:30",alarm:false,color:"none",subTaskList:Array.from({length:8},(_,j)=>({text:"Metadata fixture child "+i+" "+j,checked:false,editing:false})),repeatingEvent:null})),date);
+    });}finally{db.close()}
+  });
+  await page.reload();await mobile.locator(".phone-add").waitFor();await tabs.nth(0).click();await page.evaluate(()=>scrollTo(0,0));
+  const synthetic=mobile.locator(".phone-task").filter({hasText:"Metadata task 00"}),syntheticDetail=synthetic.locator(".phone-task-detail");
+  await synthetic.waitFor();assert.equal(await mobile.locator(".phone-task").count(),80);
+  assert.match(await syntheticDetail.getAttribute("aria-description"),/0 of 8 subtasks complete/);
+  await page.evaluate(()=>{
+    const original=Array.prototype.filter;window.cardMetadataFilters=0;
+    Array.prototype.filter=function(...args){
+      if(typeof this[0]?.text==="string"&&this[0].text.startsWith("Metadata fixture child "))window.cardMetadataFilters++;
+      return original.apply(this,args);
+    };
+  });
+  const more=synthetic.locator(".phone-row-action-toggle"),actions=synthetic.locator(".phone-row-actions");
+  for(let i=0;i<3;i++){
+    await more.tap();await actions.waitFor({state:"visible"});
+    await more.tap();await actions.waitFor({state:"hidden"});
+  }
+  const filters=await page.evaluate(()=>window.cardMetadataFilters);
+  assert.equal(filters,0,"opening and closing actions must not repeat all child metadata counts");
+  console.log("MOBILE_CARD_METADATA_FILTERS "+filters);
+  await syntheticDetail.tap();await detail.waitFor({state:"visible"});
+  await detail.locator(".task-subtask-hit").first().tap();
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .task-subtasks-progress")?.textContent.trim()==="1/8");
+  await detail.locator(".task-details-close").tap();await detail.waitFor({state:"hidden"});
+  assert.match(await syntheticDetail.getAttribute("aria-description"),/1 of 8 subtasks complete/);
   assert.deepEqual(errors,[]);
   console.log("Compact 320/390px portrait and week layout, 44px touch controls, task visibility and list-card size verified.");
   await ctx.close();
