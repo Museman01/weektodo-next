@@ -193,3 +193,16 @@ test("incremental indexing preserves result order and yields between bounded sli
   assert.deepEqual(await makeSearchIndexIncremental(fixture,lists,{now:()=>0,yieldControl:async()=>{tinyYields++}}),makeSearchIndex(fixture,lists));
   assert.equal(tinyYields,0);
 });
+
+test("default search scheduler preserves records and permits a timer cancellation", async()=>{
+  const stored=[["20261216",Array.from({length:200},(_,i)=>({text:"Task "+i}))]];
+  assert.deepEqual(await makeSearchIndexIncremental(stored,[],{maxRows:20}),makeSearchIndex(stored,[]));
+  let cancelled=false;
+  setTimeout(()=>{cancelled=true},0);
+  assert.equal(await makeSearchIndexIncremental(stored,[],{maxRows:20,cancelled:()=>cancelled}),null);
+  const original=globalThis.MessageChannel;
+  try {
+    globalThis.MessageChannel=undefined;
+    assert.deepEqual(await makeSearchIndexIncremental(stored,[],{maxRows:20}),makeSearchIndex(stored,[]));
+  } finally { globalThis.MessageChannel=original; }
+});
