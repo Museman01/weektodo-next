@@ -1010,6 +1010,7 @@ export default {
 @import "/src/assets/style/plannerCalendar.scss";
 @import "/src/assets/style/menuMotion.scss";
 @import "/src/assets/style/liquidGlass.scss";
+@import "/src/assets/style/classicAppearance.scss";
 
 body {
   line-height: unset !important;

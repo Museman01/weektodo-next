@@ -1807,21 +1807,21 @@ export default {
   #toDoModal .task-subtask-sort-actions .task-editor-action { width: 44px; height: 44px; }
   #toDoModal .task-subtask-completion { min-height: 44px; }
   @media not (forced-colors: active) {
-    #toDoModal #todo-header, #toDoModal .task-subtask-row .task-subtask-check {
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header, #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-row .task-subtask-check {
       appearance: none; -webkit-appearance: none; display: grid; place-items: center;
       border: 1.5px solid var(--week-muted, #64748b); border-radius: 50%;
       background: transparent; color: var(--week-onPrimary, white); box-shadow: none;
     }
-    #toDoModal #todo-header { width: 24px !important; height: 24px !important; }
-    #toDoModal .task-subtask-row .task-subtask-check { width: 20px !important; height: 20px !important; }
-    #toDoModal #todo-header:checked, #toDoModal .task-subtask-row .task-subtask-check:checked {
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header { width: 24px !important; height: 24px !important; }
+    #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-row .task-subtask-check { width: 20px !important; height: 20px !important; }
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header:checked, #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-row .task-subtask-check:checked {
       border-color: var(--week-primary, #315e79); background: var(--week-primary, #315e79); opacity: 1;
     }
-    #toDoModal #todo-header:checked::after, #toDoModal .task-subtask-row .task-subtask-check:checked::after {
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header:checked::after, #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-row .task-subtask-check:checked::after {
       content: ""; width: 6px; height: 10px; border: solid currentColor; border-width: 0 2px 2px 0;
       transform: translateY(-1px) rotate(45deg);
     }
-    #toDoModal #todo-header:focus-visible, #toDoModal .task-subtask-check:focus-visible {
+    #app-container:not([data-background-family="flat"]) #toDoModal #todo-header:focus-visible, #app-container:not([data-background-family="flat"]) #toDoModal .task-subtask-check:focus-visible {
       outline: 2px solid var(--week-primary, #397899); outline-offset: 3px;
     }
   }
@@ -1837,11 +1837,11 @@ export default {
   #toDoModal .new-sub-task input, #toDoModal .edit-sub-task { min-height: 44px; font-size: 16px; }
   #toDoModal .task-child-submit { flex: 0 0 44px; width: 44px; height: 44px; }
   #toDoModal .task-child-submit i { color: inherit; }
-  #app-container:not([data-background-family="glass"]) #toDoModal.narrow-task .task-quick-date {
+  #app-container[data-background-family="m3e"] #toDoModal.narrow-task .task-quick-date {
     border: 0; border-radius: 8px; background: var(--week-petal, rgba(128,128,128,.13)); color: var(--week-onPetal, inherit);
   }
-  #app-container:not([data-background-family="glass"]) #toDoModal.narrow-task .task-quick-date[aria-disabled="true"] { opacity: .48; }
-  #app-container:not([data-background-family="glass"]) #toDoModal.narrow-task .task-subtask-row:hover { background: transparent; }
+  #app-container[data-background-family="m3e"] #toDoModal.narrow-task .task-quick-date[aria-disabled="true"] { opacity: .48; }
+  #app-container[data-background-family="m3e"] #toDoModal.narrow-task .task-subtask-row:hover { background: transparent; }
 }
 </style>
 

@@ -394,11 +394,11 @@ export default {
   .quick-add-mobile .quick-add-actions { gap: 8px; }
   .quick-add-mobile .quick-add-continue { flex: 1 1 120px; padding-inline: 10px; }
   .quick-add-mobile .quick-add-submit { flex: 1.15 1 120px; font-weight: 680; padding-inline: 10px; }
-  #app-container:not([data-background-family="glass"]) .quick-add-mobile .quick-add-close { border-radius: 50%; }
-  #app-container:not([data-background-family="glass"]) .quick-add-mobile .quick-add-continue {
+  #app-container[data-background-family="m3e"] .quick-add-mobile .quick-add-close { border-radius: 50%; }
+  #app-container[data-background-family="m3e"] .quick-add-mobile .quick-add-continue {
     background: transparent; color: var(--quick-accent); border: 1px solid var(--quick-line);
   }
-  #app-container:not([data-background-family="glass"]) .quick-add-mobile .quick-add-chip:not(.has-value):not(.is-active) {
+  #app-container[data-background-family="m3e"] .quick-add-mobile .quick-add-chip:not(.has-value):not(.is-active) {
     background: transparent;
   }
   @media (prefers-reduced-motion: no-preference) {

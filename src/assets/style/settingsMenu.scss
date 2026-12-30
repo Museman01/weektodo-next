@@ -373,7 +373,7 @@
     .theme-categories button { min-height: 44px; }
   }
   /* List-first settings for solid themes; glass keeps its distinct layered surfaces. */
-  #app-container:not([data-background-family="glass"]) #configModal {
+  #app-container[data-background-family="m3e"] #configModal {
     .settings-nav-row { background: transparent; border-radius: 9px; }
     .settings-nav-row + .settings-nav-row { margin-top: 0; border-top-color: var(--settings-stroke); }
     .settings-nav-icon { background: transparent; }
