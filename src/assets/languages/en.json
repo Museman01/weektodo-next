@@ -5,6 +5,7 @@
     "selectPending": "Select all unfinished",
     "clear": "Clear",
     "count": "{count} selected",
+    "sameDate": "Choose a date different from the current task date.",
     "destination": "New date",
     "move": "Reschedule",
     "cancel": "Cancel",

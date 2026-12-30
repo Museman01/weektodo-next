@@ -64,7 +64,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await start.click();
     const all=batch.getByRole("button",{name:"Select all unfinished"});
     const clear=batch.getByRole("button",{name:"Clear",exact:true});
-    const count=batch.getByRole("status");
+    const count=batch.locator(".batch-selection-tools").getByRole("status");
     await all.click();
     assert.equal(await count.textContent(),"2 selected");
     assert.equal(await mobile.getByRole("checkbox",{name:"Select BatchFirst"}).isChecked(),true);
@@ -86,9 +86,27 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     assert.equal(await count.textContent(),"2 selected");
     await dateTrigger.click();await dateDialog.waitFor({state:"visible"});
     const cells=await dateDialog.locator(".planner-date-weekdays span").count();assert.equal(cells,7);
+    // A source-day choice is not a move; explain why save is unavailable
+    // without clearing the selection or moving any task.
+    await dateDialog.getByRole("button",{name:"Today",exact:true}).click();
+    await dateDialog.waitFor({state:"hidden"});
+    const sameDateError=batch.locator(".batch-date-error");
+    await sameDateError.waitFor();
+    assert.equal(await sameDateError.textContent(),"Choose a date different from the current task date.");
+    assert.equal(await dateTrigger.getAttribute("aria-invalid"),"true");
+    assert.equal(await dateTrigger.getAttribute("aria-describedby"),await sameDateError.getAttribute("id"));
+    assert.equal(await batch.getByRole("button",{name:"Reschedule"}).isDisabled(),true);
+    assert.equal(await count.textContent(),"2 selected");
+    assert.ok(await mobile.getByText("BatchFirst",{exact:true}).isVisible());
+    await dateTrigger.click();await dateDialog.waitFor({state:"visible"});
     await dateDialog.locator(".date-field-entry input").fill(originalDate);
     await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
     assert.equal(await dateTrigger.getAttribute("data-selected-value"),originalDate);
+    assert.equal(await dateTrigger.getAttribute("aria-invalid"),null);
+    assert.equal(await dateTrigger.getAttribute("aria-describedby"),null);
+    assert.equal(await sameDateError.count(),0);
+    assert.ok(await batch.getByRole("button",{name:"Reschedule"}).isEnabled());
+    assert.equal(await count.textContent(),"2 selected");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     const retainedCompleted=await mobile.locator(".phone-completed").getByText("BatchCompleted",{exact:true}).elementHandle();
     // Simulate another tab inserting a task ahead of the selected rows.
