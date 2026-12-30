@@ -116,6 +116,14 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     await add("核对岩芯数据");
     const custom=mobile.locator(".phone-task").filter({hasText:"核对岩芯数据"});
     await custom.locator(".phone-row-action-toggle").tap();await custom.locator(".phone-row-actions").waitFor({state:"visible"});
+    const listHeader=await mobile.locator(".phone-header-stack").evaluate(el=>{
+      const b=el.querySelector(".phone-brand span"),brand=b.getBoundingClientRect(),toolbar=el.querySelector(".phone-toolbar").getBoundingClientRect(),
+        status=el.querySelector(".sync-indicator"),sync=status.getBoundingClientRect(),row=el.getBoundingClientRect(),task=document.querySelector(".phone-task").getBoundingClientRect();
+      return {height:row.height,overlap:Math.min(toolbar.bottom,sync.bottom)-Math.max(toolbar.top,sync.top),separate:brand.right<=toolbar.left+1&&toolbar.right<=sync.left+1,
+        hit:sync.width>=44&&sync.height>=44,brandHeight:brand.height,brandFits:b.scrollWidth<=b.clientWidth+1,taskTop:task.top,label:status.getAttribute("aria-label")};
+    });
+    assert.ok(listHeader.height<=64&&listHeader.overlap>0&&listHeader.separate&&listHeader.hit&&listHeader.brandHeight<=21&&listHeader.brandFits&&listHeader.label,JSON.stringify(listHeader));
+    console.log("UX_LIST_HEADER "+JSON.stringify({width,...listHeader}));
     await shot("custom-actions");
     await custom.locator(".phone-row-action-toggle").tap();
     await mobile.locator(".phone-add").tap();await quick.locator("#quick-add-title").fill("阅读研究报告");
