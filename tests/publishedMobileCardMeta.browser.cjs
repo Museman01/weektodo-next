@@ -29,6 +29,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.match(await syntheticDetail.getAttribute("aria-description"),/0 of 8 subtasks complete/);
   await page.evaluate(()=>{
     const original=Array.prototype.filter;window.cardMetadataFilters=0;
+    const originalRect=Element.prototype.getBoundingClientRect;window.reducedMotionRects=0;
+    Element.prototype.getBoundingClientRect=function(...args){if(this.classList.contains("phone-task"))window.reducedMotionRects++;return originalRect.apply(this,args);};
     Array.prototype.filter=function(...args){
       if(typeof this[0]?.text==="string"&&this[0].text.startsWith("Metadata fixture child "))window.cardMetadataFilters++;
       return original.apply(this,args);
@@ -42,6 +44,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const filters=await page.evaluate(()=>window.cardMetadataFilters);
   assert.ok(filters>0,"published baseline must repeat child metadata counts");
   console.log("PUBLISHED_CARD_METADATA_FILTERS "+filters);
+  const rects=await page.evaluate(()=>window.reducedMotionRects);assert.ok(rects>0);console.log("PUBLISHED_REDUCED_MOTION_ROW_RECTS "+rects);
 
   assert.deepEqual(errors,[]);await ctx.close();
  }finally{await browser.close()}
