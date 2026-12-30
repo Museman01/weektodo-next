@@ -26,7 +26,8 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
   const frames=await page.evaluate(()=>window.subMotion);const lo=Math.min(...frames.map(f=>f.y)),hi=Math.max(...frames.map(f=>f.y));const result={motion,start:frames[0].y,end:frames.at(-1).y,middle:frames.filter(f=>f.y>lo+1&&f.y<hi-1).length,finalOrder:frames.at(-1).order};
   console.log("UX_SUBTASK_COMPLETION",JSON.stringify(result));
   assert.match(result.finalOrder.at(-1),/Alpha first/);assert.ok(motion==="reduce"?result.middle===0:result.middle>=3,JSON.stringify(result));
-  const undoText=await modal.locator(".task-undo-notice").allTextContents();await first.locator(".task-subtask-hit").tap();await page.waitForTimeout(300);const final=await modal.locator(".sub-task .task-subtask-label > span").allTextContents();console.log("UX_SUBTASK_COMPLETION_UNDO",JSON.stringify({motion,undoText,manuallyReopenedOrder:final,checked:await modal.locator(".task-subtask-row.checked").count()}));\n  await ctx.close();
+  const undoText=await modal.locator(".task-undo-notice").allTextContents();await first.locator(".task-subtask-hit").tap();await page.waitForTimeout(300);const final=await modal.locator(".sub-task .task-subtask-label > span").allTextContents();console.log("UX_SUBTASK_COMPLETION_UNDO",JSON.stringify({motion,undoText,manuallyReopenedOrder:final,checked:await modal.locator(".task-subtask-row.checked").count()}));
+  await ctx.close();
  }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
