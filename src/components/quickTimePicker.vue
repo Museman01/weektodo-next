@@ -39,7 +39,7 @@ const columns = [
 export default {
   props: { id: { type: String, default: "quick-add-time-editor" }, time: { type: String, default: "" }, disabled: Boolean },
   emits: ["choose"],
-  data() { return { columns, draft: this.time || "", invalid: false, hour: null, minute: null, manualDuringReveal: false }; },
+  data() { return { columns, draft: this.time || "", invalid: false, hour: null, minute: null }; },
   computed: { valid() { return validQuickTime(this.draft); } },
   mounted() {
     this.edit(this.draft);
@@ -54,15 +54,7 @@ export default {
       this.invalid = false;
       if (validQuickTime(value)) [this.hour, this.minute] = value.trim().split(":").map(Number);
     },
-    finishReveal() {
-      // A manual edit during an opening disclosure may be followed by browser
-      // scroll anchoring as the layout expands. Recheck the selected values
-      // once the picker has its final size, without moving keyboard focus.
-      if (this.valid && this.manualDuringReveal) { this.center("hour"); this.center("minute"); }
-      this.manualDuringReveal = false;
-    },
     editManual(value) {
-      this.manualDuringReveal = true;
       this.edit(value);
       if (this.valid) this.$nextTick(() => {
         this.center("hour");
@@ -83,7 +75,6 @@ export default {
     },
     select(name, value) {
       if (this.disabled) return;
-      this.manualDuringReveal = false;
       this[name] = value;
       this.draft = pad(this.hour ?? 0) + ":" + pad(this.minute ?? 0);
       this.edit(this.draft);
