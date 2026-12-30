@@ -217,7 +217,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
       await search.locator("input").fill("Archived performance item 79");
       const result=search.getByRole("option").filter({hasText:"Archived performance item 79"});
-      await result.click();
+      const waitForDetailArrival=async trigger=>{
+        await page.evaluate(()=>{
+          window.__detailArrived=false;
+          document.getElementById("toDoModal").addEventListener("shown.bs.modal",()=>{window.__detailArrived=true},{once:true});
+        });
+        await trigger();
+        await page.waitForFunction(()=>window.__detailArrived);
+      };
+      await waitForDetailArrival(()=>result.click());
       const taskModal=page.locator("#toDoModal");await taskModal.waitFor({state:"visible"});
       assert.ok(await completed.evaluate(el=>el.open));
       await taskModal.locator(".task-details-close").click();await taskModal.waitFor({state:"hidden"});
@@ -251,7 +259,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await page.waitForTimeout(200);
         assert.equal(await group.locator("[data-phone-motion-offscreen]").count(),0);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight),beforeHeight);
-        await last.locator(".phone-task-detail").click();await taskModal.waitFor({state:"visible"});
+        await waitForDetailArrival(()=>last.locator(".phone-task-detail").click());await taskModal.waitFor({state:"visible"});
         await taskModal.locator(".task-details-close").click();await taskModal.waitFor({state:"hidden"});
         const firstName=await first.locator(".task-title-ink").innerText(), lastName=await last.locator(".task-title-ink").innerText();
         async function startRecording(){
