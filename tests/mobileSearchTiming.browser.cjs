@@ -66,6 +66,32 @@ const median=values=>{const s=[...values].sort((a,b)=>a-b);return s[Math.floor(s
       }finally{String.prototype.includes=original;}
     });
     console.log("SEARCH_FILTER_COMPARE "+JSON.stringify({kind,...filterSample}));
+    const narrowSample=await page.evaluate(async()=>{
+      const original=String.prototype.includes;let scans=0;const times=[];
+      String.prototype.includes=function(term,...args){
+        if(term==="pagematch"&&String(this).startsWith("archive entry "))scans++;
+        return original.call(this,term,...args);
+      };
+      try {
+        // Unpadded synthetic task names: 1, 10–19, 100–136 = 48; 13,130–136 = 8.
+        for(const [query,count] of [["PageMatch 1",48],["PageMatch 13",8],["PageMatch 136",1]]){
+          const input=document.querySelector(".global-search input");
+          const began=performance.now();
+          input.value=query;input.dispatchEvent(new InputEvent("input",{bubbles:true}));
+          await Promise.resolve();await Promise.resolve();await Promise.resolve();
+          times.push(performance.now()-began);
+          const actual=document.querySelector(".global-search .search-filters button")?.getAttribute("aria-label");
+          if(actual!=="All: "+count)throw new Error("Wrong narrowed count "+actual+" for "+query);
+        }
+        const narrowed=scans;
+        const input=document.querySelector(".global-search input");
+        input.value="PageMatch";input.dispatchEvent(new InputEvent("input",{bubbles:true}));
+        await Promise.resolve();await Promise.resolve();await Promise.resolve();
+        if(document.querySelector(".global-search .search-filters button")?.getAttribute("aria-label")!=="All: 137")throw new Error("Backspace did not restore all matches");
+        return {scans:narrowed,broadenedScans:scans-narrowed,median:times.sort((a,b)=>a-b)[1]};
+      }finally{String.prototype.includes=original;}
+    });
+    console.log("SEARCH_NARROW_COMPARE "+JSON.stringify({kind,...narrowSample}));
     await cdp.send("Emulation.setCPUThrottlingRate",{rate:1});
     await page.locator(".global-search").getByRole("button",{name:"All: 137",exact:true}).waitFor();assert.equal(await page.locator(".global-search [role=option]").count(),60);assert.deepEqual(errors,[]);
     const result={kind,...sample};console.log("SEARCH_TIMING_SAMPLE "+JSON.stringify(result));all[kind].push(result);
