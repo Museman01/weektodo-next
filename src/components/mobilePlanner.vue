@@ -49,7 +49,7 @@
           <button class="phone-icon" type="button" :aria-label="$t('phone.nextWeek')" @click="shiftWeek(1)"><i class="bi-chevron-right" aria-hidden="true"></i></button>
         </div>
         <div ref="weekGrid" :key="weekKey" class="phone-week-grid phone-scene" :style="weekSceneStyle" role="toolbar" :aria-label="$t('phone.chooseDate')" @keydown="weekKeys"
-          @touchstart="startWeekSwipe" @touchmove="moveWeekSwipe" @touchend="finishWeekSwipe" @touchcancel="weekTouch = null">
+          @touchstart="startWeekSwipe" @touchmove="moveWeekSwipe" @touchend="finishWeekSwipe" @touchcancel="clearWeekSwipePreview(false)">
           <button v-for="day in days" :key="day" type="button" :aria-label="weekDayLabel(day)"
             :aria-current="day === today ? 'date' : undefined" :aria-pressed="day === pickedDay" :data-week-day="day"
             :tabindex="day === pickedDay ? 0 : -1" aria-keyshortcuts="ArrowLeft ArrowRight Home End PageUp PageDown" @click="pickDay(day, $event)">
@@ -446,13 +446,13 @@ export default {
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
     canSortTasks(value) { if (!value) this.sortingTasks = false; },
-    activeId() { this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
+    activeId() { this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completionFocus = null; this.loadCurrent(); },
     doneRows() { this.$nextTick(this.restoreCompletionFocus); },
     taskRows(rows) {
       if (!this.quickActionPending && this.quickActionTask && !rows.some(row => row.task === this.quickActionTask)) this.closeQuickActions();
     },
     view() { if (this.view !== "lists") this.listQuery = ""; this.rememberView(); this.loadWeekOverview(); },
-    weekKey() { this.loadWeekOverview(); },
+    weekKey() { this.clearWeekSwipePreview(false); this.loadWeekOverview(); },
     pickedDay() { this.rememberView(); },
     pickedList() { this.rememberView(); },
     tabs(tabs) {
@@ -472,6 +472,7 @@ export default {
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
   },
   beforeUnmount() {
+    this.clearWeekSwipePreview(false);
     this.clearTaskSwipePreview(false);
     this.clearCompletionMotionWindow();
     this.stopComposerViewport();
@@ -537,39 +538,73 @@ export default {
     },
     cancelWeekMultiTouch(event) {
       if (event.touches.length !== 1) {
-        this.weekTouch = null;
+        this.clearWeekSwipePreview(false);
         this.clearTaskSwipePreview(false);
       }
     },
     startWeekSwipe(event) {
-      if (event.touches.length !== 1) { this.weekTouch = null; return; }
-      const touch = event.touches[0];
-      this.weekTouch = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+      this.clearWeekSwipePreview(false);
+      if (event.touches.length !== 1) return;
+      const touch = event.touches[0], grid = event.currentTarget;
+      stopTaskSwipeSettle(grid);
+      const rect = grid.getBoundingClientRect();
+      this.weekTouch = { id: touch.identifier, x: touch.clientX, y: touch.clientY, grid,
+        left: -Math.min(12, Math.max(0, rect.left)), right: Math.min(12, Math.max(0, innerWidth - rect.right)) };
+    },
+    setWeekSwipePreview(start, delta = 0) {
+      const grid = start.grid, week = grid.closest(".phone-week");
+      if (!delta) {
+        week?.removeAttribute("data-week-swipe-preview");
+        grid.style.removeProperty("--phone-week-swipe-offset");
+        return;
+      }
+      week?.setAttribute("data-week-swipe-preview", delta < 0 ? "next" : "previous");
+      const offset = this.taskListMotion ? Math.max(start.left, Math.min(start.right, delta * .22)) : 0;
+      grid.style.setProperty("--phone-week-swipe-offset", offset + "px");
+    },
+    clearWeekSwipePreview(settle = false) {
+      const start = this.weekTouch;
+      this.weekTouch = null;
+      if (!start?.grid) return start;
+      const grid = start.grid, offset = parseFloat(grid.style.getPropertyValue("--phone-week-swipe-offset")) || 0;
+      this.setWeekSwipePreview(start);
+      if (settle && offset && this.taskListMotion && grid.isConnected && grid.animate) {
+        stopTaskSwipeSettle(grid);
+        try {
+          const animation = grid.animate([{ translate: offset + "px 0" }, { translate: "0px 0" }],
+            { duration: 155, easing: "cubic-bezier(.22,.68,.32,1)" });
+          taskSwipeSettles.set(grid, animation);
+          const done = () => { if (taskSwipeSettles.get(grid) === animation) taskSwipeSettles.delete(grid); };
+          animation.finished.then(done, done);
+        } catch { /* Grid already returned to its original position. */ }
+      }
+      return start;
     },
     moveWeekSwipe(event) {
       const start = this.weekTouch;
       if (!start) return;
       const touch = event.touches[0];
-      if (event.touches.length !== 1 || touch.identifier !== start.id ||
+      if (event.touches.length !== 1 || touch.identifier !== start.id || !start.grid.isConnected ||
           weekSwipeCancelled(start, { x: touch.clientX, y: touch.clientY })) {
-        this.weekTouch = null;
+        this.clearWeekSwipePreview(false);
         return;
       }
-      const x = Math.abs(touch.clientX - start.x), y = Math.abs(touch.clientY - start.y);
-      // Once the finger clearly travels horizontally, stop the synthetic
-      // click from being generated; vertical travel remains native scrolling.
-      if (x >= 12 && x >= y * 1.5 && event.cancelable) event.preventDefault();
+      const delta = touch.clientX - start.x, x = Math.abs(delta), y = Math.abs(touch.clientY - start.y);
+      // A clear horizontal drag previews direction without changing the date.
+      // Vertical movement and pinch zoom retain their native behavior.
+      if (x >= 12 && x >= y * 1.5) {
+        if (event.cancelable) event.preventDefault();
+        this.setWeekSwipePreview(start, delta);
+      } else this.setWeekSwipePreview(start);
     },
     finishWeekSwipe(event) {
       const start = this.weekTouch;
-      this.weekTouch = null;
-      if (!start || event.touches.length || this.view !== "week") return;
-      const touch = Array.from(event.changedTouches).find(t => t.identifier === start.id);
-      if (!touch) return;
-      const direction = weekSwipe(start, { x: touch.clientX, y: touch.clientY });
+      const touch = start && !event.touches.length && this.view === "week" &&
+        Array.from(event.changedTouches).find(t => t.identifier === start.id);
+      const direction = touch ? weekSwipe(start, { x: touch.clientX, y: touch.clientY }) : 0;
+      this.clearWeekSwipePreview(!direction && !!touch);
       if (!direction) return;
       // Suppress the synthetic tap on a day button only for a decided swipe.
-      // Do not intercept scrolling, pinch zoom, mouse clicks or keyboard.
       if (event.cancelable) event.preventDefault();
       this.shiftWeek(direction);
     },
@@ -754,6 +789,7 @@ export default {
     updateMotionPreference() {
       const motion = allowsMotion();
       if (motion === this.taskListMotion) return;
+      this.clearWeekSwipePreview(false);
       this.clearTaskSwipePreview(false);
       const focus = document.activeElement;
       const row = focus?.closest?.(".phone-task[data-phone-row-index]");
@@ -936,7 +972,7 @@ export default {
       this.dockNavigationRevision++;
       if (id === "lists" && this.view === "lists" && this.pickedList) this.selectList("");
       if (id !== this.view) {
-        this.weekTouch = null;
+        this.clearWeekSwipePreview(false);
         this.listReturnContext = null;
         this.weekSceneDirection = 0;
         this.taskSceneDirection = 0;

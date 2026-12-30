@@ -138,6 +138,31 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
     await page.waitForFunction(()=>document.activeElement===document.querySelector(".global-search input"));
     await shot("search-cleared");
     console.log("UX_SEARCH_CLEAR "+width);
+    await search.locator(".search-close").tap(); await search.waitFor({state:"hidden"});
+    if(await mobile.locator(".phone-dock-toggle").getAttribute("aria-expanded")==="false")await mobile.locator(".phone-dock-toggle").tap();
+    await tabs.nth(1).tap();
+    const week=mobile.locator(".phone-week"), grid=week.locator(".phone-week-grid"), selected=grid.locator('button[aria-pressed="true"]');
+    const before=await selected.getAttribute("data-week-day");
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.waitForTimeout(330);
+    async function previewWeek(delta,label){
+      const b=await grid.boundingBox(), startX=b.x+b.width/2,startY=b.y+b.height/2;
+      await step("touchStart",[{x:startX,y:startY,id:1}]);
+      await step("touchMove",[{x:startX+delta,y:startY+1,id:1}]);
+      const direction=delta<0?"next":"previous";
+      await page.waitForFunction(dir=>document.querySelector(".phone-week")?.dataset.weekSwipePreview===dir,direction);
+      const trace=await grid.evaluate(el=>({offset:parseFloat(el.style.getPropertyValue("--phone-week-swipe-offset")),
+        selected:el.querySelector('button[aria-pressed="true"]').dataset.weekDay,
+        left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
+      assert.ok(trace.offset*delta>0&&Math.abs(trace.offset)<=12&&trace.left>=-1&&trace.right<=width+1&&trace.selected===before,JSON.stringify(trace));
+      console.log("UX_WEEK_PREVIEW "+JSON.stringify({width,direction,...trace}));
+      await shot(label);
+      await step("touchCancel",[]);
+      assert.equal(await week.getAttribute("data-week-swipe-preview"),null);
+      assert.equal(await selected.getAttribute("data-week-day"),before);
+    }
+    await previewWeek(-36,"week-next-drag");
+    await previewWeek(36,"week-previous-drag");
     assert.deepEqual(errors,[]);
    }finally{await ctx.close()}
   }
