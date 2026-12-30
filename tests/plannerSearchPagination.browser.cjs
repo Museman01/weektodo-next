@@ -217,18 +217,20 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   await next.click();assert.equal(await range.innerText(),"61–65 of 65");
   // A narrower query must inspect only the previous candidates; deleting
   // characters restores all results by searching the full snapshot again.
+  await input.fill("PageM");
+  assert.equal(await search.getByRole("button",{name:"All: 137",exact:true}).count(),1);
   await page.evaluate(()=>{
     const original=String.prototype.includes;window.archiveNarrowScans=0;
     window.restoreNarrowIncludes=()=>{String.prototype.includes=original};
     String.prototype.includes=function(term,...args){
-      if(typeof term==="string"&&term.startsWith("pagematch")&&String(this).startsWith("archive entry "))window.archiveNarrowScans++;
+      if(typeof term==="string"&&term.startsWith("pagem")&&String(this).startsWith("archive entry "))window.archiveNarrowScans++;
       return original.call(this,term,...args);
     };
   });
-  await input.fill("PageMatch 1");
-  assert.equal(await search.getByRole("button",{name:"All: 37",exact:true}).count(),1);
-  await input.fill("PageMatch 13");
-  assert.equal(await search.getByRole("button",{name:"All: 7",exact:true}).count(),1);
+  await input.fill("PageMa");
+  assert.equal(await search.getByRole("button",{name:"All: 137",exact:true}).count(),1);
+  await input.fill("PageMatch");
+  assert.equal(await search.getByRole("button",{name:"All: 137",exact:true}).count(),1);
   await input.fill("PageMatch 136");assert.equal(await options.count(),1);
   const narrowScans=await page.evaluate(()=>{window.restoreNarrowIncludes();return window.archiveNarrowScans});
   assert.equal(narrowScans,0);
