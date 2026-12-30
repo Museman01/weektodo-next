@@ -57,6 +57,25 @@ async function narrowWeek(page, mobile, locale) {
    const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
    await onboard(page);
    const mobile=page.locator(".phone-planner");
+   if(width===320){
+    // The real app uses the compact font for every currently shipped icon.
+    // Do not load the entire upstream font unless a genuinely new glyph is requested.
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForFunction(()=>performance.getEntriesByType("resource").some(r=>/weektodo-core-icons\.[^/]+\.woff$/.test(new URL(r.name).pathname)));
+    const initial=await page.evaluate(()=>performance.getEntriesByType("resource").filter(r=>/\/fonts\/.*\.woff2?$/.test(new URL(r.name).pathname)).map(r=>new URL(r.name).pathname));
+    assert.ok(initial.some(n=>n.includes("weektodo-core-icons")),JSON.stringify(initial));
+    assert.ok(!initial.some(n=>/bootstrap-icons\.[^/]+\.woff2?$/.test(n)),JSON.stringify(initial));
+    const fallback=await page.evaluate(async()=>{
+      const el=document.createElement("i");el.className="bi-alarm";el.setAttribute("aria-hidden","true");
+      document.getElementById("app-container").append(el);
+      await document.fonts.load('16px bootstrap-icons',String.fromCodePoint(0xf102));
+      const result={content:getComputedStyle(el,"::before").content,loaded:document.fonts.check('16px bootstrap-icons',String.fromCodePoint(0xf102))};
+      el.remove();return result;
+    });
+    assert.ok(fallback.content.includes(String.fromCodePoint(0xf102))&&fallback.loaded,JSON.stringify(fallback));
+    await page.waitForFunction(()=>performance.getEntriesByType("resource").some(r=>/bootstrap-icons\.[^/]+\.woff2?$/.test(new URL(r.name).pathname)));
+    console.log("Core icon subset serves original glyphs on mobile; unlisted alarm glyph loads retained full font on demand.");
+   }
    const settings=page.locator("#configModal");
    if(width===320){await mobile.locator(".phone-dock-destinations button").nth(1).click();await narrowWeek(page,mobile,"en-US");}
    await mobile.locator(".phone-toolbar button", {has: page.locator(".bi-gear")}).click();
