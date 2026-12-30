@@ -110,6 +110,56 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.ok(await picker.locator(".planner-select-leading").isVisible());
   assert.equal(await picker.locator(".planner-select-leading").getAttribute("aria-hidden"),"true");
   console.log("320/390 portrait and 667x375 landscape detail: aligned round checkboxes, 44px hits, live step count and destination icon passed.");
+  // A mobile keyboard can shrink only visualViewport while leaving the
+  // layout media queries unchanged. Calendar and time must use the editor
+  // body's scroll area instead of overlaying/clipping its lower controls.
+  const dateTrigger=modal.locator(".todo-list-selector .planner-date-trigger"),
+    calendar=modal.locator("#task-date-popup"),timeTrigger=modal.locator("#task-time-field"),
+    timePicker=modal.locator("#task-time-field-chooser");
+  const viewport=async(height,offsetTop)=>page.evaluate(({height,offsetTop})=>{
+    const vv=window.visualViewport;
+    for(const [key,value] of Object.entries({height,offsetTop,scale:1}))Object.defineProperty(vv,key,{configurable:true,value});
+    vv.dispatchEvent(new Event("resize"));
+  },{height,offsetTop});
+  const visibleFocus=async()=>page.waitForFunction(()=>{
+    const body=document.querySelector("#toDoModal .modal-body"),field=document.activeElement;
+    const a=body.getBoundingClientRect(),b=field.getBoundingClientRect();
+    return body.contains(field)&&b.top>=a.top-1&&b.bottom<=a.bottom+1;
+  });
+  await modal.locator(".task-title-display").click();
+  await modal.locator("#task-title-field").fill(taskName);
+  await viewport(252,38);await visibleFocus();
+  await dateTrigger.tap();await calendar.waitFor({state:"visible"});
+  await page.waitForFunction(()=>{
+    const p=document.querySelector("#task-date-popup"),t=document.querySelector("#task-time-field"),body=p.closest(".modal-body");
+    const a=p.getBoundingClientRect(),b=t.getBoundingClientRect(),c=body.getBoundingClientRect();
+    return getComputedStyle(p).position==="relative"&&a.bottom<=b.top&&a.left>=c.left&&a.right<=c.right&&body.scrollWidth<=body.clientWidth+1;
+  });
+  await visibleFocus();
+  await page.keyboard.press("PageUp");await visibleFocus();
+  const footer=calendar.getByRole("button",{name:"Today",exact:true});
+  await footer.evaluate(el=>el.focus({preventScroll:true}));await visibleFocus();
+  await page.keyboard.press("Escape");await calendar.waitFor({state:"hidden"});await visibleFocus();
+  assert.ok(await modal.isVisible());
+  await timeTrigger.tap();await timePicker.waitFor({state:"visible"});
+  const manual=timePicker.locator("input");
+  await manual.fill("23:59");await visibleFocus();
+  const wheelHeight=await timePicker.locator(".time-options").first().evaluate(el=>el.getBoundingClientRect().height);
+  assert.ok(wheelHeight>=88&&wheelHeight<=100,wheelHeight);
+  const apply=timePicker.locator(".time-footer button");
+  await apply.evaluate(el=>el.focus({preventScroll:true}));await visibleFocus();
+  await page.keyboard.press("Escape");await timePicker.waitFor({state:"hidden"});await visibleFocus();
+  assert.match(await timeTrigger.innerText(),/--:--/);
+  await page.evaluate(()=>{const vv=window.visualViewport;for(const k of ["height","offsetTop","scale"])delete vv[k];vv.dispatchEvent(new Event("resize"));});
+  await page.waitForFunction(()=>Math.abs(document.querySelector("#toDoModal").getBoundingClientRect().bottom-innerHeight)<=2);
+  // A real landscape resize uses the same in-flow date layout.
+  await page.setViewportSize({width:667,height:375});
+  await dateTrigger.click();await calendar.waitFor({state:"visible"});
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector("#task-date-popup")).position==="relative");
+  await footer.click();await calendar.waitFor({state:"hidden"});
+  await page.setViewportSize({width:320,height:800});
+  console.log("Mobile schedule with shifted 252px visual viewport: calendar in flow, date/footer focus, short time wheels, Escape and landscape selection passed.");
+
   const presets=modal.locator(".task-quick-dates");
   const today=presets.getByRole("button",{name:"Move to today"}),tomorrow=presets.getByRole("button",{name:"Move to tomorrow"});
   assert.equal(await today.getAttribute("aria-disabled"),"true");
