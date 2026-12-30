@@ -119,6 +119,16 @@
   }
   .phone-copy-feedback { color: var(--phone-accent); margin: 4px 0 8px; font-size: 14px; }
   .phone-section-heading { flex: 1; min-width: 0; }
+  // Keep the idle selection entry beside the task heading, not in an
+  // extra row. The active sticky batch toolbar and the legacy skin stay
+  // in ordinary document flow, including long-press focus restoration.
+  #app-container:not([data-background-family="flat"]) .phone-tasks:has(> .batch-controls:not(.batch-controls-active)) {
+    display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 6px; align-items: center;
+    > * { grid-column: 1 / -1; min-width: 0; }
+    > .phone-section-title { grid-column: 1; grid-row: 1; }
+    > .batch-controls:not(.batch-controls-active) { grid-column: 2; grid-row: 1; margin: 4px 0 6px; }
+    > .batch-controls .batch-start { padding-inline: 9px; font-size: 13px; }
+  }
   // Keep the selection count and reschedule/cancel actions reachable when
   // a long press begins far down a list. Idle mode retains its compact layout.
   .phone-planner .batch-controls-active {
