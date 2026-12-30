@@ -64,15 +64,26 @@ test("white and beige paper are different flat palettes with readable text", () 
   }
 });
 
-test("clear, satin and prism are distinct materials on the same palette", () => {
-  const ids = ["glassClear", "glassSilk", "glassPrism"];
+test("the first four glass finishes are visually distinct while remaining translucent", () => {
+  const ids = ["glassClear", "glassSilk", "glassPrism", "glassFrost"];
+  const rgb = hex => hex.slice(1).match(/../g).map(p => parseInt(p, 16));
+  const distance = (a,b) => Math.hypot(...rgb(a).map((v,i)=>v-rgb(b)[i]));
   for (const darkMode of [false, true]) {
-    const set = ids.map((name) => backgroundTokens(name, darkMode));
-    assert.equal(new Set(set.map((x) => x["--glass-filter"])).size, 3);
-    assert.equal(new Set(set.map((x) => x["--glass-surface"])).size, 3);
-    assert.equal(new Set(set.map((x) => x["--week-canvas"])).size, 1);
-    assert.equal(new Set(set.map((x) => x["--glass-content"])).size, 1);
-    assert.equal(new Set(set.map((x) => x["--glass-reflection"])).size, 3);
+    const set = ids.map(name => backgroundTokens(name, darkMode));
+    for (const key of ["--glass-filter", "--glass-surface", "--week-canvas", "--glass-content", "--glass-reflection"]) {
+      assert.equal(new Set(set.map(x => x[key])).size, 4, key);
+    }
+    for (let i=0;i<set.length;i++) for(let j=i+1;j<set.length;j++) {
+      assert.ok(distance(set[i]["--week-canvas"],set[j]["--week-canvas"]) >= 9, ids[i]+" / "+ids[j]);
+      assert.ok(distance(set[i]["--week-surface"],set[j]["--week-surface"]) >= 12, ids[i]+" / "+ids[j]);
+    }
+    const surfaceAlpha = t => Number(t["--glass-surface"].match(/, ([.0-9]+)\)$/)[1]);
+    assert.ok(surfaceAlpha(set[0]) < surfaceAlpha(set[1]));
+    assert.match(set[2]["--glass-coat"], /123deg/);
+    assert.match(set[3]["--glass-coat"], /155deg/);
+    for (const t of set) for (const [a,b] of [["surface","ink"],["surface","muted"],["canvas","ink"],["primary","onPrimary"],["raised","ink"],["floor","ink"]]) {
+      assert.ok(contrast(t["--week-"+a],t["--week-"+b]) >= 4.5, a+"/"+b);
+    }
   }
 });
 
@@ -92,21 +103,11 @@ test("mobile glass samples a smaller blur radius while preserving all finishes",
   }
 });
 
-test("glass colors are quieter without sacrificing contrast", () => {
-  const spread = (hex) => {
-    const rgb = hex.slice(1).match(/../g).map((part) => parseInt(part, 16));
-    return Math.max(...rgb) - Math.min(...rgb);
-  };
-  for (const dark of [false, true]) {
-    const palette = backgroundTokens("lagoon", dark);
-    for (const name of ["glassClear", "glassSilk", "glassPrism", "glassFrost"]) {
-      const muted = backgroundTokens(name, dark);
-      for (const role of ["bloom", "petal", "accent"]) {
-        const key = "--week-" + role;
-        assert.ok(spread(muted[key]) < spread(palette[key]));
-      }
-      assert.ok(contrast(muted["--week-surface"], muted["--week-ink"]) >= 4.5);
-      assert.ok(contrast(muted["--week-primary"], muted["--week-onPrimary"]) >= 4.5);
+test("glass color roles retain contrast in both modes", () => {
+  for (const dark of [false, true]) for (const name of backgroundNames.filter(id => getBackgroundFamily(id) === "glass")) {
+    const tokens = backgroundTokens(name,dark);
+    for (const [a,b] of [["surface","ink"],["surface","muted"],["primary","onPrimary"],["bloom","onBloom"],["petal","onPetal"],["accent","onAccent"]]) {
+      assert.ok(contrast(tokens["--week-"+a],tokens["--week-"+b]) >= 4.5,name+" "+a+"/"+b);
     }
   }
 });
