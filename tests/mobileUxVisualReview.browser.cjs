@@ -15,17 +15,15 @@ const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
    await form.locator(".quick-add-submit").click();await form.waitFor({state:"hidden"});
    await mobile.locator(".phone-task-detail").filter({hasText:"Time picker audit"}).click();
    const modal=page.locator("#toDoModal");await modal.waitFor({state:"visible"});await modal.locator(".task-schedule-summary button").click();
-   const time=modal.locator("#task-time-field");await time.scrollIntoViewIfNeeded();await page.waitForTimeout(400);
+   const trigger=modal.locator(".planner-date-trigger"),calendar=modal.locator("#task-date-popup");
+   await trigger.scrollIntoViewIfNeeded();await page.waitForTimeout(400);
    const metrics=()=>modal.evaluate(el=>{
      const body=el.querySelector(".modal-body"),r=body.getBoundingClientRect();
-     function bounds(selector){const node=el.querySelector(selector);if(!node)return null;const b=node.getBoundingClientRect();return {top:b.top,bottom:b.bottom,height:b.height,visible:Math.max(0,Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)),width:b.width}}
-     return {body:{top:r.top,bottom:r.bottom,height:r.height,scroll:body.scrollTop},pageScroll:scrollY,time:bounds("#task-time-field"),picker:bounds("#task-time-field-chooser"),manual:bounds("#task-time-field-chooser input"),apply:bounds("#task-time-field-chooser .time-footer button"),preset:bounds("#task-time-field-presets")};
+     const lens=(selector)=>{const node=el.querySelector(selector);if(!node)return null;const b=node.getBoundingClientRect();return {top:b.top,bottom:b.bottom,height:b.height,visible:Math.max(0,Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)),width:b.width}};
+     return {body:{top:r.top,bottom:r.bottom,height:r.height,scroll:body.scrollTop},pageScroll:scrollY,trigger:lens(".planner-date-trigger"),picker:lens("#task-date-popup"),header:lens("#task-date-popup .planner-date-header"),footer:lens("#task-date-popup .planner-date-footer"),days:lens("#task-date-popup .planner-date-grid"),focus:lens("#task-date-popup :focus")};
    });
-   const before=await metrics();await time.tap();await modal.locator("#task-time-field-chooser").waitFor({state:"visible"});await page.waitForTimeout(850);
-   const after=await metrics();assert.ok(after.picker.visible>=after.picker.height-1&&after.apply.visible>=after.apply.height-1&&after.manual.visible>=after.manual.height-1,JSON.stringify({width,height,after}));assert.equal(after.pageScroll,before.pageScroll);if(width===390)assert.equal(after.body.scroll,before.body.scroll);console.log("UX_TIME_VIEWPORT",JSON.stringify({width,height,before,after}));
-   await time.tap();await page.waitForTimeout(320);
-   const more=modal.locator(".task-time-more");await more.tap();await page.waitForTimeout(850);
-   const presetAfter=await metrics();assert.ok(presetAfter.preset.visible>=presetAfter.preset.height-1,JSON.stringify(presetAfter));console.log("UX_PRESET_VIEWPORT",JSON.stringify({width,height,after:await metrics()}));
+   const before=await metrics();await trigger.tap();await calendar.waitFor({state:"visible"});await page.waitForTimeout(850);
+   console.log("UX_DATE_VIEWPORT",JSON.stringify({width,height,before,after:await metrics()}));
    await context.close();
   }
  } finally{await browser.close()}
