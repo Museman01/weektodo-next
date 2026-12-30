@@ -154,7 +154,7 @@
                 :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
               <label v-else-if="!active" class="phone-check"><input type="checkbox" :checked="row.task.checked"
                 :disabled="quickActionPending" :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-              <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+              <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescriptions.get(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
                 @touchstart="startTaskSwipe($event, row.task, active)" @touchmove="moveTaskSwipe" @touchend="finishTaskSwipe($event, row.task, active)" @touchcancel="taskTouch = null"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="clickTaskDetail($event, row, detailClick)" :disabled="quickActionPending || (active && (pending || !eligible(row.task)))">
@@ -194,7 +194,7 @@
                   :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
                 <label v-else-if="!active" class="phone-check"><input type="checkbox" checked
                   :disabled="quickActionPending" :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-                <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescription(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+                <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescriptions.get(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
                 @touchstart="startTaskSwipe($event, row.task, active)" @touchmove="moveTaskSwipe" @touchend="finishTaskSwipe($event, row.task, active)" @touchcancel="taskTouch = null"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="clickTaskDetail($event, row, detailClick)" :disabled="quickActionPending || (active && (pending || !eligible(row.task)))">
@@ -411,6 +411,14 @@ export default {
       return this.taskRows.filter((row) => row.task.checked && !(this.taskListMotion && isTaskStriking(row.task)));
     },
     completedOpen() { return this.completedExpanded ?? this.completedPreferences.get(this.activeId) ?? !this.openRows.length; },
+    // Derive accessible metadata only for rows actually shown. Opening an
+    // action menu, scrolling the dock or changing selection should not count
+    // every unrelated task's subtasks again.
+    cardDescriptions() {
+      const rows = this.completedOpen ? [...this.openRows, ...this.doneRows] : this.openRows;
+      const showAlarm = this.$store.getters.config.notificationIndicator;
+      return new Map(rows.map(({ task }) => [task, this.describeTaskCard(task, showAlarm)]));
+    },
     progress() { return listProgress(this.tasksFor(this.activeId)); },
     percentage() { return this.progress.total ? Math.round(this.progress.completed / this.progress.total * 100) : 0; },
   },
@@ -774,11 +782,11 @@ export default {
       this.showTask({ task, index }, origin || this.$refs.sectionHeading);
       return true;
     },
-    cardDescription(task) {
+    describeTaskCard(task, showAlarm) {
       const meta = taskCardPresentation(task);
       return [meta.time && `${this.$t("taskCard.time")}: ${meta.time}`,
         meta.total && this.$t("taskCard.subtaskProgress", meta),
-        this.$store.getters.config.notificationIndicator && meta.alarm && this.$t("taskCard.reminder"),
+        showAlarm && meta.alarm && this.$t("taskCard.reminder"),
         meta.recurring && this.$t("taskCard.recurring"), meta.hasNote && this.$t("taskCard.hasNote")]
         .filter(Boolean).join(" · ");
     },
