@@ -28,45 +28,29 @@ const base=new URL(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
     });
    }finally{db.close()}
   },base.pathname.startsWith("/webdav-auto-preview/")?"weekToDo-webdav-preview":"weekToDo");
-  const start=Date.now();
-  await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
-  await input.fill("PageMatch");
-  await search.getByRole("button",{name:"All: 137",exact:true}).waitFor();
-  const elapsed=Date.now()-start;
-  const options=search.getByRole("option"),next=search.getByRole("button",{name:"Next results"}),prev=search.getByRole("button",{name:"Previous results"}),range=search.locator(".search-pagination [role=status]");
-  const selected=search.locator('[role="option"][aria-selected="true"] strong');
-  const checkActive=async(name,expectedRange)=>{
-    assert.equal(await selected.innerText(),name);
-    assert.equal(await range.innerText(),expectedRange);
-    assert.ok(await input.evaluate(el=>el===document.activeElement));
-    await page.waitForFunction(el=>{
-      const list=el.closest(".search-results").getBoundingClientRect(),r=el.getBoundingClientRect();
-      return r.top>=list.top-1&&r.bottom<=list.bottom+1;
-    },await selected.elementHandle());
-  };
-  // Count actual date formatter construction inside the built browser app.
-  // Merely moving the active result within a page must not rebuild every label.
+  // Close the search from the event loop while indexing the large archive.
+  // A superseded generation must stop and never publish partial results.
   await page.evaluate(()=>{
-    const Original=Intl.DateTimeFormat;
-    window.searchFormatterCalls=0;
-    const count=args=>{
-      const o=args[1];
-      if(o?.year==="numeric"&&o?.month==="short"&&o?.day==="numeric")window.searchFormatterCalls++;
+    const original=JSON.stringify;window.indexRecords=0;window.cancelledAt=null;
+    window.restoreSearchStringify=()=>{JSON.stringify=original};
+    JSON.stringify=function(value,...args){
+      if(Array.isArray(value)&&typeof value[0]==="string"&&/^(PageMatch|Archive entry)/.test(value[0])){
+        if(++window.indexRecords===1)setTimeout(()=>{
+          window.cancelledAt=window.indexRecords;
+          document.querySelector(".global-search .search-close")?.click();
+        },0);
+      }
+      return original(value,...args);
     };
-    Intl.DateTimeFormat=new Proxy(Original,{
-      construct(target,args,newTarget){count(args);return Reflect.construct(target,args,newTarget)},
-      apply(target,thisArg,args){count(args);return Reflect.apply(target,thisArg,args)},
-    });
   });
-  const firstContext=await options.first().locator(".search-copy small").first().innerText();
-  assert.match(firstContext,/Jan 1, 2032/);
-  for(let i=0;i<5;i++)await input.press("ArrowDown");
-  await checkActive("PageMatch 005","1–60 of 137");
-  for(let i=0;i<5;i++)await input.press("ArrowUp");
-  await checkActive("PageMatch 000","1–60 of 137");
-  const formatterCalls=await page.evaluate(()=>window.searchFormatterCalls);
-  assert.ok(formatterCalls>0,"published baseline is expected to recreate date formatters");
-  console.log("PUBLISHED_BASELINE_SEARCH_FORMATTERS "+formatterCalls);
+  await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();
+  await page.waitForFunction(()=>window.cancelledAt!==null);await search.waitFor({state:"hidden"});
+  await page.waitForTimeout(70);
+  const cancellation=await page.evaluate(()=>{window.restoreSearchStringify();return {at:window.cancelledAt,final:window.indexRecords}});
+  assert.ok(cancellation.at>=10412,JSON.stringify(cancellation));
+  assert.equal(cancellation.final,cancellation.at);
+  assert.equal(await search.getByRole("option").count(),0);
+  console.log("PUBLISHED_SEARCH_INDEX_CANCEL "+JSON.stringify(cancellation));
 
   assert.deepEqual(errors,[]);await context.close();
  } finally {await browser.close()}
