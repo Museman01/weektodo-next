@@ -155,7 +155,7 @@
       <donate-modal v-if="isDesktop"></donate-modal>
       <welcome-modal></welcome-modal>
       <tips-modal :modifier="shortcutModifier"></tips-modal>
-      <to-do-modal :selectedTodo="selectedTodo" @missing-list="discardMissingCustomList"></to-do-modal>
+      <to-do-modal ref="taskDetails" :selectedTodo="selectedTodo" @missing-list="discardMissingCustomList"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
       <task-undo-notice />
       <global-search :visible="globalSearchVisible" :lists="globalSearchLists" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
@@ -531,16 +531,41 @@ export default {
         }
         if (index < 0) return this.reportSearchMoved();
       }
-      // Let the date rail settle and move keyboard focus to the exact row.
-      requestAnimationFrame(() => {
-        const row = result.kind === "task" ? list.querySelector(".to-do-list")?.children[index] : list;
-        const target = result.kind === "task" ? row?.querySelector(".inline-task-details") : list.querySelector(".new-todo-input");
-        if (!target?.isConnected) return this.reportSearchMoved();
-        target.classList.add("workspace-search-hit");
-        target.focus({ preventScroll: true });
-        row.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
-        target.addEventListener("blur", () => target.classList.remove("workspace-search-hit"), { once: true });
-      });
+      // Let the date rail settle and resolve the exact row again after any
+      // awaited edit. The old overlay must not hide a newly selected result.
+      const task = result.kind === "task" ? this.$store.getters.todoLists[result.id]?.[index] : null;
+      const locate = () => {
+        const current = document.getElementById("list" + result.id);
+        if (!current) return {};
+        const rows = this.$store.getters.todoLists[result.id];
+        let position = task ? rows?.indexOf(task) ?? -1 : -1;
+        if (result.kind === "task" && position < 0) position = findSearchTaskIndex(rows, result);
+        const row = result.kind === "task" ? current.querySelector(".to-do-list")?.children[position] : current;
+        const target = result.kind === "task" ? row?.querySelector(".inline-task-details") : current.querySelector(".new-todo-input");
+        return { row, target };
+      };
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      let { row, target } = locate();
+      if (!target?.isConnected) return this.reportSearchMoved();
+      row.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+      const panel = document.querySelector("#toDoModal.task-details-panel:not(.task-details-leaving)");
+      if (panel) {
+        const box = target.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        if (hit && panel.contains(hit)) {
+          // Saving a dirty drawer can fail. Keep its recovery controls open
+          // instead of discarding the draft or focusing a covered row.
+          if (!await this.$refs.taskDetails.closeDetails(false, true)) return;
+          await this.$nextTick();
+          ({ row, target } = locate());
+          if (!target?.isConnected) return this.reportSearchMoved();
+          row.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+        }
+      }
+      if (document.querySelector(".modal.show, dialog[open]")) return;
+      target.classList.add("workspace-search-hit");
+      target.focus({ preventScroll: true });
+      target.addEventListener("blur", () => target.classList.remove("workspace-search-hit"), { once: true });
     },
     measureQuickFeedback() {
       const el = this.$refs.quickCaptureFeedback;

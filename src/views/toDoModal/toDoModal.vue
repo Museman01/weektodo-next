@@ -839,26 +839,26 @@ export default {
         this.finishCloseAfterPending(pending, !this.suppressDetailFocus);
       } else this.bootstrapShown = false;
     },
-    closeDetails(restoreFocus = true) {
+    closeDetails(restoreFocus = true, animate = restoreFocus) {
       if (this.actionPending || this.undoDraftPending || this.closePending || this.editFailure) return false;
       this.saveTaskEdits();
       const pending = pendingTaskCompletion(this.$store, this.todo?.listId);
-      return pending ? this.finishCloseAfterPending(pending, restoreFocus) : this.finishCloseDetails(restoreFocus);
+      return pending ? this.finishCloseAfterPending(pending, restoreFocus, animate) : this.finishCloseDetails(restoreFocus, animate);
     },
-    async finishCloseAfterPending(pending, restoreFocus) {
+    async finishCloseAfterPending(pending, restoreFocus, animate = restoreFocus) {
       if (this.closePending) return false;
       const task = this.todo;
       this.closePending = true;
       try {
         await pending;
         if (this.editFailure || this.todo !== task) return false;
-        return this.finishCloseDetails(restoreFocus);
+        return this.finishCloseDetails(restoreFocus, animate);
       } finally {
         this.closePending = false;
         if (this.editFailure) this.restoreEditFocus(true);
       }
     },
-    finishCloseDetails(restoreFocus = true) {
+    finishCloseDetails(restoreFocus = true, animateDeparture = restoreFocus) {
       const dialog = this.$refs.taskDialog;
       if (!this.panelOpen) {
         if (this.modalArrivalPending) {
@@ -873,7 +873,7 @@ export default {
       }
       const origin = this.detailReturnFocus;
       this.detailReturnFocus = null;
-      const animate = restoreFocus && this.canShowPanel() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const animate = animateDeparture && this.canShowPanel() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       let duration = 245;
       if (animate) {
         // Closing before arrival finishes should not snap back to the edge.
