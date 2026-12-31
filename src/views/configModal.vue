@@ -364,7 +364,9 @@ export default {
       this.$nextTick(this.focusOnShow);
     },
     handleEscape(event) {
-      if (event.target.closest?.("[data-picker-open]")) return;
+      // Let the topmost native confirmation dismiss itself before navigating
+      // the underlying phone settings page.
+      if (event.target.closest?.("dialog[open], [data-picker-open]")) return;
       if (!this.narrow || !this.mobileDetail) {
         if (this.settingsArrivalPending) {
           event.preventDefault();
