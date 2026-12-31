@@ -1,36 +1,26 @@
 const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
 (async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});try{const failures=[];
-for(const style of ["lagoon","glassClear","classic"])for(const scenario of ["move","complete"]){
-const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const checks=[],check=(name,actual,wanted)=>{const result={name,actual,wanted,pass:JSON.stringify(actual)===JSON.stringify(wanted)};checks.push(result);console.log("UX_SINGLE_DRAFT_FAILURE_STEP",JSON.stringify({style,scenario,...result}))};
+for(const style of ["lagoon","glassClear","classic"]){
+const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const checks=[],check=(name,actual,wanted)=>{const result={name,actual,wanted,pass:JSON.stringify(actual)===JSON.stringify(wanted)};checks.push(result);console.log("UX_CAPTURE_DELETED_LIST_STEP",JSON.stringify({style,...result}))};
 try{
-await page.clock.install({time:new Date("2026-12-31T04:00:00Z")});await page.goto("http://127.0.0.1:8765/");
-const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
-const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),modal=page.locator("#toDoModal"),notice=page.locator(".task-undo-notice:visible"),a="Single guard Alpha",b="Single guard Beta";
-const read=async()=>page.evaluate(async()=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{let out={};for(const id of ["20261231","20270101"]){const rows=await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok(r.result||[]);r.onerror=()=>fail(r.error)});out[id]=rows.filter(t=>t.text.startsWith("Single guard")).map(t=>({text:t.text,listId:t.listId,checked:t.checked,children:t.subTaskList?.map(c=>c.text)||[]}))}return out}finally{db.close()}});
-const add=async raw=>{await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(raw);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});};
-await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).tap();const settings=page.locator("#configModal");await settings.locator("#config-behavior-tab").tap();await settings.locator("#setting-moveOldTasks").uncheck();await settings.locator(".settings-close").tap();await settings.waitFor({state:"hidden"});
-await add(a);await add(b+(scenario==="move"?" tomorrow":""));await mobile.getByText(a,{exact:true}).waitFor();
-if(scenario==="move"){const row=mobile.locator(".phone-task").filter({has:page.getByText(a,{exact:true})});await row.locator(".phone-row-action-toggle").tap();await row.getByRole("button",{name:"Move to tomorrow",exact:true}).tap();await notice.locator(".task-undo-apply").waitFor();await mobile.locator(".phone-dock-destinations button").filter({hasText:"Week"}).tap();await mobile.locator('.phone-week-grid button[data-week-day="20270101"]').tap();}
-await mobile.getByText(a,{exact:true}).waitFor();await mobile.locator(".phone-task-detail").filter({has:page.getByText(a,{exact:true})}).tap();await modal.waitFor({state:"visible"});
-if(scenario==="complete"){const hit=await modal.locator("#todo-header").boundingBox();await page.touchscreen.tap(hit.x+hit.width/2,hit.y+hit.height/2);await notice.locator(".task-undo-apply").waitFor();}
-const before=await read();stage="open exact dirty editor";
-await modal.locator(".task-add-subtask").tap();await modal.locator("#new-sub-task").fill("Retained child");
-check("draft before undo",await modal.locator("#new-sub-task").inputValue(),"Retained child");
-await modal.locator(".task-undo-notice .task-undo-apply").waitFor();
-await page.evaluate(id=>{const original=IDBObjectStore.prototype.put;window.abortCount=0;IDBObjectStore.prototype.put=function(value,key){const result=original.call(this,value,key);if(!window.abortCount&&this.name==="todo_lists"&&key===id){window.abortCount++;this.transaction.abort()}return result}},scenario==="move"?"20270101":"20261231");
-stage="failed undo";
-await modal.locator(".task-undo-notice .task-undo-apply").tap();await page.waitForFunction(()=>document.querySelector(".task-undo-notice .task-undo-apply--spacer"));
-console.log("UX_SINGLE_DRAFT_FAILURE_NOTICE",style,scenario,await notice.innerText());
-check("forced abort occurred",await page.evaluate(()=>window.abortCount),1);
-check("editor stays open",await modal.isVisible(),true);check("draft survives failed undo",await modal.locator("#new-sub-task").inputValue(),"Retained child");
-check("failed undo rolls back both days",await read(),before);
-check("editor unlocked",await modal.locator(".modal-body").evaluate(el=>el.inert),false);check("close enabled",await modal.locator(".task-details-close").isEnabled(),true);
-await modal.locator("#new-sub-task").fill("Retained child after failure");
-await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
-const expected=JSON.parse(JSON.stringify(before));expected[scenario==="move"?"20270101":"20261231"].find(t=>t.text===a).children=["Retained child after failure"];
-check("saved once to intended owner",await read(),expected);
-await page.reload();await mobile.locator(".phone-add").waitFor();check("reload exact records",await read(),expected);check("no page errors",errors,[]);
-console.log("UX_SINGLE_DRAFT_FAILURE",JSON.stringify({style,scenario,checks}));if(checks.some(c=>!c.pass))failures.push({style,scenario,checks:checks.filter(c=>!c.pass)});
-}catch(e){console.log("UX_SINGLE_DRAFT_FAILURE_ERROR",JSON.stringify({style,scenario,stage,error:String(e)}));failures.push({style,scenario,stage,error:String(e)})}finally{await ctx.close()}
+await page.goto("http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add");
+await mobile.locator(".phone-dock-destinations button").nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("Capture deleted list");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+const section=mobile.locator(".phone-tasks");await section.waitFor();const id=await section.getAttribute("data-task-list-id");console.log("UX_CAPTURE_DELETED_LIST_ID",style,id);
+await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill("Unsubmitted capture after list removal");check("original destination",await form.locator("#quick-add-destination").getAttribute("data-selected-value"),"list:"+id);
+stage="delete list in another actual desktop tab";
+const other=await ctx.newPage();other.setDefaultTimeout(9000);other.on("pageerror",e=>errors.push(e.message));await other.setViewportSize({width:1440,height:850});await other.goto("http://127.0.0.1:8765/");
+const list=other.locator(`#list${id}`);await list.waitFor({state:"visible"});await list.locator(".list-menu-button").click();await list.locator(".dropdown-menu.show").getByRole("button",{name:"Remove List",exact:true}).click();
+const confirm=other.locator("#customListRemoveModal");await confirm.waitFor({state:"visible"});await confirm.getByRole("button",{name:"Remove",exact:true}).click();await confirm.waitFor({state:"hidden"});await list.waitFor({state:"detached"});
+const read=async id=>page.evaluate(async id=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{return await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok(r.result||null);r.onerror=()=>fail(r.error)})}finally{db.close()}},id);
+await page.waitForTimeout(120);check("deleted destination storage empty",await read(id),null);
+stage="try submitting stale destination";
+await form.locator(".quick-add-submit").tap();await page.waitForTimeout(200);
+const visible=await form.isVisible(),draft=visible?await form.locator("#quick-add-title").inputValue():null,orphan=await read(id);
+console.log("UX_CAPTURE_DELETED_LIST_AFTER",JSON.stringify({style,visible,draft,orphan}));
+check("no orphan write",orphan,null);check("draft retained for correction",draft,"Unsubmitted capture after list removal");
+if(visible){await form.locator("#quick-add-destination").tap();await form.locator("#quick-add-destination-options").getByRole("option",{name:"Inbox",exact:true}).tap();await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});const inbox=await read("weektodo-inbox");check("recovery saves to Inbox exactly once",inbox?.filter(t=>t.text==="Unsubmitted capture after list removal").length||0,1);check("deleted list never recreated",await read(id),null);}
+check("no page errors",errors,[]);console.log("UX_CAPTURE_DELETED_LIST",JSON.stringify({style,checks}));if(checks.some(c=>!c.pass))failures.push({style,checks:checks.filter(c=>!c.pass)});
+}catch(e){console.log("UX_CAPTURE_DELETED_LIST_ERROR",JSON.stringify({style,stage,error:String(e)}));failures.push({style,stage,error:String(e)})}finally{await ctx.close()}
 }
 if(failures.length)throw Error(JSON.stringify(failures));}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
