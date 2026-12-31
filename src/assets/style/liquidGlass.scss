@@ -38,8 +38,7 @@
   --liquid-input: color-mix(in srgb, var(--week-floor) 88%, transparent);
   --liquid-selection: color-mix(in srgb, var(--week-petal) 88%, transparent);
   --liquid-primary: color-mix(in srgb, var(--week-primary) 97%, var(--week-surface));
-  --liquid-panel-tint: 43%;
-  --liquid-panel: color-mix(in srgb, var(--week-floor) var(--liquid-panel-tint), transparent);
+  --liquid-panel: color-mix(in srgb, var(--week-floor) 43%, transparent);
   // Compact overlays contain dense text. Retain a translucent tint, but
   // attenuate underlying glyphs even inside an existing backdrop root.
   --liquid-compact-tint: 84%;
@@ -311,12 +310,11 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
   }
 }
 // Gecko software rendering can advertise backdrop-filter while painting
-// unblurred text underneath. Preserve translucent context, glass gradients
-// and blur where available, but use the measured legibility tint in Gecko.
-// The lighter sheet and menu materials remain unchanged in other engines.
+// unblurred text underneath. Keep compact reading surfaces translucent but
+// strongly tinted in Gecko; full glass sheets and other engines are unchanged.
 @supports (-moz-appearance: none) {
   #app-container[data-background-family="glass"] {
-    --liquid-panel-tint: 95%; --liquid-compact-tint: 95%; --liquid-calendar-tint: 95%; --liquid-hover-tint: 95%;
+    --liquid-compact-tint: 95%; --liquid-calendar-tint: 95%; --liquid-hover-tint: 95%;
   }
 }
 // Without backdrop filtering, prioritize legibility over see-through text.
