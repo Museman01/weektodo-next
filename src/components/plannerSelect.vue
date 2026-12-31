@@ -90,7 +90,9 @@ export default {
     position() {
       if (!this.open) return;
       const r = this.$refs.root.getBoundingClientRect();
-      const scroll = this.$refs.root.closest(".settings-content, .welcome-step-content, .modal-body, dialog");
+      const repeat = this.$refs.root.closest(".repeating-event-dropdown");
+      const scroll = repeat && getComputedStyle(repeat).overflowY === "auto" && repeat.scrollHeight > repeat.clientHeight
+        ? repeat : this.$refs.root.closest(".settings-content, .welcome-step-content, .modal-body, dialog");
       const bounds = scroll?.getBoundingClientRect();
       const viewport = window.visualViewport;
       const top = Math.max(viewport?.offsetTop ?? 0, bounds?.top ?? 0);
