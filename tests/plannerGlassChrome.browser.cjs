@@ -136,12 +136,29 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await planner.locator(".phone-dock-destinations button").nth(1).click();
     await planner.locator(".phone-week-grid button").first().waitFor();
    }else{
+    // Dense real text under the floating calendar must be frosted, not
+    // simply painted through the transparent menu. Use a fixture that
+    // intersects the popup and compare actual browser pixels.
+    const today=planner.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
+    const input=today.locator(".new-todo-input");
+    for(let i=0;i<7;i++){const title="Calendar readability probe "+i;await input.fill(title);await input.press("Enter");await today.getByText(title,{exact:true}).waitFor();}
     await rail.locator(".planner-date-trigger").click();const popup=page.locator("#sidebar-date-popup");await popup.waitFor({state:"visible"});
     const r=await popup.boundingBox();assert.ok(r.x>=0&&r.x+r.width<=width+1,JSON.stringify(r));
     const material=await popup.evaluate(el=>{const rail=el.closest(".side-bar"),s=getComputedStyle(el);return {blur:s.backdropFilter,tint:s.backgroundColor,rail:getComputedStyle(rail).backdropFilter,railPaint:getComputedStyle(rail,"::before").backdropFilter}});
     assert.equal(material.rail,"none","a rail backdrop root would mask the board behind the calendar");
     assert.match(material.railPaint,/blur\(/);assert.match(material.blur,/blur\(20px\)/);
     assert.match(material.tint,/0\.68|0\.679/); // translucent but readable over task titles
+    await page.mouse.move(width-20,800);
+    const clip={x:Math.floor(r.x+8),y:Math.floor(r.y+8),width:Math.floor(r.width-16),height:Math.floor(r.height-16)};
+    const withText=await page.screenshot({type:"png",clip});
+    const hideText=await page.addStyleTag({content:".desktop-planner main :is(.task-title-ink,.item-time,.task-card-meta,.day-name,.day-date,.day-progress){color:transparent !important;text-shadow:none !important}"});
+    await page.waitForTimeout(180);const noText=await page.screenshot({type:"png",clip});await hideText.evaluate(el=>el.remove());
+    const leakage=await page.evaluate(async({a,b})=>{
+      async function pixels(data){const image=new Image();image.src="data:image/png;base64,"+data;await image.decode();const c=document.createElement("canvas");c.width=image.width;c.height=image.height;const ctx=c.getContext("2d");ctx.drawImage(image,0,0);return ctx.getImageData(0,0,c.width,c.height).data;}
+      const [x,y]=await Promise.all([pixels(a),pixels(b)]);let max=0,visible=0;for(let i=0;i<x.length;i+=4){const d=Math.abs(.2126*(x[i]-y[i])+.7152*(x[i+1]-y[i+1])+.0722*(x[i+2]-y[i+2]));max=Math.max(max,d);if(d>12)visible++;}return {max,visible};
+    },{a:withText.toString("base64"),b:noText.toString("base64")});
+    assert.ok(leakage.max>0&&leakage.visible===0,"calendar retains blurred context without visible task text: "+JSON.stringify(leakage));
+    console.log("Glass sidebar calendar pixel audit: no readable underlying task text.",leakage);
     await page.keyboard.press("Escape");await popup.waitFor({state:"hidden"});
    }
    await open();await select("lagoon");assert.equal((await box(surface)).radius,material.radius);
