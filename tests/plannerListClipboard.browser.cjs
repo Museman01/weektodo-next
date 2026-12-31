@@ -62,10 +62,37 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await copy.click();await mobile.getByText("Tasks copied.",{exact:true}).waitFor();
   const copied=await page.evaluate(()=>navigator.clipboard.readText());
   assert.deepEqual(copied.split("\n").sort(),["- Alpha copy","- Beta copy"]);
+  // A permission result can arrive after the user has left a list or
+  // returned to it. The stale manual dialog must not steal the new view.
+  const deferClipboard=()=>page.evaluate(()=>{
+    window.copyDenials=[];
+    Object.defineProperty(navigator.clipboard,"writeText",{configurable:true,value:()=>new Promise((resolve,reject)=>{
+      window.copyDenials.push(()=>reject(new DOMException("Denied","NotAllowedError")));
+    })});
+  });
+  const rejectCopy=async(index=0)=>{
+    await page.waitForFunction(i=>window.copyDenials.length>i,index);
+    await page.evaluate(i=>window.copyDenials[i](),index);
+    await page.waitForTimeout(80);
+  };
+  const modal=mobile.locator(".list-clipboard-dialog");
+  for(const returnToList of [false,true]){
+    await deferClipboard();await copy.click();
+    await page.waitForFunction(()=>window.copyDenials.length===1);
+    await tabs.nth(0).click();
+    if(returnToList){await tabs.nth(2).click();await copy.waitFor();}
+    await rejectCopy();
+    assert.ok(await modal.isHidden(),"abandoned list copy must not open a stale fallback");
+    if(!returnToList){await tabs.nth(2).click();await copy.waitFor();}
+  }
+  // A second request supersedes even another request from the same list.
+  await deferClipboard();await copy.click();await copy.click();
+  await rejectCopy(0);assert.ok(await modal.isHidden(),"superseded copy must not open its dialog");
+  await rejectCopy(1);await modal.waitFor({state:"visible"});
+  await modal.getByRole("button",{name:"Close",exact:true}).click();await modal.waitFor({state:"hidden"});
   // Explicit access denial must open a local read-only manual-copy fallback.
   await page.evaluate(()=>Object.defineProperty(navigator.clipboard,"writeText",{configurable:true,value:()=>Promise.reject(new DOMException("Denied","NotAllowedError"))}));
   await copy.click();
-  const modal=mobile.locator(".list-clipboard-dialog");
   await modal.waitFor({state:"visible"});
   const area=modal.locator("textarea");
   assert.equal(await area.inputValue(),copied);
@@ -95,6 +122,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await desktopDialog.locator("textarea").inputValue(),copied);
   await closeClipboard.click();
   await desktopDialog.waitFor({state:"hidden"});
+  // A late permission rejection must not cover a different native dialog.
+  for(const [shortcut,surface,field,close] of [
+    ["Control+k",page.locator(".global-search"),"input",".search-close"],
+    ["Control+Shift+Enter",quick,"#quick-add-title",".quick-add-close"],
+  ]){
+    await deferClipboard();
+    await header.locator(".list-menu-button").click();await copyMenu.click();
+    await page.waitForFunction(()=>window.copyDenials.length===1);
+    await page.keyboard.press(shortcut);await surface.waitFor({state:"visible"});
+    const input=surface.locator(field);await input.fill("Keep this draft");
+    await rejectCopy();
+    assert.ok(await desktopDialog.isHidden(),"old copy must not cover the active dialog");
+    assert.equal(await input.inputValue(),"Keep this draft");
+    assert.ok(await input.evaluate(el=>document.activeElement===el));
+    await surface.locator(close).click();await surface.waitFor({state:"hidden"});
+  }
   assert.deepEqual(errors,[]);
   console.log("Mobile 320px list copy, empty state, touch size, real clipboard, denied access manual fallback, focus return, and desktop fallback passed.");
   await ctx.close();
