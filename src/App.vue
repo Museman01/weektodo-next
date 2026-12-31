@@ -435,11 +435,13 @@ export default {
       if (!this.initialLoadCompleted || this.quickAddVisible || this.globalSearchVisible || this.globalSearchNavigating) return;
       // The index already reads latest task records; use the matching
       // persisted list descriptors rather than stale tab-local labels.
-      try { this.globalSearchLists = customToDoListIdsRepository.load(); }
+      let descriptorsRead = false;
+      try { this.globalSearchLists = customToDoListIdsRepository.load(); descriptorsRead = true; }
       catch { this.globalSearchLists = []; }
       const scope = this.$refs.mobilePlanner?.searchScope() || null;
       const descriptor = scope && !scope.dated ? this.globalSearchLists.find(list => list.listId === scope.id) : null;
       this.globalSearchScope = scope?.dated ? scope : descriptor ? { ...scope, label: descriptor.listName } : null;
+      if (descriptorsRead && scope && !scope.dated && !descriptor) this.discardMissingCustomList(scope.id, this.globalSearchLists);
       this.globalSearchVisible = true;
     },
     publishCustomListDescriptor(descriptor) {
@@ -454,7 +456,12 @@ export default {
     },
     async prepareStoredSearchResult(result) {
       const id = result.id, dated = isSearchDay(id);
-      const descriptor = () => customToDoListIdsRepository.load().find(list => list.listId === id);
+      const descriptor = () => {
+        const lists = customToDoListIdsRepository.load();
+        const found = lists.find(list => list.listId === id);
+        if (!found) this.discardMissingCustomList(id, lists);
+        return found;
+      };
       if (!dated && !descriptor()) return false;
       await pendingTaskCompletion(this.$store, id);
       if (!this.globalSearchVisible || taskUndoInProgress.value) return false;
@@ -463,12 +470,10 @@ export default {
       // still lack the new row. Read its current records before opening it.
       const fresh = result.kind === "task" ? await withDb(db => readStoredTaskList(db, id)) : null;
       if (!this.globalSearchVisible) return false;
+      const latest = dated ? null : descriptor();
+      if (!dated && !latest) return false;
       if (result.kind === "task" && findSearchTaskIndex(fresh, result) < 0) return false;
-      if (!dated) {
-        const latest = descriptor();
-        if (!latest) return false;
-        this.publishCustomListDescriptor(latest);
-      }
+      if (latest) this.publishCustomListDescriptor(latest);
       // Mounting a newly discovered custom list initializes its local
       // array. Publish the read-only snapshot after that render, not before.
       await this.$nextTick();
@@ -564,6 +569,9 @@ export default {
     refreshQuickAddLists(candidate) {
       const lists = customToDoListIdsRepository.load();
       this.quickAddLists = lists;
+      this.discardMissingCustomList(candidate, lists);
+    },
+    discardMissingCustomList(candidate, lists) {
       if (!candidate || candidate === inboxId || isSearchDay(candidate) || lists.some(list => list.listId === candidate)) return;
       // A list confirmed deleted in storage must not remain an actionable
       // stale card in this workspace. Only remove its local view/state.
