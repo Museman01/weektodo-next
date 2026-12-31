@@ -223,6 +223,8 @@ async function reviewConfirmations(browser, engine) {
   await checkLabelsAndCancel(browser, engine);
   await checkListDeleteSafety(browser, engine);
   await checkListDeleteRollback(browser, engine);
+  await require("./plannerRecurringConfirmations.browser.cjs").reviewRecurringConfirmations(browser, engine);
+  await require("./plannerClearList.browser.cjs").reviewClearListSafety(browser, engine);
 }
 module.exports = { reviewConfirmations };
 if (require.main === module) {
