@@ -142,7 +142,7 @@ export function taskUndoProof(record, lists) {
 
 // Apply the same undo plan to latest storage records only after mapping the
 // selected row and anchors. Ambiguous or changed targets must fail closed.
-export function planPersistedTaskUndo(record, lists, proof) {
+export function planPersistedTaskUndo(record, lists, proof, editor = null) {
   const original = lists[record.source], destination = lists[record.target];
   if (!proof || !Array.isArray(original) || !Array.isArray(destination)) return null;
   const { signature: rowSignature, matching, whole } = snapshotSignatures();
@@ -165,7 +165,25 @@ export function planPersistedTaskUndo(record, lists, proof) {
   }
   const row = resolve(destination, proof.row, proof.targetSignature);
   if (!row) return null;
-  return planTaskUndo({ ...record, position, task: row, signature: proof.row.signature }, lists);
+  let editorRow;
+  if (editor) {
+    let previous;
+    try { previous = JSON.parse(editor.sourceSignature); } catch { return null; }
+    if (!Array.isArray(previous) || !Number.isInteger(editor.index) ||
+        rowSignature(previous[editor.index]) !== editor.signature) return null;
+    const count = matching(previous, editor.signature).length;
+    editorRow = resolve(destination, { signature: editor.signature, index: editor.index, count }, editor.sourceSignature);
+    // A different, unique row can keep its active editor. A duplicate that
+    // cannot be safely rebound must not lose its draft as a side effect.
+    if (!editorRow || (editorRow !== row && matching(destination, editor.signature).length !== 1)) return null;
+    if (editorRow === row && (record.childChange || record.childCompletionSignature !== undefined)) return null;
+  }
+  const plan = planTaskUndo({ ...record, position, task: row, signature: proof.row.signature }, lists);
+  if (plan && editorRow === row) {
+    const restored = plan.changes[plan.listId][plan.index];
+    plan.changes[plan.listId][plan.index] = { ...restored, ...editor.patch };
+  }
+  return plan;
 }
 
 // A database read returns cloned objects. Retain uniquely matching,
