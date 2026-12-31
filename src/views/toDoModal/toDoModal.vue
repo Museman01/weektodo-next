@@ -564,12 +564,16 @@ export default {
         const index = list?.indexOf(target) ?? -1;
         if (index < 0) return;
         const originList = document.querySelector(".phone-tasks");
-        const origin = originList?.dataset.taskListId === this.navigationListId
-          ? originList.querySelector(`.phone-task-detail[data-task-index="${index}"]`) : null;
-        if (origin) {
-          this.detailReturnFocus = origin;
-          this.mobileDetailReturn = this.captureMobileDetailReturn(origin);
-        }
+        const visibleList = originList?.dataset.taskListId === this.navigationListId;
+        const origin = visibleList
+          ? [...originList.querySelectorAll(`.phone-task-detail[data-task-index="${index}"]`)]
+            .find(button => !!button.closest(".phone-completed") === !!target.checked &&
+              !button.closest("[inert]") && button.getClientRects().length) : null;
+        // The adjacent task may belong to a collapsed completed section.
+        // Record its identity even without a rendered row; never return to
+        // the previous task's pending neighbor after browsing another task.
+        this.detailReturnFocus = origin || null;
+        this.mobileDetailReturn = visibleList ? this.captureMobileDetailReturn(origin, target, originList) : null;
         this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: target, index });
         await this.$nextTick();
         const body = this.$refs.taskDialog?.querySelector(".modal-body");
@@ -602,23 +606,23 @@ export default {
       this.panelOpen = true;
       this.$nextTick(() => this.$refs.taskDialog?.focus({ preventScroll: true }));
     },
-    captureMobileDetailReturn(origin) {
-      const section = origin instanceof Element && origin.closest(".phone-tasks");
+    captureMobileDetailReturn(origin, logicalTask = null, logicalSection = null) {
+      const section = logicalSection || (origin instanceof Element && origin.closest(".phone-tasks"));
       const button = origin instanceof Element && origin.closest(".phone-task-detail");
       const id = section?.dataset.taskListId;
       const list = this.$store.getters.todoLists[id];
-      const task = list?.[Number(button?.dataset.taskIndex)];
-      if (!section || !button || !Array.isArray(list) || !task) return null;
+      const task = logicalTask || list?.[Number(button?.dataset.taskIndex)];
+      if (!section || !Array.isArray(list) || !list.includes(task)) return null;
       const group = list.filter(row => !!row.checked === !!task.checked);
       const at = group.indexOf(task);
-      const rect = button.getBoundingClientRect();
+      const rect = button ? button.getBoundingClientRect() : null;
       const bottom = document.querySelector(".phone-bottom")?.getBoundingClientRect().top ?? window.innerHeight;
       return {
         id, previous: [...list], task, checked: !!task.checked,
         neighbors: [group[at + 1], group[at - 1]].filter(Boolean),
         // Preserve the on-screen position, not just a task index that may
         // point to a different record after completing, moving or deleting.
-        top: rect.top >= 8 && rect.bottom <= bottom - 8 ? rect.top : null,
+        top: rect && rect.top >= 8 && rect.bottom <= bottom - 8 ? rect.top : null,
       };
     },
     restoreMobileDetailReturn(request) {
