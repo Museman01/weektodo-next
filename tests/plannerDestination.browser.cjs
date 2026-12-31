@@ -265,8 +265,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     assert.equal((await time.innerText()).trim(),"05:36");
     await m.locator(".task-details-close").click();await m.waitFor({state:"hidden"});
     await p.reload();await day.getByText(title,{exact:true}).waitFor();await dots.focus();await p.keyboard.press("Enter");await m.waitFor({state:"visible"});
-    assert.equal((await time.innerText()).trim(),"05:36");assert.deepEqual(wideErrors,[]);
-    console.log("Desktop-first time input survives modal conversion, retains focus, and saves the chosen time only on Apply.");
+    assert.equal((await time.innerText()).trim(),"05:36");
+    // The same responsive Schedule transition must preserve a calendar
+    // page already being explored, not reset the selection to today.
+    const calendar=m.locator("#task-date-popup"),calendarTrigger=m.locator(".todo-list-selector .planner-date-trigger");
+    await calendarTrigger.click();await calendar.waitFor({state:"visible"});
+    await calendar.getByRole("button",{name:"Next period"}).click();
+    const month=await calendar.locator(".planner-date-heading").innerText(),activeDay=calendar.locator('.planner-date-grid button[tabindex="0"]:not(:disabled)');
+    await activeDay.focus();const dayValue=await activeDay.getAttribute("data-day");
+    await p.setViewportSize({width:390,height:840});await m.locator(":scope.narrow-task.show").waitFor();
+    await calendar.waitFor({state:"visible"});await p.waitForTimeout(350);
+    assert.equal(await calendar.locator(".planner-date-heading").innerText(),month);
+    assert.equal(await p.evaluate(()=>document.activeElement?.dataset.day),dayValue);
+    await p.setViewportSize({width:1440,height:850});await p.waitForFunction(()=>!document.querySelector("#toDoModal").classList.contains("narrow-task"));
+    assert.equal(await calendar.locator(".planner-date-heading").innerText(),month);
+    await p.keyboard.press("Escape");await calendar.waitFor({state:"hidden"});assert.ok(await m.isVisible());
+    assert.deepEqual(wideErrors,[]);
+    console.log("Desktop-first time and calendar input survive modal conversion, retain focus and page; only Apply saves the chosen time.");
   } finally {await wide.close();}
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
