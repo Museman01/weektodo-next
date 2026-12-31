@@ -1,7 +1,7 @@
 <template>
   <div class="modal fade week-settings" id="configModal" ref="settingsModal" tabindex="-1"
     :data-settings-page="activePage" :data-settings-mode="narrow && !mobileDetail ? 'index' : 'detail'"
-    aria-labelledby="settings-modal-title" aria-hidden="true" @keydown.esc.capture="handleEscape">
+    aria-labelledby="settings-modal-title" aria-hidden="true" @keydown.esc.capture="handleEscape" @focusin="rememberEntryFocus">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content week-settings-surface">
         <header class="modal-header week-settings-header">
@@ -14,7 +14,7 @@
             <h1 id="settings-modal-title" tabindex="-1">{{ narrow && mobileDetail ? $t('settings.' + activePage) : $t('settings.settings') }}</h1>
           </div>
           <button type="button" class="settings-icon-button settings-close" :aria-label="$t('phone.close')"
-            data-bs-dismiss="modal"><i class="bi-x-lg" aria-hidden="true"></i></button>
+            @click="closeSettings"><i class="bi-x-lg" aria-hidden="true"></i></button>
         </header>
 
         <div class="modal-body week-settings-layout">
@@ -280,19 +280,51 @@ export default {
     this.viewport = window.matchMedia(mobilePlannerQuery);
     this.viewport.addEventListener?.("change", this.updateViewport);
     this.$refs.settingsModal.addEventListener("show.bs.modal", this.onShow);
-    this.$refs.settingsModal.addEventListener("shown.bs.modal", this.focusOnShow);
+    this.$refs.settingsModal.addEventListener("shown.bs.modal", this.onShown);
   },
   beforeUnmount() {
     this.viewport?.removeEventListener?.("change", this.updateViewport);
     this.$refs.settingsModal.removeEventListener("show.bs.modal", this.onShow);
-    this.$refs.settingsModal.removeEventListener("shown.bs.modal", this.focusOnShow);
+    this.$refs.settingsModal.removeEventListener("shown.bs.modal", this.onShown);
   },
   methods: {
     updateViewport() {
       this.narrow = this.viewport.matches;
       this.mobileDetail = false;
     },
-    onShow() { this.mobileDetail = false; if (this.$refs.settingsContent) this.$refs.settingsContent.scrollTop = 0; },
+    onShow(event) {
+      if (event.target !== this.$refs.settingsModal) return;
+      this.settingsArrivalPending = true;
+      this.settingsEntryFocus = null;
+      this.settingsCloseAfterArrival = false;
+      this.mobileDetail = false;
+      if (this.$refs.settingsContent) this.$refs.settingsContent.scrollTop = 0;
+    },
+    rememberEntryFocus(event) {
+      const dialog = this.$refs.settingsModal, target = event.target;
+      if (this.settingsArrivalPending && target instanceof HTMLElement && target !== dialog &&
+          dialog?.contains(target) && !target.closest("[inert]")) this.settingsEntryFocus = target;
+    },
+    onShown(event) {
+      const dialog = this.$refs.settingsModal;
+      if (event.target !== dialog) return;
+      const focus = this.settingsEntryFocus, close = this.settingsCloseAfterArrival;
+      this.settingsArrivalPending = false;
+      this.settingsEntryFocus = null;
+      this.settingsCloseAfterArrival = false;
+      // Bootstrap's focus trap starts after the transition. Preserve a
+      // control used while entering, or honor the user's first Close tap.
+      if (close) { Modal.getInstance(dialog)?.hide(); return; }
+      if (focus?.isConnected && dialog.contains(focus) && focus.getClientRects().length &&
+          !focus.disabled && !focus.closest("[inert]")) {
+        focus.focus({ preventScroll: true });
+      } else if (this.narrow && this.mobileDetail) document.getElementById("settings-modal-title")?.focus({ preventScroll: true });
+      else this.focusOnShow();
+    },
+    closeSettings() {
+      if (this.settingsArrivalPending) { this.settingsCloseAfterArrival = true; return; }
+      Modal.getInstance(this.$refs.settingsModal)?.hide();
+    },
     focusOnShow() {
       const el = document.getElementById("config-" + this.activePage + "-tab");
       el?.focus({ preventScroll: true });
@@ -323,7 +355,15 @@ export default {
       this.$nextTick(this.focusOnShow);
     },
     handleEscape(event) {
-      if (event.target.closest?.("[data-picker-open]") || !this.narrow || !this.mobileDetail) return;
+      if (event.target.closest?.("[data-picker-open]")) return;
+      if (!this.narrow || !this.mobileDetail) {
+        if (this.settingsArrivalPending) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.closeSettings();
+        }
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       this.showIndex();
