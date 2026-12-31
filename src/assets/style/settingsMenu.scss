@@ -436,7 +436,9 @@
     background: var(--liquid-gloss), var(--settings-row);
     box-shadow: var(--liquid-rim);
   }
-  .week-settings-layout { grid-template-columns: minmax(202px, 244px) minmax(0, 1fr); }
+  // Match the solid settings content width. The inset rail remains distinct
+  // without shifting the live theme grid sideways during a style change.
+  .week-settings-layout { grid-template-columns: minmax(202px, 232px) minmax(0, 1fr); }
   .settings-navigation {
     margin: 10px 0 10px 10px; padding: 13px 10px;
     border: 1px solid var(--glass-edge); border-radius: 25px;

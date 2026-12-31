@@ -89,6 +89,13 @@ function mutedColor(hex, amount) {
   }).join("");
 }
 
+// Graphite remains neutral, but quiet dark surfaces and stronger text /
+// boundary contrast make the selected day and dense lists readable.
+const graphiteReadability = {
+  light: { canvas: "#f3f5f6", floor: "#ffffff", surface: "#e9ecef", raised: "#dde1e5", highest: "#d3d9de", ink: "#151b20", muted: "#343e47", outline: "#59636b", line: "#a5adb4", primary: "#33414d", onPrimary: "#ffffff", bloom: "#d6dde2", onBloom: "#202b34", petal: "#d6dbdf", onPetal: "#222c34", accent: "#53616e", onAccent: "#ffffff" },
+  dark: { canvas: "#171b1f", floor: "#101316", surface: "#21272c", raised: "#293137", highest: "#333c43", ink: "#f2f5f7", muted: "#cfd6db", outline: "#a9b5be", line: "#59646e", primary: "#dae2e8", onPrimary: "#202a32", bloom: "#343f48", onBloom: "#f4f7fa", petal: "#3a454e", onPetal: "#f0f4f6", accent: "#aab8c3", onAccent: "#202a32" },
+};
+
 export function backgroundTokens(value, darkMode = false) {
   const name = getBackgroundName(value);
   if (name === "classic") return {};
@@ -102,6 +109,7 @@ export function backgroundTokens(value, darkMode = false) {
   // Explicit surface tints are already restrained. Do not desaturate them
   // back into the same gray, which would erase the visible distinction.
   if (material?.tones) Object.assign(roles, material.tones[mode]);
+  if (name === "graphite") Object.assign(roles, graphiteReadability[mode]);
   const tokens = Object.fromEntries(
     Object.entries(roles).map(([role, color]) => ["--week-" + role, color])
   );
