@@ -1018,9 +1018,7 @@ export default {
         return true;
       }
       const tasks = this.tasksFor(target.id);
-      const index = result.capturedTask
-        ? findLiveTaskIndex(tasks, result.capturedList, result.capturedTask)
-        : findSearchTaskIndex(tasks, result);
+      const index = findSearchTaskIndex(tasks, result);
       if (index < 0) return false;
       // A completed task can be inside a collapsed disclosure. Reveal it so
       // that dismissing details lands on the actual search result.

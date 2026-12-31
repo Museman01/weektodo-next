@@ -288,3 +288,14 @@ test("a stale identical search result cannot resolve to a different surviving du
  assert.equal(findSearchTaskIndex([same,anchor],fresh),0);
  assert.equal(findSearchTaskIndex([anchor,same,{...same}],fresh),-1);
 });
+
+test("quick capture link identifies the exact saved occurrence from an immutable snapshot",()=>{
+ const twin={text:"Same",checked:false},anchor={text:"Between",checked:false};
+ const snapshot=[twin,anchor,{...twin}];
+ const result={kind:"task",captureIndex:2,captureRow:{...twin},captureSnapshot:JSON.stringify(snapshot)};
+ assert.equal(findSearchTaskIndex(snapshot,result),2);
+ assert.equal(findSearchTaskIndex([twin,anchor],result),-1);
+ const unique={text:"Unique",checked:false},proof={kind:"task",captureIndex:1,captureRow:unique,captureSnapshot:JSON.stringify([anchor,unique])};
+ assert.equal(findSearchTaskIndex([unique,anchor],proof),0);
+ assert.equal(findSearchTaskIndex([anchor],proof),-1);
+});
