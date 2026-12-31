@@ -17,7 +17,7 @@ await row("Adjacent audit D").locator(".phone-check input").tap();await apply.wa
 const completed=mobile.locator(".phone-completed"),summary=completed.locator("summary");check("completed section collapsed",await completed.evaluate(el=>el.open),false);
 stage="finish A in detail then navigate within completed group";
 await row("Adjacent audit A").locator(".phone-task-detail").tap();await modal.waitFor({state:"visible"});check("initial owner",await title.textContent(),"Adjacent audit A");
-await modal.locator("#todo-header").tap();await apply.waitFor();check("completed A",await modal.locator("#todo-header").isChecked(),true);
+const checkBox=modal.locator("#todo-header");const hit=await checkBox.evaluate(el=>{const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,tag:document.elementFromPoint(x,y)?.tagName,label:document.elementFromPoint(x,y)?.getAttribute("for")}});console.log("UX_ADJACENT_CHECKBOX_HIT",JSON.stringify(hit));await page.touchscreen.tap(hit.x,hit.y);await apply.waitFor();check("completed A",await modal.locator("#todo-header").isChecked(),true);
 const prev=modal.getByRole("button",{name:"Previous task"}),next=modal.getByRole("button",{name:"Next task"}),position=modal.locator(".task-detail-position");
 await position.waitFor();const direction=await prev.getAttribute("aria-disabled")==="false"?prev:next;
 await direction.tap();await page.waitForFunction(()=>document.querySelector("#toDoModal .task-title-display")?.textContent==="Adjacent audit D");check("navigated owner",await title.textContent(),"Adjacent audit D");check("D checked",await modal.locator("#todo-header").isChecked(),true);
