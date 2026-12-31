@@ -2,6 +2,13 @@ import repeatingEventRepository from "../repositories/repeatingEventRepository";
 import { waitForTaskMutations, enqueueTaskMutation } from "./taskMutationQueue.mjs";
 import { isSearchDay } from "./globalSearch.mjs";
 import notifications from "./notifications";
+import { reuseUnchangedTaskRows } from "./taskUndoPlan.mjs";
+
+function commitRecurringRows(store, listId, fresh) {
+  const current = store.getters.todoLists[listId] || [];
+  if (JSON.stringify(current) === JSON.stringify(fresh)) return;
+  store.commit("loadTodoLists", { todoListId: listId, todoList: reuseUnchangedTaskRows(current, fresh) });
+}
 import moment from "moment";
 import tasksHelper from "./tasksHelper";
 
@@ -16,7 +23,7 @@ export default {
     store.commit("removeRepeatingEvent", id);
     for (const { id: listId, list } of changed) {
       if (!Object.prototype.hasOwnProperty.call(store.getters.todoLists, listId)) continue;
-      store.commit("loadTodoLists", { todoListId: listId, todoList: list });
+      commitRecurringRows(store, listId, list);
       notifications.refreshDayNotifications(vue, listId);
     }
     store.commit("resetRepeatingEventDateCache");
@@ -31,7 +38,7 @@ export default {
         listId, ids, moment().format("YYYYMMDD"),
         store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
       );
-      store.commit("loadTodoLists", { todoListId: listId, todoList: saved.list });
+      commitRecurringRows(store, listId, saved.list);
       store.commit("loadRepeatingEventGeneratedByDate", { key: listId, val: saved.markers });
     });
   },
