@@ -142,6 +142,7 @@ export default {
       this.$nextTick(() => {
         const form = this.$refs.form;
         if (!form?.isConnected || form.closest("[inert]")) return;
+        if (this.$refs.trigger) Dropdown.getInstance(this.$refs.trigger)?.update();
         if (dateDraft !== null && this.$refs.untilField) { this.$refs.untilField.restoreLayoutDraft(dateDraft); return; }
         const idField = focus ? [...form.querySelectorAll("[id]")].find(el => el.id === focus) : null;
         const field = idField || form.querySelector(focus === "monthDays" ? ".day-of-month" : focus === "count" ? "input.last-input" : "#task-repeat-frequency");

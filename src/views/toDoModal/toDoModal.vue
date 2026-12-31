@@ -477,7 +477,6 @@ export default {
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
       this.returnMenuAfterLayout = false;
-      this.restoreResponsiveRepeat();
       // Bootstrap ignores hide() during its arrival transition. Honor an
       // actual early Back/Close request as soon as that same task is shown.
       if (deferredClose?.task === this.todo) {
@@ -496,6 +495,7 @@ export default {
         focus.focus({ preventScroll: true });
         this.queueTaskFieldVisibility();
       }
+      this.restoreResponsiveRepeat();
     },
     entryFocusTransfer(event) {
       return this.mobileEntryPending && event?.relatedTarget === this.$refs.taskDialog;

@@ -158,6 +158,10 @@ body:has(.modal.fade[aria-modal="true"]:not(.show)) .modal-backdrop.fade.show::b
     scroll-behavior: auto !important;
   }
 
+  // No intermediate scrim tint frame when reduced motion is requested.
+  .modal-backdrop.fade::before,
+  body:has(.modal.fade[aria-modal="true"]:not(.show)) .modal-backdrop.fade.show::before { transition: none !important; }
+
   #app-container .modal.fade .modal-dialog,
   #app-container #configModal.modal.fade .modal-dialog {
     transform: none;
