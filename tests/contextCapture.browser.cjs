@@ -689,5 +689,30 @@ check("no page errors",errors,[]);
 console.log("Stale deleted twin cannot mutate the surviving task",action);
 }catch(e){console.error("Stale twin action regression",style,action,stage);throw e}finally{await ctx.close()}
 }
-  } finally { await browser.close(); }
+
+    // A removed list cannot remain available after selecting its stale search hit.
+    for(const style of ["lagoon"])for(const kind of ["task","list"]){
+const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const check=(name,actual,wanted)=>assert.deepEqual(actual,wanted,name);
+try{
+await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),search=page.locator(".global-search"),modal=page.locator("#toDoModal");
+await mobile.locator(".phone-dock-destinations button").nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("Deleted search list audit");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+const section=mobile.locator(".phone-tasks");await section.waitFor();const id=await section.getAttribute("data-task-list-id"),title="Unique task for stale search";
+await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(title);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});await mobile.getByText(title,{exact:true}).waitFor();
+const query=kind==="task"?title:"Deleted search list audit";
+const launch=()=>mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).tap();
+await launch();await search.getByRole("combobox").fill(query);await search.getByText("Reading tasks…",{exact:true}).waitFor({state:"hidden"});const allHits=search.locator(".search-result"),hits=kind==="list"?allHits.filter({has:page.locator(".bi-list-task")}):allHits.filter({has:page.locator(".search-copy strong").filter({hasText:title})});await hits.first().waitFor();check("one original hit",await hits.count(),1);
+stage="other desktop deletes list";const other=await ctx.newPage();other.setDefaultTimeout(9000);other.on("pageerror",e=>errors.push(e.message));await other.setViewportSize({width:1440,height:850});await other.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+const list=other.locator(`#list${id}`);await list.waitFor({state:"visible"});const trigger=list.locator(".list-menu-button");await trigger.click();const remove=list.locator('button[data-bs-target="#customListRemoveModal"]');if(!await remove.isVisible()){await trigger.focus();await other.keyboard.press("Enter");}await remove.click();
+const confirm=other.locator("#customListRemoveModal");await confirm.waitFor({state:"visible"});await confirm.getByRole("button",{name:"Delete",exact:true}).click();await confirm.waitFor({state:"hidden"});await list.waitFor({state:"detached"});
+const read=async()=>page.evaluate(async id=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{return await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok(r.result||null);r.onerror=()=>fail(r.error)})}finally{db.close()}},id);
+await page.waitForTimeout(100);check("external list record deleted",await read(),null);
+stage="select stale search hit";await hits.first().tap();await search.waitFor({state:"hidden"});await page.waitForTimeout(200);check("stale hit does not open task editor",await modal.isVisible(),false);check("feedback about moved result",await page.locator(".quick-capture-feedback.has-feedback").isVisible(),true);check("no orphan record",await read(),null);
+check("no longer in deleted list",await mobile.locator(`.phone-tasks[data-task-list-id="${id}"]`).isVisible(),false);
+if(await mobile.locator(`.phone-tasks[data-task-list-id="${id}"]`).isVisible()){const back=mobile.locator(".phone-section-title .bi-arrow-left");if(await back.isVisible())await back.tap();}
+check("no stale list card",await mobile.locator(`.phone-list-card[data-list-id="${id}"]`).count(),0);
+await launch();await search.getByRole("combobox").fill(query);await search.getByText("Reading tasks…",{exact:true}).waitFor({state:"hidden"});await page.waitForTimeout(400);check("fresh search no hit",await allHits.count(),0);await search.locator(".search-close").tap();await search.waitFor({state:"hidden"});check("list record still absent",await read(),null);check("no page errors",errors,[]);
+console.log("Deleted list search rejects stale hit and discards stale local view",kind);
+}catch(e){console.error("Deleted list search regression",style,kind,stage);throw e}finally{await ctx.close()}
+}  } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
