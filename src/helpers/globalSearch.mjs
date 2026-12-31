@@ -1,3 +1,5 @@
+import { resolveStoredTaskIndex } from "./storedTaskIdentity.mjs";
+
 const fold = value => String(value ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const dateKey = /^\d{8}$/;
 export const SEARCH_PAGE_SIZE = 60;
@@ -46,6 +48,8 @@ function taskSignature(task) {
 
 export function findSearchTaskIndex(tasks, result) {
   if (!Array.isArray(tasks) || result.kind !== "task") return -1;
+  if (result.captureSnapshot !== undefined)
+    return resolveStoredTaskIndex(tasks, result.captureRow, result.captureIndex, result.captureSnapshot);
   const current = tasks.map(taskSignature);
   const previous = result.listSignatures;
   // An unchanged ordered snapshot identifies even an identical duplicate

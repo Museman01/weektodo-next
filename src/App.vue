@@ -454,7 +454,7 @@ export default {
         this.$store.commit("updateCustomTodoList", { index, name: descriptor.listName });
       }
     },
-    async prepareStoredSearchResult(result) {
+    async prepareStoredSearchResult(result, stillActive = () => this.globalSearchVisible) {
       const id = result.id, dated = isSearchDay(id);
       const descriptor = () => {
         const lists = customToDoListIdsRepository.load();
@@ -464,12 +464,12 @@ export default {
       };
       if (!dated && !descriptor()) return false;
       await pendingTaskCompletion(this.$store, id);
-      if (!this.globalSearchVisible || taskUndoInProgress.value) return false;
+      if (!stillActive() || taskUndoInProgress.value) return false;
       const before = JSON.stringify(this.$store.getters.todoLists[id]);
       // A search hit comes from storage, so an already loaded list can
       // still lack the new row. Read its current records before opening it.
       const fresh = result.kind === "task" ? await withDb(db => readStoredTaskList(db, id)) : null;
-      if (!this.globalSearchVisible) return false;
+      if (!stillActive()) return false;
       const latest = dated ? null : descriptor();
       if (!dated && !latest) return false;
       if (result.kind === "task" && findSearchTaskIndex(fresh, result) < 0) return false;
@@ -477,13 +477,14 @@ export default {
       // Mounting a newly discovered custom list initializes its local
       // array. Publish the read-only snapshot after that render, not before.
       await this.$nextTick();
-      if (!this.globalSearchVisible || taskUndoInProgress.value || (!dated && !descriptor())) return false;
+      if (!stillActive() || taskUndoInProgress.value || (!dated && !descriptor())) return false;
       if (fresh) {
         const previous = this.$store.getters.todoLists[id];
         const current = JSON.stringify(previous);
         // Never overwrite a newer local mutation that occurred during the read.
         if (before !== undefined && current !== before && current !== JSON.stringify(fresh)) return false;
-        this.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseUnchangedTaskRows(previous, fresh) });
+        if (current !== JSON.stringify(fresh))
+          this.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseUnchangedTaskRows(previous, fresh) });
       }
       return true;
     },
@@ -554,12 +555,19 @@ export default {
       this.quickAddFeedbackTimer = setTimeout(this.clearQuickFeedback, this.quickAddTarget ? 6000 : 2800);
     },
     async openCapturedTask() {
-      const target = this.quickAddTarget;
+      const target = this.quickAddTarget, phone = this.$refs.mobilePlanner;
       this.clearQuickFeedback();
-      if (!target || !this.$refs.mobilePlanner) return;
+      if (!target || !phone) return;
+      const revision = phone.dockNavigationRevision;
+      const stillActive = () => this.$refs.mobilePlanner === phone && phone.dockNavigationRevision === revision &&
+        !this.quickAddVisible && !this.globalSearchVisible && !taskUndoInProgress.value;
       try {
-        if (!await this.$refs.mobilePlanner.navigateSearchResult(target)) this.reportSearchMoved();
-      } catch { this.reportSearchMoved(); }
+        // A link can outlive the row in another tab. Verify the persisted
+        // occurrence before opening an editor on stale local task objects.
+        const ready = await this.prepareStoredSearchResult(target, stillActive);
+        if (!stillActive()) return;
+        if (!ready || !await phone.navigateSearchResult(target)) this.reportSearchMoved();
+      } catch { if (stillActive()) this.reportSearchMoved(); }
     },
     reportSearchMoved() {
       this.clearQuickFeedback();
@@ -646,7 +654,10 @@ export default {
           // safe matching, even when two tasks have identical titles.
           if (phone && phone.activeId !== task.listId && live?.[saved.index] &&
               (isSearchDay(task.listId) ? phone.availableViews.calendar : phone.availableViews.customList)) {
-            this.quickAddTarget = { kind: "task", id: task.listId, capturedTask: live[saved.index], capturedList: live.slice() };
+            this.quickAddTarget = {
+              kind: "task", id: task.listId, captureIndex: saved.index,
+              captureRow: JSON.parse(JSON.stringify(live[saved.index])), captureSnapshot: JSON.stringify(live),
+            };
           }
           this.quickAddFeedbackTimer = setTimeout(this.clearQuickFeedback, this.quickAddTarget ? 6000 : 2800);
         }
