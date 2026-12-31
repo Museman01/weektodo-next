@@ -88,7 +88,7 @@
       </li>
     </ul>
     <list-clipboard ref="listClipboard" />
-    <span v-if="postponeError || bulkError" class="small" role="alert">{{ $t("phone.saveError") }}</span>
+    <span v-if="postponeError || bulkError" class="small" role="alert">{{ $t(bulkError || "phone.saveError") }}</span>
   </div>
 </template>
 
@@ -123,7 +123,7 @@ export default {
       editing: false,
       postponing: false,
       postponeError: false,
-      bulkWorking: false, bulkError: false,
+      bulkWorking: false, bulkError: "",
       name: "", nameComposing: false, maxListNameLength: MAX_LIST_NAME_LENGTH, renameError: "",
     };
   },
@@ -146,15 +146,15 @@ export default {
       if (this.bulkWorking || this.postponing) return;
       const id = this.id, signature = JSON.stringify(this.toDoList || []);
       this.bulkWorking = true;
-      this.bulkError = false;
+      this.bulkError = "";
       try {
         await enqueueTaskMutation(this.$store, id, async () => {
           const list = await toDoListRepository.bulkListAction(id, action, signature, tasksHelper.reorderTasksList);
           this.$store.commit("loadTodoLists", { todoListId: id, todoList: list });
           notifications.refreshDayNotifications(this, id);
         });
-      } catch {
-        this.bulkError = true;
+      } catch (error) {
+        this.bulkError = error?.code === "listChangedElsewhere" ? "ui.listChangedElsewhere" : "phone.saveError";
       } finally {
         this.bulkWorking = false;
       }
