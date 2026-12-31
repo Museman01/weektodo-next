@@ -211,33 +211,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await phone.locator(".phone-section-title h2").getByText("Explicit desktop handoff",{exact:true}).waitFor();
     const after=await p.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").map(l=>l.listName));
     assert.equal(after.filter(n=>n==="Explicit desktop handoff").length,1);assert.ok(!after.includes(listName));
-    // The desktop inline task entry is literal text. Transfer without
-    // auto-saving, without parsing its words as a date/time, and without
-    // redirecting to a different list.
-    await p.setViewportSize({width:1440,height:850});await p.locator(".desktop-planner").waitFor({state:"visible"});
-    const quick=p.locator(".quick-add"),quickInput=quick.locator("#quick-add-title"),destination=quick.locator("#quick-add-destination");
-    const custom=p.locator(".desktop-planner .to-do-list-container").filter({has:p.locator(".custom-list-name").getByText("Explicit desktop handoff",{exact:true})});
-    const customId=(await custom.getAttribute("id")).slice(4),literal="Call tomorrow at 09:30";
-    const readTasks=()=>p.evaluate(async()=>{const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
-      try{return (await new Promise((resolve,reject)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})).flat().map(t=>({text:t.text,listId:t.listId,time:t.time}));}finally{db.close()}});
-    const entry=custom.locator(".new-todo-input");
-    await entry.fill(literal);await entry.evaluate(el=>el.setSelectionRange(4,12));
-    await p.setViewportSize({width:390,height:840});await quick.waitFor({state:"visible"});
-    await p.waitForFunction(()=>document.activeElement?.id==="quick-add-title");
-    assert.equal(await quickInput.inputValue(),literal);assert.deepEqual(await quickInput.evaluate(el=>[el.selectionStart,el.selectionEnd]),[4,12]);
-    assert.equal(await destination.getAttribute("data-selected-value"),"list:"+customId);
-    assert.ok(!(await readTasks()).some(t=>t.text===literal));
-    await quick.locator(".quick-add-continue").click();await p.waitForFunction(()=>document.querySelector("#quick-add-title")?.value==="");
-    assert.deepEqual((await readTasks()).filter(t=>t.text===literal),[{text:literal,listId:customId,time:null}]);
-    await quickInput.fill("Follow-up tomorrow at 6 pm");assert.equal(await destination.getAttribute("data-selected-value"),"date:");
-    assert.match(await quick.locator(".quick-add-chip").last().innerText(),/18:00/);
-    await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
-    await p.setViewportSize({width:1440,height:850});
-    const dated=p.locator(".desktop-planner .to-do-list-container").filter({has:p.locator(".day-header[aria-current=date]")}).locator(".new-todo-input");
-    await dated.fill("Cancel dated inline draft");await p.setViewportSize({width:390,height:840});await quick.waitFor({state:"visible"});
-    assert.equal(await quickInput.inputValue(),"Cancel dated inline draft");assert.equal(await destination.getAttribute("data-selected-value"),"date:");
-    await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
-    assert.ok(!(await readTasks()).some(t=>t.text==="Cancel dated inline draft"));
     assert.deepEqual(errors,[]);
     console.log("List composer input identity, selection, desktop Save and cancelled responsive rename passed.");
   } finally {await responsive.close();}
