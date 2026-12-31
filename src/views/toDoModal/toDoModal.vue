@@ -832,30 +832,13 @@ export default {
       if (restoreFocus) this.returnDetailFocus(origin);
       return true;
     },
-    closeTaskMenuForLayout() {
-      const menu = this.$refs.taskActions, trigger = this.$refs.taskMenu;
-      if (!menu?.classList.contains("show") || !trigger) return false;
-      const restore = menu.contains(document.activeElement) || document.activeElement === trigger;
-      // Mobile-only menu entries may disappear during a breakpoint change.
-      // Retire the anchored popup before changing its DOM or focus trap.
-      Dropdown.getInstance(trigger)?.hide();
-      if (restore && !trigger.disabled) trigger.focus({ preventScroll: true });
-      return restore;
-    },
     updatePanelViewport() {
       if (!this.panelOpen || this.canShowPanel()) return;
-      const origin = this.detailReturnFocus, trigger = this.$refs.taskMenu;
-      const returnMenuFocus = this.closeTaskMenuForLayout() || document.activeElement === trigger;
+      const origin = this.detailReturnFocus;
       // Resizing changes presentation, not the open task or its draft.
       this.panelOpen = false;
       this.panelLeaving = false;
-      this.$nextTick(() => {
-        Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(origin);
-        if (returnMenuFocus && trigger?.isConnected && !trigger.disabled) {
-          this.mobileEntryFocus = trigger;
-          trigger.focus({ preventScroll: true });
-        }
-      });
+      this.$nextTick(() => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(origin));
     },
     panelOutside(event) {
       // Only a genuine click in the left workspace's empty area dismisses the
@@ -931,7 +914,6 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
-      this.closeTaskMenuForLayout();
       this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
       this.mobileEntryPending = false;
