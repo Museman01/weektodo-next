@@ -61,7 +61,7 @@ export function moveBatch(db, from, to, indexes, sourceSignature, reorder) {
   });
 }
 
-export function undoBatch(db, record, reorder) {
+export function undoBatch(db, record, reorder, editor = null) {
   const { from, to, selected, keptSignature, targetSignature, targetPositions, moved } = record;
   return rescheduleBatch(db, [from, to], lists => {
     const target = lists[to], source = [...lists[from]];
@@ -77,8 +77,29 @@ export function undoBatch(db, record, reorder) {
       return matches.length === 1 ? matches[0] : -1;
     });
     if (positions.includes(-1) || new Set(positions).size !== positions.length) throw new Error("Moved tasks changed");
+    // A detail editor opened after the batch may have an unsubmitted
+    // child or other local draft. Carry it with the exact restored row in
+    // this transaction; never attach it to a merely similar duplicate.
+    let editorIndex = -1;
+    if (editor) {
+      const previous = JSON.parse(editor.sourceSignature);
+      const matches = target.flatMap((task, index) => signature(task) === editor.signature ? [index] : []);
+      if (!Array.isArray(previous) || signature(previous[editor.index]) !== editor.signature)
+        throw new Error("Editor changed");
+      if (signature(target) === editor.sourceSignature) editorIndex = editor.index;
+      else if (previous.filter(task => signature(task) === editor.signature).length === 1 && matches.length === 1)
+        editorIndex = matches[0];
+      if (editorIndex < 0 || signature(target[editorIndex]) !== editor.signature)
+        throw new Error("Editor task cannot be identified safely");
+      if (!positions.includes(editorIndex)) {
+        // A unique unrelated row retains its live editor. Identical rows
+        // cannot safely be rebound after the target list changes.
+        if (matches.length !== 1) throw new Error("Editor task cannot be restored safely");
+        editorIndex = -1;
+      }
+    }
     const sameSource = signature(source) === keptSignature;
-    const rows = positions.map(pos => ({ ...target[pos], listId: from }));
+    const rows = positions.map(pos => ({ ...target[pos], ...(pos === editorIndex ? editor.patch : {}), listId: from }));
     if (sameSource) {
       rows.forEach((row, index) => source.splice(selected[index], 0, row));
     } else {
