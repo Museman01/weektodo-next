@@ -374,6 +374,7 @@ export default {
     document.addEventListener("keydown", this.panelEscape);
     document.addEventListener("click", this.panelOutside);
     document.addEventListener("task-undo-draft", this.captureUndoEditorDraft);
+    document.addEventListener("task-undo-draft-restored", this.settleUndoEditorDraft);
     window.addEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog.addEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
@@ -392,6 +393,7 @@ export default {
     document.removeEventListener("keydown", this.panelEscape);
     document.removeEventListener("click", this.panelOutside);
     document.removeEventListener("task-undo-draft", this.captureUndoEditorDraft);
+    document.removeEventListener("task-undo-draft-restored", this.settleUndoEditorDraft);
     window.removeEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.onDetailsHidden);
@@ -570,9 +572,23 @@ export default {
       });
       if (JSON.stringify({ ...task, ...patch }) === key) return;
       request.editor = { index: list.indexOf(task), signature: key, sourceSignature: JSON.stringify(list), patch };
+      request.editorTask = task;
       // The snapshot is now part of the pending atomic undo. Do not send an
       // independent write from a blur, close or edit while it is in flight.
       this.undoDraftPending = true;
+    },
+    settleUndoEditorDraft(event) {
+      const { previous, restored, index } = event.detail;
+      if (this.todo !== previous || restored.listId !== previous.listId ||
+          (!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show"))) return;
+      // The transaction saved this survivor's precise draft. Rebind to the
+      // proven existing row, never the newly restored identical twin.
+      this.clearSubtaskEditor();
+      this.newSubTask.text = "";
+      this.titleDraft = restored.text || "";
+      this.notesDraft = restored.desc || "";
+      this.rebindingTask = true;
+      this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: restored, index });
     },
     async navigateTask(direction) {
       if (!this.narrowTask || this.navigationPending || this.actionPending || this.movingTask ||

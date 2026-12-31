@@ -14,6 +14,24 @@ export function requestUndoEditorDraft(listId) {
   return document.dispatchEvent(new CustomEvent("task-undo-draft", { cancelable: true, detail: request })) ? request : null;
 }
 
+// A committed draft has a proven destination row. Exclude its old object
+// from value matching so an identical twin cannot inherit its live editor.
+function undoLiveRows(live, request, result) {
+  return result.editorResult && request?.editorTask && Array.isArray(live)
+    ? live.filter(task => task !== request.editorTask) : live;
+}
+
+function settleUndoEditorDraft(vm, request, result) {
+  const editor = result.editorResult;
+  if (!editor || !request?.editorTask) return false;
+  const restored = vm.$store.getters.todoLists[editor.listId]?.[editor.index];
+  if (!restored) return false;
+  document.dispatchEvent(new CustomEvent("task-undo-draft-restored", { detail: {
+    previous: request.editorTask, restored, index: editor.index,
+  } }));
+  return true;
+}
+
 function listExists(vm, id) {
   return /^\d{8}$/.test(id) || vm.$store.getters.cTodoListIds.some((list) => list.listId === id);
 }
@@ -39,9 +57,9 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
         const lists = vm.$store.getters.todoLists;
         const proof = taskUndoProof(record, lists);
         if (!proof) return false;
-        let plan;
+        let plan, request;
         try {
-          const request = record.kind === "moved" || (record.kind === "checked" && record.childCompletionSignature === undefined && !record.childChange)
+          request = record.kind === "deleted" || record.kind === "moved" || (record.kind === "checked" && record.childCompletionSignature === undefined && !record.childChange)
             ? requestUndoEditorDraft(record.target) : { editor: null };
           if (!request) return false;
           plan = await toDoListRepository.undoTask(record, proof, request.editor);
@@ -51,7 +69,7 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
         // Publish only after the database transaction commits. The returned
         // lists contain unrelated additions/edits from other tabs.
         for (const [id, list] of Object.entries(plan.changes)) {
-          const live = lists[id], merged = reuseUnchangedTaskRows(live, list);
+          const live = lists[id], merged = reuseUnchangedTaskRows(undoLiveRows(live, request, plan), list);
           if (id === plan.listId && record.childChange && live?.includes(record.task)) {
             merged[plan.index] = reuseChildCompletionRow(record, record.task, list[plan.index], proof);
           }
@@ -60,7 +78,8 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
         const restored = lists[plan.listId]?.[plan.index];
         for (const id of ids) notifications.refreshDayNotifications(vm, id);
         const index = lists[plan.listId]?.indexOf(restored) ?? -1;
-        if (restored?.listId === plan.listId && index >= 0 && !(record.childChange && restored === record.task))
+        const editorSettled = settleUndoEditorDraft(vm, request, plan);
+        if (!editorSettled && restored?.listId === plan.listId && index >= 0 && !(record.childChange && restored === record.task))
           rebind?.(record.task, restored, index);
         return true;
       } finally { taskUndoInProgress.value = false; }
