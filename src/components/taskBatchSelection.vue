@@ -28,6 +28,7 @@ import { toRaw } from "vue";
 import plannerDateField from "./plannerDateField.vue";
 import repository from "../repositories/toDoListRepository";
 import notifications from "../helpers/notifications";
+import tasksHelper from "../helpers/tasksHelper";
 import { taskUndo } from "../helpers/taskUndo.js";
 import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
 
@@ -222,11 +223,12 @@ export default {
       this.pending = true;
       this.error = false;
       try {
-        const result = await repository.moveBatch(this.id, this.date.replaceAll("-", ""), this.indexes, JSON.stringify(this.tasks));
+        const reorder = () => this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined;
+        const result = await repository.moveBatch(this.id, this.date.replaceAll("-", ""), this.indexes, JSON.stringify(this.tasks), reorder());
         const anchor = this.mobileReturnAnchor();
         this.apply(result.changes);
         taskUndo.value = { label: "batch.moved", restore: async () => {
-          const restored = await repository.undoBatch(result.undo);
+          const restored = await repository.undoBatch(result.undo, reorder());
           this.apply(restored.changes);
           return true;
         } };

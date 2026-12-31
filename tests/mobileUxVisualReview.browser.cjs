@@ -29,9 +29,11 @@ await apply.tap();await notice.getByText("Undone",{exact:true}).waitFor();
 const expectedSource=["Batch audit Alpha","Batch audit Zeta","Batch audit Beta"],expectedTarget=["Batch audit Epsilon","Batch audit Gamma","Batch audit Delta"];
 check("undo source sorted and preserves new task",await titles("20261231"),expectedSource);
 check("undo dest retains new and existing rows",await titles("20270101"),expectedTarget);
-check("visible target after undo",await visible(),expectedTarget);
+await mobile.getByText("Batch audit Alpha",{exact:true}).waitFor({state:"detached"});await mobile.getByText("Batch audit Beta",{exact:true}).waitFor({state:"detached"});check("visible target after undo",await visible(),expectedTarget);
 await mobile.locator(".phone-dock-destinations button").filter({hasText:"Today"}).tap();await mobile.getByText("Batch audit Zeta",{exact:true}).waitFor();check("visible source after undo",await visible(),expectedSource);
-await page.reload();await mobile.getByText("Batch audit Zeta",{exact:true}).waitFor();check("source after reload",await titles("20261231"),expectedSource);check("destination after reload",await titles("20270101"),expectedTarget);check("no page errors",errors,[]);
+await page.reload();await mobile.getByText("Batch audit Zeta",{exact:true}).waitFor();check("source after reload",await titles("20261231"),expectedSource);check("destination after reload",await titles("20270101"),expectedTarget);
+check("source exact data",await read("20261231"),[{text:"Batch audit Alpha",time:"08:00",checked:false,listId:"20261231"},{text:"Batch audit Zeta",time:"11:00",checked:false,listId:"20261231"},{text:"Batch audit Beta",time:"12:00",checked:false,listId:"20261231"}]);
+check("target exact data",await read("20270101"),[{text:"Batch audit Epsilon",time:"10:00",checked:false,listId:"20270101"},{text:"Batch audit Gamma",time:"16:00",checked:false,listId:"20270101"},{text:"Batch audit Delta",time:null,checked:false,listId:"20270101"}]);check("no page errors",errors,[]);
 console.log("UX_BATCH_SORT",JSON.stringify({style,motion,checks}));if(checks.some(c=>!c.pass))failures.push({style,motion,checks:checks.filter(c=>!c.pass)});
 }catch(e){console.log("UX_BATCH_SORT_ERROR",JSON.stringify({style,motion,stage,error:String(e)}));failures.push({style,motion,stage,error:String(e)})}finally{await ctx.close()}
 }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { indexedDB } from "fake-indexeddb";
+import tasksHelper from "../src/helpers/tasksHelper.js";
 import { appendTask } from "../src/repositories/appendTask.mjs";
 import { moveBatch, undoBatch, rescheduleBatch } from "../src/repositories/batchReschedule.mjs";
 
@@ -103,4 +104,43 @@ test("batch undo handles missing and duplicate anchors without reordering unrela
   await rescheduleBatch(db,[from],()=>({changes:{[from]:live}}));
   await undoBatch(db,moved.undo);
   assert.deepEqual(await read(db,from),[...live,rows[0],rows[2],rows[4]]);
+});
+
+test("automatically sorted batch move and undo keep later captures in time order", async () => {
+  const reorder = tasksHelper.reorderTasksList;
+  const rows = [row("early",from,{time:"08:00",checked:false}),row("noon",from,{time:"12:00",checked:false})];
+  const destination = [row("late",to,{time:"16:00",checked:false}),row("untimed",to,{time:null,checked:false})];
+  const db = await setup(rows);
+  for (const task of destination) await appendTask(db,to,task,reorder);
+  const moved = await moveBatch(db,from,to,[0,1],JSON.stringify(rows),reorder);
+  assert.deepEqual(await read(db,to),[...rows.map(task=>({...task,listId:to})),...destination]);
+  const sourceCapture = row("source capture",from,{time:"11:00",checked:false});
+  const targetCapture = row("target capture",to,{time:"10:00",checked:false});
+  await appendTask(db,from,sourceCapture,reorder);
+  await appendTask(db,to,targetCapture,reorder);
+  await undoBatch(db,moved.undo,reorder);
+  assert.deepEqual(await read(db,from),[rows[0],sourceCapture,rows[1]]);
+  assert.deepEqual(await read(db,to),[targetCapture,...destination]);
+});
+
+test("sorted batch undo identifies the original moved positions even with identical destination tasks", async () => {
+  const reorder = tasksHelper.reorderTasksList;
+  const same = row("same",from,{time:"08:00",checked:false});
+  const late = row("late",from,{time:"12:00",checked:false});
+  const rows = [same,late];
+  const destination = [{...same,listId:to},row("same-time anchor",to,{time:"08:00",checked:false}),row("untimed",to,{time:null,checked:false})];
+  const db = await setup(rows);
+  for (const task of destination) await appendTask(db,to,task,reorder);
+  const moved = await moveBatch(db,from,to,[0,1],JSON.stringify(rows),reorder);
+  assert.deepEqual(await read(db,to),[destination[0],destination[1],{...same,listId:to},{...late,listId:to},destination[2]]);
+  await undoBatch(db,moved.undo,reorder);
+  assert.deepEqual(await read(db,from),rows);
+  assert.deepEqual(await read(db,to),destination);
+  const again = await moveBatch(db,from,to,[0,1],JSON.stringify(rows),reorder);
+  const newTask = row("another",to,{time:"10:00",checked:false});
+  await appendTask(db,to,newTask,reorder);
+  const before = await read(db,to);
+  await assert.rejects(undoBatch(db,again.undo,reorder));
+  assert.deepEqual(await read(db,from),[]);
+  assert.deepEqual(await read(db,to),before);
 });
