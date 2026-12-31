@@ -25,7 +25,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     const card=settings.locator('.choice-card[data-week-background="'+name+'"]');
     await card.click();await page.waitForFunction(value=>document.querySelector("#app-container")?.dataset.weekBackground===value,name);
    }
-   async function box(el){return el.evaluate(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),paint=e.matches(".side-bar")&&e.closest("#app-container")?.dataset.backgroundFamily==="glass"?getComputedStyle(e,"::before"):s;return {width:r.width,left:r.left,right:r.right,radius:s.borderRadius,image:paint.backgroundImage,blur:paint.backdropFilter,shadow:s.boxShadow,margin:s.marginLeft,overflow:e.scrollWidth-e.clientWidth}})}
+   async function box(el){return el.evaluate(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {width:r.width,left:r.left,right:r.right,radius:s.borderRadius,image:s.backgroundImage,blur:s.backdropFilter,shadow:s.boxShadow,margin:s.marginLeft,overflow:e.scrollWidth-e.clientWidth}})}
    // The default and the explicitly selected Classic family must really
    // use the original palette and controls rather than the modern skin.
    const root=page.locator("#app-container");
@@ -138,10 +138,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    }else{
     await rail.locator(".planner-date-trigger").click();const popup=page.locator("#sidebar-date-popup");await popup.waitFor({state:"visible"});
     const r=await popup.boundingBox();assert.ok(r.x>=0&&r.x+r.width<=width+1,JSON.stringify(r));
-    const material=await popup.evaluate(el=>{const rail=el.closest(".side-bar"),s=getComputedStyle(el);return {blur:s.backdropFilter,tint:s.backgroundColor,rail:getComputedStyle(rail).backdropFilter,railPaint:getComputedStyle(rail,"::before").backdropFilter}});
-    assert.equal(material.rail,"none","a rail backdrop root would mask the board behind the calendar");
-    assert.match(material.railPaint,/blur\(/);assert.match(material.blur,/blur\(20px\)/);
-    assert.match(material.tint,/0\.68|0\.679/); // translucent but readable over task titles
     await page.keyboard.press("Escape");await popup.waitFor({state:"hidden"});
    }
    await open();await select("lagoon");assert.equal((await box(surface)).radius,material.radius);

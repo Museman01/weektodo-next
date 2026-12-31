@@ -209,13 +209,6 @@
     -webkit-backdrop-filter: var(--liquid-floating-filter);
     backdrop-filter: var(--liquid-floating-filter);
   }
-  // The rail calendar overlays live, high-contrast task titles. Give this
-  // compact floating grid a stronger frost and more substantial tint than
-  // a full window, while still retaining visible transparency.
-  #sidebar-date-popup {
-    --liquid-popover: color-mix(in srgb, var(--week-floor) 68%, transparent);
-    --liquid-floating-filter: blur(20px) saturate(1.08);
-  }
   .dropdown-menu .dropdown-item {
     color: var(--week-ink) !important;
     &:hover, &:focus-visible, &:active { background: var(--liquid-selection) !important; }
@@ -354,11 +347,5 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #app-container[data-background-family="glass"] .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel .modal-content {
     box-shadow: none;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  #app-container[data-background-family="glass"] #sidebar-date-popup {
-    --liquid-popover: var(--week-floor); --liquid-floating-filter: none;
   }
 }
