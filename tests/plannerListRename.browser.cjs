@@ -157,5 +157,39 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.deepEqual(errors,[]);
   console.log("Desktop list rename keyboard, invalid Enter and blur, Escape restoration, long name, preserved tasks, mobile validation and persistence passed.");
   await ctx.close();
+  // A phone composer may remain active while an orientation/split-screen
+  // change exposes the desktop layout. Keep the same input and only commit
+  // when the user chooses Save, not when the mobile planner changes.
+  const responsive=await browser.newContext({viewport:{width:390,height:840},locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
+  try {
+    const p=await responsive.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+    const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();
+    for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();
+    await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+    const phone=p.locator(".phone-planner"),composer=p.locator(".phone-composer"),input=composer.locator("#phone-draft"),tabs=phone.locator(".phone-dock-destinations button");
+    await phone.locator(".phone-add").waitFor();await tabs.nth(2).click();await phone.locator(".phone-new-list").click();
+    const listName="Responsive composer list";
+    await input.fill(listName);await input.evaluate(el=>el.setSelectionRange(3,11));
+    const original=await input.elementHandle();
+    async function resize(width,height){await p.setViewportSize({width,height});await composer.waitFor({state:"visible"});await p.waitForFunction(el=>document.activeElement===el,await input.elementHandle());}
+    await resize(1440,850);assert.ok(await p.locator(".desktop-planner").isVisible());
+    assert.equal(await input.evaluate((el,old)=>el===old,original),true);assert.equal(await input.inputValue(),listName);assert.deepEqual(await input.evaluate(el=>[el.selectionStart,el.selectionEnd]),[3,11]);
+    assert.equal(await p.evaluate(n=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").some(l=>l.listName===n),listName),false);
+    await composer.getByRole("button",{name:"Save",exact:true}).click();await composer.waitFor({state:"hidden"});
+    await p.waitForFunction(n=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").filter(l=>l.listName===n).length===1,listName);
+    await phone.waitFor({state:"detached"});await p.setViewportSize({width:390,height:840});await phone.locator(".phone-add").waitFor();await tabs.nth(2).click();
+    const card=phone.locator(".phone-list-card").filter({hasText:listName});await card.click();
+    await phone.getByRole("button",{name:"Rename list",exact:true}).click();
+    await input.fill("Discard responsive rename");await input.evaluate(el=>el.setSelectionRange(4,12));
+    await resize(1440,850);await resize(390,840);
+    assert.equal(await input.inputValue(),"Discard responsive rename");assert.deepEqual(await input.evaluate(el=>[el.selectionStart,el.selectionEnd]),[4,12]);
+    await resize(1440,850);await composer.getByRole("button",{name:"Close",exact:true}).click();await composer.waitFor({state:"hidden"});await phone.waitFor({state:"detached"});
+    await p.waitForFunction(()=>!!document.activeElement?.closest(".desktop-planner .side-bar"));
+    const persisted=await p.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").map(l=>l.listName));
+    assert.equal(persisted.filter(n=>n===listName).length,1);assert.ok(!persisted.includes("Discard responsive rename"));
+    assert.deepEqual(errors,[]);
+    console.log("List composer input identity, selection, desktop Save and cancelled responsive rename passed.");
+  } finally {await responsive.close();}
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

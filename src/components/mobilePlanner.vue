@@ -463,6 +463,20 @@ export default {
   },
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
+    composerOnly: { flush: "post", handler() {
+      const dialog = this.$refs.composer, input = this.$refs.draftInput;
+      if (!dialog?.open || !input) return;
+      // A media-query change can briefly hide the parent before Vue applies
+      // the composer-only layout. Restore the native dialog's input focus
+      // only if that handoff lost focus, keeping its live selection.
+      const active = document.activeElement;
+      if (active === dialog || !dialog.contains(active)) {
+        const start = input.selectionStart, end = input.selectionEnd, direction = input.selectionDirection;
+        input.focus({ preventScroll: true });
+        if (start != null) input.setSelectionRange(start, end, direction || "none");
+      }
+      this.updateComposerViewport();
+    } },
     canSortTasks(value) { if (!value) this.sortingTasks = false; },
     activeId() { this.listCopyGeneration++; this.cancelSortDrag(); this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
     doneRows(rows) {
