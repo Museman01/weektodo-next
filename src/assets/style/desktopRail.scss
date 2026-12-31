@@ -199,14 +199,26 @@
   --rail-active: var(--week-ink);
   width: 66px; margin: 10px 9px 10px 10px; padding-inline: 7px;
   border-radius: 34px;
+  position: relative;
   color: var(--week-ink);
-  background-color: var(--glass-surface);
-  background-image: var(--glass-coat, none), linear-gradient(112deg, var(--glass-reflection), transparent 25%, transparent 73%, var(--glass-reflection)),
-    linear-gradient(170deg, color-mix(in srgb, var(--week-bloom) 24%, transparent), transparent 30%, transparent 70%, color-mix(in srgb, var(--week-petal) 28%, transparent));
+  background: transparent;
   box-shadow: inset 0 1px 0 var(--glass-reflection), inset 1px 0 0 var(--glass-edge),
     inset -1px -1px 0 var(--glass-reflection), 0 8px 24px var(--glass-shadow);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
+  // A backdrop filter on the rail itself creates a backdrop root. Its
+  // child calendar cannot then frost task text outside the narrow rail.
+  // Give the rail its own permanent paint layer, leaving popovers free to
+  // sample the actual workspace. No switching layers during open/close.
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  &::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    border-radius: inherit;
+    background-color: var(--glass-surface);
+    background-image: var(--glass-coat, none), linear-gradient(112deg, var(--glass-reflection), transparent 25%, transparent 73%, var(--glass-reflection)),
+      linear-gradient(170deg, color-mix(in srgb, var(--week-bloom) 24%, transparent), transparent 30%, transparent 70%, color-mix(in srgb, var(--week-petal) 28%, transparent));
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+  }
   > .rail-brand {
     border-radius: 16px;
     background: linear-gradient(150deg, var(--glass-reflection), transparent 64%), color-mix(in srgb, var(--week-raised) 44%, transparent);
@@ -243,6 +255,7 @@
   #app-container[data-background-family="glass"] .desktop-planner > .side-bar {
     background: var(--week-floor); border-color: var(--week-line); box-shadow: none;
     -webkit-backdrop-filter: none; backdrop-filter: none;
+    &::before { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
     > .rail-brand, > .rail-today, > .rail-new-list, > .rail-control:hover,
     > .planner-date--side .planner-date-trigger:hover,
     > .planner-date--side .planner-date-trigger[aria-expanded="true"] {
