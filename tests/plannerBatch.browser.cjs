@@ -61,6 +61,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     assert.equal(await page.evaluate(()=>document.activeElement?.closest(".batch-form")!==null),false);
     await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
     assert.equal(await batch.getByRole("status").textContent(),"1 selected");
+    assert.equal(await mobile.getByRole("checkbox",{name:"Select BatchFirst"}).isChecked(),true);
+    assert.equal(await mobile.getByRole("checkbox",{name:"Select BatchSecond"}).isChecked(),false);
     await mobile.locator(".phone-task-detail").filter({hasText:"BatchSecond"}).tap();
     assert.equal(await batch.getByRole("status").textContent(),"2 selected");
     await batch.getByRole("button",{name:"Cancel"}).click();
