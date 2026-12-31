@@ -184,7 +184,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await input.fill("Discard responsive rename");await input.evaluate(el=>el.setSelectionRange(4,12));
     await resize(1440,850);await resize(390,840);
     assert.equal(await input.inputValue(),"Discard responsive rename");assert.deepEqual(await input.evaluate(el=>[el.selectionStart,el.selectionEnd]),[4,12]);
-    await resize(1440,850);await composer.getByRole("button",{name:"Close",exact:true}).click();await composer.waitFor({state:"hidden"});await phone.waitFor({state:"detached"});
+    await resize(1440,850);
+    await p.waitForFunction(el=>Number(getComputedStyle(el).opacity)===1,await composer.elementHandle());
+    const exit=await composer.evaluate(async el=>{
+      const value=el.querySelector("#phone-draft").value,frames=[];
+      el.querySelector(".phone-composer-heading button").click();
+      for(let n=0;n<25;n++){await new Promise(requestAnimationFrame);const style=getComputedStyle(el);frames.push({connected:el.isConnected,opacity:Number(style.opacity),display:style.display,draft:el.querySelector("#phone-draft")?.value});}
+      return {value,frames};
+    });
+    const fading=exit.frames.filter(f=>f.connected&&f.display!=="none"&&f.opacity>.10);
+    assert.ok(fading.some(f=>f.opacity<.98),"converted composer has an actual departure animation");
+    assert.ok(fading.every(f=>f.draft===exit.value),"closing dialog must not visibly blank its draft");
+    await composer.waitFor({state:"hidden"});await phone.waitFor({state:"detached"});
     await p.waitForFunction(()=>!!document.activeElement?.closest(".desktop-planner .side-bar"));
     const persisted=await p.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").map(l=>l.listName));
     assert.equal(persisted.filter(n=>n===listName).length,1);assert.ok(!persisted.includes("Discard responsive rename"));
