@@ -432,7 +432,7 @@
     "newCustomList": "New Custom List",
     "reorderCustomLists": "Reorder Custom lists",
     "listOrderChangedElsewhere": "List order changed elsewhere. Refresh before reordering.",
-    "listChangedElsewhere": "This list changed elsewhere. Refresh and try again.",
+    "listChangedElsewhere": "This list changed elsewhere. Refresh before renaming it.",
     "invalidListName": "Enter a list name (1–120 characters).",
     "reorderListHint": "Use the arrows or drag a list to change its order.",
     "moveListUp": "Move {list} up",

@@ -1,5 +1,4 @@
 import { resolveStoredTaskIndex } from "../helpers/storedTaskIdentity.mjs";
-const changedElsewhere = message => Object.assign(new Error(message), { code: "listChangedElsewhere" });
 
 // Bulk actions must read latest persisted rows, never overwrite from an
 // older tab. Complete only the unchecked rows the user actually saw; reject
@@ -16,13 +15,13 @@ export function bulkListAction(db, id, action, sourceSignature, reorder, validat
     request.onsuccess = () => {
       try {
         const list = request.result;
-        if (!Array.isArray(list) || (validateDestination && !validateDestination())) throw changedElsewhere("Task list no longer exists");
+        if (!Array.isArray(list) || (validateDestination && !validateDestination())) throw new Error("Task list no longer exists");
         if (action === "complete") {
           const displayed = JSON.parse(sourceSignature);
           if (!Array.isArray(displayed)) throw new Error("Invalid displayed tasks");
           const indexes = displayed.flatMap((row, index) => row.checked ? [] :
             [resolveStoredTaskIndex(list, row, index, sourceSignature)]);
-          if (indexes.some(index => index < 0) || new Set(indexes).size !== indexes.length) throw changedElsewhere("Task list changed elsewhere");
+          if (indexes.some(index => index < 0) || new Set(indexes).size !== indexes.length) throw new Error("Task list changed elsewhere");
           for (const index of indexes) list[index].checked = true;
         } else {
           if (typeof reorder !== "function") throw new Error("Invalid list ordering");
