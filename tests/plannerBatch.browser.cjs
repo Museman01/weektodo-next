@@ -87,6 +87,19 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     const dateTrigger=batch.locator(".date-field-trigger");
     const originalDate=await dateTrigger.getAttribute("data-selected-value");
     await dateTrigger.click();const dateDialog=batch.locator(".app-date-dialog");await dateDialog.waitFor({state:"visible"});
+    const dateInput=dateDialog.locator(".date-field-entry input");
+    await dateInput.focus();
+    await page.evaluate(()=>{
+      const vv=window.visualViewport;
+      for(const [key,value] of Object.entries({height:252,offsetTop:38,scale:1}))Object.defineProperty(vv,key,{configurable:true,value});
+      vv.dispatchEvent(new Event("resize"));
+    });
+    await page.waitForFunction(()=>{
+      const dialog=document.querySelector(".app-date-dialog[open]"),field=document.activeElement;
+      const a=dialog.getBoundingClientRect(),b=field.getBoundingClientRect();
+      return a.top>=37&&a.bottom<=291&&dialog.contains(field)&&b.top>=a.top-1&&b.bottom<=a.bottom+1;
+    });
+    await page.evaluate(()=>{const vv=window.visualViewport;for(const k of ["height","offsetTop","scale"])delete vv[k];vv.dispatchEvent(new Event("resize"));});
     await page.keyboard.press("Escape");await dateDialog.waitFor({state:"hidden"});
     assert.equal(await count.textContent(),"2 selected");
     await dateTrigger.click();await dateDialog.waitFor({state:"visible"});

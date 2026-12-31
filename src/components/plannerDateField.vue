@@ -8,8 +8,8 @@
       <i class="bi-calendar-event" aria-hidden="true"></i><span>{{ formatted || label }}</span>
     </button>
     <dialog ref="dialog" :id="id + '-dialog'" class="app-date-dialog app-native-dialog"
-      :aria-labelledby="id + '-heading'" @cancel.prevent.stop="close" @click.self="close"
-      @keydown.esc.stop.prevent="close" @close="onClose">
+      :aria-labelledby="id + '-heading'" @cancel.prevent.stop="cancelFromKeyboard" @click.self="close"
+      @keydown.capture="guardComposingKey" @keydown.esc.stop.prevent="cancelFromKeyboard" @close="onClose" @focusin="queueVisibleFocus">
       <header class="date-field-header">
         <h3 :id="id + '-heading'">{{ label }}</h3>
         <button type="button" class="date-field-close" :aria-label="$t('phone.close')" @click="close"><i class="bi-x-lg" aria-hidden="true"></i></button>
@@ -19,6 +19,7 @@
           placeholder="YYYY-MM-DD" autocomplete="off"
           :aria-invalid="draftError ? 'true' : undefined"
           :aria-describedby="draftError ? id + '-draft-error' : undefined"
+          @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false"
           @keydown.enter.prevent.stop="applyDraft" />
         <button type="button" class="date-field-done" :disabled="!validDraft" @click="applyDraft">{{ $t('todoDetails.done') }}</button>
       </div>
@@ -34,6 +35,7 @@
 <script>
 import plannerCalendar from "./plannerCalendar.vue";
 import { dayAt, keyOf } from "../helpers/calendarGrid.mjs";
+import { captureViewport } from "../helpers/captureViewport.mjs";
 
 function parseDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -54,7 +56,7 @@ export default {
     modelValue: { type: String, default: null }, minDate: { type: String, default: "" }, disabled: Boolean,
     invalid: Boolean, describedBy: { type: String, default: undefined } },
   emits: ["update:modelValue"],
-  data: () => ({ open: false, draft: "" }),
+  data: () => ({ open: false, draft: "", composing: false }),
   computed: {
     parsedDraft() { return parseDate(this.draft); },
     minimum() { return parseDate(this.minDate); },
@@ -70,8 +72,65 @@ export default {
     },
   },
   watch: { disabled(value) { if (value) this.close(); } },
-  beforeUnmount() { if (this.$refs.dialog?.open) this.$refs.dialog.close(); },
+  beforeUnmount() {
+    this.stopViewportTracking();
+    if (this.$refs.dialog?.open) this.$refs.dialog.close();
+  },
   methods: {
+    guardComposingKey(event) {
+      if (["Enter", "Escape"].includes(event.key) && (this.composing || event.isComposing || event.keyCode === 229)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    cancelFromKeyboard() {
+      if (!this.composing) this.close();
+    },
+    clearViewport() {
+      const style = this.$refs.dialog?.style;
+      for (const key of ["--field-viewport-height", "--field-viewport-top", "--field-viewport-bottom"]) style?.removeProperty(key);
+    },
+    updateViewport() {
+      const dialog = this.$refs.dialog, viewport = window.visualViewport;
+      if (!dialog?.open) return;
+      // Pinch zoom is a deliberate visual magnification, not a keyboard.
+      if (viewport?.scale > 1.01) { this.clearViewport(); return; }
+      const usable = captureViewport(innerHeight, viewport?.height, viewport?.offsetTop);
+      dialog.style.setProperty("--field-viewport-height", usable.height + "px");
+      dialog.style.setProperty("--field-viewport-top", (innerHeight - usable.height - usable.bottom) + "px");
+      dialog.style.setProperty("--field-viewport-bottom", usable.bottom + "px");
+      this.queueVisibleFocus();
+    },
+    startViewportTracking() {
+      if (!this.trackingViewport) {
+        this.trackingViewport = true;
+        window.addEventListener("resize", this.updateViewport);
+        window.visualViewport?.addEventListener("resize", this.updateViewport);
+        window.visualViewport?.addEventListener("scroll", this.updateViewport);
+      }
+      this.updateViewport();
+    },
+    stopViewportTracking() {
+      this.trackingViewport = false;
+      window.removeEventListener("resize", this.updateViewport);
+      window.visualViewport?.removeEventListener("resize", this.updateViewport);
+      window.visualViewport?.removeEventListener("scroll", this.updateViewport);
+      if (this.focusFrame != null) cancelAnimationFrame(this.focusFrame);
+      this.focusFrame = null;
+      this.clearViewport();
+    },
+    queueVisibleFocus() {
+      if (this.focusFrame != null) cancelAnimationFrame(this.focusFrame);
+      this.focusFrame = requestAnimationFrame(() => {
+        this.focusFrame = null;
+        const dialog = this.$refs.dialog, field = document.activeElement;
+        if (!dialog?.open || !dialog.contains(field) || field === dialog || window.visualViewport?.scale > 1.01) return;
+        const box = dialog.getBoundingClientRect(), rect = field.getBoundingClientRect();
+        const top = box.top + dialog.clientTop + 4, bottom = top + dialog.clientHeight - 8;
+        if (rect.top < top) dialog.scrollTop += rect.top - top;
+        else if (rect.bottom > bottom) dialog.scrollTop += rect.bottom - bottom;
+      });
+    },
     captureLayoutDraft() {
       if (!this.open) return null;
       const input = this.$refs.input, active = document.activeElement;
@@ -102,13 +161,17 @@ export default {
     focus() { this.$refs.trigger?.focus({preventScroll:true}); },
     show() {
       if (this.disabled || this.open || this.$refs.dialog.open) return;
+      this.composing = false;
       this.draft = this.modelValue || "";
       this.open = true;
       this.$refs.dialog.showModal();
+      this.startViewportTracking();
     },
     close() { if (this.$refs.dialog?.open) this.$refs.dialog.close(); },
-    onClose() { this.open = false; this.focus(); },
-    applyDraft() { if (this.validDraft) this.pick(this.parsedDraft); },
+    onClose() { this.stopViewportTracking(); this.open = this.composing = false; this.focus(); },
+    applyDraft(event) {
+      if (!this.composing && !event?.isComposing && event?.keyCode !== 229 && this.validDraft) this.pick(this.parsedDraft);
+    },
     pick(date) {
       if (this.disabled) return;
       if (date && (this.minimum && date < this.minimum || date.getFullYear() < 1000 || date.getFullYear() > 9999)) return;
@@ -126,9 +189,10 @@ export default {
   padding: 5px 10px; min-height: 44px; cursor: pointer; }
 .date-field-trigger span { min-width: 0; overflow-wrap: anywhere; }
 .date-field-trigger:disabled { opacity:.56; cursor:default; }
-.app-date-dialog { width: min(340px,calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 12px;
+.app-date-dialog { position: fixed; inset: var(--field-viewport-top, 0px) 0 var(--field-viewport-bottom, 0px);
+  width: min(340px,calc(100vw - 24px)); max-height: calc(var(--field-viewport-height, 100dvh) - 24px); padding: 12px;
   margin: auto; color: var(--week-ink,#253446); background: var(--week-floor,#fff);
-  border: 1px solid var(--week-line,#c6d1da); border-radius: 24px; overflow: auto; }
+  border: 1px solid var(--week-line,#c6d1da); border-radius: 24px; overflow: auto; overscroll-behavior: contain; }
 .app-date-header, .date-field-header, .date-field-entry { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
 .date-field-header { justify-content:space-between; }
 .date-field-header h3 { font-size:16px; font-weight:650; margin:0; overflow-wrap:anywhere; }
