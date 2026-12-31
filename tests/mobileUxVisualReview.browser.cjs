@@ -1,31 +1,31 @@
 const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
 (async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});try{const failures=[];
-for(const style of ["lagoon","glassClear","classic"])for(const scenario of ["standalone","final"]){
-const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const checks=[],check=(name,actual,wanted)=>{const result={name,actual,wanted,pass:JSON.stringify(actual)===JSON.stringify(wanted)};checks.push(result);console.log("UX_CHILD_UNDO_DRAFT_STEP",JSON.stringify({style,scenario,...result}))};
+for(const style of ["lagoon","glassClear","classic"])for(const scenario of ["duplicate","distinct"]){
+const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const checks=[],check=(name,actual,wanted)=>{const result={name,actual,wanted,pass:JSON.stringify(actual)===JSON.stringify(wanted)};checks.push(result);console.log("UX_DELETE_DRAFT_STEP",JSON.stringify({style,scenario,...result}))};
 try{
 await page.clock.install({time:new Date("2026-12-31T04:00:00Z")});await page.goto("http://127.0.0.1:8765/");
 const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
-const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),modal=page.locator("#toDoModal"),notice=page.locator(".task-undo-notice:visible"),field=modal.locator("#new-sub-task");
-const read=async()=>page.evaluate(async()=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{const rows=await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});return rows.flat().filter(t=>t.text==="Child undo draft parent").map(t=>({text:t.text,checked:t.checked,children:t.subTaskList?.map(c=>({text:c.text,checked:c.checked}))||[]}))}finally{db.close()}});
-await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill("Child undo draft parent");await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});await mobile.getByText("Child undo draft parent",{exact:true}).waitFor();await mobile.locator(".phone-task-detail").filter({has:page.getByText("Child undo draft parent",{exact:true})}).tap();await modal.waitFor({state:"visible"});
-await modal.locator(".task-add-subtask").tap();const children=scenario==="standalone"?["First child","Second child"]:["First child"];
-for(const label of children){await field.fill(label);await field.press("Enter");await modal.getByText(label,{exact:true}).waitFor();}
-stage="complete child then type new draft";
-const before=[{text:"Child undo draft parent",checked:false,children:children.map(text=>({text,checked:false}))}];
-check("initial exact records",await read(),before);
-const childRow=modal.locator(".task-subtask-row").filter({has:page.getByText("First child",{exact:true})});const hit=await childRow.locator(".task-subtask-check").boundingBox();await page.touchscreen.tap(hit.x+hit.width/2,hit.y+hit.height/2);await notice.locator(".task-undo-apply").waitFor();
-check("child checked",await childRow.locator(".task-subtask-check").isChecked(),true);check("parent completion only if final",await modal.locator("#todo-header").isChecked(),scenario==="final");
-if(!await field.isVisible())await modal.locator(".task-add-subtask").tap();await field.fill("Draft after child completion");check("draft before undo",await field.inputValue(),"Draft after child completion");
-stage="undo child completion";
-await notice.locator(".task-undo-apply").tap();await page.waitForFunction(()=>document.querySelector(".task-undo-notice .task-undo-apply--spacer"));
-check("parent unchecked restored",await modal.locator("#todo-header").isChecked(),false);check("affected child unchecked",await childRow.locator(".task-subtask-check").isChecked(),false);
-const rows=await read(),child=await field.isVisible()?await field.inputValue():null;
-console.log("UX_CHILD_UNDO_DRAFT_AFTER",JSON.stringify({style,scenario,child,rows}));
-check("draft preserved",child==="Draft after child completion"||rows[0]?.children.some(c=>c.text==="Draft after child completion"),true);
-await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
-const expected=JSON.parse(JSON.stringify(before));expected[0].children.push({text:"Draft after child completion",checked:false});
-check("exact inverse child state/order plus draft",await read(),expected);await page.reload();await mobile.getByText("Child undo draft parent",{exact:true}).waitFor();check("reload exact",await read(),expected);check("no page errors",errors,[]);
-console.log("UX_CHILD_UNDO_DRAFT",JSON.stringify({style,scenario,checks}));if(checks.some(c=>!c.pass))failures.push({style,scenario,checks:checks.filter(c=>!c.pass)});
-}catch(e){console.log("UX_CHILD_UNDO_DRAFT_ERROR",JSON.stringify({style,scenario,stage,error:String(e)}));failures.push({style,scenario,stage,error:String(e)})}finally{await ctx.close()}
+const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),modal=page.locator("#toDoModal"),notice=page.locator(".task-undo-notice:visible"),a="Delete draft Alpha",b=scenario==="duplicate"?a:"Delete draft Beta";
+const read=async()=>page.evaluate(async()=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{const rows=await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get("20261231");r.onsuccess=()=>ok(r.result||[]);r.onerror=()=>fail(r.error)});return rows.filter(t=>t.text.startsWith("Delete draft")).map(t=>({text:t.text,listId:t.listId,children:t.subTaskList?.map(c=>c.text)||[]}))}finally{db.close()}});
+const add=async raw=>{await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(raw);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});};
+await add(a);await add("Delete draft Anchor");await add(b);await page.waitForFunction(()=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===3);
+const first=mobile.locator(".phone-tasks > .phone-task-list .phone-task").first();await first.locator(".phone-row-action-toggle").tap();
+await first.locator(".phone-row-action-danger").tap();await notice.locator(".task-undo-apply").waitFor();
+await page.waitForFunction(()=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===2);
+check("remaining before undo",(await read()).map(t=>t.text),["Delete draft Anchor",b]);
+stage="open surviving task and enter child draft";
+await mobile.locator(".phone-task-detail").filter({has:page.getByText(b,{exact:true})}).tap();await modal.waitFor({state:"visible"});await modal.locator(".task-add-subtask").tap();await modal.locator("#new-sub-task").fill("Child belongs only to survivor");
+check("draft before undo",await modal.locator("#new-sub-task").inputValue(),"Child belongs only to survivor");
+await modal.locator(".task-undo-notice .task-undo-apply").waitFor();stage="undo delete while editing survivor";
+await modal.locator(".task-undo-notice .task-undo-apply").tap();await page.waitForFunction(()=>document.querySelector(".task-undo-notice .task-undo-apply--spacer"));await page.waitForTimeout(120);
+const rows=await read(),visible=await modal.isVisible(),child=visible&&await modal.locator("#new-sub-task").isVisible()?await modal.locator("#new-sub-task").inputValue():null;
+console.log("UX_DELETE_DRAFT_AFTER",JSON.stringify({style,scenario,visible,child,rows,notice:await notice.innerText()}));
+check("undo restores original three rows",rows.map(t=>t.text),[a,"Delete draft Anchor",b]);
+check("dirty survivor kept",child==="Child belongs only to survivor"||rows[2]?.children.includes("Child belongs only to survivor"),true);
+if(visible){await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});}
+const expected=[{text:a,listId:"20261231",children:[]},{text:"Delete draft Anchor",listId:"20261231",children:[]},{text:b,listId:"20261231",children:["Child belongs only to survivor"]}];check("only original survivor saves draft",await read(),expected);
+await page.reload();await mobile.getByText("Delete draft Anchor",{exact:true}).waitFor();check("reload exact identities and order",await read(),expected);check("no page errors",errors,[]);
+console.log("UX_DELETE_DRAFT",JSON.stringify({style,scenario,checks}));if(checks.some(c=>!c.pass))failures.push({style,scenario,checks:checks.filter(c=>!c.pass)});
+}catch(e){console.log("UX_DELETE_DRAFT_ERROR",JSON.stringify({style,scenario,stage,error:String(e)}));failures.push({style,scenario,stage,error:String(e)})}finally{await ctx.close()}
 }
 if(failures.length)throw Error(JSON.stringify(failures));}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
