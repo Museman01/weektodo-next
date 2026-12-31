@@ -6,7 +6,9 @@
     :data-week-background="backgroundName" :data-background-family="backgroundFamily" :style="backgroundStyle">
     <div class="app-body" :class="{ 'web-planner': !isDesktop }" :style="{ zoom: `${zoom}%` }">
       <splash-screen v-if="isDesktop" ref="splash"></splash-screen>
-      <mobile-planner v-if="!isDesktop && mobileViewport" ref="mobilePlanner" :ready="initialLoadCompleted" @quick-add="openQuickAdd" @search="openGlobalSearch" />
+      <mobile-planner v-if="!isDesktop && (mobileViewport || mobileComposerActive)" ref="mobilePlanner"
+        :ready="initialLoadCompleted" :composer-only="!mobileViewport" @composer-active="onMobileComposerActive"
+        @quick-add="openQuickAdd" @search="openGlobalSearch" />
       <div class="desktop-planner h-100">
         <side-bar ref="desktopSideBar" @change-date="setSelectedDate" @search="openGlobalSearch"
           :quick-add-ready="initialLoadCompleted" :shortcut-modifier="shortcutModifier"></side-bar>
@@ -283,6 +285,7 @@ export default {
       plannerTodayId: moment().format("YYYYMMDD"),
       plannerDayTimer: 0,
       mobileViewport: window.matchMedia(mobilePlannerQuery).matches,
+      mobileComposerActive: false,
       cTodoList: this.$store.getters.cTodoListIds,
       calendarHeight: "calc(50% - 50px)",
       ipcRenderer: null,
@@ -706,6 +709,17 @@ export default {
       } finally {
         this.quickAddSaving = false;
       }
+    },
+    onMobileComposerActive(active) {
+      if (this.mobileComposerActive === active) return;
+      this.mobileComposerActive = active;
+      // During a desktop conversion the original phone trigger is hidden.
+      // Return keyboard focus to the equivalent visible desktop controls.
+      if (!active && !this.mobileViewport) this.$nextTick(() => {
+        const rail = this.$refs.desktopSideBar?.$el;
+        const target = rail?.querySelector(".rail-new-list") || rail?.querySelector(".rail-today");
+        if (target?.getClientRects().length) target.focus({ preventScroll: true });
+      });
     },
     handlePlannerResize() {
       this.mobileViewport = window.matchMedia(mobilePlannerQuery).matches;

@@ -1,5 +1,5 @@
 <template>
-  <section class="phone-planner" :data-phone-view="view" :aria-label="$t('phone.planner')">
+  <section class="phone-planner" :class="{ 'phone-planner--composer-only': composerOnly }" :data-phone-view="view" :aria-label="$t('phone.planner')">
     <div class="phone-header-stack" :class="{ 'phone-header-list-detail': view === 'lists' && pickedList }">
     <header class="phone-top">
       <div class="phone-brand" :class="{ 'phone-brand-week': view === 'week' }">
@@ -350,8 +350,8 @@ function stopTaskSwipeSettle(row) {
 export default {
   components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar, listClipboard },
   directives: { mobileRowMotion },
-  emits: ["quick-add", "search"],
-  props: { ready: Boolean },
+  emits: ["quick-add", "search", "composer-active"],
+  props: { ready: Boolean, composerOnly: Boolean },
   data() {
     const today = moment().format("YYYYMMDD");
     let saved;
@@ -1270,7 +1270,7 @@ export default {
       this.composerOrigin = null;
       dialog.close();
       this.composerClosed();
-      if (restore && context?.origin?.isConnected) {
+      if (restore && !this.composerOnly && context?.origin?.isConnected && context.origin.getClientRects().length) {
         window.scrollTo({ top: context.position, behavior: "instant" });
         this.setDock(context.collapsed, true);
         context.origin.focus({ preventScroll: true });
@@ -1282,16 +1282,18 @@ export default {
       this.draft = "";
       this.draftComposing = false;
       this.saveError = false;
+      this.$emit("composer-active", false);
     },
     openComposer(mode, origin) {
       const dialog = this.$refs.composer;
       if (!dialog || dialog.open || this.saving) return;
-      this.composerOrigin = { origin, position: this.scrollPosition(), collapsed: this.dockCollapsed };
+      this.composerOrigin = { origin, position: this.scrollPosition(), collapsed: this.dockCollapsed, listId: mode === "rename" ? this.pickedList : null };
       this.draftComposing = false;
       this.mode = mode;
       this.draft = mode === "rename" ? this.selectedList?.listName || "" : "";
       this.saveError = false;
       dialog.showModal();
+      this.$emit("composer-active", true);
       this.startComposerViewport();
       dialog.scrollTop = 0;
       this.$refs.draftInput?.focus({ preventScroll: true });
@@ -1299,7 +1301,7 @@ export default {
     async saveDraft() {
       const text = this.validDraftName;
       if (!text || this.saving || this.draftComposing || !this.$refs.composer?.open) return;
-      const mode = this.mode, id = this.pickedList;
+      const mode = this.mode, id = this.composerOrigin?.listId;
       this.saving = true;
       this.saveError = false;
       let created = null, success = false;
@@ -1318,7 +1320,7 @@ export default {
         this.saving = false;
         if (success) {
           this.closeComposer(!created);
-          if (created && this.$refs.composer?.isConnected) {
+          if (created && !this.composerOnly && this.$refs.composer?.isConnected) {
             this.listQuery = "";
             this.selectList(created.listId);
             this.$nextTick(() => {
