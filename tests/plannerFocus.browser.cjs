@@ -128,6 +128,55 @@ async function search(page, title, mobile=false) {
       await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
       await page.waitForFunction(()=>!document.querySelector(".modal-backdrop"));
       console.log("Global shortcuts respect arriving/departing modal and nonmodal desktop drawer: "+width);
+      if(width===1440){
+        // A search hit in the last custom column is covered by the old
+        // right-hand drawer unless we save and retire that drawer first.
+        const desktop=page.locator(".desktop-planner"),rail=desktop.locator("#desktop-custom-rail");
+        for(let n=1;n<=4;n++){
+          await desktop.locator(".rail-new-list").click();
+          const rename=desktop.locator(".custom-todo-input:visible");
+          await rename.waitFor();await rename.fill("Search right list "+n);await rename.press("Enter");
+          const list=rail.locator(".to-do-list-container").filter({has:page.locator(".custom-list-name").getByText("Search right list "+n,{exact:true})});
+          const input=list.locator(".new-todo-input");await input.fill("Search right task "+n);await input.press("Enter");
+          await list.getByText("Search right task "+n,{exact:true}).waitFor();
+        }
+        await rail.evaluate(el=>el.scrollLeft=el.scrollWidth);
+        const destination=rail.locator(".inline-todo-item").filter({hasText:"Search right task 4"}).locator(".inline-task-details");
+        const sourceId=(await today.getAttribute("id")).slice(4), child="Pending child before searching right";
+        const saved=()=>page.evaluate(id=>new Promise((resolve,reject)=>{
+          const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{
+            const db=req.result,q=db.transaction("todo_lists").objectStore("todo_lists").get(id);
+            q.onsuccess=()=>{db.close();resolve(q.result.find(t=>t.text==="KeyboardFocusTask"));};q.onerror=()=>reject(q.error);
+          };
+        }),sourceId);
+        await detailButton.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
+        await modal.locator("#new-sub-task").fill(child);
+        await page.evaluate(({id,child})=>{
+          const put=IDBObjectStore.prototype.put;
+          IDBObjectStore.prototype.put=function(value,key){
+            if(this.name==="todo_lists"&&key===id&&Array.isArray(value)&&value.some(t=>t.subTaskList?.some(x=>x.text===child))){
+              IDBObjectStore.prototype.put=put;throw new DOMException("Injected write failure","QuotaExceededError");
+            }
+            return put.call(this,value,key);
+          };
+        },{id:sourceId,child});
+        await search(page,"Search right task 4");
+        const conflict=modal.locator(".task-edit-conflict"),retry=conflict.locator(".task-conflict-button").first();
+        await conflict.waitFor({state:"visible"});await focused(retry);
+        assert.equal(await modal.locator("#task-title-field").inputValue(),"KeyboardFocusTask");
+        assert.ok(await modal.getByText(child,{exact:true}).isVisible());
+        assert.deepEqual((await saved()).subTaskList,[]);
+        assert.ok(await destination.evaluate(el=>document.activeElement!==el));
+        await retry.click();await conflict.waitFor({state:"hidden"});
+        await search(page,"Search right task 4");await modal.waitFor({state:"hidden"});await focused(destination);
+        assert.ok(await destination.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));
+        await destination.click();await modal.waitFor({state:"visible"});
+        assert.equal(await modal.locator("#task-title-field").inputValue(),"Search right task 4");
+        assert.equal(await modal.locator("#new-sub-task").inputValue(),"");
+        assert.deepEqual((await saved()).subTaskList.map(x=>x.text),[child]);
+        await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+        console.log("Covered search result is revealed after saving old drawer; failing save preserves draft and retry focus.");
+      }
       assert.deepEqual(errors,[]);
       await context.close();
       console.log("Desktop "+width+"px search focuses real task button and details returns focus.");
