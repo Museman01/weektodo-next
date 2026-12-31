@@ -10,11 +10,11 @@ import { completeTaskTransaction } from "./taskCompletionTransaction.mjs";
 import { moveBatch, undoBatch } from "./batchReschedule.mjs";
 
 export default {
-  moveBatch(from, to, indexes, sourceSignature) {
-    return withDb(db => moveBatch(db, from, to, indexes, sourceSignature));
+  moveBatch(from, to, indexes, sourceSignature, reorder) {
+    return withDb(db => moveBatch(db, from, to, indexes, sourceSignature, reorder));
   },
-  undoBatch(record) {
-    return withDb(db => undoBatch(db, record));
+  undoBatch(record, reorder) {
+    return withDb(db => undoBatch(db, record, reorder));
   },
   append(toDoListId, task, reorder) {
     return withDb((db) => appendTask(db, toDoListId, task, reorder));

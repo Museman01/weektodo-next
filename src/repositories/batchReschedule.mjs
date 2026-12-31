@@ -22,7 +22,7 @@ export function rescheduleBatch(db, ids, plan) {
   });
 }
 
-export function moveBatch(db, from, to, indexes, sourceSignature) {
+export function moveBatch(db, from, to, indexes, sourceSignature, reorder) {
   const selected = [...new Set(indexes)].sort((a, b) => a - b);
   if (!/^\d{8}$/.test(from) || !/^\d{8}$/.test(to) || from === to || !selected.length) {
     return Promise.reject(new Error("Invalid batch"));
@@ -49,22 +49,29 @@ export function moveBatch(db, from, to, indexes, sourceSignature) {
     const kept = source.filter((_, index) => !positions.includes(index));
     const moved = positions.map(index => ({ ...source[index], listId: to }));
     const target = [...destination, ...moved];
+    reorder?.(target);
     return { changes: { [from]: kept, [to]: target }, undo: {
       from, to, selected: positions, keptSignature: signature(kept), targetSignature: signature(target),
-      targetStart: destination.length, moved: moved.map(signature),
+      // Automatic ordering can interleave moved and existing rows. Keep
+      // the exact moved positions in the unchanged persisted snapshot,
+      // including identical tasks that cannot be matched by value alone.
+      targetPositions: moved.map(task => target.indexOf(task)), moved: moved.map(signature),
       ambiguous: moved.map(task => target.filter(other => signature(other) === signature(task)).length > 1),
     } };
   });
 }
 
-export function undoBatch(db, record) {
-  const { from, to, selected, keptSignature, targetSignature, targetStart, moved } = record;
+export function undoBatch(db, record, reorder) {
+  const { from, to, selected, keptSignature, targetSignature, targetPositions, moved } = record;
   return rescheduleBatch(db, [from, to], lists => {
     const target = lists[to], source = [...lists[from]];
     // With no durable task IDs, only reverse positions we can identify safely.
     const sameTarget = signature(target) === targetSignature;
     const positions = moved.map((key, index) => {
-      if (sameTarget) return targetStart + index;
+      if (sameTarget) {
+        const position = targetPositions[index];
+        return Number.isInteger(position) && signature(target[position]) === key ? position : -1;
+      }
       if (record.ambiguous[index]) return -1;
       const matches = target.flatMap((task, i) => signature(task) === key ? [i] : []);
       return matches.length === 1 ? matches[0] : -1;
@@ -100,6 +107,9 @@ export function undoBatch(db, record) {
         start = end;
       }
     }
+    // Later quick captures can now be between the restored rows by time.
+    // Apply the same enabled ordering as a normal addition to the source.
+    reorder?.(source);
     return { changes: { [from]: source, [to]: target.filter((_, index) => !positions.includes(index)) } };
   });
 }
