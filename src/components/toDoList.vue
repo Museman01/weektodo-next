@@ -221,20 +221,34 @@ export default {
       if (source === destination && (newIndex === fromIndex ||
           (newIndex == null && fromIndex === lists[source].length - 1))) return;
       if (source !== destination) {
+        const sourceSignature = JSON.stringify(lists[source]);
+        const request = { task: before.task, draft: null, finish: null };
+        if (!document.dispatchEvent(new CustomEvent("task-drag-move-draft", { cancelable: true, detail: request }))) {
+          this.moveError = true;
+          return;
+        }
         this.movingTask = true;
         this.moveError = false;
+        let committed = false;
         try {
+          await waitForTaskMutations(this.$store, [source, destination]);
           const moved = await toDoListRepository.move(source, destination, before, {
-            sourceSignature: JSON.stringify(lists[source]),
+            sourceSignature,
+            draft: request.draft,
             anchor,
             reorder: this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
           });
+          committed = true;
           this.$store.commit("loadTodoLists", { todoListId: source, todoList: moved.source });
           this.$store.commit("loadTodoLists", { todoListId: destination, todoList: moved.target });
           notifications.refreshDayNotifications(this, source);
           notifications.refreshDayNotifications(this, destination);
           offerTaskUndo(this, "moved", moved.before, source, destination, lists[destination][moved.index]);
-        } catch { this.moveError = true; } finally { this.movingTask = false; }
+        } catch { this.moveError = true; }
+        finally {
+          request.finish?.(committed);
+          this.movingTask = false;
+        }
         return;
       }
       this.movingTask = true;
