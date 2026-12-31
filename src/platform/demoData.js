@@ -1,7 +1,7 @@
 import moment from "moment";
 import configRepository from "../repositories/configRepository.js";
 import { withDb } from "../repositories/withDb.js";
-import { compactPreview, controlsDemo, profileStorage } from "./workspaceProfile.js";
+import { compactPreview, controlsDemo, nextReviewPreview, profileStorage } from "./workspaceProfile.js";
 import { restoreBackup } from "../helpers/backupData.mjs";
 
 const zh = {
@@ -52,7 +52,7 @@ export async function seedDemo() {
     todayRows[0].color = "#557e9c";
   }
   await withDb((db) => restoreBackup(db, profileStorage, {
-    config: { ...config, firstTimeOpen: false, moveOldTasks: false, backgroundTheme: compactPreview ? "glassJade" : "lagoon" },
+    config: { ...config, firstTimeOpen: false, moveOldTasks: false, backgroundTheme: nextReviewPreview ? "glassClear" : compactPreview ? "glassJade" : "lagoon" },
     lists: ids.map((listId, i) => ({ listId, listName: copy.labels[i] })),
     stores: {
       todoLists: Object.fromEntries([
