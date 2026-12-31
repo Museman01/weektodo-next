@@ -123,6 +123,39 @@ export default {
     this.stopMenuTracking();
   },
   methods: {
+    captureLayoutState() {
+      const menu = this.$refs.menu, active = document.activeElement;
+      let focus = null;
+      if (menu?.contains(active)) {
+        if (active.dataset.day) focus = { day: active.dataset.day };
+        else if (active.dataset.period != null) focus = { period: Number(active.dataset.period) };
+        else {
+          const controls = [...menu.querySelectorAll(".planner-date-header button, .planner-date-footer button")];
+          const index = controls.indexOf(active);
+          if (index >= 0) focus = { control: index };
+        }
+      }
+      return { mode: this.mode, year: this.year, month: this.month, focusedDayKey: this.focusedDayKey,
+        focusedPeriod: this.focusedPeriod, focus, scrollTop: menu?.scrollTop || 0 };
+    },
+    async restoreLayoutState(state, restoreFocus) {
+      if (!this.open || !state) return;
+      this.stopPageMotion();
+      const { mode, year, month, focusedDayKey, focusedPeriod, focus, scrollTop } = state;
+      Object.assign(this, { mode, year, month, focusedDayKey, focusedPeriod });
+      await this.$nextTick();
+      const menu = this.$refs.menu;
+      if (!this.open || !menu?.isConnected) return;
+      this.fitMenu();
+      menu.scrollTop = scrollTop;
+      if (!restoreFocus || !focus) return;
+      if (focus.day) this.focusDay(focus.day);
+      else if (focus.period != null) this.focusPeriod(focus.period);
+      else if (focus.control != null) {
+        const button = menu.querySelectorAll(".planner-date-header button, .planner-date-footer button")[focus.control];
+        if (button && !button.disabled) button.focus({ preventScroll: true });
+      }
+    },
     stopPageMotion() {
       const page = this.$refs.page;
       pageMotion.get(page)?.cancel();
