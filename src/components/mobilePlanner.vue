@@ -350,7 +350,7 @@ function stopTaskSwipeSettle(row) {
 export default {
   components: { loadingIndicator, taskBatchSelection, taskCardMeta, plannerCalendar, listClipboard },
   directives: { mobileRowMotion },
-  emits: ["quick-add", "search", "composer-active", "composer-return-focus"],
+  emits: ["quick-add", "search", "composer-active"],
   props: { ready: Boolean, composerOnly: Boolean },
   data() {
     const today = moment().format("YYYYMMDD");
@@ -531,7 +531,6 @@ export default {
     this.clearWeekSwipePreview(false);
     this.clearTaskSwipePreview(false);
     this.clearCompletionMotionWindow();
-    this.cancelComposerRetirement();
     this.stopComposerViewport();
     clearTimeout(this.listCopyTimer);
     clearTimeout(this.dayTimer);
@@ -1291,47 +1290,17 @@ export default {
         context.origin.focus({ preventScroll: true });
       }
     },
-    cancelComposerRetirement() {
-      this.composerRetireRevision = (this.composerRetireRevision || 0) + 1;
-      clearTimeout(this.composerRetireTimer);
-      if (this.composerRetireFrame != null) cancelAnimationFrame(this.composerRetireFrame);
-      this.composerRetireFrame = null;
-      this.composerRetiring = false;
-    },
     composerClosed() {
-      const dialog = this.$refs.composer;
-      if (!dialog || dialog.open || !this.composerSessionActive || this.composerRetiring) return;
-      this.composerRetiring = true;
-      const revision = this.composerRetireRevision = (this.composerRetireRevision || 0) + 1;
+      if (this.$refs.composer?.open) return;
+      this.stopComposerViewport();
+      this.draft = "";
       this.draftComposing = false;
-      if (this.composerOnly) this.$emit("composer-return-focus");
-      const finish = () => {
-        if (revision !== this.composerRetireRevision || dialog.open) return;
-        this.cancelComposerRetirement();
-        this.stopComposerViewport();
-        this.composerSessionActive = false;
-        this.draft = "";
-        this.saveError = false;
-        this.$emit("composer-active", false);
-      };
-      // Keep the closed top-layer dialog and its original contents for
-      // the native departure transition. A wide layout must not unmount
-      // it mid-fade, and a quick reopen invalidates this retirement.
-      if (!allowsMotion() || !window.CSS?.supports("transition-behavior", "allow-discrete")) { finish(); return; }
-      this.composerRetireFrame = requestAnimationFrame(() => {
-        this.composerRetireFrame = null;
-        if (revision !== this.composerRetireRevision || dialog.open) return;
-        const animations = dialog.getAnimations?.() || [];
-        if (!animations.length) finish();
-        else Promise.allSettled(animations.map(animation => animation.finished)).then(finish);
-      });
-      this.composerRetireTimer = setTimeout(finish, 350);
+      this.saveError = false;
+      this.$emit("composer-active", false);
     },
     openComposer(mode, origin) {
       const dialog = this.$refs.composer;
       if (!dialog || dialog.open || this.saving) return;
-      this.cancelComposerRetirement();
-      this.composerSessionActive = true;
       this.composerOrigin = { origin, position: this.scrollPosition(), collapsed: this.dockCollapsed, listId: mode === "rename" ? this.pickedList : null };
       this.draftComposing = false;
       this.mode = mode;
