@@ -4,6 +4,7 @@ import { isSearchDay } from "../helpers/globalSearch.mjs";
 import { withDb } from "./withDb.js";
 import { appendTask } from "./appendTask.mjs";
 import { clearList } from "./clearList.mjs";
+import { bulkListAction } from "./bulkListAction.mjs";
 import { postponeTasks } from "./postponeTasks.mjs";
 import { moveTaskBetweenLists, reorderTaskInList } from "./moveTask.mjs";
 import { applyTaskRowAction } from "./taskRowAction.mjs";
@@ -23,6 +24,10 @@ export default {
     const validate = validateDestination || (!isSearchDay(toDoListId) ? () =>
       customToDoListIdsRepository.load().some(list => list.listId === toDoListId) : undefined);
     return withDb(db => appendTask(db, toDoListId, task, reorder, validate));
+  },
+  bulkListAction(id, action, sourceSignature, reorder) {
+    const validate = !isSearchDay(id) ? () => customToDoListIdsRepository.load().some(list => list.listId === id) : undefined;
+    return withDb(db => bulkListAction(db, id, action, sourceSignature, reorder, validate));
   },
   clearList(id) {
     const validate = !isSearchDay(id) ? () => customToDoListIdsRepository.load().some(list => list.listId === id) : undefined;
