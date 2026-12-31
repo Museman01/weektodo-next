@@ -512,7 +512,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await save();await openCapture.waitFor();await openCapture.focus();
     for(const viewport of [{width:280,height:480},{width:667,height:300}]){
       await page.setViewportSize(viewport);
-      await page.evaluate(()=>scrollTo(0,document.scrollingElement.scrollHeight));
+      // Let wrapping and ResizeObserver-driven scroll clearance settle.
+      await page.evaluate(async()=>{
+        for(let i=0;i<3;i++) await new Promise(resolve=>requestAnimationFrame(resolve));
+        scrollTo(0,document.scrollingElement.scrollHeight);
+      });
       await page.waitForFunction(()=>{
         const u=document.querySelector(".task-undo-notice"),c=document.querySelector(".quick-capture-feedback.has-feedback"),
           last=[...document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task-detail")].at(-1);
