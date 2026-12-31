@@ -71,7 +71,7 @@
         <div v-if="editFailure" class="task-edit-conflict mx-3 my-2">
           <p class="small mb-2" role="alert">{{ $t("todoDetails.editConflict") }}</p>
           <div class="task-conflict-actions">
-            <button class="task-editor-action task-conflict-button" type="button" :disabled="closePending" @click="retryFailedEdit">{{ $t("todoDetails.retryEdit") }}</button>
+            <button class="task-editor-action task-conflict-button" ref="editRetry" type="button" :disabled="closePending" @click="retryFailedEdit">{{ $t("todoDetails.retryEdit") }}</button>
             <button class="task-editor-action task-conflict-button" type="button" :disabled="closePending" @click="discardFailedEdit">{{ $t("todoDetails.discardEdit") }}</button>
           </div>
         </div>
@@ -634,7 +634,10 @@ export default {
         await this.$nextTick();
         const body = this.$refs.taskDialog?.querySelector(".modal-body");
         if (body) body.scrollTop = 0;
-      } finally { this.navigationPending = false; }
+      } finally {
+        this.navigationPending = false;
+        if (this.editFailure) this.restoreEditFocus(true);
+      }
     },
     panelTravelOffset(dialog = this.$refs.taskDialog) {
       const rect = dialog?.getBoundingClientRect(), parent = dialog?.parentElement?.getBoundingClientRect();
@@ -788,7 +791,10 @@ export default {
         await pending;
         if (this.editFailure || this.todo !== task) return false;
         return this.finishCloseDetails(restoreFocus);
-      } finally { this.closePending = false; }
+      } finally {
+        this.closePending = false;
+        if (this.editFailure) this.restoreEditFocus(true);
+      }
     },
     finishCloseDetails(restoreFocus = true) {
       const dialog = this.$refs.taskDialog;
@@ -1438,10 +1444,24 @@ export default {
       this.rebindingTask = true;
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: restored, index });
     },
+    restoreEditFocus(force = false) {
+      this.$nextTick(() => {
+        const dialog = this.$refs.taskDialog;
+        if (!dialog || (!this.panelOpen && !dialog.classList.contains("show")) || this.closePending || this.navigationPending) return;
+        const active = document.activeElement;
+        const actionable = node => node?.matches?.("button,input,textarea,select,a[href]") &&
+          !node.disabled && !node.closest("[inert]") && node.getClientRects().length;
+        // Do not steal focus from another deliberate edit or interaction.
+        if (actionable(active) && (dialog.contains(active) || !force)) return;
+        const target = this.editFailure ? this.$refs.editRetry : this.$refs.closeModal;
+        if (actionable(target)) target.focus({ preventScroll: true });
+      });
+    },
     onEditFailure(task, before, sourceSignature, reorder) {
       if (this.todo !== task) return;
       if (!this.editFailure) this.editFailure = { task, before, sourceSignature, reorder };
       this.moveError = false;
+      this.restoreEditFocus();
     },
     async retryFailedEdit() {
       const failure = this.editFailure, task = this.todo;
@@ -1456,7 +1476,10 @@ export default {
       try {
         const saved = await persistQuickEdit(this, task.listId, failure.before, failure.sourceSignature, patch, failure.reorder);
         if (saved && this.todo === task) this.editFailure = null;
-      } finally { this.closePending = false; }
+      } finally {
+        this.closePending = false;
+        this.restoreEditFocus(true);
+      }
     },
     async discardFailedEdit() {
       const failure = this.editFailure, task = this.todo;
@@ -1734,6 +1757,7 @@ export default {
             this.rebindingLiveList = true;
             this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: previous, index });
           }
+          this.restoreEditFocus(true);
           return;
         }
         this.resetLayout();
