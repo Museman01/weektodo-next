@@ -5,25 +5,12 @@ import tasksHelper from "./tasksHelper";
 import { offerTaskUndo, taskUndo } from "./taskUndo.js";
 import { recordTaskChange, planTaskUndo, reuseUnchangedTaskRows } from "./taskUndoPlan.mjs";
 
-const queues = new WeakMap();
+import { enqueueTaskMutation, pendingTaskMutation } from "./taskMutationQueue.mjs";
 const latestByRow = new WeakMap();
 const failedByRow = new WeakMap();
 let latestAction = 0;
-// Searches and receipt navigation jump to storage only after this tab's
-// queued row writes for the list have finished.
-export function pendingTaskCompletion(store, id) {
-  return queues.get(store)?.get(id);
-}
-
-// Keep local row edits and optimistic completions in their original order.
-function enqueueTaskMutation(store, id, work) {
-  if (!queues.has(store)) queues.set(store, new Map());
-  const queue = queues.get(store);
-  const pending = (queue.get(id) || Promise.resolve()).then(work);
-  queue.set(id, pending);
-  pending.finally(() => { if (queue.get(id) === pending) queue.delete(id); });
-  return pending;
-}
+// Existing navigation callers use this name; the queue now includes edits.
+export { pendingTaskMutation as pendingTaskCompletion };
 
 export function persistQuickEdit(vm, id, before, sourceSignature, draft, reorder) {
   const store = vm.$store, task = before.task;

@@ -856,5 +856,26 @@ check("no page errors",errors,[]);
 console.log("Conflicting edit keeps draft, rejects retry and discards without overwriting latest data",mode);
 }catch(e){console.error("Editor conflict regression",style,mode,stage);throw e}finally{await ctx.close()}
 }
+
+    // Undo must wait for all queued optimistic detail edits before proving identity.
+    for(const style of ["lagoon"])for(const mode of ["normal","reduce"]){
+const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:mode==="reduce"?"reduce":"no-preference"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const check=(name,actual,wanted)=>assert.deepEqual(actual,wanted,name);
+try{
+await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),search=page.locator(".global-search"),modal=page.locator("#toDoModal");
+await mobile.locator(".phone-dock-destinations button").nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("Twin search audit list");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+const section=mobile.locator(".phone-tasks");await section.waitFor();const id=await section.getAttribute("data-task-list-id"),title="Draft original task",neighbor="Existing neighbor",newTitle="Draft original edited",remote="Newly added in other tab";
+for(const name of [title,neighbor]){await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(name);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});}
+const row=mobile.locator(".phone-task-detail").filter({hasText:title});await row.tap();await modal.waitFor({state:"visible"});
+stage="complete original inside editor";const box=await modal.locator("#todo-header").boundingBox();await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);const notice=page.locator(".task-undo-notice:visible");await notice.locator(".task-undo-apply").waitFor();
+const read=async()=>page.evaluate(async id=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{return await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok((r.result||[]).map(t=>({text:t.text,checked:t.checked,children:t.subTaskList?.map(x=>x.text)||[]})));r.onerror=()=>fail(r.error)})}finally{db.close()}},id);
+check("completion initially persisted",(await read()).find(x=>x.text===title)?.checked,true);
+stage="hold real IndexedDB write transaction";await page.evaluate(id=>new Promise((resolve,reject)=>{window.__releaseEditLock=false;const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists");tx.oncomplete=()=>db.close();tx.onabort=()=>db.close();let first=true;const again=()=>{const q=store.get(id);q.onsuccess=()=>{if(first){first=false;resolve()}if(!window.__releaseEditLock)again()}};again();};}),id);
+stage="enqueue title and child edits then click Undo";await modal.locator(".task-title-display").tap();await modal.locator("#task-title-field").fill(newTitle);await modal.locator("#task-title-field").press("Enter");await modal.locator(".task-add-subtask").tap();await modal.locator("#new-sub-task").fill("Queued child");await modal.locator("#new-sub-task").press("Enter");await modal.getByText("Queued child",{exact:true}).waitFor();await notice.locator(".task-undo-apply").tap();await page.waitForTimeout(100);await page.evaluate(()=>window.__releaseEditLock=true);
+await notice.getByText("Undone",{exact:true}).waitFor();const restored=(await notice.textContent()).includes("Undone");check("Undo waited for queued task edits",restored,true);const expected=[{text:newTitle,checked:false,children:["Queued child"]},{text:neighbor,checked:false,children:[]}];check("edits and Undo persisted exactly",await read(),expected);check("editor still correct",await modal.locator(".task-title-display").textContent(),newTitle);
+await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});await page.reload();await mobile.locator(".phone-add").waitFor();check("after reload exact state",await read(),expected);check("no page errors",errors,[]);
+console.log("Undo waits for pending editor title and child writes",mode);
+}catch(e){console.error("Pending editor Undo regression",style,mode,stage);throw e}finally{await ctx.close()}
+}
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
