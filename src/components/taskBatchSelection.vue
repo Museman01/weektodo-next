@@ -30,6 +30,7 @@ import repository from "../repositories/toDoListRepository";
 import notifications from "../helpers/notifications";
 import tasksHelper from "../helpers/tasksHelper";
 import { taskUndo, taskUndoInProgress, requestUndoEditorDraft } from "../helpers/taskUndo.js";
+import { waitForTaskMutations } from "../helpers/taskMutationQueue.mjs";
 import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
 
 export default {
@@ -231,6 +232,7 @@ export default {
           if (taskUndoInProgress.value) return false;
           taskUndoInProgress.value = true;
           try {
+            await waitForTaskMutations(this.$store, [result.undo.from, result.undo.to]);
             const request = requestUndoEditorDraft(result.undo.to);
             if (!request) return false;
             const restored = await repository.undoBatch(result.undo, reorder(), request.editor);

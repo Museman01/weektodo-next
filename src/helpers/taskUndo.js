@@ -1,5 +1,6 @@
 import { shallowRef } from "vue";
 import notifications from "./notifications";
+import { waitForTaskMutations } from "./taskMutationQueue.mjs";
 import toDoListRepository from "../repositories/toDoListRepository";
 import { taskUndoProof, recordTaskChange, taskPosition, reuseUnchangedTaskRows, reuseChildCompletionRow } from "./taskUndoPlan.mjs";
 
@@ -50,10 +51,12 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
       taskUndoInProgress.value = true;
       try {
         const ids = [...new Set([record.source, record.target])];
-        if (ids.some((id) => !listExists(vm, id))) return false;
+        await waitForTaskMutations(vm.$store, ids);
+        if (vm.editFailure || ids.some((id) => !listExists(vm, id))) return false;
         for (const id of ids) {
           if (!vm.$store.getters.todoLists[id]) await vm.$store.dispatch("loadTodoLists", id);
         }
+        await waitForTaskMutations(vm.$store, ids);
         const lists = vm.$store.getters.todoLists;
         const proof = taskUndoProof(record, lists);
         if (!proof) return false;
@@ -104,8 +107,10 @@ export function offerSubtaskOrderUndo(vm, id, parent, fromIndex, toIndex) {
       if (taskUndoInProgress.value || vm.actionPending || vm.movingTask) return false;
       taskUndoInProgress.value = true;
       try {
-        if (!listExists(vm, id)) return false;
+        await waitForTaskMutations(vm.$store, [id]);
+        if (vm.editFailure || !listExists(vm, id)) return false;
         if (!vm.$store.getters.todoLists[id]) await vm.$store.dispatch("loadTodoLists", id);
+        await waitForTaskMutations(vm.$store, [id]);
         const lists = vm.$store.getters.todoLists;
         const current = lists[id];
         if (!Array.isArray(current)) return false;
