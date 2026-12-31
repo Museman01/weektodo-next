@@ -317,7 +317,6 @@ import { compactPreview, demoMode, profileStorage } from "../platform/workspaceP
 import { Modal } from "bootstrap";
 import { celebrateToday } from "../helpers/dailyConfetti.mjs";
 import { completionCue, microFeedback, allowsMotion } from "../helpers/uiMotion.mjs";
-import { closeNativeDialog, cancelNativeDialogExit, isNativeDialogExiting } from "../helpers/nativeDialogMotion.mjs";
 import { listProgress } from "../helpers/listProgress.mjs";
 import { createMobileDateLabeler } from "../helpers/mobileDateLabels.mjs";
 import { plannerDateRange, readWeekSummaries, dayWorkload } from "../helpers/plannerOverview.mjs";
@@ -532,7 +531,6 @@ export default {
     this.clearWeekSwipePreview(false);
     this.clearTaskSwipePreview(false);
     this.clearCompletionMotionWindow();
-    cancelNativeDialogExit(this.$refs.composer);
     this.cancelComposerRetirement();
     this.stopComposerViewport();
     clearTimeout(this.listCopyTimer);
@@ -1282,17 +1280,16 @@ export default {
     },
     closeComposer(restore = true) {
       const dialog = this.$refs.composer;
-      if (!dialog?.open || (restore && this.saving) || isNativeDialogExiting(dialog)) return;
+      if (!dialog?.open || (restore && this.saving)) return;
       const context = this.composerOrigin;
       this.composerOrigin = null;
-      closeNativeDialog(dialog, () => {
-        this.composerClosed();
-        if (restore && !this.composerOnly && context?.origin?.isConnected && context.origin.getClientRects().length) {
-          window.scrollTo({ top: context.position, behavior: "instant" });
-          this.setDock(context.collapsed, true);
-          context.origin.focus({ preventScroll: true });
-        }
-      });
+      dialog.close();
+      this.composerClosed();
+      if (restore && !this.composerOnly && context?.origin?.isConnected && context.origin.getClientRects().length) {
+        window.scrollTo({ top: context.position, behavior: "instant" });
+        this.setDock(context.collapsed, true);
+        context.origin.focus({ preventScroll: true });
+      }
     },
     cancelComposerRetirement() {
       this.composerRetireRevision = (this.composerRetireRevision || 0) + 1;

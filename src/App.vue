@@ -162,7 +162,7 @@
       <to-do-modal ref="taskDetails" :selectedTodo="selectedTodo" @missing-list="discardMissingCustomList"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
       <task-undo-notice />
-      <global-search ref="globalSearch" :visible="globalSearchVisible" :lists="globalSearchLists" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
+      <global-search :visible="globalSearchVisible" :lists="globalSearchLists" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
       <quick-add :mobile="!isDesktop && mobileViewport" :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="quickAddLists"
         :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" @destination-change="quickAddError = false" />
@@ -504,9 +504,6 @@ export default {
         const ready = await this.prepareStoredSearchResult(result);
         if (!this.globalSearchVisible) return;
         this.globalSearchVisible = false;
-        await this.$nextTick();
-        await this.$refs.globalSearch?.waitForClose();
-        if (this.globalSearchVisible) return;
         if (!ready) return this.reportSearchMoved();
         await this.navigateStoredSearchResult(result);
       } catch {

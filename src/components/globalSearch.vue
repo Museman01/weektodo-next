@@ -75,7 +75,6 @@ import { nextTick, markRaw } from "vue";
 import { makeSearchIndexIncremental, readStoredTaskLists, createWorkspaceRanker, filterWorkspaceRanked, workspaceSearchPage, searchContextLabels, SEARCH_PAGE_SIZE } from "../helpers/globalSearch.mjs";
 import { withDb } from "../repositories/withDb.js";
 import { captureViewport } from "../helpers/captureViewport.mjs";
-import { closeNativeDialog, cancelNativeDialogExit, waitForNativeDialogClose, waitForNativeDialogPaint } from "../helpers/nativeDialogMotion.mjs";
 
 export default {
   name: "globalSearch",
@@ -123,7 +122,7 @@ export default {
     },
   },
   mounted() { this.syncDialog(); },
-  beforeUnmount() { cancelNativeDialogExit(this.$refs.dialog); this.generation++; this.ranker.clear(); this.stopViewportTracking(); },
+  beforeUnmount() { this.generation++; this.ranker.clear(); this.stopViewportTracking(); },
   methods: {
     clearSearchViewport() {
       const style = this.$refs.dialog?.style;
@@ -176,15 +175,12 @@ export default {
       const generation = ++this.generation;
       this.ranker.clear();
       if (!this.visible) {
-        if (dialog.open) await closeNativeDialog(dialog);
-        await waitForNativeDialogPaint(dialog);
-        if (this.visible || generation !== this.generation) return;
         this.stopViewportTracking();
+        if (dialog.open) dialog.close();
         this.index = [];
         this.loading = false;
         return;
       }
-      cancelNativeDialogExit(dialog);
       this.composing = false;
       this.query = "";
       this.filter = "all";
@@ -209,7 +205,6 @@ export default {
         if (generation === this.generation) this.loading = false;
       }
     },
-    waitForClose() { return waitForNativeDialogClose(this.$refs.dialog); },
     scrollToStart() {
       nextTick(() => { if (this.$refs.results) this.$refs.results.scrollTop = 0; });
     },

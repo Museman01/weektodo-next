@@ -36,7 +36,6 @@
 import plannerCalendar from "./plannerCalendar.vue";
 import { dayAt, keyOf } from "../helpers/calendarGrid.mjs";
 import { captureViewport } from "../helpers/captureViewport.mjs";
-import { closeNativeDialog, cancelNativeDialogExit, isNativeDialogExiting } from "../helpers/nativeDialogMotion.mjs";
 
 function parseDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -74,7 +73,6 @@ export default {
   },
   watch: { disabled(value) { if (value) this.close(); } },
   beforeUnmount() {
-    cancelNativeDialogExit(this.$refs.dialog);
     this.stopViewportTracking();
     if (this.$refs.dialog?.open) this.$refs.dialog.close();
   },
@@ -134,7 +132,7 @@ export default {
       });
     },
     captureLayoutDraft() {
-      if (!this.open || isNativeDialogExiting(this.$refs.dialog)) return null;
+      if (!this.open) return null;
       const input = this.$refs.input, active = document.activeElement;
       const calendar = this.$refs.calendar?.captureLayoutState();
       const control = active?.closest(".date-field-close, .date-field-done");
@@ -169,7 +167,7 @@ export default {
       this.$refs.dialog.showModal();
       this.startViewportTracking();
     },
-    close() { if (this.$refs.dialog?.open) closeNativeDialog(this.$refs.dialog); },
+    close() { if (this.$refs.dialog?.open) this.$refs.dialog.close(); },
     onClose() { this.stopViewportTracking(); this.open = this.composing = false; this.focus(); },
     applyDraft(event) {
       if (!this.composing && !event?.isComposing && event?.keyCode !== 229 && this.validDraft) this.pick(this.parsedDraft);

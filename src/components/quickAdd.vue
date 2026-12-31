@@ -77,7 +77,6 @@ import { dayAt, keyOf } from "../helpers/calendarGrid.mjs";
 import { nextTick } from "vue";
 import { allowsMotion } from "../helpers/uiMotion.mjs";
 import { captureViewport } from "../helpers/captureViewport.mjs";
-import { closeNativeDialog, cancelNativeDialogExit } from "../helpers/nativeDialogMotion.mjs";
 import { inboxId, captureDestination } from "../helpers/quickCapture.mjs";
 import { parseQuickAdd, stripQuickAddTokens } from "../helpers/quickAdd.mjs";
 
@@ -138,7 +137,6 @@ export default {
   },
   mounted() { this.syncDialog(); },
   beforeUnmount() {
-    cancelNativeDialogExit(this.$refs.dialog);
     this.editorMotion?.cancel();
     this.stopViewportTracking();
   },
@@ -200,10 +198,9 @@ export default {
         this.editorMotion?.cancel();
         this.editorMotion = null;
         this.$refs.destinationPicker?.close(false);
-        if (dialog.open) await closeNativeDialog(dialog);
+        if (dialog.open) dialog.close();
         return;
       }
-      cancelNativeDialogExit(dialog);
       if (dialog.open) return;
       this.resetDraft(true);
       await nextTick();

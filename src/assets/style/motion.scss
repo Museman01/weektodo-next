@@ -414,12 +414,6 @@ html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transitio
 // Native top-layer dialogs share a quiet entry/exit and preserve browser focus management.
 @keyframes app-state-enter { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  // Engines without a retained native top-layer overlay fade before close.
-  #app-container .app-native-dialog.app-native-dialog-compat-exit[open] { pointer-events: none; }
-  #app-container .app-native-dialog.app-native-dialog-compat-exit[open]::backdrop {
-    background-color: transparent !important;
-    transition: background-color 175ms var(--motion-standard);
-  }
   #app-container .app-state-in { animation: app-state-enter var(--motion-panel) var(--motion-enter) both; }
   #app-container .app-native-dialog[open] { animation: app-state-enter var(--motion-panel) var(--motion-enter) both; }
   @supports (transition-behavior: allow-discrete) {
