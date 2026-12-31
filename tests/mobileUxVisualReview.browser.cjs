@@ -1,5 +1,5 @@
-const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
-(async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});let fails=0;
+const {firefox}=require("/tmp/mobile-ux/node_modules/playwright");
+(async()=>{const browser=await firefox.launch();let fails=0;
 for(const style of ["classic","lagoon","glassClear"])for(const reducedMotion of ["no-preference","reduce"]){
  const ctx=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",timezoneId:"Asia/Shanghai",serviceWorkers:"block",reducedMotion}),p=await ctx.newPage();p.setDefaultTimeout(8500);let stage="setup";const errors=[];p.on("pageerror",e=>errors.push(e.message));const check=(name,actual,wanted)=>{const pass=JSON.stringify(actual)===JSON.stringify(wanted);if(!pass)fails++;console.log("UX_RECURRENCE_DATE_HANDOFF",JSON.stringify({style,reducedMotion,name,actual,wanted,pass}));};
  try{await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();await w.getByRole("button",{name:/Next/}).click();if(style!=="classic")await w.locator('.welcome-style-card[data-style="'+style+'"]').click();for(let i=0;i<2;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
