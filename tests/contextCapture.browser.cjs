@@ -488,6 +488,47 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     assert.equal(await modal.locator(".task-detail-navigation").count(),0,"single completed task must not show navigation");
     await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
     console.log("320px task detail navigation stays within pending/completed groups, preserves drafts, fits touch targets, returns to latest row, and persists across reload.");
+    // A move has a View/Undo notice; a subsequent cross-list capture has
+    // its own Open task action. On very narrow screens the first notice may
+    // wrap, so fixed stack spacing previously overlapped the cards.
+    await tabs.nth(0).click();
+    await page.setViewportSize({width:320,height:560});
+    await begin("Stacked notice 0");
+    for(let i=0;i<10;i++){
+      await titleInput.fill("Stacked notice "+i);
+      if(i<9){
+        await continueButton.tap();
+        await page.waitForFunction(el=>el.value==="",await titleInput.elementHandle());
+      }else await save();
+    }
+    const movedRow=mobile.locator(".phone-task").filter({has:page.getByText("Stacked notice 0",{exact:true})});
+    await movedRow.locator(".phone-row-action-toggle").tap();
+    await movedRow.getByRole("button",{name:"Move to tomorrow",exact:true}).tap();
+    const stackedUndo=page.locator(".task-undo-notice");
+    await stackedUndo.getByText("Moved to tomorrow",{exact:true}).waitFor();
+    await begin("Stacked capture destination");
+    await destination.click();
+    await form.locator("#quick-add-destination-options").getByRole("option",{name:"Inbox",exact:true}).tap();
+    await save();await openCapture.waitFor();await openCapture.focus();
+    for(const viewport of [{width:280,height:480},{width:667,height:300}]){
+      await page.setViewportSize(viewport);
+      await page.evaluate(()=>scrollTo(0,document.scrollingElement.scrollHeight));
+      await page.waitForFunction(()=>{
+        const u=document.querySelector(".task-undo-notice"),c=document.querySelector(".quick-capture-feedback.has-feedback"),
+          last=[...document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task-detail")].at(-1);
+        if(!u||!c||!last)return false;
+        const ar=u.getBoundingClientRect(),br=c.getBoundingClientRect(),r=last.getBoundingClientRect();
+        const hit=e=>{const b=e.getBoundingClientRect();return b.width>=44&&b.height>=44&&e.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))};
+        return ar.top-br.bottom>=7&&r.bottom<=br.top-4&&[...u.querySelectorAll("button"),...c.querySelectorAll("button")].every(hit);
+      });
+    }
+    await stackedUndo.locator(".task-undo-apply").tap();
+    await stackedUndo.getByText("Undone",{exact:true}).waitFor();
+    await movedRow.waitFor({state:"visible"});
+    await openCapture.tap();await modal.waitFor({state:"visible"});
+    await page.waitForFunction(el=>el.textContent==="Stacked capture destination",await title.elementHandle());
+    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+    console.log("Stacked phone feedback: measured card gaps and last-row clearance at 280px/short landscape, independent Undo and Open task work.");
     assert.ok(pickedLabel);
     assert.deepEqual(errors, []);
     console.log("Mobile UI contextual capture, explicit selection, task/list search navigation passed.");

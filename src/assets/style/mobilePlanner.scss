@@ -31,14 +31,18 @@
     padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
 
-  // Reserve only the space occupied by the actual page-level Undo notice,
-  // until its leave animation finishes. Keep the dock and modal layout
-  // unchanged; a fully scrolled list can still reach its final row/summary.
-  #app-container:has(> .task-undo-notice) .phone-planner {
-    padding-bottom: calc(92px + env(safe-area-inset-bottom) + var(--phone-undo-height, 54px));
+  // Share measured heights between notice positioning and list scrolling.
+  // Keep an eight-pixel gap even when text wraps or a View action appears.
+  // The room exists only while a page notice is actually present.
+  #app-container:has(> .task-undo-notice) { --phone-undo-room: calc(var(--phone-undo-height, 54px) + 8px); }
+  #app-container:has(> .quick-capture-feedback.quick-capture-phone.has-feedback) {
+    --phone-capture-room: calc(var(--phone-capture-height, 54px) + 8px);
   }
-  #app-container:has(> .task-undo-notice) .phone-planner .phone-tasks :is(.phone-task-detail, .phone-check input, summary) {
-    scroll-margin-bottom: calc(92px + env(safe-area-inset-bottom) + var(--phone-undo-height, 54px));
+  #app-container:is(:has(> .task-undo-notice), :has(> .quick-capture-feedback.quick-capture-phone.has-feedback)) .phone-planner {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom) + var(--phone-undo-room, 0px) + var(--phone-capture-room, 0px));
+  }
+  #app-container:is(:has(> .task-undo-notice), :has(> .quick-capture-feedback.quick-capture-phone.has-feedback)) .phone-planner .phone-tasks :is(.phone-task-detail, .phone-check input, summary) {
+    scroll-margin-bottom: calc(84px + env(safe-area-inset-bottom) + var(--phone-undo-room, 0px) + var(--phone-capture-room, 0px));
   }
 
   .dark-theme .phone-planner {

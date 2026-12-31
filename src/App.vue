@@ -161,7 +161,7 @@
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
       <quick-add :mobile="!isDesktop && mobileViewport" :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
         :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" />
-      <div :class="['quick-capture-feedback', { 'has-feedback': quickAddFeedback, 'quick-capture-phone': !isDesktop && mobileViewport, 'quick-capture-actionable': quickAddTarget && !isDesktop && mobileViewport }]"
+      <div ref="quickCaptureFeedback" :class="['quick-capture-feedback', { 'has-feedback': quickAddFeedback, 'quick-capture-phone': !isDesktop && mobileViewport, 'quick-capture-actionable': quickAddTarget && !isDesktop && mobileViewport }]"
         @focusin="pauseQuickFeedback" @focusout="resumeQuickFeedback">
         <span role="status" aria-live="polite">{{ quickAddFeedback }}</span>
         <button v-if="quickAddTarget && !isDesktop && mobileViewport" type="button" class="quick-capture-open" @click="openCapturedTask">
@@ -352,6 +352,8 @@ export default {
         document.head.append(link);
       },
     },
+    quickAddFeedback: { flush: "post", handler() { this.measureQuickFeedback(); } },
+    mobileViewport: { flush: "post", handler() { this.measureQuickFeedback(); } },
     configuredSearchViews() { this.searchReveal = ""; },
     visibleColumns() { this.$nextTick(this.weekResetScroll); },
     visibleCustomColumns() { this.$nextTick(this.keepCustomPosition); },
@@ -370,6 +372,8 @@ export default {
       this.railObserver = new ResizeObserver(this.measureRails);
       this.railObserver.observe(this.$refs.weekListContainer);
       this.railObserver.observe(this.$refs.customListContainer);
+      this.quickCaptureObserver = new ResizeObserver(this.measureQuickFeedback);
+      this.quickCaptureObserver.observe(this.$refs.quickCaptureFeedback);
     }
     if (this.isDesktop) {
       const { ipcRenderer } = require("electron");
@@ -406,6 +410,8 @@ export default {
     this.weekJumpMotion?.cancel();
     if (this.weekMotionFrame !== null) window.cancelAnimationFrame(this.weekMotionFrame);
     this.railObserver?.disconnect();
+    this.quickCaptureObserver?.disconnect();
+    document.getElementById("app-container")?.style.removeProperty("--phone-capture-height");
     window.removeEventListener("resize", this.handlePlannerResize);
     window.removeEventListener("keydown", this.onPlannerShortcut);
   },
@@ -461,6 +467,12 @@ export default {
         row.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
         target.addEventListener("blur", () => target.classList.remove("workspace-search-hit"), { once: true });
       });
+    },
+    measureQuickFeedback() {
+      const el = this.$refs.quickCaptureFeedback;
+      if (el?.classList.contains("quick-capture-phone") && el.classList.contains("has-feedback")) {
+        document.getElementById("app-container")?.style.setProperty("--phone-capture-height", Math.ceil(el.offsetHeight) + "px");
+      }
     },
     clearQuickFeedback() {
       clearTimeout(this.quickAddFeedbackTimer);
@@ -1294,12 +1306,9 @@ body {
    header's search/settings buttons. A prior Undo stays visible; a subsequent
    capture confirmation occupies a separate position directly above it. */
 .quick-capture-feedback.quick-capture-phone.has-feedback {
-  top: auto; bottom: calc(82px + env(safe-area-inset-bottom));
+  top: auto; bottom: calc(82px + env(safe-area-inset-bottom) + var(--phone-undo-room, 0px));
   z-index: 40; left: 12px; right: 12px; margin-inline: auto; transform: none;
   width: fit-content; max-width: min(360px, calc(100vw - 24px)); box-sizing: border-box;
-}
-#app-container:has(.task-undo-notice:not([aria-hidden="true"])) .quick-capture-feedback.quick-capture-phone.has-feedback {
-  bottom: calc(156px + env(safe-area-inset-bottom));
 }
 .quick-capture-actionable > span { min-width: 0; overflow-wrap: anywhere; }
 .quick-capture-open {
