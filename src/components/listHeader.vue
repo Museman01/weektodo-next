@@ -97,6 +97,8 @@ import listClipboard from "./listClipboard.vue";
 import { normalizedListName, MAX_LIST_NAME_LENGTH } from "../helpers/customListName.mjs";
 import { listMenuAvailability } from "../helpers/taskCardPresentation.mjs";
 import { listProgress } from "../helpers/listProgress.mjs";
+import { mobilePlannerQuery } from "../helpers/plannerLayout.mjs";
+import isElectron from "is-electron";
 import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
 import customToDoListIdsRepository from "../repositories/customToDoListIdsRepository";
@@ -193,6 +195,9 @@ export default {
     },
     doneEdit(restoreFocus = false) {
       if (!this.editing) return;
+      // Hiding the desktop editor at the phone breakpoint is not a
+      // deliberate blur/save. App transfers this live draft to its dialog.
+      if (!restoreFocus && !isElectron() && window.matchMedia(mobilePlannerQuery).matches) return;
       if (this.name === this.todo_list_name) { this.cancelEdit(restoreFocus); return; }
       if (!normalizedListName(this.name)) {
         if (restoreFocus) this.renameError = "ui.invalidListName";
@@ -213,6 +218,14 @@ export default {
       this.renameError = "";
       this.name = this.todo_list_name || "";
       if (restoreFocus) this.$nextTick(() => this.focusMenu());
+    },
+    takeRenameDraft() {
+      const input = this.$refs.cTodoInput;
+      if (!this.customTodoList || !this.editing || !input) return null;
+      const state = { id: this.id, draft: input.value, start: input.selectionStart,
+        end: input.selectionEnd, direction: input.selectionDirection, error: this.renameError };
+      this.cancelEdit(false);
+      return state;
     },
     removeList: function () {
       this.$store.commit("actionsCListToRmvUpdate", {

@@ -122,6 +122,7 @@ export default {
     this.$store.commit("loadTodoLists", { todoListId: listId, todoList: [] });
   },
   methods: {
+    takeRenameDraft() { return this.$refs.listHeader?.takeRenameDraft() || null; },
     startListLayout() {
       this.setTodoListHeight();
       window.addEventListener("resize", this.setTodoListHeight);
