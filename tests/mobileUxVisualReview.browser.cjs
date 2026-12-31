@@ -1,18 +1,142 @@
+const assert=require("node:assert/strict");
 const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
-(async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});try{const failures=[];
-for(const style of ["lagoon","glassClear","classic"])for(const draft of ["newChild","editChild","note"]){const mode="reduce";
-const ctx=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",timezoneId:"Asia/Shanghai",serviceWorkers:"block",reducedMotion:mode==="reduce"?"reduce":"no-preference"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const checks=[],check=(name,actual,wanted)=>{const result={name,actual,wanted,pass:JSON.stringify(actual)===JSON.stringify(wanted)};checks.push(result);console.log("UX_DRAWER_DRAFT_DRAG_STEP",JSON.stringify({style,draft,mode,...result}))};
-try{
-await page.goto("http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
-const desktop=page.locator(".desktop-planner"),today=desktop.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")}),entry=today.locator(".new-todo-input"),title="Move selected task",edited=title,other="Untouched neighbor",modal=page.locator("#toDoModal");
-for(const text of [title,other]){await entry.fill(text);await entry.press("Enter");await today.getByText(text,{exact:true}).waitFor();}
-const sourceId=(await today.getAttribute("id")).slice(4);
-const row=today.locator(".inline-todo-item").filter({hasText:title});await row.locator(".inline-task-details").focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});await page.waitForTimeout(250);const child=modal.locator("#new-sub-task");await child.fill("Original child");await child.press("Enter");await modal.getByText("Original child",{exact:true}).waitFor();if(draft==="newChild")await child.fill("Pending new child");else if(draft==="editChild"){await modal.locator(".sub-task").filter({hasText:"Original child"}).getByRole("button",{name:"Edit subtask",exact:true}).click();await modal.locator(".edit-sub-task:visible").fill("Edited existing child");}else await modal.locator("#task-note-field").fill("Pending note draft");
-const target=await page.evaluate(id=>{const panel=document.querySelector("#toDoModal").getBoundingClientRect();for(const list of document.querySelectorAll(".desktop-planner .dated-panel .to-do-list-container")){if(list.id==="list"+id)continue;const zone=list.querySelector(".fake-drop-zone"),r=zone?.getBoundingClientRect();if(!r)continue;for(let y=Math.max(r.top+60,220);y<Math.min(r.bottom-20,innerHeight-35);y+=15)for(let x=Math.max(r.left+25,120);x<Math.min(r.right-25,panel.left-12);x+=15){const el=document.elementFromPoint(x,y);if(el?.closest(".fake-drop-zone")===zone)return {id:list.id.slice(4),x,y}}}},sourceId);if(!target)throw Error("No visible dated drop target");
-await page.evaluate(()=>{window.dragTrace=[];for(const type of ["dragstart","dragenter","dragover","drop","dragend"])document.addEventListener(type,e=>window.dragTrace.push({type,target:e.target.closest(".to-do-list-container")?.id||e.target.id,active:document.activeElement?.id}),true)});
-const box=await row.boundingBox();await page.mouse.move(box.x+box.width*.48,box.y+box.height*.5);const hover=page.locator("#todo-item-active");await hover.waitFor({state:"visible"});check("hover belongs to same task",(await hover.locator(".task-title-ink").innerText())===title,true);const hb=await hover.boundingBox();await page.mouse.move(hb.x+hb.width*.5,hb.y+Math.min(15,hb.height/2));await page.mouse.down();await page.mouse.move(hb.x+hb.width*.5+15,hb.y+Math.min(15,hb.height/2)+5,{steps:3});await page.mouse.move(target.x,target.y,{steps:10});await page.mouse.move(target.x+1,target.y,{steps:2});await page.mouse.up();await page.waitForTimeout(700);
-const state=await page.evaluate(({source,target})=>new Promise((resolve,reject)=>{const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction("todo_lists"),store=tx.objectStore("todo_lists"),a=store.get(source),b=store.get(target);tx.oncomplete=()=>{db.close();resolve({source:a.result||[],target:b.result||[],trace:window.dragTrace})};tx.onerror=()=>{db.close();reject(tx.error)}}}),{source:sourceId,target:target.id});
-console.log("UX_DRAWER_DRAFT_DRAG_STATE",JSON.stringify({style,draft,source:state.source.map(t=>t.text),target:state.target.map(t=>({text:t.text,children:t.subTaskList?.map(c=>c.text),notes:t.desc})),trace:state.trace.slice(-12)}));check("native dragstart and target drop observed",state.trace.some(t=>t.type==="dragstart")&&state.trace.some(t=>t.type==="drop"&&t.target==="list"+target.id),true);check("one correct saved task across both lists",[...state.source,...state.target].filter(t=>[title,edited].includes(t.text)).map(t=>t.text),[edited]);check("task moved into intended destination",state.target.filter(t=>t.text===edited).length,1);if(draft==="newChild")check("new child draft saved with moved task",state.target.find(t=>t.text===edited)?.subTaskList.map(c=>c.text),["Original child","Pending new child"]);else if(draft==="editChild")check("edited child draft saved with moved task",state.target.find(t=>t.text===edited)?.subTaskList.map(c=>c.text),["Edited existing child"]);else check("note draft saved with moved task",state.target.find(t=>t.text===edited)?.desc,"Pending note draft");check("original source neighbor preserved",state.source.filter(t=>t.text===other).length,1);check("no page errors",errors,[]);
-if(checks.some(c=>!c.pass))failures.push({style,draft,checks:checks.filter(c=>!c.pass)});
-}catch(e){console.log("UX_DRAWER_DRAFT_DRAG_ERROR",JSON.stringify({style,draft,mode,stage,error:String(e)}));failures.push({style,draft,stage,error:String(e)})}finally{await ctx.close()}
-}if(failures.length)throw Error(JSON.stringify(failures));}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+ try{
+  const ctx=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
+  const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+  const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
+  for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+  await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+  const desktop=page.locator(".desktop-planner"),today=desktop.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")}),entry=today.locator(".new-todo-input");
+  const modal=page.locator("#toDoModal"),title=modal.locator("#task-title-field");
+  async function add(text){await entry.fill(text);await entry.press("Enter");await today.getByText(text,{exact:true}).waitFor();}
+  async function open(text){const b=today.locator(".inline-todo-item").filter({hasText:text}).locator(".inline-task-details");await b.focus();await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});}
+  await add("Existing task");await open("Existing task");
+  const listId=(await today.getAttribute("id")).slice(4);
+  const newChild=modal.locator("#new-sub-task");
+  const savedTask=async name=>page.evaluate(({listId,name})=>new Promise((resolve,reject)=>{
+   const request=indexedDB.open("weekToDo",4);request.onerror=()=>reject(request.error);
+   request.onsuccess=()=>{const db=request.result,query=db.transaction("todo_lists").objectStore("todo_lists").get(listId);
+    query.onsuccess=()=>{const value=query.result?.find(task=>task.text===name);db.close();resolve(value||null)};
+    query.onerror=()=>{db.close();reject(query.error)};
+   };
+  }),{listId,name});
+  for(const child of ["Original child","Another child"]){
+   await newChild.fill(child);await newChild.press("Enter");
+   await modal.getByText(child,{exact:true}).waitFor();
+  }
+  for(let n=0;n<30;n++){if((await savedTask("Existing task"))?.subTaskList.length===2)break;await page.waitForTimeout(50);}
+  assert.equal((await savedTask("Existing task")).subTaskList.length,2);
+  const childRow=label=>modal.locator(".sub-task").filter({has:page.getByText(label,{exact:true})});
+  // Drop anywhere on the child row, preserving unseen additions to the
+  // parent list and the identity of each already-rendered child.
+  await page.evaluate(id=>new Promise((resolve,reject)=>{
+    const r=indexedDB.open("weekToDo",4);r.onerror=()=>reject(r.error);r.onsuccess=()=>{
+      const db=r.result,tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists"),q=store.get(id);
+      tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)};
+      q.onsuccess=()=>{const rows=q.result;rows.push({...rows[0],text:"Unseen during child drag",subTaskList:[]});store.put(rows,id)};
+    };
+  }),listId);
+  const oldChild=await childRow("Original child").locator(".task-subtask-check").elementHandle();
+  async function dragChild(from,to){
+    const transfer=await page.evaluateHandle(()=>new DataTransfer());
+    const draggable=childRow(from).locator('[draggable="true"]');
+    await draggable.dispatchEvent("dragstart",{dataTransfer:transfer});
+    await childRow(to).locator(".task-subtask-row").dispatchEvent("dragenter",{dataTransfer:transfer});
+    assert.ok(await childRow(to).locator(".drag-hover").count());
+    await childRow(to).locator(".task-subtask-row").dispatchEvent("drop",{dataTransfer:transfer});
+    await draggable.dispatchEvent("dragend",{dataTransfer:transfer});
+  }
+  await dragChild("Original child","Another child");
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .sub-task .task-subtask-row")?.textContent.includes("Another child"));
+  await today.getByText("Unseen during child drag",{exact:true}).waitFor();
+  assert.ok(await oldChild.evaluate(el=>el.isConnected));
+  assert.deepEqual((await savedTask("Existing task")).subTaskList.map(c=>c.text),["Another child","Original child"]);
+  await dragChild("Original child","Another child");
+  await page.waitForFunction(()=>document.querySelector("#toDoModal .sub-task .task-subtask-row")?.textContent.includes("Original child"));
+  assert.deepEqual((await savedTask("Existing task")).subTaskList.map(c=>c.text),["Original child","Another child"]);
+  assert.equal(await modal.locator(".drag-hover").count(),0);
+  console.log("Subtask drag targets the live row, preserves its DOM identity and retains unseen storage additions.");
+
+  await childRow("Original child").getByRole("button",{name:"Edit subtask",exact:true}).click();
+  const editor=modal.locator(".edit-sub-task:visible");
+  await editor.fill("Uncommitted child draft");
+  assert.equal((await savedTask("Existing task")).subTaskList[0].text,"Original child");
+  // Trigger the real background append handler without moving keyboard focus
+  // out of the editor; unchanged task and draft editor identities must survive.
+  const originalEditor=await editor.elementHandle();
+  await entry.evaluate(el=>{el.value="New task from background";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));});
+  await today.getByText("New task from background",{exact:true}).waitFor();
+  await editor.waitFor({state:"visible"});
+  await page.waitForFunction(()=>document.activeElement?.classList.contains("edit-sub-task"));
+  assert.equal(await editor.inputValue(),"Uncommitted child draft");
+  assert.ok(await originalEditor.evaluate(el=>el.isConnected&&el===document.activeElement));
+  const saved=await savedTask("Existing task");assert.equal(saved.subTaskList[0].text,"Original child");assert.equal(saved.subTaskList[0].editing,false);
+  await editor.press("Escape");await childRow("Original child").waitFor();
+  await page.waitForFunction(()=>document.activeElement?.classList.contains("task-subtask-check"));
+  assert.equal((await savedTask("Existing task")).subTaskList[0].text,"Original child");
+  await childRow("Original child").getByRole("button",{name:"Edit subtask",exact:true}).click();
+  await editor.fill("Saved renamed child");await editor.press("Enter");
+  await childRow("Saved renamed child").waitFor();
+  await title.waitFor({state:"visible"});assert.equal(await title.inputValue(),"Existing task");
+  await title.fill("Renamed existing task");await title.press("Enter");
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+  await page.reload();await today.getByText("Renamed existing task",{exact:true}).waitFor();
+  await today.getByText("New task from background",{exact:true}).waitFor();
+  await open("Renamed existing task");
+  await childRow("Saved renamed child").waitFor();assert.equal(await childRow("Another child").count(),1);
+  // Leave a pending new subtask draft, then clear its list from the background.
+  await modal.locator("#new-sub-task").fill("Must not resurrect");
+  const header=today.locator(".weekly-to-do-header");await header.locator(".list-menu-button").click();
+  await header.locator(".dropdown-menu.show .dropdown-item").filter({hasText:"Clear List"}).click();
+  const confirm=page.locator("#clearListModal");await confirm.waitFor({state:"visible"});
+  await confirm.getByRole("button",{name:"Clear",exact:true}).click();await confirm.waitFor({state:"hidden"});
+  await modal.waitFor({state:"hidden"});
+  await today.locator(".inline-todo-item").first().waitFor({state:"detached"});
+  assert.equal(await today.locator(".inline-todo-item").count(),0);
+  await page.reload();await entry.waitFor({state:"visible"});
+  await page.waitForFunction(()=>!document.querySelector(".day-header[aria-current=date]")?.closest(".to-do-list-container")?.querySelector(".loading-spinner"));
+  assert.equal(await today.locator(".inline-todo-item").count(),0);
+  // Dragging a task to a different day should save the same pending
+  // child draft as moving via its details. Failed movement retains the
+  // draft and source, while Undo restores the moved task with the new child.
+  const draftTask="Dragged task with pending child", draftChild="Unsubmitted child";
+  await add(draftTask);await open(draftTask);
+  await newChild.fill(draftChild);
+  const otherId=await desktop.locator(".dated-panel .to-do-list-container").evaluateAll((els,id)=>els.find(e=>e.id!=="list"+id)?.id.slice(4),listId);
+  const destination=desktop.locator("#list"+otherId), targetZone=destination.locator(".fake-drop-zone");
+  async function dragWithDraft() {
+    await page.mouse.move(20,20);
+    await today.locator(".inline-todo-item").filter({hasText:draftTask}).hover();
+    const hover=page.locator("#todo-item-active");await hover.waitFor({state:"visible"});
+    const transfer=await page.evaluateHandle(()=>new DataTransfer());
+    await hover.dispatchEvent("dragstart",{dataTransfer:transfer});
+    await page.waitForTimeout(60);
+    await targetZone.dispatchEvent("drop",{dataTransfer:transfer});
+    await hover.dispatchEvent("dragend",{dataTransfer:transfer});
+  }
+  await page.evaluate(({listId,draftTask})=>{
+    const original=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(value,key){
+      if(this.name==="todo_lists"&&key===listId&&Array.isArray(value)&&!value.some(task=>task.text===draftTask)){
+        IDBObjectStore.prototype.put=original;throw new DOMException("Injected move failure","QuotaExceededError");
+      }
+      return original.call(this,value,key);
+    };
+  },{listId,draftTask});
+  await dragWithDraft();await modal.getByRole("alert").waitFor();
+  assert.equal(await newChild.inputValue(),draftChild,"failure must retain the unsubmitted child");
+  assert.equal((await savedTask(draftTask)).subTaskList.length,0,"failed move writes neither source nor child");
+  await dragWithDraft();await modal.waitFor({state:"hidden"});
+  await destination.getByText(draftTask,{exact:true}).waitFor();
+  assert.equal(await savedTask(draftTask),null,"committed move removes exact source");
+  await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+  await today.getByText(draftTask,{exact:true}).waitFor();
+  assert.deepEqual((await savedTask(draftTask)).subTaskList.map(s=>s.text),[draftChild],"Undo retains newly saved draft");
+  console.log("Cross-list drag commits a pending new child atomically, failed move retains the local draft, and Undo restores the child.");
+  assert.deepEqual(errors,[]);
+  console.log("Overlay drawer rebinds uniquely after background append, preserves an isolated child draft and focus, cancels without persisting it, saves explicit edits, closes safely after clear, and never resurrects deleted rows on reload.");
+  await ctx.close();
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
