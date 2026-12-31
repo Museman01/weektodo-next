@@ -55,7 +55,7 @@
       <p v-else-if="parsed.ambiguousDate || parsed.ambiguousTime" class="quick-add-hint" role="status">{{ $t("quickAdd.ambiguous") }}</p>
       <p v-else-if="protectedDismiss" class="quick-add-hint" role="status">{{ $t("quickAdd.draftKept") }}</p>
       <p v-else-if="continuedFeedback && !raw.trim()" class="quick-add-hint quick-add-saved" role="status">{{ continuedFeedback }}</p>
-      <p v-else class="quick-add-hint">{{ $t("quickAdd.hint") }}</p>
+      <p v-else-if="!literalEntry" class="quick-add-hint">{{ $t("quickAdd.hint") }}</p>
       <footer class="quick-add-actions">
         <button type="button" class="quick-add-continue" :disabled="busy || !parsed.title || destinationUnavailable"
           :title="$t('quickAdd.addAndContinue') + ' (' + modifier + '+Enter)'" aria-keyshortcuts="Control+Enter Meta+Enter" @click="save(true)">
@@ -96,10 +96,15 @@ export default {
   },
   emits: ["submit", "cancel", "destination-change"],
   data: () => ({
-    raw: "", inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, protectedDismiss: false, now: new Date(),
+    raw: "", literalEntry: false, inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, protectedDismiss: false, now: new Date(),
   }),
   computed: {
-    parsed() { return parseQuickAdd(this.raw, this.now); },
+    parsed() {
+      // Desktop inline entry is literal. A device layout change must not
+      // reinterpret its words as a new destination or time.
+      return this.literalEntry ? { title: this.raw.trim(), date: null, time: null,
+        dateToken: null, timeToken: null, ambiguousDate: false, ambiguousTime: false } : parseQuickAdd(this.raw, this.now);
+    },
     destination() { return captureDestination(this.context, this.parsed.date, this.destinationOverride); },
     customLists() { return this.lists.filter(list => list.listId !== inboxId); },
     destinationValue() { return this.date ? "date:" : "list:" + this.destination.listId; },
@@ -197,20 +202,23 @@ export default {
         return;
       }
       if (dialog.open) return;
-      this.resetDraft();
+      this.resetDraft(true);
       await nextTick();
       if (this.visible && dialog.isConnected && !dialog.open) {
         this.startViewportTracking();
         dialog.showModal();
         dialog.scrollTop = 0;
         this.$refs.title?.focus({ preventScroll: true });
+        const state = this.context.inlineDraft;
+        if (this.literalEntry && state?.start != null) this.$refs.title?.setSelectionRange(state.start, state.end, state.direction || "none");
       }
     },
-    resetDraft() {
+    resetDraft(useInlineDraft = false) {
       this.editorRequest = (this.editorRequest || 0) + 1;
       this.editorMotion?.cancel();
       this.editorMotion = null;
-      this.raw = "";
+      this.literalEntry = useInlineDraft && !!this.context.inlineDraft;
+      this.raw = this.literalEntry ? this.context.inlineDraft.text : "";
       this.destinationOverride = this.timeOverride = null;
       this.undatedListId = this.context.listId || inboxId;
       this.activeEditor = "";

@@ -120,7 +120,7 @@
             </button>
             <button v-if="!sortingTasks && view === 'lists' && selectedList && isLoaded && taskRows.length" class="phone-icon phone-copy-list" type="button"
               :aria-label="$t('ui.copyTasks')" :title="$t('ui.copyTasks')" @click="copyList($event.currentTarget)"><i class="bi-clipboard" aria-hidden="true"></i></button>
-            <button v-if="!sortingTasks && view === 'lists' && selectedList" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
+            <button v-if="!sortingTasks && view === 'lists' && selectedList" ref="renameListButton" class="phone-icon" type="button" :aria-label="$t('phone.renameList')"
               @click="openComposer('rename', $event.currentTarget)"><i class="bi-pencil" aria-hidden="true"></i></button>
           </div>
         </div>
@@ -1311,6 +1311,24 @@ export default {
       this.startComposerViewport();
       dialog.scrollTop = 0;
       this.$refs.draftInput?.focus({ preventScroll: true });
+    },
+    async restoreDesktopRename(state) {
+      if (!state || this.$refs.composer?.open) return false;
+      if (this.view !== "lists") this.changeView("lists");
+      this.selectList(state.id);
+      await this.$nextTick();
+      this.openComposer("rename", this.$refs.renameListButton);
+      if (!this.$refs.composer?.open) return false;
+      this.composerOrigin.listId = state.id;
+      this.draft = state.draft;
+      this.saveError = state.error || false;
+      await this.$nextTick();
+      const input = this.$refs.draftInput;
+      if (this.$refs.composer?.open && input) {
+        input.focus({ preventScroll: true });
+        if (state.start != null) input.setSelectionRange(state.start, state.end, state.direction || "none");
+      }
+      return true;
     },
     async saveDraft() {
       const text = this.validDraftName;

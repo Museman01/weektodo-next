@@ -40,6 +40,7 @@
           <div id="desktop-week-rail" class="todo-slider weekdays" ref="weekListContainer">
             <to-do-list
               v-for="date in dates_array"
+              ref="desktopDayLists"
               :key="date"
               :id="date"
               :headless="!isDesktop && mobileViewport"
@@ -107,6 +108,7 @@
           <div v-show="cTodoList.length" id="desktop-custom-rail" class="todo-slider slides" ref="customListContainer">
             <to-do-list
               v-for="(cTodoList, index) in cTodoList"
+              ref="desktopCustomLists"
               :key="cTodoList.listId"
               :id="cTodoList.listId"
               :headless="!isDesktop && mobileViewport"
@@ -722,7 +724,29 @@ export default {
       });
     },
     handlePlannerResize() {
-      this.mobileViewport = window.matchMedia(mobilePlannerQuery).matches;
+      const mobile = window.matchMedia(mobilePlannerQuery).matches;
+      let draft = null, entry = null;
+      if (!this.isDesktop && mobile && !this.mobileViewport && !this.mobileComposerActive) {
+        for (const list of this.$refs.desktopCustomLists || []) {
+          draft = list.takeRenameDraft();
+          if (draft) break;
+        }
+        if (!draft && this.initialLoadCompleted && !this.quickAddVisible && !this.globalSearchVisible) {
+          for (const list of [...(this.$refs.desktopDayLists || []), ...(this.$refs.desktopCustomLists || [])]) {
+            entry = list.takeEntryDraft();
+            if (entry) break;
+          }
+        }
+      }
+      if (draft) this.mobileComposerActive = true;
+      this.mobileViewport = mobile;
+      if (draft) this.$nextTick(async () => {
+        if (!await this.$refs.mobilePlanner?.restoreDesktopRename(draft)) this.mobileComposerActive = false;
+      });
+      if (entry) {
+        const destination = isSearchDay(entry.id) ? { date: moment(entry.id, "YYYYMMDD", true).format("YYYY-MM-DD") } : { listId: entry.id };
+        this.openQuickAdd({ ...destination, inlineDraft: entry });
+      }
       this.$nextTick(() => { this.measureRails(); this.weekResetScroll(); });
     },
     measureRails() {

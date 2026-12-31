@@ -31,7 +31,7 @@
     <div class="fake-drop-zone flex-grow-1 margin-bottom-2" @drop="onDropAtEnd($event, id)"
       @dragenter.self="onDragenter" @dragleave.self="onDragleave" @dragover.prevent
       :class="{ 'fake-drag-hover': fakeItemsDragHover }">
-      <div class="todo-item-container task-pill task-pill--entry" @focusout="submitEntryOnExit" @click.self="$refs.newToDoInput.focus()">
+      <div class="todo-item-container task-pill task-pill--entry" @focusin="entryFocused = true" @focusout="submitEntryOnExit" @click.self="$refs.newToDoInput.focus()">
         <i class="bi-plus-lg task-entry-icon" aria-hidden="true"></i>
         <input class="todo-input new-todo-input" type="text" :aria-label="$t('pwa.addTask')" :placeholder="$t('pwa.addTask')" ref="newToDoInput" v-model="newToDo.text"
           @keydown.enter="submitEntry" @keydown.esc="cancelEntry"
@@ -48,6 +48,8 @@
 
 <script>
 import { Modal } from "bootstrap";
+import isElectron from "is-electron";
+import { mobilePlannerQuery } from "../helpers/plannerLayout.mjs";
 import loadingIndicator from "./loadingIndicator.vue";
 import { microFeedback } from "../helpers/uiMotion.mjs";
 import { createTaskRowHandoff, desktopTaskRowKey } from "../helpers/taskRowHandoff.mjs";
@@ -93,6 +95,7 @@ export default {
       loading: false,
       entryError: false,
       entryComposing: false,
+      entryFocused: false,
       movingTask: false,
       moveError: false,
     };
@@ -122,6 +125,7 @@ export default {
     this.$store.commit("loadTodoLists", { todoListId: listId, todoList: [] });
   },
   methods: {
+    takeRenameDraft() { return this.$refs.listHeader?.takeRenameDraft() || null; },
     startListLayout() {
       this.setTodoListHeight();
       window.addEventListener("resize", this.setTodoListHeight);
@@ -156,7 +160,21 @@ export default {
       this.cancelAdd();
     },
     submitEntryOnExit(event) {
-      if (!event.currentTarget.contains(event.relatedTarget)) this.addToDo();
+      if (event.currentTarget.contains(event.relatedTarget)) return;
+      // A responsive layout change does not mean the user finished typing.
+      if (!isElectron() && window.matchMedia(mobilePlannerQuery).matches) return;
+      this.entryFocused = false;
+      this.addToDo();
+    },
+    takeEntryDraft() {
+      const input = this.$refs.newToDoInput;
+      if (!this.entryFocused || !input || !input.value.trim()) return null;
+      const state = { id: this.id, text: input.value, start: input.selectionStart, end: input.selectionEnd,
+        direction: input.selectionDirection };
+      this.entryFocused = this.entryComposing = false;
+      this.newToDo.text = "";
+      this.entryError = false;
+      return state;
     },
     async addToDo(openDetails = false) {
       const draft = this.newToDo.text;
