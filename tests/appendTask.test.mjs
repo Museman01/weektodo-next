@@ -65,3 +65,27 @@ test("append reconciliation preserves other-tab changes and stable sorted tasks 
   const ambiguous=reuseRowsAfterAppend([original,copy],{list:[{text:"A"},unseen,{text:"A"},{text:"New"}],index:3});
   assert.notEqual(ambiguous[0],original);assert.notEqual(ambiguous[2],copy);
 });
+
+test("destination is revalidated when a queued append reaches its write transaction", async () => {
+  const [a,b] = await newPair();
+  try {
+    const id = "custom-list";
+    await appendTask(a,id,{text:"existing"});
+    let available = true;
+    const deletion = new Promise((resolve,reject)=>{
+      const tx=a.transaction("todo_lists","readwrite");
+      tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      const store=tx.objectStore("todo_lists"),get=store.get(id);
+      get.onsuccess=()=>{
+        available=false;
+        store.delete(id);
+      };
+    });
+    const attempt=appendTask(b,id,{text:"pending capture"},undefined,()=>available);
+    await deletion;
+    await assert.rejects(attempt,/selected list no longer exists/);
+    assert.equal(await read(a,id),undefined,"append must not recreate the deleted row");
+    await appendTask(b,"surviving-list",{text:"pending capture"},undefined,()=>true);
+    assert.deepEqual(await read(a,"surviving-list"),[{text:"pending capture"}]);
+  } finally { a.close(); b.close(); }
+});

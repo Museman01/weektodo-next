@@ -16,8 +16,8 @@ export default {
   undoBatch(record, reorder, editor) {
     return withDb(db => undoBatch(db, record, reorder, editor));
   },
-  append(toDoListId, task, reorder) {
-    return withDb((db) => appendTask(db, toDoListId, task, reorder));
+  append(toDoListId, task, reorder, validateDestination) {
+    return withDb((db) => appendTask(db, toDoListId, task, reorder, validateDestination));
   },
   postpone(from, to, reorder) {
     return withDb((db) => postponeTasks(db, from, to, reorder));
