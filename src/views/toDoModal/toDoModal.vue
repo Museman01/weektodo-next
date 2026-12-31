@@ -669,7 +669,11 @@ export default {
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
       if (!this.canShowPanel()) {
-        this.mobileEntryPending = this.narrowTask;
+        // A responsive drawer-to-modal conversion may be on a narrow
+        // desktop window as well as a phone. Preserve its menu trigger
+        // through Bootstrap's final focus-trap activation in either case.
+        this.mobileEntryPending = this.narrowTask || !!this.responsiveMenuFocus;
+        this.mobileEntryFocus = this.responsiveMenuFocus || null;
         this.startTaskViewportTracking();
         return;
       }
@@ -850,11 +854,10 @@ export default {
       this.panelOpen = false;
       this.panelLeaving = false;
       this.$nextTick(() => {
-        Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(origin);
-        if (returnMenuFocus && trigger?.isConnected && !trigger.disabled) {
-          this.mobileEntryFocus = trigger;
-          trigger.focus({ preventScroll: true });
-        }
+        this.responsiveMenuFocus = returnMenuFocus ? trigger : null;
+        try { Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(origin); }
+        finally { this.responsiveMenuFocus = null; }
+        if (returnMenuFocus && trigger?.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true });
       });
     },
     panelOutside(event) {
