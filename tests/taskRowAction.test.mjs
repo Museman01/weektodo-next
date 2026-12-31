@@ -86,3 +86,26 @@ test("a deleted identical twin cannot become the surviving target of stale row a
    }
  }finally{db.close();}
 });
+
+test("editing a task applies only its draft to latest stored list and preserves unseen rows", async()=>{
+ const db=await open();try{
+   const original=entry("Original"),neighbor=entry("Neighbor"),newRow=entry("New in another tab"),visible=[original,neighbor];
+   for(const row of [...visible,newRow])await appendTask(db,"today",row);
+   const draft={text:"Edited",subTaskList:[{text:"Pending child",checked:false,editing:false}]};
+   const saved=await applyTaskRowAction(db,"today",taskPosition(visible,0),"edit",{sourceSignature:JSON.stringify(visible),draft});
+   assert.deepEqual(saved.list.map(row=>row.text),["Edited","Neighbor","New in another tab"]);
+   assert.deepEqual(saved.list[saved.index].subTaskList,draft.subTaskList);
+   assert.deepEqual(await read(db,"today"),saved.list);
+ }finally{db.close();}
+});
+
+test("stale task edits cannot overwrite a remote edit, delete, or identical survivor",async()=>{
+ const db=await open();try{
+   const old=entry("Original"),anchor=entry("Neighbor"),twin={...old};
+   for(const row of [anchor,twin])await appendTask(db,"today",row);
+   const visible=[old,anchor,{...old}];
+   await assert.rejects(applyTaskRowAction(db,"today",taskPosition(visible,0),"edit",{sourceSignature:JSON.stringify(visible),draft:{text:"Wrong twin"}}));
+   await assert.rejects(applyTaskRowAction(db,"today",taskPosition([{...old,text:"Changed elsewhere"}],0),"edit",{sourceSignature:JSON.stringify([{...old,text:"Changed elsewhere"}]),draft:{text:"Stale"}}));
+   assert.deepEqual(await read(db,"today"),[anchor,twin]);
+ }finally{db.close();}
+});
