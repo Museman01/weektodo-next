@@ -160,3 +160,15 @@ test("all glass finishes use restrained sheen and rim opacity in both modes", ()
     }
   }
 });
+
+
+test("Graphite retains readable selected-day and secondary text on actual role backgrounds", () => {
+  for (const dark of [false,true]) {
+    const t=backgroundTokens("graphite",dark);
+    for (const [a,b] of [["bloom","onBloom"],["bloom","primary"],["surface","muted"],["raised","muted"],["highest","ink"],["canvas","muted"],["petal","onPetal"]]) {
+      assert.ok(contrast(t["--week-"+a],t["--week-"+b]) >= 7, `${a}/${b} ${dark}`);
+    }
+    assert.ok(contrast(t["--week-surface"],t["--week-outline"]) >= 3);
+    assert.ok(Math.abs(luminance(t["--week-bloom"])-luminance(t["--week-canvas"])) < .22);
+  }
+});

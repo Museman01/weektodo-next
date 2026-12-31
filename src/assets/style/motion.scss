@@ -132,7 +132,7 @@
 
 .modal-backdrop.fade.show::before {
   opacity: 1;
-  transition: opacity 315ms cubic-bezier(.25,.23,.37,1);
+  transition: opacity 315ms cubic-bezier(.25,.23,.37,1), background-color 180ms ease-out;
 }
 
 // When Bootstrap drops .show from the dialog it leaves aria-modal until the

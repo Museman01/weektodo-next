@@ -2,6 +2,7 @@ import { allowsMotion } from "./uiMotion.mjs";
 
 let version = 0;
 let active = null;
+let canvasPaint = null;
 const atomicClass = "week-colors-switching";
 const fadeClass = "week-color-mode-fading";
 const revealClass = "week-theme-revealing";
@@ -30,12 +31,9 @@ export function cancelThemeTransition() {
   const transition = active;
   active = null;
   transition?.skipTransition();
+  canvasPaint?.cancel();
+  canvasPaint = null;
   document.documentElement.classList.remove(fadeClass, revealClass);
-}
-
-function activePlanner() {
-  return [...document.querySelectorAll(".desktop-planner,.phone-planner")]
-    .find(el => el.getClientRects().length);
 }
 
 async function applyColors(update, request) {
@@ -52,24 +50,45 @@ async function applyColors(update, request) {
   }
 }
 
-function switchColors(update, effectClass, geometry) {
+// In settings, old/new planner snapshots are not coherent with the live
+// dialog and its translucent backdrop. Commit every control color and
+// family geometry once, then blend only the decorative canvas paint.
+async function switchLiveSettings(update, request, effectClass, anchor) {
+  const canvas = document.getElementById("app-container");
+  const scroller = anchor?.closest(".settings-content");
+  const top = anchor?.isConnected && scroller ? anchor.getBoundingClientRect().top : null;
+  const previous = canvas && getComputedStyle(canvas).backgroundColor;
+  const wasDark = canvas?.classList.contains("dark-theme");
+  await applyColors(update, request);
+  if (request !== version) return;
+  if (top !== null && anchor?.isConnected && scroller?.getClientRects().length && document.querySelector("#configModal.show")) {
+    // Preserve the selected tile's reading position when a theme changes
+    // settings typography/spacing, without animating the scroll itself.
+    const delta = anchor.getBoundingClientRect().top - top;
+    if (Math.abs(delta) > 1) scroller.scrollTop += delta;
+  }
+  if (effectClass !== revealClass || !canvas?.animate || !allowsMotion() || document.visibilityState !== "visible" ||
+      wasDark !== canvas.classList.contains("dark-theme") || !document.querySelector("#configModal.show")) return;
+  const next = getComputedStyle(canvas).backgroundColor;
+  if (!previous || previous === next) return;
+  const animation = canvas.animate([{ backgroundColor: previous }, { backgroundColor: next }],
+    { duration: 180, easing: "ease-out", id: "week-theme-canvas-paint" });
+  canvasPaint = animation;
+  const finish = () => { if (canvasPaint === animation) canvasPaint = null; };
+  animation.finished.then(finish, finish);
+}
+
+function switchColors(update, effectClass, geometry, anchor) {
   const request = ++version;
   const root = document.documentElement;
   cancelThemeTransition();
 
   const apply = () => applyColors(update, request);
-  const settingsOpen = !!document.querySelector("#configModal.show");
-  const scope = settingsOpen ? activePlanner() : null;
-  const scoped = typeof scope?.startViewTransition === "function";
-  // Document-wide snapshots disable hit testing while animating. Keep
-  // the settings window live by scoping the effect to the planner. On
-  // browsers without scoped transitions, apply the palette directly.
+  const settingsOpen = !!anchor?.closest("#configModal") || !!document.querySelector('#configModal.show,#configModal[aria-modal="true"]');
+  if (settingsOpen) return switchLiveSettings(update, request, effectClass, anchor);
   if (!effectClass || !allowsMotion() || document.visibilityState !== "visible" ||
-      (settingsOpen ? !scoped : typeof document.startViewTransition !== "function")) return apply();
+      typeof document.startViewTransition !== "function") return apply();
 
-  if (geometry && scoped) {
-    geometry = localRevealGeometry(geometry, scope.getBoundingClientRect(), scope.offsetWidth, scope.offsetHeight);
-  }
   if (geometry) {
     root.style.setProperty("--week-reveal-x", geometry.x + "px");
     root.style.setProperty("--week-reveal-y", geometry.y + "px");
@@ -79,7 +98,7 @@ function switchColors(update, effectClass, geometry) {
   let transition;
   try {
     // Capture the current frame before applying the new palette once.
-    transition = scoped ? scope.startViewTransition(apply) : document.startViewTransition(apply);
+    transition = document.startViewTransition(apply);
   } catch {
     root.classList.remove(effectClass);
     return apply();
@@ -103,5 +122,5 @@ export function revealTheme(anchor, update, point) {
   const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
   if (!rect?.width || !rect.height) return switchColors(update);
   const geometry = revealGeometry(rect, window.innerWidth, window.innerHeight, point);
-  return switchColors(update, revealClass, geometry);
+  return switchColors(update, revealClass, geometry, anchor);
 }
