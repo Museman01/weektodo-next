@@ -11,13 +11,12 @@
         <i :class="showPresets ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
       </button>
     </div>
-    <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor">
-      <div v-if="showPicker" class="time-picker-disclosure"><div class="time-picker-clip">
+    <!-- Keep the live, unapplied time draft and its focused input across
+         responsive changes; only the presentation of the same panel varies. -->
+    <Transition name="time-picker-responsive" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor">
+      <div v-if="showPicker" class="time-picker-disclosure time-picker-responsive"><div class="time-picker-clip">
         <quick-time-picker :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
       </div></div>
-    </Transition>
-    <Transition v-else name="desktop-time-reveal" @before-enter="restore" @before-leave="retire">
-      <quick-time-picker v-if="showPicker" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
     </Transition>
     <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor">
       <div v-show="showPresets" class="time-picker-disclosure"><div class="time-picker-clip">
@@ -157,22 +156,29 @@ export default {
 .time-picker-disclosure { display: grid; grid-template-rows: 1fr; min-height: 0; }
 .time-picker-clip { min-height: 0; }
 .time-picker-clip > :first-child { margin-top: 4px; }
-.time-picker-reveal-enter-active, .time-picker-reveal-leave-active {
+.task-time-picker:not(.task-time-compact) .time-picker-responsive .time-picker-clip > :first-child { margin-top: 0; }
+.time-picker-reveal-enter-active, .time-picker-reveal-leave-active,
+.task-time-compact :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active) {
   /* Clip only height; fading an ancestor changes the glass backdrop root. */
   transition: grid-template-rows 220ms var(--motion-enter, cubic-bezier(.2,.7,.25,1));
 }
-.time-picker-reveal-enter-active > .time-picker-clip, .time-picker-reveal-leave-active > .time-picker-clip { overflow: hidden; }
-.time-picker-reveal-enter-from, .time-picker-reveal-leave-to { grid-template-rows: 0fr; }
+.time-picker-reveal-enter-active > .time-picker-clip, .time-picker-reveal-leave-active > .time-picker-clip,
+.task-time-compact :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active) > .time-picker-clip { overflow: hidden; }
+.time-picker-reveal-enter-from, .time-picker-reveal-leave-to,
+.task-time-compact :is(.time-picker-responsive-enter-from, .time-picker-responsive-leave-to) { grid-template-rows: 0fr; }
 .time-picker-disclosure[inert] { pointer-events: none; }
 /* Retain the original desktop transition: the wheel must remain fully
    laid out while a user enters time during its reveal. */
-.desktop-time-reveal-enter-active, .desktop-time-reveal-leave-active {
+.task-time-picker:not(.task-time-compact) :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active) {
   transition: opacity var(--m3-fast-effects-time) var(--m3-fast-effects), translate var(--m3-fast-spatial-time) var(--m3-fast-spatial);
 }
-.desktop-time-reveal-enter-from, .desktop-time-reveal-leave-to { opacity: 0; translate: 0 -5px; }
+.task-time-picker:not(.task-time-compact) :is(.time-picker-responsive-enter-from, .time-picker-responsive-leave-to) { opacity: 0; translate: 0 -5px; }
 @media (prefers-reduced-motion: reduce) {
-  .task-time-picker button, .time-picker-reveal-enter-active, .time-picker-reveal-leave-active, .desktop-time-reveal-enter-active, .desktop-time-reveal-leave-active { transition: none; }
+  .task-time-picker button, .time-picker-reveal-enter-active, .time-picker-reveal-leave-active,
+  .task-time-compact :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active),
+  .task-time-picker:not(.task-time-compact) :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active) { transition: none; }
   /* Vue keeps its enter class for a frame even without CSS motion. */
-  .time-picker-reveal-enter-from, .time-picker-reveal-leave-to { grid-template-rows: 1fr; }
+  .time-picker-reveal-enter-from, .time-picker-reveal-leave-to,
+  .task-time-compact :is(.time-picker-responsive-enter-from, .time-picker-responsive-leave-to) { grid-template-rows: 1fr; }
 }
 </style>
