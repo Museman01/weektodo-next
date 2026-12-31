@@ -239,7 +239,7 @@
           </form>
           </Transition>
           </section>
-          <description-text-area :key="editorRevision" :compact="narrowTask" :saved-value="todo.desc || ''" v-model="notesDraft" @commit="saveTextEdits" />
+          <description-text-area ref="noteEditor" :key="editorRevision" :compact="narrowTask" :saved-value="todo.desc || ''" v-model="notesDraft" @commit="saveTextEdits" />
           <list-clipboard ref="taskClipboard" label-key="donate.copy" />
         </div>
       </div>
@@ -496,6 +496,7 @@ export default {
         this.queueTaskFieldVisibility();
       }
       this.restoreResponsiveRepeat();
+      this.restoreResponsiveText();
     },
     entryFocusTransfer(event) {
       return this.mobileEntryPending && event?.relatedTarget === this.$refs.taskDialog;
@@ -928,7 +929,7 @@ export default {
       const returnMenuFocus = this.closeTaskMenuForLayout() || document.activeElement === trigger;
       const focused = document.activeElement;
       const editorFocus = focused instanceof HTMLElement &&
-        (focused.closest("#task-schedule-content") || focused.matches(".new-sub-task input, .task-subtask-edit input")) &&
+        (focused.closest("#task-schedule-content") || focused.matches(".new-sub-task input, .task-subtask-edit input, #task-title-field, #task-note-field")) &&
         this.$refs.taskDialog?.contains(focused) ? focused : null;
       const returnFocus = returnMenuFocus ? trigger : editorFocus;
       // Resizing changes presentation, not the open task or its draft.
@@ -1017,6 +1018,16 @@ export default {
     updateTaskViewport() {
       const nextNarrow = this.taskViewport.matches;
       if (nextNarrow === this.narrowTask) return;
+      const active = document.activeElement, dialog = this.$refs.taskDialog;
+      const textField = active instanceof HTMLElement && dialog?.contains(active) &&
+        active.matches("#task-title-field, #task-note-field") ? active : null;
+      const priorText = this.responsiveText;
+      const textTransfer = textField ? { task: this.todo, revision: this.editorRevision, id: textField.id,
+        original: textField, start: textField.selectionStart, end: textField.selectionEnd,
+        direction: textField.selectionDirection, scrollTop: textField.scrollTop, scrollLeft: textField.scrollLeft } :
+        priorText?.task === this.todo && priorText?.revision === this.editorRevision ? priorText : null;
+      this.responsiveText = textTransfer;
+      this.$refs.noteEditor?.prepareLayout(nextNarrow, textTransfer?.id === "task-note-field");
       const repeat = this.narrowTask ? this.$refs.inlineRepeat : this.$refs.desktopRepeat;
       const draft = repeat?.captureLayoutDraft();
       const pending = this.responsiveRepeat;
@@ -1036,8 +1047,10 @@ export default {
       this.mobileEntryPending = keepMenuEntryFocus;
       this.mobileEntryFocus = keepMenuEntryFocus ? this.$refs.taskMenu : null;
       this.cancelSubtaskPointerDrag();
-      this.saveTextEdits();
-      this.editingTitle = false;
+      // A responsive change is not the user's request to commit or cancel
+      // a field. Leave the actively edited draft in its existing model.
+      if (!textTransfer) this.saveTextEdits();
+      this.editingTitle = nextNarrow && textTransfer?.id === "task-title-field";
       this.extraTool = nextNarrow && transfer ? "repeat" : "";
       if (nextNarrow && !this.narrowTask) {
         const schedule = this.$refs.taskDialog?.querySelector("#task-schedule-content");
@@ -1055,6 +1068,36 @@ export default {
       this.sortingSubtasks = false;
       this.updatePanelViewport();
       if (transfer) this.$nextTick(this.restoreResponsiveRepeat);
+      if (textTransfer) this.$nextTick(this.restoreResponsiveText);
+    },
+    textLayoutBlur(event) {
+      const transfer = this.responsiveText;
+      return !!transfer && transfer.task === this.todo && transfer.revision === this.editorRevision &&
+        event?.type === "blur" && event.target?.id === transfer.id;
+    },
+    restoreResponsiveText() {
+      const transfer = this.responsiveText, dialog = this.$refs.taskDialog;
+      if (!transfer) return;
+      if (transfer.task !== this.todo || transfer.revision !== this.editorRevision) { this.responsiveText = null; return; }
+      const field = dialog?.querySelector("#" + transfer.id);
+      if (!field?.getClientRects().length || (!this.panelOpen && !dialog.classList.contains("show"))) return;
+      const active = document.activeElement;
+      if (active !== field && active !== transfer.original && active !== dialog && active !== document.body &&
+          dialog.contains(active) && !active.closest("[inert]")) {
+        // A real focus choice before restoration wins over a pending layout.
+        this.responsiveText = null;
+        this.saveTextEdits();
+        if (transfer.id === "task-title-field" && this.narrowTask) this.editingTitle = false;
+        return;
+      }
+      field.focus({ preventScroll: true });
+      if (transfer.start != null) field.setSelectionRange?.(transfer.start, transfer.end, transfer.direction || "none");
+      field.scrollTop = transfer.scrollTop;
+      field.scrollLeft = transfer.scrollLeft;
+      this.queueTaskFieldVisibility();
+      // Bootstrap's focus trap may activate after the initial visible
+      // frame. Keep the transfer until that focus handoff has completed.
+      if (!this.modalArrivalPending) this.responsiveText = null;
     },
     restoreResponsiveRepeat() {
       const transfer = this.responsiveRepeat;
@@ -1068,6 +1111,7 @@ export default {
     },
     resetLayout() {
       this.responsiveRepeat = null;
+      this.responsiveText = null;
       this.returnMenuAfterLayout = false;
       this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
@@ -1149,7 +1193,7 @@ export default {
       this.$nextTick(() => this.$refs.taskTitleInput?.focus());
     },
     finishTitle(event) {
-      if (this.entryFocusTransfer(event)) return;
+      if (this.entryFocusTransfer(event) || this.textLayoutBlur(event)) return;
       this.saveTextEdits();
       this.editingTitle = false;
     },
@@ -1292,7 +1336,8 @@ export default {
         event.currentTarget.focus({ preventScroll: true });
       }
     },
-    saveTextEdits() {
+    saveTextEdits(event) {
+      if (event?.type === "blur" && (this.entryFocusTransfer(event) || this.textLayoutBlur(event))) return;
       if (this.actionPending || this.undoDraftPending || !this.currentTaskList() || !this.todo?.listId) return;
       const name = this.titleDraft.replace(/[\r\n]+/g, " ").trim() || this.todo.text || "";
       const notes = this.notesDraft;
