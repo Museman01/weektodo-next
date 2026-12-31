@@ -28,7 +28,7 @@ export default {
     const pending = shallowRef(null), revealing = shallowRef(null);
     const revealError = ref("");
     const notice = ref(null), applyButton = ref(null), closeButton = ref(null);
-    let timeout;
+    let timeout, noticeObserver;
     let hovered = false, focused = false, focusOrigin = null;
     let alive = true;
     const updateHost = () => {
@@ -40,6 +40,25 @@ export default {
       host.value = content || modal || document.getElementById("app-container");
     };
     const resizeHost = () => nextTick(() => { if (alive) updateHost(); });
+    // The page notice is fixed, so its actual height is otherwise absent
+    // from the phone's scrollable area. Measure only while mounted, including
+    // wrapped translations and the optional View action. Modal notices keep
+    // their independent in-flow footer and do not reserve page space.
+    watch([notice, host], ([el]) => {
+      noticeObserver?.disconnect();
+      if (!el) return;
+      const root = document.getElementById("app-container");
+      const measure = () => {
+        if (root && el.parentElement === root) {
+          root.style.setProperty("--phone-undo-height", Math.ceil(el.offsetHeight) + "px");
+        }
+      };
+      measure();
+      if (typeof ResizeObserver !== "undefined") {
+        noticeObserver = new ResizeObserver(measure);
+        noticeObserver.observe(el);
+      }
+    }, { flush: "post" });
     const dismiss = () => {
       const origin = focused ? focusOrigin : null;
       taskUndo.value = null;
@@ -117,6 +136,8 @@ export default {
     });
     onBeforeUnmount(() => {
       alive = false;
+      noticeObserver?.disconnect();
+      document.getElementById("app-container")?.style.removeProperty("--phone-undo-height");
       clearTimeout(timeout);
       document.removeEventListener("shown.bs.modal", updateHost);
       document.removeEventListener("hidden.bs.modal", updateHost);
