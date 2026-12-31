@@ -142,5 +142,55 @@ const {firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     }
     assert.deepEqual(glassErrors,[]);
   } finally {await glassContext.close();}
+  // Firefox exposes discrete transitions but may not retain a native
+  // top-layer dialog after close. Exercise the real fallback, including
+  // search navigation that must wait for the modal to become non-modal.
+  const motionContext=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",timezoneId:"Asia/Shanghai",serviceWorkers:"block",reducedMotion:"no-preference"});
+  try {
+    const p=await motionContext.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+    const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();
+    for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();
+    await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+    const desktop=p.locator(".desktop-planner"),quick=p.locator(".quick-add"),search=p.locator(".global-search"),phone=p.locator(".phone-planner"),composer=p.locator(".phone-composer");
+    async function closeMotion(dialog,selector,textSelector){
+      await dialog.waitFor({state:"visible"});await p.waitForFunction(el=>Number(getComputedStyle(el).opacity)===1,await dialog.elementHandle());
+      const trace=await dialog.evaluate(async(el,{selector,textSelector})=>{
+        const initial=textSelector?el.querySelector(textSelector)?.value:null,frames=[];
+        el.querySelector(selector).click();
+        for(let i=0;i<25;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el);frames.push({connected:el.isConnected,display:s.display,opacity:Number(s.opacity),text:textSelector?el.querySelector(textSelector)?.value:null});}
+        return {initial,frames};
+      },{selector,textSelector});
+      const visible=trace.frames.filter(f=>f.connected&&f.display!=="none"&&f.opacity>.04);
+      assert.ok(visible.some(f=>f.opacity<.98),"native dialog must visibly fade before it disappears");
+      if(textSelector)assert.ok(visible.every(f=>f.text===trace.initial),"departing dialog retains visible content");
+      await dialog.waitFor({state:"hidden"});
+    }
+    await desktop.locator(".desktop-quick-add").click();await quick.locator("#quick-add-title").fill("Unsaved motion draft");await closeMotion(quick,".quick-add-close","#quick-add-title");
+    await desktop.locator(".rail-search").click();await closeMotion(search,".search-close");
+    const day=desktop.locator(".to-do-list-container").filter({has:p.locator(".day-header[aria-current=date]")}),title="Firefox native motion target";
+    await day.locator(".new-todo-input").fill(title);await day.locator(".new-todo-input").press("Enter");await day.getByText(title,{exact:true}).waitFor();
+    await desktop.locator(".rail-search").click();await search.locator("input").fill(title);await search.getByRole("option").filter({hasText:title}).first().click();await search.waitFor({state:"hidden"});
+    const detail=day.locator(".inline-todo-item").filter({hasText:title}).locator(".inline-task-details");
+    await p.waitForFunction(el=>document.activeElement===el,await detail.elementHandle());
+    await p.evaluate(()=>Object.defineProperty(navigator.clipboard,"writeText",{configurable:true,value:()=>Promise.reject(new DOMException("Denied","NotAllowedError"))}));
+    await day.locator(".list-menu-button").click();await day.getByRole("button",{name:"Copy Tasks",exact:true}).click();
+    const clipboard=day.locator(".list-clipboard-dialog");await clipboard.waitFor();assert.equal(await clipboard.locator("textarea").inputValue(),"- "+title);
+    await closeMotion(clipboard,".list-clipboard-heading button","textarea");
+    await p.setViewportSize({width:390,height:840});await phone.locator(".phone-add").waitFor();const tabs=phone.locator(".phone-dock-destinations button");
+    await tabs.nth(2).click();await phone.locator(".phone-new-list").click();await composer.locator("#phone-draft").fill("Motion draft");
+    await closeMotion(composer,".phone-composer-heading button","#phone-draft");
+    await phone.locator(".phone-new-list").click();await composer.locator("#phone-draft").fill("Converted motion draft");
+    await p.setViewportSize({width:1440,height:850});await closeMotion(composer,".phone-composer-heading button","#phone-draft");await phone.waitFor({state:"detached"});
+    await p.setViewportSize({width:390,height:840});await phone.locator(".phone-add").waitFor();await tabs.nth(0).click();
+    await phone.getByRole("button",{name:"Details for "+title,exact:true}).click();const editor=p.locator("#toDoModal");await editor.waitFor();
+    await p.waitForFunction(()=>document.querySelector("#toDoModal")?.contains(document.activeElement));
+    await editor.locator("#btnTaskOptionMenu").click();await editor.locator(".dropdown-menu.show").getByText("Recurring tasks",{exact:true}).click();
+    const repeat=editor.locator(".task-extra-panel");await repeat.waitFor();await repeat.locator("#task-repeat-frequency").click();await repeat.getByRole("option",{name:"Daily",exact:true}).click();
+    await repeat.locator("#task-repeat-end").click();await repeat.getByRole("option",{name:"Until Date",exact:true}).click();await repeat.locator("#repeat-until-date-trigger").click();
+    await closeMotion(editor.locator("#repeat-until-date-dialog"),".date-field-close");
+    assert.ok(await repeat.isVisible());assert.deepEqual(errors,[]);
+    console.log("Firefox native capture/search/clipboard/composer/date exits and focus-safe navigation verified.");
+  } finally {await motionContext.close();}
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

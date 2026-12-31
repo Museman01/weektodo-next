@@ -249,6 +249,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     assert.equal(await quickInput.inputValue(),"Cancel dated inline draft");assert.equal(await destination.getAttribute("data-selected-value"),"date:");
     await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
     assert.ok(!(await readTasks()).some(t=>t.text==="Cancel dated inline draft"));
+    // During the wide composer's visual retirement, the hidden phone
+    // component is still mounted but must not supply a desktop search scope.
+    await tabs.nth(2).click();
+    const selected=phone.locator(".phone-list-card").filter({hasText:"Explicit desktop handoff"});
+    if(await selected.isVisible())await selected.click();
+    await phone.locator(".phone-section-title h2").getByText("Explicit desktop handoff",{exact:true}).waitFor();
+    await phone.getByRole("button",{name:"Rename list",exact:true}).click();await resize(1440,850);
+    await p.waitForFunction(el=>Number(getComputedStyle(el).opacity)===1,await composer.elementHandle());
+    const retiring=await composer.evaluate(async el=>{el.querySelector(".phone-composer-heading button").click();await new Promise(requestAnimationFrame);return el.isConnected&&!el.open&&Number(getComputedStyle(el).opacity)>0;});
+    assert.ok(retiring,"the phone component is retained during its visual departure");
+    await p.keyboard.press("Control+k");const search=p.locator(".global-search");await search.waitFor({state:"visible"});
+    assert.equal(await search.locator(".search-scope").count(),0);
+    await search.locator("input").fill(literal);await search.getByRole("option").filter({hasText:literal}).first().click();await search.waitFor({state:"hidden"});
+    const target=custom.locator(".inline-todo-item").filter({hasText:literal}).locator(".inline-task-details");
+    await p.waitForFunction(el=>document.activeElement===el,await target.elementHandle());
     assert.deepEqual(errors,[]);
     console.log("List composer input identity, selection, desktop Save and cancelled responsive rename passed.");
   } finally {await responsive.close();}
