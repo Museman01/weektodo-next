@@ -14,6 +14,7 @@
     "failed": "改期失败。请检查所选任务后重试。"
   },
   "quickAdd": {
+    "inlineListUnavailable": "此清单已被删除，请复制草稿到其他清单，或按 Esc 放弃草稿。",
     "draftKept": "草稿尚未保存，点击关闭可放弃。",
     "unavailableList": "清单已不可用",
     "destinationUnavailable": "此清单已被删除，请选择其他位置保存草稿。",

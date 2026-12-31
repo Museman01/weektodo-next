@@ -19,7 +19,9 @@ export default {
     return withDb(db => undoBatch(db, record, reorder, editor));
   },
   append(toDoListId, task, reorder, validateDestination) {
-    return withDb((db) => appendTask(db, toDoListId, task, reorder, validateDestination));
+    const validate = validateDestination || (!isSearchDay(toDoListId) ? () =>
+      customToDoListIdsRepository.load().some(list => list.listId === toDoListId) : undefined);
+    return withDb(db => appendTask(db, toDoListId, task, reorder, validate));
   },
   postpone(from, to, reorder) {
     return withDb((db) => postponeTasks(db, from, to, reorder));

@@ -38,7 +38,7 @@
           :aria-label="$t('todoDetails.addWithDetails')" :title="$t('todoDetails.addWithDetails')"
           @click="addToDo(true)"><i class="bi-sliders" aria-hidden="true"></i></button>
       </div>
-      <p v-if="entryError || moveError" class="small mb-1" role="alert">{{ $t("phone.saveError") }}</p>
+      <p v-if="entryError || moveError" class="small mb-1" role="alert">{{ $t(entryError === "unavailable" ? "quickAdd.inlineListUnavailable" : "phone.saveError") }}</p>
       <div class="fake-lines" :class="{ 'custom-list': customTodoList }" @click="$refs.newToDoInput.focus()"></div>
     </div>
   </div>
@@ -52,6 +52,8 @@ import toDoItem from "./toDoItem";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
+import customToDoListIdsRepository from "../repositories/customToDoListIdsRepository";
+import { waitForTaskMutations } from "../helpers/taskMutationQueue.mjs";
 import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
 import { reuseUnchangedTaskRows, reuseRowsAfterAppend } from "../helpers/taskUndoPlan.mjs";
 import listHeader from "./listHeader";
@@ -141,6 +143,10 @@ export default {
       const text = draft.trim();
       if (!text) return;
       const id = this.id;
+      const isAvailable = () => !this.customTodoList || customToDoListIdsRepository.load().some(list => list.listId === id);
+      try {
+        if (!isAvailable()) { this.entryError = "unavailable"; return; }
+      } catch { this.entryError = true; return; }
       const newTodo = {
         text, checked: false, listId: id, desc: "", subTaskList: [], color: "none",
         priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null,
@@ -149,10 +155,17 @@ export default {
       this.entryError = false;
       let saved;
       try {
+        // A drawer can have several optimistic edits still queued while
+        // an inline capture is submitted. Do not publish an older row
+        // snapshot that would detach that open editor.
+        await waitForTaskMutations(this.$store, [id]);
         saved = await toDoListRepository.append(id, newTodo);
+        if (!isAvailable()) throw new Error("Removed list");
       } catch {
         if (!this.newToDo.text) this.newToDo.text = draft;
         this.entryError = true;
+        try { if (!isAvailable()) this.entryError = "unavailable"; }
+        catch { /* A failed read is not confirmation that the list is gone. */ }
         return;
       }
       this.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[id], saved) });
@@ -166,6 +179,13 @@ export default {
     },
     cancelAdd: function () {
       this.newToDo.text = "";
+      if (this.entryError === "unavailable") {
+        try {
+          const lists = customToDoListIdsRepository.load();
+          if (!lists.some(list => list.listId === this.id)) this.$emit("missing-list", this.id, lists);
+        } catch { /* Keep the local view if storage cannot be read. */ }
+      }
+      this.entryError = false;
     },
     moments: function (date) {
       return moment(date);

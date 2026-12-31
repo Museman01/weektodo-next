@@ -113,6 +113,7 @@
               :cTodoListIndex="index"
               :showCustomList="showCustomList"
               @todo-list-mounted="todoListMounted"
+              @missing-list="discardMissingCustomList"
             ></to-do-list>
           </div>
           <button v-show="cTodoList.length" type="button" class="week-day-arrow" :aria-label="$t('pwa.nextList')"
@@ -242,6 +243,7 @@ import tasksHelper from "./helpers/tasksHelper";
 import taskUndoNotice from "./components/taskUndoNotice.vue";
 import { taskUndo, taskUndoInProgress } from "./helpers/taskUndo.js";
 import { pendingTaskCompletion } from "./helpers/quickTaskCompletion.js";
+import { waitForTaskMutations } from "./helpers/taskMutationQueue.mjs";
 import quickAdd from "./components/quickAdd.vue";
 import globalSearch from "./components/globalSearch.vue";
 import { findSearchTaskIndex, isSearchDay, plannerShortcut, readStoredTaskList } from "./helpers/globalSearch.mjs";
@@ -625,6 +627,7 @@ export default {
           destination = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" })
             .format(moment(task.listId, "YYYYMMDD", true).toDate());
         }
+        await waitForTaskMutations(this.$store, [task.listId]);
         const saved = await toDoListRepository.append(task.listId, task,
           this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined, validateDestination);
         if (validateDestination) {

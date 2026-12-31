@@ -14,6 +14,7 @@
     "failed": "Could not reschedule. Check the selection and try again."
   },
   "quickAdd": {
+    "inlineListUnavailable": "This list was removed. Copy the draft to another list, or press Esc to discard it.",
     "draftKept": "Draft not saved. Use Close to discard.",
     "unavailableList": "List no longer available",
     "destinationUnavailable": "This list was removed. Choose another destination to save your draft.",
