@@ -69,6 +69,10 @@ $canvas-dither: url("~@/assets/style/gradient-dither.png");
     border-radius: 24px 24px 16px 16px;
   }
 
+  // The selected-day label sits on the bloom surface (or the glass
+  // surface), not on a normal canvas. Use the matching foreground role.
+  .weekly-to-do-header:has(.today-date) :is(.today-date, .day-date, .list-menu-button) { color: inherit; }
+
   .weekly-to-do-subheader, .weekly-to-do-header .header-menu-icons {
     color: inherit;
   }
