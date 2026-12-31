@@ -6,7 +6,9 @@
       <div class="modal-content">
         <div class="modal-header task-details-header">
           <div class="task-header-actions">
-            <repeating-event v-if="!narrowTask && showingCalendar" :repeatingEvent="todo.repeatingEvent" :todo="todo"
+            <!-- Unsaved recurrence fields belong only to the current editor,
+                 even when both tasks have no saved repeating-event ID. -->
+            <repeating-event v-if="!narrowTask && showingCalendar" :key="'task-repeat-' + editorRevision" :repeatingEvent="todo.repeatingEvent" :todo="todo"
               @repeatingEventSelected="changeRepeatingEvent"></repeating-event>
             <color-picker v-if="!narrowTask" :color="todo.color" @color-selected="changeColor"></color-picker>
 
@@ -87,7 +89,7 @@
                 <i class="bi-x-lg" aria-hidden="true"></i>
               </button>
             </div>
-            <repeating-event v-if="extraTool === 'repeat'" inline :repeatingEvent="todo.repeatingEvent" :todo="todo"
+            <repeating-event v-if="extraTool === 'repeat'" :key="'task-repeat-inline-' + editorRevision" inline :repeatingEvent="todo.repeatingEvent" :todo="todo"
               @repeatingEventSelected="changeRepeatingEvent" />
             <color-picker v-else inline :color="todo.color" @color-selected="changeColor" />
           </section>
