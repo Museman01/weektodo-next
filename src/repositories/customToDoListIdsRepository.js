@@ -1,6 +1,8 @@
 import { profileStorage } from "../platform/workspaceProfile.js";
 import { withDb } from "./withDb.js";
 import { createCustomList } from "./createCustomList.mjs";
+import { removeCustomList } from "./removeCustomList.mjs";
+import { waitForTaskMutations } from "../helpers/taskMutationQueue.mjs";
 import storageRepository from "./storageRepository";
 import { planPersistedListRename, planPersistedListOrder } from "../helpers/customListName.mjs";
 
@@ -31,6 +33,15 @@ export default {
         if (plan.changed) this.update(plan.lists);
         store.commit("reorderCustomTodoLists", reordered);
         return true;
+    },
+    async remove(store, id) {
+        if (!id) return false;
+        await waitForTaskMutations(store, [id]);
+        const existed = await withDb(db => removeCustomList(db, profileStorage, id));
+        // Change the visible list only after durable removal, or when
+        // storage confirms another tab had already removed it.
+        store.commit("removeCustomTodoList", { id });
+        return existed;
     },
     update(customToDoList) {
         storageRepository.set('customTodoListIds', customToDoList);

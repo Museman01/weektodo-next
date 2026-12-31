@@ -267,5 +267,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     assert.deepEqual(errors,[]);
     console.log("List composer input identity, selection, desktop Save and cancelled responsive rename passed.");
   } finally {await responsive.close();}
+  await require("./plannerConfirmations.browser.cjs").reviewConfirmations(browser, "chromium");
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

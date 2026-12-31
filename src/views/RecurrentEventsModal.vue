@@ -28,12 +28,11 @@
                 <td class="reccurent-items">{{ task.data.text }}</td>
                 <td class="recurring-freq">{{ frecuency(task) }}</td>
                 <td>
-                  <i
-                    class="bi-trash mx-2"
-                    :title="$t('ui.remove')"
-                    @click="removeRecurringTask(task.id)"
-                    data-bs-dismiss="modal"
-                  ></i>
+                  <button type="button" class="recurring-remove"
+                    :aria-label="$t('ui.remove') + ': ' + task.data.text"
+                    :title="$t('ui.remove')" @click="removeRecurringTask(task.id)">
+                    <i class="bi-trash" aria-hidden="true"></i>
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -95,9 +94,20 @@ export default {
       }
     },
     removeRecurringTask: function (id) {
+      if (this.removePending) return;
+      this.removePending = true;
       this.idToRemove = id;
-      let modal = new Modal(document.getElementById("removeReModal"), { backdrop: "static" });
-      modal.show();
+      const current = document.getElementById("RecurrentEventsModal");
+      const confirmation = document.getElementById("removeReModal");
+      const close = () => Modal.getInstance(current)?.hide();
+      // A confirmation opened while the previous modal is leaving loses
+      // Bootstrap's body scroll lock when that old backdrop finishes hiding.
+      current.addEventListener("hidden.bs.modal", () => {
+        Modal.getOrCreateInstance(confirmation, { backdrop: "static" }).show();
+      }, { once: true });
+      current.addEventListener("shown.bs.modal", close, { once: true });
+      current.addEventListener("hide.bs.modal", () => current.removeEventListener("shown.bs.modal", close), { once: true });
+      close();
     },
     removeRepeatingTaskComfirmed: function () {
       repeatingEventRepository.remove(this.idToRemove);
@@ -107,14 +117,19 @@ export default {
       });
       this.$store.commit("resetRepeatingEventDateCache");
       this.$store.commit("loadRepeatingEventDateCache", this.$store.getters.repeatingEventList);
-      let modal = new Modal(document.getElementById("RecurrentEventsModal"));
-      modal.show();
+      this.returnToRecurringList();
       let toast = new Toast(document.getElementById("recurrentTaskRemoved"));
       toast.show();
     },
     removeRepeatingTaskCanceled: function () {
-      let modal = new Modal(document.getElementById("RecurrentEventsModal"));
-      modal.show();
+      this.returnToRecurringList();
+    },
+    returnToRecurringList() {
+      const confirm = document.getElementById("removeReModal");
+      confirm.addEventListener("hidden.bs.modal", () => {
+        this.removePending = false;
+        Modal.getOrCreateInstance(document.getElementById("RecurrentEventsModal")).show();
+      }, { once: true });
     },
   },
   computed: {
@@ -170,6 +185,11 @@ export default {
   border-color: var(--week-line, #445467);
 }
 .dark-theme .table thead { background: var(--week-surface, #283340); }
+.recurring-remove {
+  border: 0; background: transparent; color: inherit;
+  min-width: 44px; min-height: 44px; border-radius: 12px;
+}
+.recurring-remove:focus-visible { outline: 2px solid var(--week-primary, currentColor); }
 .bi-trash {
   cursor: pointer;
 
