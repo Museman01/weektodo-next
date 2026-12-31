@@ -1,6 +1,4 @@
 import dbRepository from "./dbRepository";
-import { withDb } from "./withDb.js";
-import { removeRecurringSeries } from "./removeRecurringSeries.mjs";
 
 export default {
   update(repeatingEventId, repeatingEvent) {
@@ -9,9 +7,6 @@ export default {
       let db = event.target.result;
       dbRepository.update(db, "repeating_events", repeatingEventId, repeatingEvent);
     };
-  },
-  removeSeries(repeatingEventId, today, affectedListIds) {
-    return withDb(db => removeRecurringSeries(db, repeatingEventId, today, affectedListIds));
   },
   remove(repeatingEventId) {
     let db_req = dbRepository.open();
