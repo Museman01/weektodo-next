@@ -22,6 +22,31 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await mobile.getByText(title,{exact:true}).waitFor();
       }
       if(reducedMotion==="no-preference"){
+        const firstTask=mobile.locator(".phone-task:not([inert])").filter({hasText:"CompletionFirst"});
+        await firstTask.locator("input[data-completion-index]").tap();
+        const immediateUndo=page.locator(".task-undo-notice .task-undo-apply:not(.task-undo-apply--spacer)");
+        await immediateUndo.waitFor({state:"visible"});
+        await page.evaluate(()=>{
+          window.__completionUndoFrames=[];
+          const until=performance.now()+550;
+          const sample=()=>{
+            window.__completionUndoFrames.push([...document.querySelectorAll(".phone-task")].filter(row=>row.querySelector(".task-title-ink")?.textContent==="CompletionFirst").map(row=>{
+              const style=getComputedStyle(row);return {visible:style.visibility!=="hidden",opacity:Number(style.opacity),inert:row.inert};
+            }));
+            if(performance.now()<until)requestAnimationFrame(sample);
+          };requestAnimationFrame(sample);
+        });
+        const hit=await immediateUndo.boundingBox(),undoPoint={x:hit.x+hit.width/2,y:hit.y+hit.height/2};
+        if(await immediateUndo.evaluate((el,p)=>el.contains(document.elementFromPoint(p.x,p.y)),undoPoint))await page.touchscreen.tap(undoPoint.x,undoPoint.y);
+        else await immediateUndo.tap();
+        await page.locator(".task-undo-notice").getByText("Undone",{exact:true}).waitFor();
+        await page.waitForTimeout(650);
+        const reversal=await page.evaluate(()=>window.__completionUndoFrames);
+        assert.ok(reversal.every(rows=>rows.filter(row=>row.visible&&row.opacity>.025).length<=1),"quick completion undo must not paint checked and unchecked copies together");
+        assert.equal(await firstTask.locator("input[data-completion-index]").isChecked(),false);
+        assert.equal(await mobile.locator(".phone-task:not([inert])").filter({hasText:"CompletionSecond"}).locator("input[data-completion-index]").isChecked(),false);
+        await page.locator(".task-undo-notice .task-undo-close").tap();
+        console.log("Immediate completion undo hides obsolete checked row and restores exact unchecked task.");
         const rows=mobile.locator(".phone-tasks > .phone-task-list .phone-task");
         const first=rows.first(),second=rows.nth(1);
         const firstName=await first.locator(".task-title-ink").innerText();
