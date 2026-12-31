@@ -42,7 +42,7 @@ export function persistQuickEdit(vm, id, before, sourceSignature, draft, reorder
       notifications.refreshDayNotifications(vm, id);
       return true;
     } catch {
-      if (vm.todo === task) vm.moveError = true;
+      if (vm.todo === task) vm.onEditFailure?.(task, before, sourceSignature, reorder);
       const error = document.getElementById("taskCompletionSaveError");
       if (error) Toast.getOrCreateInstance(error).show();
       return false;
