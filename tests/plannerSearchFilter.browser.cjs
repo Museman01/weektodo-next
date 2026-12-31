@@ -81,6 +81,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.equal(await filters.getByRole("button",{name:"Lists: 1",exact:true}).count(),0);
   await filters.getByRole("button",{name:"Completed: 1",exact:true}).tap();
   assert.equal(await results.count(),1);assert.match(await results.first().innerText(),/FilterTestCompleted/);
+  // Rotation/resizing changes presentation, not scope, filters or results.
+  for(const viewport of [{width:1440,height:850},{width:320,height:800}]){
+    await page.setViewportSize(viewport);
+    await page.waitForFunction(w=>!!document.querySelector(".phone-planner")===(w<701),viewport.width);
+    assert.equal(await scope.getAttribute("aria-pressed"),"true");
+    assert.equal(await input.inputValue(),"FilterTest");
+    assert.equal(await filters.getByRole("button",{name:"All: 2",exact:true}).count(),1);
+    assert.equal(await filters.getByRole("button",{name:"Completed: 1",exact:true}).getAttribute("aria-pressed"),"true");
+    assert.equal(await results.count(),1);assert.match(await results.first().innerText(),/FilterTestCompleted/);
+  }
   // A deliberate clear discards the old result filter, keeps the chosen
   // date/list scope, and returns focus to the query without closing search.
   const clearSearch=search.getByRole("button",{name:"Clear search text",exact:true});
