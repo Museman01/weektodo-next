@@ -470,6 +470,9 @@
     "showAll": "显示全部"
   },
   "todoDetails": {
+    "editConflict": "此次编辑未能保存，草稿仍在。可以重试、复制草稿，或放弃后退出。",
+    "retryEdit": "重试保存",
+    "discardEdit": "放弃草稿",
     "taskNavigation": "浏览任务",
     "previousTask": "上一项任务",
     "nextTask": "下一项任务",

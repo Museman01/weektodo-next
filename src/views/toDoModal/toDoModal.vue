@@ -1,7 +1,7 @@
 <template>
   <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
     @focusin="onTaskFocusIn" @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
-    ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
+    ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask || closePending" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header task-details-header">
@@ -33,7 +33,7 @@
                 </button>
               </li>
               <li role="none">
-                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="duplicateAndClose">
+                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" :disabled="!!editFailure" @click="duplicateAndClose">
                   <i class="bi-back" aria-hidden="true"></i>
                   <span>{{ $t("todoDetails.duplicate") }}</span>
                 </button>
@@ -42,12 +42,12 @@
                 <hr class="dropdown-divider" role="separator" />
               </li>
               <li role="none">
-                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="removeAndClose">
+                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" :disabled="!!editFailure" @click="removeAndClose">
                   <i class="bi-trash" aria-hidden="true"></i> <span>{{ $t("ui.remove") }}</span>
                 </button>
               </li>
               <li role="none" v-if="todo.repeatingEvent">
-                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" @click="removeAll">
+                <button class="dropdown-item" role="menuitem" tabindex="-1" type="button" :disabled="!!editFailure" @click="removeAll">
                   <i class="bi-trash" aria-hidden="true"></i> <span>{{ $t("ui.removeAll") }}</span>
                 </button>
               </li>
@@ -57,19 +57,24 @@
             :aria-label="$t('todoDetails.taskNavigation')">
             <button v-for="direction in [-1, 1]" :key="direction" type="button" class="task-editor-action task-detail-nav-button"
               :data-task-direction="direction" :aria-label="$t(direction < 0 ? 'todoDetails.previousTask' : 'todoDetails.nextTask')"
-              :aria-disabled="navigationPending || actionPending || movingTask || undoPending || !adjacentTasks[adjacentIndex + direction]"
+              :aria-disabled="navigationPending || actionPending || movingTask || undoPending || editFailure || !adjacentTasks[adjacentIndex + direction]"
               @click="navigateTask(direction)">
               <i :class="direction < 0 ? 'bi-chevron-left' : 'bi-chevron-right'" aria-hidden="true"></i>
             </button>
             <span class="task-detail-position" role="status" aria-live="polite" :aria-label="$t('todoDetails.taskPosition', { current: adjacentIndex + 1, total: adjacentTasks.length })">{{ adjacentIndex + 1 }}/{{ adjacentTasks.length }}</span>
           </div>
-          <button type="button" class="close-modal task-details-close" ref="closeModal" :disabled="actionPending || undoDraftPending" @click="closeDetails()"
+          <button type="button" class="close-modal task-details-close" ref="closeModal" :disabled="actionPending || undoDraftPending || closePending" @click="closeDetails()"
             :aria-label="$t(narrowTask ? 'todoDetails.back' : 'todoDetails.close')">
             <i :class="narrowTask ? 'bi-arrow-left' : 'bi-x-lg'" aria-hidden="true"></i>
           </button>
         </div>
-        <p v-if="moveError" class="small mx-3 my-2" role="alert">{{ $t(moveError === "destinationUnavailable" ? "quickAdd.destinationUnavailable" : "phone.saveError") }}</p>
-        <div class="modal-body" :inert="actionPending || undoDraftPending" @touchmove.passive="cancelCalendarReveal" @wheel.passive="cancelCalendarReveal">
+        <div v-if="editFailure" class="task-edit-conflict mx-3 my-2">
+          <p class="small mb-2" role="alert">{{ $t("todoDetails.editConflict") }}</p>
+          <button class="task-editor-action task-conflict-button" type="button" :disabled="closePending" @click="retryFailedEdit">{{ $t("todoDetails.retryEdit") }}</button>
+          <button class="task-editor-action task-conflict-button" type="button" :disabled="closePending" @click="discardFailedEdit">{{ $t("todoDetails.discardEdit") }}</button>
+        </div>
+        <p v-else-if="moveError" class="small mx-3 my-2" role="alert">{{ $t(moveError === "destinationUnavailable" ? "quickAdd.destinationUnavailable" : "phone.saveError") }}</p>
+        <div class="modal-body" :inert="actionPending || undoDraftPending || closePending || navigationPending" @touchmove.passive="cancelCalendarReveal" @wheel.passive="cancelCalendarReveal">
           <Transition name="task-disclosure" @before-leave="retireSection" @after-leave="restoreExtraToolPosition">
           <div v-if="narrowTask && extraTool" class="task-disclosure">
           <div>
@@ -262,6 +267,8 @@ import plannerSelect from "../../components/plannerSelect.vue";
 import listClipboard from "../../components/listClipboard.vue";
 import toDoListRepository from "../../repositories/toDoListRepository";
 import customToDoListIdsRepository from "../../repositories/customToDoListIdsRepository";
+import { withDb } from "../../repositories/withDb.js";
+import { isSearchDay, readStoredTaskList } from "../../helpers/globalSearch.mjs";
 import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
 import { reuseUnchangedTaskRows } from "../../helpers/taskUndoPlan.mjs";
@@ -319,6 +326,9 @@ export default {
       navigationPending: false,
       navigationListId: null,
       moveError: false,
+      editFailure: null,
+      closePending: false,
+      allowDetailsHide: false,
       rebindingTask: false,
       rebindingLiveList: false,
       editingSubtask: null,
@@ -377,7 +387,7 @@ export default {
     document.addEventListener("task-undo-draft", this.captureUndoEditorDraft);
     document.addEventListener("task-undo-draft-restored", this.settleUndoEditorDraft);
     window.addEventListener("keydown", this.onTaskMenuKey, true);
-    this.$refs.taskDialog.addEventListener("hide.bs.modal", this.saveTaskEdits);
+    this.$refs.taskDialog.addEventListener("hide.bs.modal", this.onModalHide);
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   beforeUnmount() {
@@ -396,7 +406,7 @@ export default {
     document.removeEventListener("task-undo-draft", this.captureUndoEditorDraft);
     document.removeEventListener("task-undo-draft-restored", this.settleUndoEditorDraft);
     window.removeEventListener("keydown", this.onTaskMenuKey, true);
-    this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.saveTaskEdits);
+    this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.onModalHide);
     this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   methods: {
@@ -528,7 +538,8 @@ export default {
       return list;
     },
     reconcileLiveTask() {
-      if (this.movingTask || this.actionPending || this.rebindingTask || this.rebindingLiveList || taskUndoInProgress.value ||
+      if (this.movingTask || this.actionPending || this.rebindingTask || this.rebindingLiveList || this.editFailure ||
+          this.closePending || this.navigationPending || taskUndoInProgress.value ||
           (!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show"))) return;
       if (this.currentTaskList()) return;
       const list = this.liveSelectedList;
@@ -562,7 +573,7 @@ export default {
           request.listId !== this.todo?.listId) return;
       const task = this.todo, key = JSON.stringify(task);
       const list = this.currentTaskList();
-      if (!list || this.actionPending || this.movingTask || this.composingField) {
+      if (!list || this.actionPending || this.movingTask || this.composingField || this.editFailure || this.closePending) {
         event.preventDefault();
         return;
       }
@@ -593,7 +604,7 @@ export default {
     },
     async navigateTask(direction) {
       if (!this.narrowTask || this.navigationPending || this.actionPending || this.movingTask ||
-          this.undoPending || this.composingField || !this.currentTaskList()) return;
+          this.undoPending || this.composingField || this.editFailure || this.closePending || !this.currentTaskList()) return;
       const target = this.adjacentTasks[this.adjacentIndex + direction];
       if (!target) return;
       this.navigationPending = true;
@@ -601,6 +612,8 @@ export default {
         // Apply the same draft-commit behavior as Back, without closing the
         // modal or re-rendering the underlying list.
         this.saveTaskEdits();
+        await pendingTaskCompletion(this.$store, this.todo.listId);
+        if (this.editFailure) return;
         const list = this.currentTaskList();
         const index = list?.indexOf(target) ?? -1;
         if (index < 0) return;
@@ -728,17 +741,46 @@ export default {
       this.resetLayout();
       if (restore) this.returnDetailFocus(origin, mobileReturn);
     },
+    onModalHide(event) {
+      if (this.allowDetailsHide) return;
+      if (this.actionPending || this.undoDraftPending || this.closePending || this.editFailure) {
+        event.preventDefault();
+        return;
+      }
+      this.saveTaskEdits();
+      const pending = pendingTaskCompletion(this.$store, this.todo?.listId);
+      if (pending) {
+        event.preventDefault();
+        this.finishCloseAfterPending(pending, !this.suppressDetailFocus);
+      }
+    },
     closeDetails(restoreFocus = true) {
-      if (this.actionPending || this.undoDraftPending) return;
+      if (this.actionPending || this.undoDraftPending || this.closePending || this.editFailure) return false;
+      this.saveTaskEdits();
+      const pending = pendingTaskCompletion(this.$store, this.todo?.listId);
+      return pending ? this.finishCloseAfterPending(pending, restoreFocus) : this.finishCloseDetails(restoreFocus);
+    },
+    async finishCloseAfterPending(pending, restoreFocus) {
+      if (this.closePending) return false;
+      const task = this.todo;
+      this.closePending = true;
+      try {
+        await pending;
+        if (this.editFailure || this.todo !== task) return false;
+        return this.finishCloseDetails(restoreFocus);
+      } finally { this.closePending = false; }
+    },
+    finishCloseDetails(restoreFocus = true) {
       const dialog = this.$refs.taskDialog;
       if (!this.panelOpen) {
         this.suppressDetailFocus = !restoreFocus;
-        Modal.getInstance(dialog)?.hide();
-        return;
+        this.allowDetailsHide = true;
+        try { Modal.getInstance(dialog)?.hide(); }
+        finally { this.allowDetailsHide = false; }
+        return true;
       }
       const origin = this.detailReturnFocus;
       this.detailReturnFocus = null;
-      this.saveTaskEdits();
       const animate = restoreFocus && this.canShowPanel() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       this.panelLeaving = animate;
       this.panelOpen = false;
@@ -754,11 +796,14 @@ export default {
         }, 255);
       } else this.resetLayout();
       if (restoreFocus) this.returnDetailFocus(origin);
+      return true;
     },
     updatePanelViewport() {
       if (!this.panelOpen || this.canShowPanel()) return;
       const origin = this.detailReturnFocus;
-      this.closeDetails(false);
+      // Resizing changes presentation, not the open task or its draft.
+      this.panelOpen = false;
+      this.panelLeaving = false;
       this.$nextTick(() => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(origin));
     },
     panelOutside(event) {
@@ -1085,7 +1130,7 @@ export default {
       this.titleDraft = name;
     },
     toggleSubtaskSort() {
-      if (this.actionPending || this.movingTask || this.undoPending || this.composingField) return;
+      if (this.actionPending || this.movingTask || this.undoPending || this.composingField || this.editFailure) return;
       this.cancelSubtaskPointerDrag();
       this.doneEditSubTask(this.editingSubtask);
       if (!this.sortingSubtasks && this.narrowTask && this.addingSubtask) {
@@ -1179,7 +1224,7 @@ export default {
       return this.reorderSubtasks(dragged, anchor);
     },
     async reorderSubtasks(dragged, anchor, after = null, offerUndo = this.narrowTask) {
-      if (this.actionPending || this.movingTask || this.undoPending) return;
+      if (this.actionPending || this.movingTask || this.undoPending || this.editFailure || this.closePending) return;
       const task = this.todo, list = this.currentTaskList(), children = task.subTaskList;
       const fromIndex = children?.indexOf(dragged) ?? -1, anchorIndex = children?.indexOf(anchor) ?? -1;
       const toIndex = after === null ? anchorIndex : reorderDestination(fromIndex, anchorIndex, after);
@@ -1273,7 +1318,7 @@ export default {
       const list = task.subTaskList;
       const index = list?.indexOf(subtask) ?? -1;
       const tasks = this.currentTaskList();
-      if (!tasks || index < 0 || this.actionPending || this.movingTask || taskUndoInProgress.value) {
+      if (!tasks || index < 0 || this.actionPending || this.movingTask || this.editFailure || this.closePending || taskUndoInProgress.value) {
         origin.checked = !!subtask.checked;
         return;
       }
@@ -1324,6 +1369,7 @@ export default {
       if (motion) this.$nextTick(() => this.playSubtaskMotion(task, motion));
     },
     onTaskCheckbox(event) {
+      if (this.editFailure || this.closePending) { event.target.checked = !!this.todo.checked; return; }
       this.saveTextEdits();
       const task = this.todo;
       const listId = task.listId;
@@ -1364,8 +1410,51 @@ export default {
       this.rebindingTask = true;
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: restored, index });
     },
+    onEditFailure(task, before, sourceSignature, reorder) {
+      if (this.todo !== task) return;
+      if (!this.editFailure) this.editFailure = { task, before, sourceSignature, reorder };
+      this.moveError = false;
+    },
+    async retryFailedEdit() {
+      const failure = this.editFailure, task = this.todo;
+      if (!failure || failure.task !== task || this.closePending) return;
+      // Flush any further typed fields only into the visibly unsaved draft.
+      this.saveTaskEdits();
+      const fields = ["text", "desc", "subTaskList", "color", "time", "alarm", "repeatingEvent"];
+      const patch = Object.fromEntries(fields.filter(key => JSON.stringify(task[key]) !== JSON.stringify(failure.before.before[key]))
+        .map(key => [key, task[key]]));
+      if (!Object.keys(patch).length) return;
+      this.closePending = true;
+      try {
+        const saved = await persistQuickEdit(this, task.listId, failure.before, failure.sourceSignature, patch, failure.reorder);
+        if (saved && this.todo === task) this.editFailure = null;
+      } finally { this.closePending = false; }
+    },
+    async discardFailedEdit() {
+      const failure = this.editFailure, task = this.todo;
+      if (!failure || failure.task !== task || this.closePending) return;
+      this.closePending = true;
+      try {
+        const id = task.listId;
+        await pendingTaskCompletion(this.$store, id);
+        const before = JSON.stringify(this.$store.getters.todoLists[id]);
+        const fresh = await withDb(db => readStoredTaskList(db, id));
+        if (this.todo !== task || JSON.stringify(this.$store.getters.todoLists[id]) !== before) return;
+        const lists = isSearchDay(id) ? null : customToDoListIdsRepository.load();
+        if (lists && !lists.some(list => list.listId === id)) this.$emit("missing-list", id, lists);
+        else this.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseUnchangedTaskRows(this.$store.getters.todoLists[id], fresh || []) });
+        this.editFailure = null;
+        this.newSubTask.text = "";
+        this.clearSubtaskEditor();
+        this.finishCloseDetails();
+      } catch { this.moveError = true; }
+      finally { this.closePending = false; }
+    },
     editTaskFields(fields, mutate, reorder = false) {
       const list = this.currentTaskList(), task = this.todo;
+      // A conflicting editor remains available to copy the draft, but no
+      // further change may silently write back to the stale task.
+      if (this.editFailure?.task === task) { mutate(); return; }
       const before = taskPosition(list, list?.indexOf(task) ?? -1);
       if (!before) return;
       const sourceSignature = JSON.stringify(list);
@@ -1381,7 +1470,7 @@ export default {
       this.cListOptions = this.$store.getters.cTodoListIds;
     },
     chooseTaskDestination(value) {
-      if (this.movingTask || this.actionPending) return;
+      if (this.movingTask || this.actionPending || this.editFailure || this.closePending) return;
       if (value === "date:") {
         this.showingCalendar = true;
         // Choosing the calendar only reveals the date picker; it does not move the task.
@@ -1401,7 +1490,7 @@ export default {
     async moveToTodoList(newListId) {
       const task = this.todo;
       const oldId = task?.listId;
-      if (this.movingTask || this.actionPending || !newListId || newListId === "Invalid date" || !oldId || newListId === oldId) return;
+      if (this.movingTask || this.actionPending || this.editFailure || this.closePending || !newListId || newListId === "Invalid date" || !oldId || newListId === oldId) return;
       const lists = this.$store.getters.todoLists;
       const original = lists[oldId];
       const before = taskPosition(original, original?.indexOf(task) ?? -1);
@@ -1454,7 +1543,7 @@ export default {
       } finally { this.movingTask = false; }
     },
     async applyRowAction(action) {
-      if (this.actionPending || this.movingTask) return;
+      if (this.actionPending || this.movingTask || this.editFailure || this.closePending) return;
       const task = this.todo;
       const list = this.currentTaskList();
       const before = taskPosition(list, list?.indexOf(task) ?? -1);
@@ -1499,15 +1588,15 @@ export default {
         this.actionPending = false;
       }
     },
-    removeAll() {
+    async removeAll() {
+      if (this.editFailure || this.closePending) return;
       const dialog = this.$refs.taskDialog;
       const showConfirmation = () => Modal.getOrCreateInstance(document.getElementById("removeReModalToDoDetails"), { backdrop: "static" }).show();
       if (this.panelOpen) {
-        this.closeDetails(false);
-        showConfirmation();
+        if (await this.closeDetails(false)) showConfirmation();
       } else {
         dialog.addEventListener("hidden.bs.modal", showConfirmation, { once: true });
-        this.closeDetails(false);
+        if (!await this.closeDetails(false)) dialog.removeEventListener("hidden.bs.modal", showConfirmation);
       }
     },
     removeAllComfirmed() {
@@ -1528,28 +1617,35 @@ export default {
         () => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(), { once: true });
     },
     async copyTodo() {
-      if (!this.currentTaskList()) return;
-      this.saveTaskEdits();
+      if (!this.currentTaskList() && !this.editFailure) return;
+      if (!this.editFailure) this.saveTaskEdits();
       const task = this.todo;
+      // The conflicting task may no longer be live; copy the unsaved
+      // editor values directly rather than attempting to persist them.
+      const copy = this.editFailure ? { ...task, ...taskEditorMoveDraft(task, {
+        title: this.titleDraft, notes: this.notesDraft,
+        editingIndex: task.subTaskList?.indexOf(this.editingSubtask) ?? -1,
+        subtaskText: this.subtaskDraft, newSubtaskText: this.newSubTask.text,
+      }) } : task;
       const trigger = this.$refs.taskMenu;
       Dropdown.getInstance(trigger)?.hide();
       trigger?.focus({ preventScroll: true });
-      const copied = await this.$refs.taskClipboard.copyText(this.todoToString(), trigger, () =>
+      const copied = await this.$refs.taskClipboard.copyText(this.todoToString(copy), trigger, () =>
         this.todo === task && (this.panelOpen || this.$refs.taskDialog?.classList.contains("show")));
       if (copied) new Toast(document.getElementById("copiedTaskToClipboard")).show();
     },
-    todoToString() {
+    todoToString(todo = this.todo) {
       var text = "";
-      text += this.todo.text;
-      if (this.todo.desc) {
+      text += todo.text;
+      if (todo.desc) {
         text += "\n\n";
         text += this.$t("todoDetails.notes") + ":\n\n";
-        text += this.todo.desc;
+        text += todo.desc;
       }
-      if (this.todo.subTaskList?.length > 0) {
+      if (todo.subTaskList?.length > 0) {
         text += "\n\n";
         text += this.$t("todoDetails.subtasks") + ":\n\n";
-        this.todo.subTaskList.forEach(function (task) {
+        todo.subTaskList.forEach(function (task) {
           text += "- " + task.text + "\n";
         });
       }
@@ -1592,14 +1688,26 @@ export default {
     liveSelectedList() { this.$nextTick(this.reconcileLiveTask); },
     liveTaskPresent(present) { if (!present) this.$nextTick(this.reconcileLiveTask); },
     fullscreenToDoModal() { this.updatePanelViewport(); },
-    selectedTodo: function (newVal) {
+    selectedTodo: async function (newVal) {
       if (!newVal?.toDo) return;
       if (this.rebindingLiveList) {
         this.rebindingLiveList = false;
         if (newVal.toDo === this.todo) return;
       }
       if (!this.rebindingTask) {
+        const previous = this.todo;
         this.saveTaskEdits();
+        const pending = pendingTaskCompletion(this.$store, previous?.listId);
+        if (pending) await pending;
+        if (this.selectedTodo?.toDo !== newVal.toDo) return;
+        if (this.editFailure && previous !== newVal.toDo) {
+          const index = this.$store.getters.todoLists[previous.listId]?.indexOf(previous) ?? -1;
+          if (index >= 0) {
+            this.rebindingLiveList = true;
+            this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: previous, index });
+          }
+          return;
+        }
         this.resetLayout();
       }
       this.rebindingTask = false;
@@ -1982,6 +2090,7 @@ export default {
   #toDoModal .task-action-menu .dropdown-item { min-height: 44px; }
 }
 #toDoModal .todo-list-selector { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex-wrap: wrap; }
+#toDoModal .task-edit-conflict .task-conflict-button { min-height: 40px; width: auto; padding-inline: 10px; margin-inline-end: 8px; }
 #toDoModal .task-destination-picker { flex: 1 1 190px; width: 100%; max-width: 100%; min-width: 0; }
 #toDoModal .task-destination-picker :deep(.planner-select-trigger) { min-height: 44px; }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {

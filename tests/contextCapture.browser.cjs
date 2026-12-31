@@ -824,5 +824,37 @@ check("both edits persist with correct row identity",await read(),expected);awai
 console.log("Detail editor saves its own task without replacing unseen tasks",mode);
 }catch(e){console.error("Cross-tab detail draft regression",style,mode,stage);throw e}finally{await ctx.close()}
 }
+
+    // A conflicting edit remains open for retry, copy or explicit discard.
+    for(const style of ["lagoon"])for(const mode of ["child","title","adjacent","deleted"]){
+const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const check=(name,actual,wanted)=>assert.deepEqual(actual,wanted,name);
+try{
+await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),search=page.locator(".global-search"),modal=page.locator("#toDoModal");
+await mobile.locator(".phone-dock-destinations button").nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("Twin search audit list");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+const section=mobile.locator(".phone-tasks");await section.waitFor();const id=await section.getAttribute("data-task-list-id"),title="Draft original task",neighbor="Existing neighbor",newTitle="Draft original edited",remote="Newly added in other tab";
+for(const name of [title,neighbor]){await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(name);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});}
+const row=mobile.locator(".phone-task-detail").filter({hasText:title});await row.tap();await modal.waitFor({state:"visible"});
+const other=await ctx.newPage();other.on("pageerror",e=>errors.push(e.message));other.setDefaultTimeout(9000);await other.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const om=other.locator(".phone-planner"),of=other.locator(".quick-add");await om.locator(".phone-add").waitFor();if(!await om.locator(".phone-tasks").isVisible()||await om.locator(".phone-tasks").getAttribute("data-task-list-id")!==id){await om.locator(".phone-dock-destinations button").nth(2).tap();const card=om.locator(`.phone-list-card[data-list-id="${id}"]`);await card.waitFor();await card.tap();}
+stage="change selected row in real other tab";const remoteTitle="Remote changed original";
+const otherRow=om.locator(".phone-task").filter({has:other.getByText(title,{exact:true})});await otherRow.waitFor();
+if(mode==="deleted"){await otherRow.locator(".phone-row-action-toggle").tap();await otherRow.locator(".phone-row-action-danger").tap();await other.locator(".task-undo-notice .task-undo-apply").waitFor();}else{await otherRow.locator(".phone-task-detail").tap();const ed=other.locator("#toDoModal");await ed.waitFor({state:"visible"});await ed.locator(".task-title-display").tap();await ed.locator("#task-title-field").fill(remoteTitle);await ed.locator(".task-details-close").tap();await ed.waitFor({state:"hidden"});}
+const read=async()=>page.evaluate(async id=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{return await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok((r.result||[]).map(t=>({text:t.text,children:t.subTaskList?.map(x=>x.text)||[]})));r.onerror=()=>fail(r.error)})}finally{db.close()}},id);
+const remoteExpected=mode==="deleted"?[{text:neighbor,children:[]}]:[{text:remoteTitle,children:[]},{text:neighbor,children:[]}];await page.waitForTimeout(250);check("external change committed",await read(),remoteExpected);
+stage="attempt locally conflicting draft";await page.bringToFront();if(mode==="title"){await modal.locator(".task-title-display").tap();await modal.locator("#task-title-field").fill(newTitle);}else{await modal.locator(".task-add-subtask").tap();await modal.locator("#new-sub-task").fill("Pending local draft");}
+if(mode==="adjacent"){await modal.getByRole("button",{name:"Next task",exact:true}).tap();}else await modal.locator(".task-details-close").tap();
+await page.waitForTimeout(400);
+check("remote data not overwritten",await read(),remoteExpected);
+const open=await modal.isVisible();check("editor remains open on conflicting save",open,true);
+if(open){const text=await modal.locator(".task-title-display:visible").textContent().catch(()=>null);if(mode==="title"){const field=modal.locator("#task-title-field:visible");const value=await field.isVisible()?await field.inputValue():text;check("local title draft retained",value,newTitle);}else{const val=await modal.locator("#new-sub-task").inputValue().catch(()=>null);const child=await modal.getByText("Pending local draft",{exact:true}).count();check("local child remains available",val==="Pending local draft"||child>0,true);if(mode==="adjacent")check("not switched to neighboring task",text,title);}
+const alert=modal.locator("p[role=alert]");check("clear save failure in editor",await alert.isVisible(),true);
+stage="explicit retry cannot overwrite other tab";await modal.getByRole("button",{name:"Retry save",exact:true}).tap();await page.waitForTimeout(250);check("retry still leaves remote data intact",await read(),remoteExpected);check("retry leaves draft editor open",await modal.isVisible(),true);
+stage="discard failed draft and refresh actual list";await modal.getByRole("button",{name:"Discard draft",exact:true}).tap();await modal.waitFor({state:"hidden"});check("discard never writes stale row",await read(),remoteExpected);if(mode!=="deleted"){await mobile.getByText(remoteTitle,{exact:true}).waitFor();check("latest remote task displayed",await mobile.getByText(remoteTitle,{exact:true}).count(),1);}else check("deleted task not resurrected in UI",await mobile.getByText(title,{exact:true}).count(),0);
+await page.reload();await mobile.locator(".phone-add").waitFor();check("remote data preserved after reload",await read(),remoteExpected);
+}
+check("no page errors",errors,[]);
+console.log("Conflicting edit keeps draft, rejects retry and discards without overwriting latest data",mode);
+}catch(e){console.error("Editor conflict regression",style,mode,stage);throw e}finally{await ctx.close()}
+}
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

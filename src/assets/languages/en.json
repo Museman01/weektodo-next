@@ -470,6 +470,9 @@
     "showAll": "Show All"
   },
   "todoDetails": {
+    "editConflict": "Could not save this edit. Your draft is still here; retry, copy it, or discard it before leaving.",
+    "retryEdit": "Retry save",
+    "discardEdit": "Discard draft",
     "taskNavigation": "Browse tasks",
     "previousTask": "Previous task",
     "nextTask": "Next task",
