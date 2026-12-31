@@ -82,7 +82,10 @@ export default {
   emits: ["close", "navigate"],
   data: () => ({ ranker: markRaw(createWorkspaceRanker()), composing: false, query: "", lastSearch: null, filter: "all", scoped: false, page: 0, index: [], active: 0, generation: 0, failed: false, loading: false, viewportLimited: false, viewportCompact: false, viewportTiny: false }),
   computed: {
-    hasScope() { return this.mobile && !!this.scope?.id; },
+    // Scope is captured when search opens. A responsive layout change
+    // must not broaden a live query or discard its selected scope. Desktop
+    // searches opened normally still have no scope.
+    hasScope() { return !!this.scope?.id; },
     scopeId() { return this.hasScope && this.scoped ? this.scope.id : null; },
     repeatLabel() {
       const previous = this.lastSearch;
