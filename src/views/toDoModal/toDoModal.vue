@@ -70,8 +70,10 @@
         </div>
         <div v-if="editFailure" class="task-edit-conflict mx-3 my-2">
           <p class="small mb-2" role="alert">{{ $t("todoDetails.editConflict") }}</p>
-          <button class="task-editor-action task-conflict-button" type="button" :disabled="closePending" @click="retryFailedEdit">{{ $t("todoDetails.retryEdit") }}</button>
-          <button class="task-editor-action task-conflict-button" type="button" :disabled="closePending" @click="discardFailedEdit">{{ $t("todoDetails.discardEdit") }}</button>
+          <div class="task-conflict-actions">
+            <button class="task-editor-action task-conflict-button" type="button" :disabled="closePending" @click="retryFailedEdit">{{ $t("todoDetails.retryEdit") }}</button>
+            <button class="task-editor-action task-conflict-button" type="button" :disabled="closePending" @click="discardFailedEdit">{{ $t("todoDetails.discardEdit") }}</button>
+          </div>
         </div>
         <p v-else-if="moveError" class="small mx-3 my-2" role="alert">{{ $t(moveError === "destinationUnavailable" ? "quickAdd.destinationUnavailable" : "phone.saveError") }}</p>
         <div class="modal-body" :inert="actionPending || undoDraftPending || closePending || navigationPending" @touchmove.passive="cancelCalendarReveal" @wheel.passive="cancelCalendarReveal">
@@ -2090,7 +2092,8 @@ export default {
   #toDoModal .task-action-menu .dropdown-item { min-height: 44px; }
 }
 #toDoModal .todo-list-selector { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex-wrap: wrap; }
-#toDoModal .task-edit-conflict .task-conflict-button { min-height: 40px; width: auto; padding-inline: 10px; margin-inline-end: 8px; }
+#toDoModal .task-conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#toDoModal .task-edit-conflict .task-conflict-button { min-height: 44px; min-width: 44px; width: auto; max-width: 100%; padding-inline: 10px; margin: 0; }
 #toDoModal .task-destination-picker { flex: 1 1 190px; width: 100%; max-width: 100%; min-width: 0; }
 #toDoModal .task-destination-picker :deep(.planner-select-trigger) { min-height: 44px; }
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
