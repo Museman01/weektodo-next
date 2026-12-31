@@ -50,6 +50,7 @@
 import { Modal } from "bootstrap";
 import loadingIndicator from "./loadingIndicator.vue";
 import { microFeedback } from "../helpers/uiMotion.mjs";
+import { createTaskRowHandoff, desktopTaskRowKey } from "../helpers/taskRowHandoff.mjs";
 import toDoItem from "./toDoItem";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import moment from "moment";
@@ -86,6 +87,7 @@ export default {
     return {
       newToDo: { text: "", checked: false },
       itemKeys: new WeakMap(),
+      rowHandoff: createTaskRowHandoff(desktopTaskRowKey),
       fakeItemCounts: 6,
       fakeItemsDragHover: false,
       loading: false,
@@ -112,6 +114,7 @@ export default {
     });
   },
   unmounted() {
+    this.rowHandoff.clear();
     window.removeEventListener("resize", this.setTodoListHeight);
   },
   beforeCreate() {
@@ -123,43 +126,17 @@ export default {
       this.setTodoListHeight();
       window.addEventListener("resize", this.setTodoListHeight);
     },
-    clearDesktopRowHandoff(row) {
-      row.style.removeProperty("--desktop-row-restore-opacity");
-      row.style.removeProperty("--desktop-row-restore-offset");
-    },
     prepareDesktopRow(row) {
       row.inert = false;
       row.removeAttribute("aria-hidden");
-      this.clearDesktopRowHandoff(row);
-      // Undo can recreate a task before the old visual row has left. Hand
-      // its rendered opacity and offset to the returning row, rather than
-      // cross-fading two offset copies of the same title.
-      const title = row.querySelector(".task-title-ink")?.title;
-      if (!title) return;
-      const matches = [...(this.retiringDesktopRows || [])].filter(previous =>
-        previous.isConnected && previous.dataset.desktopRowIndex === row.dataset.desktopRowIndex &&
-        previous.querySelector(".task-title-ink")?.title === title);
-      const visible = matches.map(previous => ({ previous, style: getComputedStyle(previous) }))
-        .filter(({ style }) => style.visibility !== "hidden").sort((a, b) => Number(b.style.opacity) - Number(a.style.opacity));
-      const source = visible[0];
-      if (!source) return;
-      const offset = Number.parseFloat(source.style.translate.split(/\s+/)[1]) || 0;
-      row.style.setProperty("--desktop-row-restore-opacity", source.style.opacity);
-      row.style.setProperty("--desktop-row-restore-offset", offset + "px");
-      // This affects only the obsolete visual copy, never stored task data.
-      for (const previous of matches) {
-        previous.style.setProperty("transition", "none", "important");
-        previous.style.setProperty("opacity", "0", "important");
-        previous.style.visibility = "hidden";
-      }
+      this.rowHandoff.prepare(row);
     },
     retireDesktopRow(row) {
       row.inert = true;
       row.setAttribute("aria-hidden", "true");
-      if (!this.retiringDesktopRows) this.retiringDesktopRows = new Set();
-      this.retiringDesktopRows.add(row);
+      this.rowHandoff.retire(row);
     },
-    finishDesktopLeave(row) { this.retiringDesktopRows?.delete(row); },
+    finishDesktopLeave(row) { this.rowHandoff.finish(row); },
     itemKey(task) {
       if (!this.itemKeys.has(task)) this.itemKeys.set(task, Symbol());
       return this.itemKeys.get(task);
