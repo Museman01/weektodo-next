@@ -415,8 +415,15 @@ html.week-color-mode-fading::view-transition-new(root) {
   }
 }
 
-/* The palette snapshots must never intercept controls in the live workspace. */
-html:is(.week-theme-revealing,.week-color-mode-fading)::view-transition-group(root),
-html:is(.week-theme-revealing,.week-color-mode-fading)::view-transition-image-pair(root),
-html:is(.week-theme-revealing,.week-color-mode-fading)::view-transition-old(root),
-html:is(.week-theme-revealing,.week-color-mode-fading)::view-transition-new(root) { pointer-events: none !important; }
+/* Scoped theme animation leaves the settings window as live, interactive UI. */
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition { pointer-events: none; }
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-group(root),
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-old(root) { animation: none; }
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-image-pair(root) { isolation: auto; }
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-old(root),
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-new(root) { mix-blend-mode: normal; }
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-new(root) { animation: week-theme-reveal var(--week-palette-transition-duration) cubic-bezier(.25,.1,.25,1) both,week-theme-reveal-depth var(--week-palette-transition-duration) linear both; }
+html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition { pointer-events: none; }
+html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition-group(root),
+html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition-old(root),
+html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition-new(root) { animation-duration: var(--week-palette-transition-duration); animation-timing-function: cubic-bezier(.25,.1,.25,1); }

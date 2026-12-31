@@ -36,8 +36,13 @@ function switchColors(update, effectClass, geometry) {
   root.classList.remove(fadeClass, revealClass);
 
   const apply = () => applyColors(update, request);
+  const settingsOpen = !!document.querySelector("#configModal.show");
+  const scope = [...document.querySelectorAll(".desktop-planner,.phone-planner")].find(el => el.getClientRects().length);
+  const scoped = settingsOpen && typeof scope?.startViewTransition === "function";
+  console.log("UX_THEME_SCOPE", JSON.stringify({settingsOpen,scoped,elementApi:typeof Element.prototype.startViewTransition}));
+  if (settingsOpen && !scoped) return apply();
   if (!effectClass || !allowsMotion() || document.visibilityState !== "visible" ||
-      typeof document.startViewTransition !== "function") return apply();
+      !scoped && typeof document.startViewTransition !== "function") return apply();
 
   if (geometry) {
     root.style.setProperty("--week-reveal-x", geometry.x + "px");
@@ -48,7 +53,7 @@ function switchColors(update, effectClass, geometry) {
   let transition;
   try {
     // Capture the current frame before applying the new palette once.
-    transition = document.startViewTransition(apply);
+    transition = scoped ? scope.startViewTransition(apply) : document.startViewTransition(apply);
   } catch {
     root.classList.remove(effectClass);
     return apply();
