@@ -4,8 +4,19 @@ import { isSearchDay } from "./globalSearch.mjs";
 import notifications from "./notifications";
 import { reuseUnchangedTaskRows } from "./taskUndoPlan.mjs";
 
-function commitRecurringRows(store, listId, fresh) {
+function commitRecurringRows(store, listId, fresh, rollbackRule = null) {
   const current = store.getters.todoLists[listId] || [];
+  if (rollbackRule !== null) {
+    // If an interrupted creation has just been detached durably, retain
+    // the original editor row only when the exact corrected record is
+    // unambiguous. Avoid discarding the user's title or subtask draft.
+    const linked = current.filter(task => String(task.repeatingEvent) === String(rollbackRule));
+    if (linked.length === 1) {
+      const detached = { ...linked[0], repeatingEvent: null };
+      const signature = JSON.stringify(detached);
+      if (fresh.filter(task => JSON.stringify(task) === signature).length === 1) linked[0].repeatingEvent = null;
+    }
+  }
   if (JSON.stringify(current) === JSON.stringify(fresh)) return;
   store.commit("loadTodoLists", { todoListId: listId, todoList: reuseUnchangedTaskRows(current, fresh) });
 }
@@ -29,7 +40,7 @@ export default {
     store.commit("resetRepeatingEventDateCache");
     store.commit("loadRepeatingEventDateCache", store.getters.repeatingEventList);
   },
-  syncRecurringDate(listId, vue) {
+  syncRecurringDate(listId, vue, rollbackRule = null) {
     if (!isSearchDay(listId)) return Promise.resolve();
     const store = vue.$store;
     return enqueueTaskMutation(store, listId, async () => {
@@ -38,7 +49,7 @@ export default {
         listId, ids, moment().format("YYYYMMDD"),
         store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
       );
-      commitRecurringRows(store, listId, saved.list);
+      commitRecurringRows(store, listId, saved.list, rollbackRule);
       store.commit("loadRepeatingEventGeneratedByDate", { key: listId, val: saved.markers });
     });
   },
