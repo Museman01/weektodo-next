@@ -35,7 +35,7 @@ export default {
   components: { plannerDateField },
   props: { id: String, tasks: { type: Array, required: true }, enabled: Boolean, menuEntry: Boolean, mobile: Boolean },
   emits: ["return-focus"],
-  data: () => ({ active: false, selected: [], date: "", pending: false, error: false, press: null, suppressClick: null }),
+  data: () => ({ active: false, selected: [], date: "", pending: false, error: false, press: null }),
   computed: {
     // Keep selection membership constant-time for large lists. toRaw matches
     // Vue's array identity semantics if a task is passed as a reactive proxy.
@@ -61,13 +61,13 @@ export default {
   mounted() { document.addEventListener("scroll", this.pressEnd, true); },
   beforeUnmount() {
     this.pressEnd();
+    this.clearReleaseGuard();
     document.removeEventListener("scroll", this.pressEnd, true);
   },
   methods: {
     pressStart(event, task) {
       this.pressEnd();
       if (!event.isPrimary) return;
-      this.suppressClick = null;
       if (!this.enabled || this.active || this.pending || !this.eligible(task) ||
           event.pointerType !== "touch") return;
       const target = event.currentTarget;
@@ -75,7 +75,7 @@ export default {
         this.pressEnd();
         if (!target.isConnected || !this.enabled || this.active || this.pending ||
             !this.tasks.includes(task) || !this.eligible(task)) return;
-        this.suppressClick = target;
+        this.guardReleaseClick();
         // Opening the toolbar during a touch must not scroll to its first button.
         this.begin(false, target);
         this.toggle(task);
@@ -113,10 +113,27 @@ export default {
       document.removeEventListener("visibilitychange", this.pressEnd);
       window.removeEventListener("blur", this.pressEnd);
     },
+    // Opening the toolbar can move the original row. A touch's eventual
+    // compatibility click may land on a different row or even a toolbar
+    // button. Consume only the click belonging to that already-handled
+    // gesture; a new pointerdown (including the next intentional tap)
+    // removes the guard before that new gesture can produce its click.
+    guardReleaseClick() {
+      this.clearReleaseGuard();
+      document.addEventListener("click", this.consumeReleaseClick, true);
+      document.addEventListener("pointerdown", this.clearReleaseGuard, true);
+    },
+    clearReleaseGuard() {
+      document.removeEventListener("click", this.consumeReleaseClick, true);
+      document.removeEventListener("pointerdown", this.clearReleaseGuard, true);
+    },
+    consumeReleaseClick(event) {
+      if (event.detail <= 0) return; // keyboard/assistive activation still works
+      this.clearReleaseGuard();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
     detailClick(event, task, open) {
-      const suppress = this.suppressClick === event.currentTarget && event.detail > 0;
-      if (event.detail > 0) this.suppressClick = null;
-      if (suppress) return;
       if (this.enabled && this.active) {
         this.toggle(task);
       } else {
@@ -173,7 +190,7 @@ export default {
         } else this.$refs.start?.focus();
       });
     },
-    reset() { this.pressEnd(); this.suppressClick = null; this.mobilePressOrigin = null; this.active = false; this.selected = []; this.error = false; },
+    reset() { this.pressEnd(); this.clearReleaseGuard(); this.mobilePressOrigin = null; this.active = false; this.selected = []; this.error = false; },
     cancel() {
       if (this.pending) return;
       const anchor = this.mobileReturnAnchor();
