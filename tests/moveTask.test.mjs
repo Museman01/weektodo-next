@@ -91,3 +91,15 @@ test("same-list drop fails without modifying storage for stale and ambiguous anc
     assert.deepEqual(exact.list,[b,b,a]);
   } finally { db.close(); }
 });
+
+test("a stale duplicate cannot move the surviving twin or use it as a dropped anchor",async()=>{
+ const db=await open();try{
+   const twin={text:"Same",listId:"today"},anchor={text:"Between",listId:"today"},visible=[twin,anchor,{...twin}],latest=[anchor,{...twin}];
+   for(const row of latest)await appendTask(db,"today",row);
+   const sourceSignature=JSON.stringify(visible);
+   await assert.rejects(moveTaskBetweenLists(db,"today","tomorrow",taskPosition(visible,0),{sourceSignature}));
+   await assert.rejects(reorderTaskInList(db,"today",taskPosition(visible,0),{sourceSignature,anchor,anchorIndex:1}));
+   await assert.rejects(reorderTaskInList(db,"today",taskPosition(visible,1),{sourceSignature,anchor:twin,anchorIndex:0}));
+   assert.deepEqual(await read(db,"today"),latest);assert.equal(await read(db,"tomorrow"),undefined);
+ }finally{db.close();}
+});
