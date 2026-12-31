@@ -116,6 +116,30 @@ const {firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       console.log("Firefox translucent hover pixel regression",JSON.stringify({theme,dark,diff}));
       await g.mouse.move(10,10);await hover.waitFor({state:"hidden"});
     }
+    // Native capture, the desktop inspector and settings have the same
+    // translucent sheet material. Populate each visible calendar column so
+    // the overlay cannot pass simply because the underlying board is empty.
+    const planner=g.locator(".desktop-planner");
+    const ids=await planner.locator(".to-do-list-container").evaluateAll(els=>els.filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.x>=0&&r.right<=innerWidth+20}).slice(0,5).map(e=>e.id));
+    for(let k=0;k<ids.length;k++){const column=planner.locator("[id='"+ids[k]+"']"),input=column.locator(".new-todo-input");for(let i=0;i<5;i++){const text="Firefox sheet sample "+k+"-"+i;await input.fill(text);await input.press("Enter");await column.getByText(text,{exact:true}).waitFor();}}
+    async function verifySheet(loc,label,dark){
+      await loc.waitFor({state:"visible"});await g.waitForTimeout(180);
+      const r=await loc.boundingBox(),x=Math.max(0,Math.ceil(r.x+6)),y=Math.max(0,Math.ceil(r.y+6)),clip={x,y,width:Math.min(1440-x,Math.floor(r.width-12)),height:Math.min(840-y,Math.floor(r.height-12))};
+      const tint=await loc.evaluate(el=>getComputedStyle(el).backgroundColor);assert.match(tint,/0\.95|0\.949/);
+      const diff=await measure(clip);assert.ok(diff.max>0&&diff.visible===0,"Gecko sheet keeps context without readable underlying text: "+JSON.stringify({label,dark,diff}));
+      console.log("Firefox translucent sheet pixel regression",JSON.stringify({label,dark,diff}));
+    }
+    for(const dark of [false,true]){
+      await rail.locator('[data-bs-target="#configModal"]').click();await s.locator("#config-display-tab").click();
+      await s.locator('.choice-card[data-week-background="glassPrism"]').click();await g.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassPrism");
+      await s.locator("#setting-darkTheme").setChecked(dark);
+      const settingsTint=await s.locator(".week-settings-surface").evaluate(el=>getComputedStyle(el).backgroundColor);assert.match(settingsTint,/0\.95|0\.949/);
+      await s.locator(".settings-close").click();await s.waitFor({state:"hidden"});
+      await planner.locator(".desktop-quick-add").click();const quick=g.locator(".quick-add");await quick.locator("#quick-add-title").fill("Firefox foreground capture");
+      await verifySheet(quick,"capture",dark);await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
+      await dots.focus();await g.keyboard.press("Enter");await detail.waitFor({state:"visible"});
+      await verifySheet(detail.locator(".modal-content"),"drawer",dark);await detail.locator(".task-details-close").click();await detail.waitFor({state:"hidden"});
+    }
     assert.deepEqual(glassErrors,[]);
   } finally {await glassContext.close();}
  } finally {await browser.close()}
