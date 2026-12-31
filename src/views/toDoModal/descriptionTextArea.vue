@@ -24,7 +24,7 @@
     <Transition name="task-local" mode="out-in" @before-leave="retire" @after-enter="restoreEditorFocus">
     <textarea v-if="!preview" id="task-note-field" ref="noteField" rows="4" class="todo-description-textarea"
       :value="modelValue" :placeholder="$t('todoDetails.notePlaceholder')"
-      @input="$emit('update:modelValue', $event.target.value)" @blur="$emit('commit', $event)" @keydown="onNoteKey"></textarea>
+      @input="$emit('update:modelValue', $event.target.value)" @blur="$emit('commit')" @keydown="onNoteKey"></textarea>
     <div v-else class="todo-description" v-html="rendered"></div>
     </Transition>
     </div>
@@ -53,9 +53,6 @@ export default {
     },
   },
   methods: {
-    prepareLayout(nextCompact, active) {
-      if (nextCompact && (active || this.preview)) this.expanded = true;
-    },
     openEditor() {
       this.expanded = true;
       this.preview = false;
