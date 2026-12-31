@@ -101,6 +101,33 @@ async function search(page, title, mobile=false) {
       await modal.locator(".task-details-close").click();
       await modal.waitFor({state:"hidden"});
       await focused(detailButton);
+      // Bootstrap's .show class is absent while its backdrop arrives or
+      // departs. Neither global shortcut may stack another native dialog.
+      await page.emulateMedia({reducedMotion:"no-preference"});
+      const settings=page.locator("#configModal"),global=page.locator(".global-search");
+      const settingsButton=page.locator(".desktop-planner .side-bar [data-bs-target='#configModal']");
+      await settingsButton.click();await page.keyboard.press("Control+k");
+      await settings.waitFor({state:"visible"});await page.waitForTimeout(380);
+      assert.ok(await global.isHidden()&&await quick.isHidden());
+      await settings.locator(".settings-close").click();await page.keyboard.press("Control+Shift+Enter");
+      await settings.waitFor({state:"hidden"});await page.waitForFunction(()=>!document.querySelector(".modal-backdrop"));
+      assert.ok(await global.isHidden()&&await quick.isHidden());
+      await page.keyboard.press("Control+k");await global.waitFor({state:"visible"});
+      await global.locator(".search-close").click();await global.waitFor({state:"hidden"});
+      await detailButton.focus();await page.keyboard.press("Enter");
+      if(width===1440){
+        // Custom wide details are nonmodal: keep the workspace shortcut.
+        await modal.waitFor({state:"visible"});
+        await page.keyboard.press("Control+k");await global.waitFor({state:"visible"});
+        await global.locator(".search-close").click();await global.waitFor({state:"hidden"});
+        assert.ok(await modal.isVisible());
+      }else{
+        await page.keyboard.press("Control+Shift+Enter");await modal.waitFor({state:"visible"});
+        await page.waitForTimeout(380);assert.ok(await quick.isHidden());
+      }
+      await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+      await page.waitForFunction(()=>!document.querySelector(".modal-backdrop"));
+      console.log("Global shortcuts respect arriving/departing modal and nonmodal desktop drawer: "+width);
       assert.deepEqual(errors,[]);
       await context.close();
       console.log("Desktop "+width+"px search focuses real task button and details returns focus.");
