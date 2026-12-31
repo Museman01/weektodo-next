@@ -460,6 +460,7 @@ export default {
       this.queueTaskFieldVisibility();
     },
     onTaskShown() {
+      console.log("LAYOUT_MENU_TRACE", "onTaskShown", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
       const dialog = this.$refs.taskDialog, returnMenu = this.returnMenuAfterLayout;
       const focus = returnMenu ? this.$refs.taskMenu : this.mobileEntryFocus;
       const pending = this.mobileEntryPending || returnMenu;
@@ -680,6 +681,7 @@ export default {
       return Math.max(0, Math.min(100, (rect.right - parent.right) / rect.width * 100));
     },
     openWideDetails(event) {
+      console.log("LAYOUT_MENU_TRACE", "openWideDetails", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
       const dialog = event.currentTarget;
       // Reverse an in-flight departure from the actual rendered position,
       // not from an abrupt new offscreen starting pose.
@@ -870,6 +872,7 @@ export default {
       return true;
     },
     closeTaskMenuForLayout() {
+      console.log("LAYOUT_MENU_TRACE", "closeTaskMenuForLayout", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
       const menu = this.$refs.taskActions, trigger = this.$refs.taskMenu;
       if (!menu?.classList.contains("show") || !trigger) return false;
       const active = document.activeElement;
@@ -881,6 +884,7 @@ export default {
         // Keep logical focus intent, not a DOM node that Vue may replace
         // while rebuilding the responsive header.
         this.returnMenuAfterLayout = true;
+        console.log("LAYOUT_MENU_TRACE", "restoreMarkerSet", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
         trigger.focus({ preventScroll: true });
         this.$nextTick(() => {
           const dialog = this.$refs.taskDialog, next = this.$refs.taskMenu;
@@ -978,6 +982,7 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
+      console.log("LAYOUT_MENU_TRACE", "updateTaskViewport", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
       const restoreMenuFocus = this.closeTaskMenuForLayout();
       const keepMenuEntryFocus = this.mobileEntryPending &&
         (restoreMenuFocus || document.activeElement === this.$refs.taskMenu);
@@ -998,6 +1003,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      console.log("LAYOUT_MENU_TRACE", "resetLayout", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
       this.returnMenuAfterLayout = false;
       this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
