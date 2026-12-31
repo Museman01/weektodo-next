@@ -714,5 +714,37 @@ check("no stale list card",await mobile.locator(`.phone-list-card[data-list-id="
 await launch();await search.getByRole("combobox").fill(query);await search.getByText("Reading tasks…",{exact:true}).waitFor({state:"hidden"});await page.waitForTimeout(400);check("fresh search no hit",await allHits.count(),0);await search.locator(".search-close").tap();await search.waitFor({state:"hidden"});check("list record still absent",await read(),null);check("no page errors",errors,[]);
 console.log("Deleted list search rejects stale hit and discards stale local view",kind);
 }catch(e){console.error("Deleted list search regression",style,kind,stage);throw e}finally{await ctx.close()}
+}
+    // Moving a task into a removed custom list keeps the draft at source.
+    for(const style of ["lagoon"]){
+const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const check=(name,actual,wanted)=>assert.deepEqual(actual,wanted,name);
+try{
+await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),search=page.locator(".global-search"),modal=page.locator("#toDoModal");
+await mobile.locator(".phone-dock-destinations button").nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("Deleted search list audit");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+const section=mobile.locator(".phone-tasks");await section.waitFor();const id=await section.getAttribute("data-task-list-id"),title="Keep task when destination removed";
+await mobile.locator(".phone-dock-destinations button").nth(0).tap();await mobile.locator(".phone-tasks").waitFor();const sourceId=await mobile.locator(".phone-tasks").getAttribute("data-task-list-id");
+await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(title);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});await mobile.getByText(title,{exact:true}).tap();await modal.waitFor({state:"visible"});
+await modal.locator(".task-add-subtask").tap();await modal.locator("#new-sub-task").fill("Pending child must survive");const schedule=modal.locator(".task-schedule-summary .task-section-trigger"),picker=modal.locator("#task-destination"),options=modal.locator("#task-destination-options");if(await schedule.getAttribute("aria-expanded")==="false")await schedule.tap();await picker.tap();await options.getByRole("option",{name:"Deleted search list audit",exact:true}).waitFor();
+check("original task editor open",await modal.locator(".task-title-display").textContent(),title);
+stage="other desktop deletes list";const other=await ctx.newPage();other.setDefaultTimeout(9000);other.on("pageerror",e=>errors.push(e.message));await other.setViewportSize({width:1440,height:850});await other.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+const list=other.locator(`#list${id}`);await list.waitFor({state:"visible"});const trigger=list.locator(".list-menu-button");await trigger.click();const remove=list.locator('button[data-bs-target="#customListRemoveModal"]');if(!await remove.isVisible()){await trigger.focus();await other.keyboard.press("Enter");}await remove.click();
+const confirm=other.locator("#customListRemoveModal");await confirm.waitFor({state:"visible"});await confirm.getByRole("button",{name:"Delete",exact:true}).click();await confirm.waitFor({state:"hidden"});await list.waitFor({state:"detached"});
+const read=async(key=id)=>page.evaluate(async id=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{return await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok(r.result||null);r.onerror=()=>fail(r.error)})}finally{db.close()}},key);
+await page.waitForTimeout(100);check("external list record deleted",await read(),null);
+stage="choose deleted destination";if(!await options.isVisible())await picker.tap();await options.getByRole("option",{name:"Deleted search list audit",exact:true}).tap();await page.waitForTimeout(450);
+check("no orphan record",await read(),null);check("task remains in original list",(await read(sourceId)||[]).filter(x=>x.text===title).length,1);check("editor still active",await modal.isVisible(),true);
+check("pending child remains editable",await modal.locator("#new-sub-task").inputValue().catch(()=>null),"Pending child must survive");
+check("move failure feedback",await modal.locator("p[role=alert]").isVisible(),true);
+console.log("UX_MOVE_DELETED_LIST_AFTER",JSON.stringify({style,source:await read(sourceId),target:await read(),schedule:await schedule.textContent()}));
+check("specific missing-list feedback",await modal.locator("p[role=alert]").textContent(),"This list was removed. Choose another destination to save your draft.");
+stage="recover to existing Inbox";if(await schedule.getAttribute("aria-expanded")==="false")await schedule.tap();await picker.tap();await options.waitFor({state:"visible"});check("deleted destination no longer selectable",await options.getByRole("option",{name:"Deleted search list audit",exact:true}).count(),0);
+await options.getByRole("option",{name:"Inbox",exact:true}).tap();await schedule.getByText("Inbox",{exact:true}).waitFor();await modal.getByText("Pending child must survive",{exact:true}).waitFor();
+const inbox=(await read("weektodo-inbox")||[]).filter(x=>x.text===title);check("one recovered task in Inbox",inbox.length,1);check("draft child preserved",inbox[0]?.subTaskList?.map(x=>x.text),["Pending child must survive"]);check("removed from source only after successful recovery",(await read(sourceId)||[]).filter(x=>x.text===title).length,0);
+check("removed destination remains absent",await read(),null);await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
+await page.reload();await mobile.locator(".phone-add").waitFor();check("recovered task persisted", (await read("weektodo-inbox")||[]).filter(x=>x.text===title).length,1);
+check("no page errors",errors,[]);
+console.log("Moving to removed destination keeps original task and pending draft, recovery saves exactly once");
+}catch(e){console.error("Deleted destination move regression",style,stage);throw e}finally{await ctx.close()}
 }  } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
