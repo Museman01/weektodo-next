@@ -172,6 +172,8 @@ async function profile(browser) {
       if(viewport==="mobileGlass"){
         const settings=b.page.locator("#configModal");
         await settings.locator("#config-display-tab").click();
+        const modern=settings.locator(".background-picker .theme-categories button").first();
+        if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
         await settings.locator('.choice-card[data-week-background="glassPrism"]').click();
         await b.page.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassPrism");
         await settings.locator("#config-data-tab").click();
