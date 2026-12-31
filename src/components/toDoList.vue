@@ -54,6 +54,9 @@ import moment from "moment";
 import toDoListRepository from "../repositories/toDoListRepository";
 import customToDoListIdsRepository from "../repositories/customToDoListIdsRepository";
 import { waitForTaskMutations } from "../helpers/taskMutationQueue.mjs";
+import { settleTaskAppend } from "../helpers/settleTaskAppend.mjs";
+import { readStoredTaskList } from "../helpers/globalSearch.mjs";
+import { withDb } from "../repositories/withDb.js";
 import { offerTaskUndo, taskPosition } from "../helpers/taskUndo.js";
 import { reuseUnchangedTaskRows, reuseRowsAfterAppend } from "../helpers/taskUndoPlan.mjs";
 import listHeader from "./listHeader";
@@ -159,7 +162,9 @@ export default {
         // an inline capture is submitted. Do not publish an older row
         // snapshot that would detach that open editor.
         await waitForTaskMutations(this.$store, [id]);
+        const beforeAppend = JSON.stringify(this.$store.getters.todoLists[id]);
         saved = await toDoListRepository.append(id, newTodo);
+        saved = await settleTaskAppend(this.$store, id, saved, beforeAppend, () => withDb(db => readStoredTaskList(db, id)));
         if (!isAvailable()) throw new Error("Removed list");
       } catch {
         if (!this.newToDo.text) this.newToDo.text = draft;
@@ -168,7 +173,9 @@ export default {
         catch { /* A failed read is not confirmation that the list is gone. */ }
         return;
       }
-      this.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[id], saved) });
+      const previous = this.$store.getters.todoLists[id];
+      this.$store.commit("loadTodoLists", { todoListId: id, todoList: saved.index >= 0
+        ? reuseRowsAfterAppend(previous, saved) : reuseUnchangedTaskRows(previous, saved.list) });
       notifications.refreshDayNotifications(this, id);
       microFeedback(this.$refs.newToDoInput?.parentElement);
       const task = this.$store.getters.todoLists[id][saved.index];
