@@ -8,7 +8,7 @@
           <div class="task-header-actions">
             <!-- Unsaved recurrence fields belong only to the current editor,
                  even when both tasks have no saved repeating-event ID. -->
-            <repeating-event v-if="!narrowTask && showingCalendar" :key="'task-repeat-' + editorRevision" :repeatingEvent="todo.repeatingEvent" :todo="todo"
+            <repeating-event ref="desktopRepeat" v-if="!narrowTask && showingCalendar" :key="'task-repeat-' + editorRevision" :repeatingEvent="todo.repeatingEvent" :todo="todo"
               @repeatingEventSelected="changeRepeatingEvent"></repeating-event>
             <color-picker v-if="!narrowTask" :color="todo.color" @color-selected="changeColor"></color-picker>
 
@@ -79,7 +79,7 @@
         </div>
         <p v-else-if="moveError" class="small mx-3 my-2" role="alert">{{ $t(moveError === "destinationUnavailable" ? "quickAdd.destinationUnavailable" : "phone.saveError") }}</p>
         <div class="modal-body" :inert="actionPending || undoDraftPending || closePending || navigationPending" @touchmove.passive="cancelCalendarReveal" @wheel.passive="cancelCalendarReveal">
-          <Transition name="task-disclosure" @before-leave="retireSection" @after-leave="restoreExtraToolPosition">
+          <Transition name="task-disclosure" :css="narrowTask" @before-leave="retireSection" @after-leave="restoreExtraToolPosition">
           <div v-if="narrowTask && extraTool" class="task-disclosure">
           <div>
           <section class="task-extra-panel" aria-labelledby="task-extra-heading">
@@ -89,7 +89,7 @@
                 <i class="bi-x-lg" aria-hidden="true"></i>
               </button>
             </div>
-            <repeating-event v-if="extraTool === 'repeat'" :key="'task-repeat-inline-' + editorRevision" inline :repeatingEvent="todo.repeatingEvent" :todo="todo"
+            <repeating-event ref="inlineRepeat" v-if="extraTool === 'repeat'" :key="'task-repeat-inline-' + editorRevision" inline :repeatingEvent="todo.repeatingEvent" :todo="todo"
               @repeatingEventSelected="changeRepeatingEvent" />
             <color-picker v-else inline :color="todo.color" @color-selected="changeColor" />
           </section>
@@ -495,6 +495,7 @@ export default {
         focus.focus({ preventScroll: true });
         this.queueTaskFieldVisibility();
       }
+      this.restoreResponsiveRepeat();
     },
     entryFocusTransfer(event) {
       return this.mobileEntryPending && event?.relatedTarget === this.$refs.taskDialog;
@@ -1013,6 +1014,14 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
+      const nextNarrow = this.taskViewport.matches;
+      if (nextNarrow === this.narrowTask) return;
+      const repeat = this.narrowTask ? this.$refs.inlineRepeat : this.$refs.desktopRepeat;
+      const draft = repeat?.captureLayoutDraft();
+      const pending = this.responsiveRepeat;
+      const transfer = draft ? { revision: this.editorRevision, task: this.todo, draft } :
+        pending?.revision === this.editorRevision && pending?.task === this.todo ? pending : null;
+      this.responsiveRepeat = transfer;
       // Adopt the class only after Bootstrap has actually made the normal
       // modal visible, even if its arrival animation has not finished yet.
       if (!this.panelOpen && this.$refs.taskDialog?.classList.contains("show")) this.bootstrapShown = true;
@@ -1028,8 +1037,7 @@ export default {
       this.cancelSubtaskPointerDrag();
       this.saveTextEdits();
       this.editingTitle = false;
-      this.extraTool = "";
-      const nextNarrow = this.taskViewport.matches;
+      this.extraTool = nextNarrow && transfer ? "repeat" : "";
       if (nextNarrow && !this.narrowTask) {
         const schedule = this.$refs.taskDialog?.querySelector("#task-schedule-content");
         const active = document.activeElement;
@@ -1042,8 +1050,20 @@ export default {
       else if (this.$refs.taskDialog?.classList.contains("show")) this.startTaskViewportTracking();
       this.sortingSubtasks = false;
       this.updatePanelViewport();
+      if (transfer) this.$nextTick(this.restoreResponsiveRepeat);
+    },
+    restoreResponsiveRepeat() {
+      const transfer = this.responsiveRepeat;
+      if (!transfer) return;
+      if (transfer.revision !== this.editorRevision || transfer.task !== this.todo || !this.showingCalendar) { this.responsiveRepeat = null; return; }
+      if (!this.panelOpen && (this.modalArrivalPending || !this.$refs.taskDialog?.classList.contains("show"))) return;
+      const repeat = this.narrowTask ? this.$refs.inlineRepeat : this.$refs.desktopRepeat;
+      if (!repeat) return;
+      this.responsiveRepeat = null;
+      repeat.restoreLayoutDraft(transfer.draft);
     },
     resetLayout() {
+      this.responsiveRepeat = null;
       this.returnMenuAfterLayout = false;
       this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
@@ -1093,6 +1113,7 @@ export default {
       });
     },
     closeExtraTool() {
+      this.responsiveRepeat = null;
       if (this.extraTool) {
         this.$refs.taskMenu?.focus({ preventScroll: true });
         this.extraToolRestorePending = this.extraToolReturn;
