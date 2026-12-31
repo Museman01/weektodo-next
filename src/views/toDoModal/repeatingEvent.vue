@@ -221,7 +221,7 @@ export default {
         store.commit("loadRepeatingEventDateCache", store.getters.repeatingEventList);
         // The source task's normal edit may already be queued. Reconcile
         // the unmarked orphan after it settles, preserving the task itself.
-        try { await repeatingEventHelper.syncRecurringDate(date, { $store: store }); }
+        try { await repeatingEventHelper.syncRecurringDate(date, { $store: store }, id); }
         catch { /* The original task remains in storage for recovery. */ }
         reportFailure();
       }).finally(() => { this.savingRule = false; });
