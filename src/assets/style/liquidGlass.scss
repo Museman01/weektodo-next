@@ -39,7 +39,10 @@
   --liquid-selection: color-mix(in srgb, var(--week-petal) 88%, transparent);
   --liquid-primary: color-mix(in srgb, var(--week-primary) 97%, var(--week-surface));
   --liquid-panel: color-mix(in srgb, var(--week-floor) 43%, transparent);
-  --liquid-popover: var(--liquid-panel);
+  // Compact overlays contain dense text. Retain a translucent tint, but
+  // attenuate underlying glyphs even inside an existing backdrop root.
+  --liquid-popover: color-mix(in srgb, var(--week-floor) 84%, transparent);
+  --liquid-popover-filter: blur(16px) saturate(1.08);
   --liquid-hover: color-mix(in srgb, color-mix(in srgb, var(--week-raised) 72%, var(--week-petal)) 90%, transparent);
   --liquid-floating-filter: blur(10px) saturate(1.12);
   --liquid-hover-filter: blur(24px) saturate(.94);
@@ -178,7 +181,7 @@
 // Less expensive backdrop sampling on mobile; keep visible transparency
 // and the common material across panels, inputs and popovers.
 @media (max-width: 700px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
-  #app-container[data-background-family="glass"] { --liquid-floating-filter: blur(6px) saturate(1.12); }
+  #app-container[data-background-family="glass"] { --liquid-floating-filter: blur(6px) saturate(1.12); --liquid-popover-filter: blur(10px) saturate(1.08); }
 }
 /* All application windows share the glass material. Settings keeps its own
    sheet shape/design. Use backdrop blur, not element opacity, so foreground
@@ -206,8 +209,15 @@
     background-color: var(--liquid-popover) !important;
     box-shadow: var(--liquid-control-rim), 0 6px 18px var(--glass-shadow) !important;
     border-color: var(--liquid-control-line) !important;
-    -webkit-backdrop-filter: var(--liquid-floating-filter);
-    backdrop-filter: var(--liquid-floating-filter);
+    -webkit-backdrop-filter: var(--liquid-popover-filter);
+    backdrop-filter: var(--liquid-popover-filter);
+  }
+  // The rail calendar overlays live, high-contrast task titles. Give this
+  // compact floating grid a stronger frost and more substantial tint than
+  // a full window, while still retaining visible transparency.
+  #sidebar-date-popup {
+    --liquid-popover: color-mix(in srgb, var(--week-floor) 68%, transparent);
+    --liquid-popover-filter: blur(20px) saturate(1.08);
   }
   .dropdown-menu .dropdown-item {
     color: var(--week-ink) !important;
@@ -301,6 +311,7 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
   #app-container[data-background-family="glass"] {
     --liquid-panel: var(--week-floor);
     --liquid-popover: var(--week-floor);
+    --liquid-popover-filter: none;
     --liquid-hover: var(--week-raised);
   }
 }
@@ -308,7 +319,7 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
   #app-container[data-background-family="glass"] {
     --liquid-control-fill: var(--week-raised); --liquid-card: var(--week-surface);
     --liquid-input: var(--week-floor); --liquid-panel: var(--week-floor);
-    --liquid-popover: var(--week-floor); --liquid-hover: var(--week-raised);
+    --liquid-popover: var(--week-floor); --liquid-popover-filter: none; --liquid-hover: var(--week-raised);
     --liquid-floating-filter: none;
     --liquid-selection: var(--week-petal); --liquid-primary: var(--week-primary);
     --liquid-control-wash: none; --liquid-control-rim: none; --liquid-primary-rim: none;
@@ -347,5 +358,16 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   #app-container[data-background-family="glass"] .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel .modal-content {
     box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #app-container[data-background-family="glass"] #sidebar-date-popup {
+    --liquid-popover: var(--week-floor); --liquid-popover-filter: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #app-container[data-background-family="glass"] #sidebar-date-popup {
+    --liquid-popover: var(--week-floor); --liquid-popover-filter: none;
   }
 }
