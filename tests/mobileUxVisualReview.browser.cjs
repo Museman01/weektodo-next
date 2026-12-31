@@ -23,8 +23,8 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
     async function create(title){
       const input=day.locator(".new-todo-input");await input.fill(title);await input.press("Enter");await day.getByText(title,{exact:true}).waitFor();
       await openEditor(title);
-      await detail.locator("#btnTaskOptionMenu").click();await detail.locator(".dropdown-menu.show").getByText("Recurring tasks",{exact:true}).click();
-      const panel=detail.locator(".task-extra-panel");await panel.waitFor();
+      await detail.locator("#reDropDown").click();
+      const panel=detail.locator(".repeating-event-dropdown.show");await panel.waitFor();
       await panel.locator("#task-repeat-frequency").click();await panel.getByRole("option",{name:"Daily",exact:true}).click();
       await panel.getByRole("button",{name:"Done",exact:true}).click();await panel.waitFor({state:"hidden"});
       await detail.locator(".task-details-close").click();await detail.waitFor({state:"hidden"});
