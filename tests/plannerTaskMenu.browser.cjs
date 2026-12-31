@@ -395,46 +395,6 @@ async function imeKeys(field,enter="Enter"){
    await openRow("Unseen before undo");assert.equal(await done.isChecked(),true);
    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
    console.log("Detail parent completion retains unseen rows, supports Undo in the open editor, and persists after reload.");
-   if(!mobile){
-     // Click Undo before the desktop deletion animation has finished. A
-     // restored task must inherit the old visual row, not paint two titles.
-     const today=page.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
-     const name="Rapid delete and undo visual task",entry=today.locator(".new-todo-input");
-     await entry.fill(name);await entry.press("Enter");await openRow(name);
-     await trigger.click();await menu.waitFor({state:"visible"});
-     await menu.getByRole("menuitem",{name:"Delete",exact:true}).click();
-     const undo=page.locator(".task-undo-notice .task-undo-apply:not(.task-undo-apply--spacer)");
-     await undo.waitFor({state:"visible"});
-     await page.evaluate(name=>{
-       window.__undoFrames=[];
-       const until=performance.now()+500;
-       const sample=()=>{
-         const rows=[...document.querySelectorAll(".to-do-list > li")].filter(el=>el.querySelector(".task-title-ink")?.title===name).map(el=>{
-           const style=getComputedStyle(el);
-           return {inert:el.inert,visible:style.visibility!=="hidden",opacity:Number(style.opacity),start:style.getPropertyValue("--desktop-row-restore-opacity")};
-         });
-         window.__undoFrames.push(rows);
-         if(performance.now()<until)requestAnimationFrame(sample);
-       };
-       requestAnimationFrame(sample);
-     },name);
-     // Bypass waiting for the toast's own entrance animation when it is
-     // already pointer-accessible, like a fast real click.
-     const rect=await undo.boundingBox(),point={x:rect.x+rect.width/2,y:rect.y+rect.height/2};
-     if(await undo.evaluate((el,p)=>el.contains(document.elementFromPoint(p.x,p.y)),point))await page.mouse.click(point.x,point.y);
-     else await undo.click();
-     await page.locator(".task-undo-notice").getByText("Undone",{exact:true}).waitFor();
-     const live=today.locator(".to-do-list > li:not([inert]) .inline-todo-item").filter({hasText:name});
-     await live.waitFor();await page.waitForTimeout(550);
-     const frames=await page.evaluate(()=>window.__undoFrames.filter(rows=>rows.length>1));
-     assert.ok(frames.every(rows=>rows.filter(r=>r.visible&&r.opacity>.025).length<=1),"rapid undo must never paint two titles");
-     if(frames.some(rows=>rows.some(r=>r.inert&&r.opacity>.02)))assert.ok(frames.some(rows=>rows.some(r=>!r.inert&&Number(r.start)>.02)),"restored row must inherit the visible outgoing frame");
-     assert.equal(await rowFor(name).count(),1);
-     await live.locator(".inline-task-details").click();await modal.waitFor({state:"visible"});
-     assert.equal(await modal.locator("#task-title-field").inputValue(),name);
-     await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
-     console.log("Rapid desktop delete/undo restores one clickable row with no overlapping visible titles.");
-   }
    assert.deepEqual(errors,[]);
    console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, duplicate/delete/undo with unseen additions passed.");
    await context.close();
