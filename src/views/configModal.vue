@@ -289,8 +289,11 @@ export default {
   },
   methods: {
     updateViewport() {
+      const editingDetail = this.$refs.settingsContent?.contains(document.activeElement);
       this.narrow = this.viewport.matches;
-      this.mobileDetail = false;
+      // A focused setting must not disappear when the desktop layout
+      // becomes the phone's navigation/detail layout.
+      this.mobileDetail = this.narrow && !!editingDetail;
     },
     onShow(event) {
       if (event.target !== this.$refs.settingsModal) return;
