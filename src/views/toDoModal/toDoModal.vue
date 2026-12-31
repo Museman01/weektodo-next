@@ -1,5 +1,5 @@
 <template>
-  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
+  <div class="modal fade" :class="{ show: bootstrapShown, fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
     @focusin="onTaskFocusIn" @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
     ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask || closePending" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -299,6 +299,7 @@ export default {
       narrowTask: window.matchMedia(mobilePlannerQuery).matches,
       panelOpen: false,
       panelLeaving: false,
+      bootstrapShown: false,
       mobileEntryPending: false,
       mobileEntryFocus: null,
       editingTitle: false,
@@ -459,9 +460,13 @@ export default {
       }
       this.queueTaskFieldVisibility();
     },
-    onTaskShown() {
-      console.log("LAYOUT_MENU_TRACE", "onTaskShown", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
+    onTaskShown(event) {
       const dialog = this.$refs.taskDialog, returnMenu = this.returnMenuAfterLayout;
+      if (event.target !== dialog || this.panelOpen) return;
+      // Vue's responsive class update must not erase Bootstrap's open
+      // state. The genuine shown event proves that this modal has arrived.
+      this.bootstrapShown = true;
+      dialog.classList.add("show");
       const focus = returnMenu ? this.$refs.taskMenu : this.mobileEntryFocus;
       const pending = this.mobileEntryPending || returnMenu;
       this.mobileEntryPending = false;
@@ -681,7 +686,6 @@ export default {
       return Math.max(0, Math.min(100, (rect.right - parent.right) / rect.width * 100));
     },
     openWideDetails(event) {
-      console.log("LAYOUT_MENU_TRACE", "openWideDetails", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
       const dialog = event.currentTarget;
       // Reverse an in-flight departure from the actual rendered position,
       // not from an abrupt new offscreen starting pose.
@@ -788,7 +792,9 @@ export default {
         }
       });
     },
-    onDetailsHidden() {
+    onDetailsHidden(event) {
+      if (event.target !== this.$refs.taskDialog) return;
+      this.bootstrapShown = false;
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
       this.stopTaskViewportTracking();
@@ -804,7 +810,8 @@ export default {
       if (restore) this.returnDetailFocus(origin, mobileReturn);
     },
     onModalHide(event) {
-      if (this.allowDetailsHide) return;
+      if (event.target !== this.$refs.taskDialog) return;
+      if (this.allowDetailsHide) { this.bootstrapShown = false; return; }
       if (this.actionPending || this.undoDraftPending || this.closePending || this.editFailure) {
         event.preventDefault();
         return;
@@ -814,7 +821,7 @@ export default {
       if (pending) {
         event.preventDefault();
         this.finishCloseAfterPending(pending, !this.suppressDetailFocus);
-      }
+      } else this.bootstrapShown = false;
     },
     closeDetails(restoreFocus = true) {
       if (this.actionPending || this.undoDraftPending || this.closePending || this.editFailure) return false;
@@ -872,7 +879,6 @@ export default {
       return true;
     },
     closeTaskMenuForLayout() {
-      console.log("LAYOUT_MENU_TRACE", "closeTaskMenuForLayout", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
       const menu = this.$refs.taskActions, trigger = this.$refs.taskMenu;
       if (!menu?.classList.contains("show") || !trigger) return false;
       const active = document.activeElement;
@@ -884,7 +890,6 @@ export default {
         // Keep logical focus intent, not a DOM node that Vue may replace
         // while rebuilding the responsive header.
         this.returnMenuAfterLayout = true;
-        console.log("LAYOUT_MENU_TRACE", "restoreMarkerSet", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
         trigger.focus({ preventScroll: true });
         this.$nextTick(() => {
           const dialog = this.$refs.taskDialog, next = this.$refs.taskMenu;
@@ -982,7 +987,9 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
-      console.log("LAYOUT_MENU_TRACE", "updateTaskViewport", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
+      // Adopt the class only after Bootstrap has actually made the normal
+      // modal visible, even if its arrival animation has not finished yet.
+      if (!this.panelOpen && this.$refs.taskDialog?.classList.contains("show")) this.bootstrapShown = true;
       const restoreMenuFocus = this.closeTaskMenuForLayout();
       const keepMenuEntryFocus = this.mobileEntryPending &&
         (restoreMenuFocus || document.activeElement === this.$refs.taskMenu);
@@ -1003,7 +1010,6 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
-      console.log("LAYOUT_MENU_TRACE", "resetLayout", JSON.stringify({active:document.activeElement?.id||document.activeElement?.textContent?.trim().slice(0,30),pending:this.mobileEntryPending,returnMenu:this.returnMenuAfterLayout,focus:this.mobileEntryFocus?.id,show:this.$refs.taskDialog?.classList.contains("show"),open:this.$refs.taskActions?.classList.contains("show"),narrow:this.narrowTask}));
       this.returnMenuAfterLayout = false;
       this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
