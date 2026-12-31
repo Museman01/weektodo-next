@@ -79,7 +79,10 @@ export default {
       target?.focus({ preventScroll: true });
     },
     onHide(event) {
-      if (event.target === this.$refs.dialog) this.settled = true;
+      if (event.target !== this.$refs.dialog || this.settled) return;
+      // Escape or a backdrop dismissal is cancellation, not consent.
+      this.settled = true;
+      this.$emit("onCancel");
     },
     onHidden(event) {
       if (event.target !== this.$refs.dialog) return;
