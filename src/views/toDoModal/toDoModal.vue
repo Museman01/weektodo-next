@@ -387,6 +387,7 @@ export default {
     document.addEventListener("keydown", this.panelEscape);
     document.addEventListener("click", this.panelOutside);
     document.addEventListener("task-undo-draft", this.captureUndoEditorDraft);
+    document.addEventListener("task-drag-move-draft", this.captureDragMoveDraft);
     document.addEventListener("task-undo-draft-restored", this.settleUndoEditorDraft);
     window.addEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog.addEventListener("hide.bs.modal", this.onModalHide);
@@ -406,6 +407,7 @@ export default {
     document.removeEventListener("keydown", this.panelEscape);
     document.removeEventListener("click", this.panelOutside);
     document.removeEventListener("task-undo-draft", this.captureUndoEditorDraft);
+    document.removeEventListener("task-drag-move-draft", this.captureDragMoveDraft);
     document.removeEventListener("task-undo-draft-restored", this.settleUndoEditorDraft);
     window.removeEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.onModalHide);
@@ -568,6 +570,34 @@ export default {
       } else this.clearSubtaskEditor();
       this.rebindingLiveList = true;
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.todo, index });
+    },
+    captureDragMoveDraft(event) {
+      const request = event.detail, task = this.todo;
+      if (request.task !== task || (!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show"))) return;
+      if (!this.currentTaskList() || this.actionPending || this.movingTask || this.undoDraftPending ||
+          this.composingField || this.editFailure || this.closePending || this.navigationPending) {
+        event.preventDefault();
+        return;
+      }
+      const draft = taskEditorMoveDraft(task, {
+        title: this.titleDraft, notes: this.notesDraft,
+        editingIndex: task.subTaskList?.indexOf(this.editingSubtask) ?? -1,
+        subtaskText: this.subtaskDraft, newSubtaskText: this.newSubTask.text,
+      });
+      if (JSON.stringify({ ...task, ...draft }) === JSON.stringify(task)) return;
+      // Cross-list drag has the same save semantics as moving from the
+      // editor. Keep its unsubmitted child/text drafts atomic with the move.
+      request.draft = draft;
+      this.actionPending = true;
+      request.finish = committed => {
+        this.actionPending = false;
+        if (this.todo !== task) return;
+        if (committed) {
+          this.newSubTask.text = "";
+          this.clearSubtaskEditor();
+          this.$nextTick(() => this.reconcileLiveTask());
+        } else this.moveError = true;
+      };
     },
     captureUndoEditorDraft(event) {
       const request = event.detail;
