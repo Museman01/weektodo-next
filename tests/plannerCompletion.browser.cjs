@@ -316,8 +316,32 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         assert.ok(marks.includes(firstName)&&!marks.includes(lastName),JSON.stringify(marks));
         await page.waitForFunction(n=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===n,count-1);
         await page.waitForFunction(()=>document.querySelectorAll(".phone-task[data-phone-motion-offscreen]").length===0);
-        const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.click();
+        const undo=page.locator(".task-undo-notice .task-undo-apply");
+        // A fixed Undo notice used to cover the completed disclosure at the
+        // maximum page scroll. Check real hit targets, not just visibility.
+        const atBottomClear=async(target)=>{
+          await page.evaluate(()=>scrollTo(0,document.scrollingElement.scrollHeight));
+          await page.waitForFunction(el=>{
+            const n=document.querySelector("#app-container > .task-undo-notice");
+            const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            return n&&r.bottom<=n.getBoundingClientRect().top-2&&el.contains(hit);
+          },await target.elementHandle());
+        };
+        await atBottomClear(summary);
+        await summary.tap();
+        await page.waitForFunction(()=>document.querySelector(".phone-completed")?.open);
+        await page.waitForFunction(()=>!document.querySelector(".phone-completed-panel-enter-active"));
+        await atBottomClear(completed.locator(".phone-task-detail").last());
+        await summary.scrollIntoViewIfNeeded();await summary.tap();
+        await page.waitForFunction(()=>!document.querySelector(".phone-completed")?.open);
+        await undo.click();
         await group.getByText(lastName,{exact:true}).waitFor({state:"attached"});
+        const feedbackNotice=page.locator(".task-undo-notice");
+        await feedbackNotice.getByText("Undone",{exact:true}).waitFor();
+        await feedbackNotice.locator(".task-undo-close").tap();
+        await feedbackNotice.waitFor({state:"detached"});
+        assert.equal(await mobile.evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom)),84);
+        console.log("Long mobile task list with Undo: completed disclosure and bottom archived row remain fully reachable, dismiss restores normal scroll room.");
         await first.scrollIntoViewIfNeeded();await page.waitForTimeout(200);
         assert.equal(await group.locator("[data-phone-motion-offscreen]").count(),0);
         await startRecording();
