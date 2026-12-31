@@ -211,7 +211,7 @@
 
 <script>
 import { normalizeUiFont, normalizeTaskFont } from "../helpers/fontPreferences.mjs";
-import { fadeColorMode } from "../helpers/themeReveal.mjs";
+import { cancelThemeTransition, fadeColorMode } from "../helpers/themeReveal.mjs";
 import { mobilePlannerQuery } from "../helpers/plannerLayout.mjs";
 import { interfaceLanguages } from "../helpers/interfaceLanguage.mjs";
 import backgroundPicker from "../components/backgroundPicker.vue";
@@ -281,14 +281,17 @@ export default {
     this.viewport.addEventListener?.("change", this.updateViewport);
     this.$refs.settingsModal.addEventListener("show.bs.modal", this.onShow);
     this.$refs.settingsModal.addEventListener("shown.bs.modal", this.onShown);
+    this.$refs.settingsModal.addEventListener("hide.bs.modal", this.onSettingsHide);
   },
   beforeUnmount() {
     this.viewport?.removeEventListener?.("change", this.updateViewport);
     this.$refs.settingsModal.removeEventListener("show.bs.modal", this.onShow);
     this.$refs.settingsModal.removeEventListener("shown.bs.modal", this.onShown);
+    this.$refs.settingsModal.removeEventListener("hide.bs.modal", this.onSettingsHide);
   },
   methods: {
     updateViewport() {
+      if (this.$refs.settingsModal?.classList.contains("show")) cancelThemeTransition();
       const editingDetail = this.$refs.settingsContent?.contains(document.activeElement);
       this.narrow = this.viewport.matches;
       // A focused setting must not disappear when the desktop layout
@@ -323,6 +326,9 @@ export default {
         focus.focus({ preventScroll: true });
       } else if (this.narrow && this.mobileDetail) document.getElementById("settings-modal-title")?.focus({ preventScroll: true });
       else this.focusOnShow();
+    },
+    onSettingsHide(event) {
+      if (event.target === this.$refs.settingsModal) cancelThemeTransition();
     },
     closeSettings() {
       if (this.settingsArrivalPending) { this.settingsCloseAfterArrival = true; return; }

@@ -44,11 +44,36 @@ async function press(page,locator,check=locator){
    const was=await mode.isChecked();await press(page,mode,thumb);
    await page.waitForFunction(({el,was})=>el.checked!==was,{el:await mode.elementHandle(),was});
    for(let i=0;i<8;i++){await stationary(thumb);await pause(30);}
-   const transitions=await page.evaluate(()=>({supported:typeof document.startViewTransition==="function",seen:window.themeTransitionSeen}));
+   const transitions=await page.evaluate(()=>({supported:typeof Element.prototype.startViewTransition==="function",seen:window.themeTransitionSeen}));
    if(transitions.supported){
     assert.ok(transitions.seen.includes("week-theme-revealing"),JSON.stringify(transitions));
     assert.ok(transitions.seen.includes("week-color-mode-fading"),JSON.stringify(transitions));
    }
+   // A settings-triggered theme change must leave the live dialog
+   // clickable during the reveal, and its close must retire the scoped
+   // snapshot before the first workspace action.
+   await page.waitForFunction(()=>!document.documentElement.classList.contains("week-color-mode-fading"));
+   const nextValue=await settings.locator("input[name=week-background]:not(:checked)").first().getAttribute("value");
+   const nextCard=settings.locator('.choice-card[data-week-background="'+nextValue+'"]');
+   await press(page,nextCard);
+   await page.waitForFunction(v=>document.querySelector("#app-container").dataset.weekBackground===v,nextValue);
+   if(transitions.supported) await page.waitForFunction(()=>{
+    const scope=[...document.querySelectorAll(".desktop-planner,.phone-planner")].find(el=>el.getClientRects().length);
+    return getComputedStyle(scope,"::view-transition-new(root)").animationName.includes("week-theme-reveal");
+   });
+   const close=settings.locator(".settings-close");
+   const clickAtVisibleCenter=async locator=>{
+    const rect=await locator.boundingBox(),x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+    assert.ok(await locator.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),{x,y}),"visible control must receive real pointer input");
+    if(mobile)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
+   };
+   await clickAtVisibleCenter(close);await settings.waitFor({state:"hidden"});
+   await page.waitForFunction(()=>!document.querySelector(".modal-backdrop"));
+   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains("week-theme-revealing")),false);
+   const add=page.locator(mobile?".phone-add":".desktop-quick-add");
+   await clickAtVisibleCenter(add);const quick=page.locator(".quick-add");await quick.waitFor({state:"visible"});
+   await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
+   console.log(width+"px live settings close and first planner action work during palette reveal.");
    assert.deepEqual(errors,[]);
    console.log(width+"px theme cards/category/dark-mode thumb remain stationary when pressed and selected; palette reveal/fade preserved.");
    await ctx.close();
