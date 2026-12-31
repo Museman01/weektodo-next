@@ -1,1 +1,1 @@
-const {spawnSync}=require("node:child_process");const p=spawnSync(process.execPath,["tests/plannerListClipboard.browser.cjs"],{stdio:"inherit",env:{...process.env,PLAYWRIGHT_MODULE:"/tmp/mobile-ux/node_modules/playwright",PREVIEW_URL:"http://127.0.0.1:8765/"}});process.exit(p.status??1);
+const {spawnSync}=require("node:child_process");const p=spawnSync(process.execPath,["tests/plannerTaskMenu.browser.cjs"],{stdio:"inherit",env:{...process.env,PLAYWRIGHT_MODULE:"/tmp/mobile-ux/node_modules/playwright",PREVIEW_URL:"http://127.0.0.1:8765/"}});process.exit(p.status??1);
