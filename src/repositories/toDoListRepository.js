@@ -5,7 +5,7 @@ import { withDb } from "./withDb.js";
 import { appendTask } from "./appendTask.mjs";
 import { clearList } from "./clearList.mjs";
 import { bulkListAction } from "./bulkListAction.mjs";
-import { postponeTasks } from "./postponeTasks.mjs";
+import { postponeTasks, postponeOldTasks } from "./postponeTasks.mjs";
 import { moveTaskBetweenLists, reorderTaskInList } from "./moveTask.mjs";
 import { applyTaskRowAction } from "./taskRowAction.mjs";
 import { undoTaskTransaction } from "./taskUndoTransaction.mjs";
@@ -32,6 +32,9 @@ export default {
   clearList(id) {
     const validate = !isSearchDay(id) ? () => customToDoListIdsRepository.load().some(list => list.listId === id) : undefined;
     return withDb(db => clearList(db, id, validate));
+  },
+  postponeOld(oldest, today, reorder) {
+    return withDb(db => postponeOldTasks(db, oldest, today, reorder));
   },
   postpone(from, to, reorder) {
     return withDb((db) => postponeTasks(db, from, to, reorder));
