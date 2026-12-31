@@ -723,10 +723,10 @@ export default {
       this.modalArrivalPending = !this.canShowPanel();
       if (this.modalArrivalPending) {
         // A responsive drawer-to-modal conversion may be on a narrow
-        // desktop window as well as a phone. Preserve a live menu trigger
-        // or open schedule field through Bootstrap's final focus trap.
-        this.mobileEntryPending = this.narrowTask || !!this.responsiveEntryFocus;
-        this.mobileEntryFocus = this.responsiveEntryFocus || null;
+        // desktop window as well as a phone. Preserve its menu trigger
+        // through Bootstrap's final focus-trap activation in either case.
+        this.mobileEntryPending = this.narrowTask || !!this.responsiveMenuFocus;
+        this.mobileEntryFocus = this.responsiveMenuFocus || null;
         this.startTaskViewportTracking();
         return;
       }
@@ -923,18 +923,14 @@ export default {
       if (!this.panelOpen || this.canShowPanel()) return;
       const origin = this.detailReturnFocus, trigger = this.$refs.taskMenu;
       const returnMenuFocus = this.closeTaskMenuForLayout() || document.activeElement === trigger;
-      const focused = document.activeElement;
-      const scheduleFocus = focused instanceof HTMLElement && focused.closest("#task-schedule-content") &&
-        this.$refs.taskDialog?.contains(focused) ? focused : null;
-      const returnFocus = returnMenuFocus ? trigger : scheduleFocus;
       // Resizing changes presentation, not the open task or its draft.
       this.panelOpen = false;
       this.panelLeaving = false;
       this.$nextTick(() => {
-        this.responsiveEntryFocus = returnFocus;
+        this.responsiveMenuFocus = returnMenuFocus ? trigger : null;
         try { Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(origin); }
-        finally { this.responsiveEntryFocus = null; }
-        if (returnFocus?.isConnected && !returnFocus.disabled && !returnFocus.closest("[inert]")) returnFocus.focus({ preventScroll: true });
+        finally { this.responsiveMenuFocus = null; }
+        if (returnMenuFocus && trigger?.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true });
       });
     },
     panelOutside(event) {
@@ -1027,15 +1023,7 @@ export default {
       this.saveTextEdits();
       this.editingTitle = false;
       this.extraTool = "";
-      const nextNarrow = this.taskViewport.matches;
-      if (nextNarrow && !this.narrowTask) {
-        const schedule = this.$refs.taskDialog?.querySelector("#task-schedule-content");
-        const active = document.activeElement;
-        // The wide editor shows Schedule by default. An in-progress picker
-        // or focused field must not implicitly collapse it on the phone.
-        if (schedule?.contains(active) || schedule?.querySelector('[aria-expanded="true"]')) this.scheduleOpen = true;
-      }
-      this.narrowTask = nextNarrow;
+      this.narrowTask = this.taskViewport.matches;
       if (!this.narrowTask) this.stopTaskViewportTracking();
       else if (this.$refs.taskDialog?.classList.contains("show")) this.startTaskViewportTracking();
       this.sortingSubtasks = false;

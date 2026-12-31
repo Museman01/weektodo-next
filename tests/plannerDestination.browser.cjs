@@ -175,23 +175,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await footer.click();await calendar.waitFor({state:"hidden"});
   await page.setViewportSize({width:320,height:800});
   console.log("Mobile schedule with shifted 252px visual viewport: calendar in flow, date/footer focus, short time wheels, Escape and landscape selection passed.");
-  // The live picker must not be re-created when crossing the mobile
-  // breakpoint: the user can rotate/resize while their time is unconfirmed.
-  await timeTrigger.click();await manual.waitFor();await manual.fill("23:47");
-  const liveInput=await manual.elementHandle();
-  for(const size of [{width:1440,height:850},{width:320,height:800}]) {
-    await page.setViewportSize(size);
-    await page.waitForFunction(narrow=>document.querySelector("#toDoModal").classList.contains("narrow-task")===narrow,size.width===320);
-    await manual.waitFor({state:"visible"});
-    assert.equal(await manual.inputValue(),"23:47");
-    assert.equal(await manual.evaluate((el,original)=>el===original,liveInput),true);
-    assert.equal(await manual.evaluate(el=>document.activeElement===el),true);
-    assert.deepEqual(await timePicker.locator('[role=option][aria-selected=true]').allTextContents(),["23","47"]);
-  }
-  await page.keyboard.press("Escape");await timePicker.waitFor({state:"hidden"});
-  assert.match(await timeTrigger.innerText(),/--:--/,"resizing must not implicitly save an unconfirmed time");
-  console.log("Unapplied time and live focus survive phone-to-desktop round trip; Escape still cancels.");
-
 
   const presets=modal.locator(".task-quick-dates");
   const today=presets.getByRole("button",{name:"Move to today"}),tomorrow=presets.getByRole("button",{name:"Move to tomorrow"});
@@ -238,35 +221,5 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.deepEqual(errors,[]);
   console.log("320px long list destination keyboard selection, wrap, transactional move/undo, calendar choice without move, move back and reload passed.");
   await context.close();
-  // A desktop drawer initially has no mobile Schedule-expanded state. A
-  // visible time editor must survive conversion to the modal and back.
-  const wide=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
-  try {
-    const p=await wide.newPage(),wideErrors=[];p.on("pageerror",e=>wideErrors.push(e.message));
-    await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
-    const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();
-    for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();
-    await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
-    const day=p.locator(".desktop-planner .to-do-list-container").filter({has:p.locator(".day-header[aria-current=date]")}),title="Responsive time draft";
-    await day.locator(".new-todo-input").fill(title);await day.locator(".new-todo-input").press("Enter");await day.getByText(title,{exact:true}).waitFor();
-    const dots=day.locator(".inline-todo-item").filter({hasText:title}).locator(".inline-task-details");await dots.focus();await p.keyboard.press("Enter");
-    const m=p.locator("#toDoModal"),time=m.locator("#task-time-field"),wheel=m.locator("#task-time-field-chooser"),input=wheel.locator("input");
-    await m.waitFor({state:"visible"});await time.click();await input.fill("05:36");const original=await input.elementHandle();
-    await p.setViewportSize({width:390,height:840});
-    await m.locator(":scope.narrow-task.show").waitFor();
-    await input.waitFor({state:"visible"});await p.waitForFunction(()=>document.activeElement?.id==="task-time-field-chooser-manual");
-    await p.waitForTimeout(350); // Bootstrap's final modal focus activation
-    assert.equal(await input.evaluate((el,old)=>el===old&&document.activeElement===el,original),true);
-    assert.equal(await input.inputValue(),"05:36");
-    assert.deepEqual(await wheel.locator('[role=option][aria-selected=true]').allTextContents(),["05","36"]);
-    await p.setViewportSize({width:1440,height:850});await p.waitForFunction(()=>!document.querySelector("#toDoModal").classList.contains("narrow-task"));
-    assert.equal(await input.inputValue(),"05:36");
-    await wheel.locator(".time-footer button").click();await wheel.waitFor({state:"hidden"});
-    assert.equal((await time.innerText()).trim(),"05:36");
-    await m.locator(".task-details-close").click();await m.waitFor({state:"hidden"});
-    await p.reload();await day.getByText(title,{exact:true}).waitFor();await dots.focus();await p.keyboard.press("Enter");await m.waitFor({state:"visible"});
-    assert.equal((await time.innerText()).trim(),"05:36");assert.deepEqual(wideErrors,[]);
-    console.log("Desktop-first time input survives modal conversion, retains focus, and saves the chosen time only on Apply.");
-  } finally {await wide.close();}
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
