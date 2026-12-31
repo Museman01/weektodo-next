@@ -410,7 +410,26 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       await dialog.locator(".task-title-display").waitFor();await verifyRetiredMenu();
       assert.equal(await dialog.locator(".task-title-display").innerText(),"Cross layout task");
       await dialog.locator(".task-details-close").tap();await dialog.waitFor({state:"hidden"});
-      console.log("Responsive modal to desktop overlay and back: correct task, retired popup and usable keyboard focus ("+reducedMotion+").");
+      if (reducedMotion==="no-preference"){
+        async function closeDuringArrival(row, touch) {
+          if(touch)await row.tap();else {await row.focus();await p.keyboard.press("Enter");}
+          await p.waitForFunction(()=>{
+            const el=document.querySelector("#toDoModal .task-details-close"),r=el.getBoundingClientRect();
+            return r.width>0&&r.height>0&&Number(getComputedStyle(document.querySelector("#toDoModal")).opacity)>=.35&&
+              document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest(".task-details-close")===el;
+          });
+          const box=await dialog.locator(".task-details-close").boundingBox();
+          if(touch)await p.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+          else await p.mouse.click(box.x+box.width/2,box.y+box.height/2);
+          await dialog.waitFor({state:"hidden"});
+          assert.equal(await dialog.evaluate(el=>el.classList.contains("show")),false);
+          await p.waitForFunction(()=>!document.querySelector(".modal-backdrop")&&!document.body.classList.contains("modal-open"));
+        }
+        await closeDuringArrival(mobile.locator(".phone-task-detail").filter({hasText:"Cross layout task"}),true);
+        await p.setViewportSize({width:1100,height:850});await trigger.waitFor({state:"visible"});
+        await closeDuringArrival(trigger,false);
+      }
+      console.log("Responsive modal to desktop overlay and back: correct task, retired popup, usable keyboard focus and early close ("+reducedMotion+").");
     }finally{await phoneContext.close()}
   }
 
