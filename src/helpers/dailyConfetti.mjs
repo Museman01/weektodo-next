@@ -19,6 +19,15 @@ export function finishedToday({ enabled, listId, tasks, task, wasChecked, now = 
 }
 
 let lastBurst = -Infinity;
+let activeBurst = null;
+
+// An explicit reversal invalidates the last-task celebration for that
+// date. Keep the anti-replay interval, but stop painting immediately.
+export function cancelDailyConfetti(listId) {
+  if (!activeBurst || activeBurst.listId !== listId) return false;
+  activeBurst.stop();
+  return true;
+}
 export function celebrateToday(completion) {
   if (!finishedToday(completion) || !allowsMotion() || document.hidden) return false;
   const now = performance.now();
@@ -37,7 +46,7 @@ export function celebrateToday(completion) {
     spin: random(-9, 9), flutter: random(9, 19), color: COLORS[i % COLORS.length],
   }));
 
-  let width, height, frame, cutoff;
+  let width, height, frame, cutoff, stopped = false;
   const resize = () => {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
@@ -47,6 +56,9 @@ export function celebrateToday(completion) {
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
   };
   const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    if (activeBurst?.stop === stop) activeBurst = null;
     cancelAnimationFrame(frame);
     clearTimeout(cutoff);
     window.removeEventListener("resize", resize);
@@ -55,6 +67,7 @@ export function celebrateToday(completion) {
   };
   const onVisibility = () => { if (document.hidden) stop(); };
   const draw = (time) => {
+    if (stopped) return;
     const elapsedMs = time - now;
     if (elapsedMs >= BURST_MS || !allowsMotion()) return stop();
     const elapsed = elapsedMs / TIMELINE_SCALE / 1000;
@@ -78,6 +91,8 @@ export function celebrateToday(completion) {
     frame = requestAnimationFrame(draw);
   };
 
+  activeBurst?.stop();
+  activeBurst = { listId: completion.listId, stop };
   document.body.append(canvas);
   resize();
   window.addEventListener("resize", resize);

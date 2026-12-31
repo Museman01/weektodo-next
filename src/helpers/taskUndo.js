@@ -1,6 +1,7 @@
 import { shallowRef } from "vue";
 import notifications from "./notifications";
 import { cancelCompletionCue } from "./uiMotion.mjs";
+import { cancelDailyConfetti } from "./dailyConfetti.mjs";
 import { waitForTaskMutations } from "./taskMutationQueue.mjs";
 import toDoListRepository from "../repositories/toDoListRepository";
 import { taskUndoProof, recordTaskChange, taskPosition, reuseUnchangedTaskRows, reuseChildCompletionRow } from "./taskUndoPlan.mjs";
@@ -83,6 +84,7 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
         if (record.kind === "checked" || record.kind === "subtask-checked") {
           cancelCompletionCue(record.position.task);
           if (record.task !== record.position.task) cancelCompletionCue(record.task);
+          if (restored?.checked === false) cancelDailyConfetti(plan.listId);
         }
         for (const id of ids) notifications.refreshDayNotifications(vm, id);
         const index = lists[plan.listId]?.indexOf(restored) ?? -1;
