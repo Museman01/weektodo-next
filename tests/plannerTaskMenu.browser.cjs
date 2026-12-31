@@ -378,6 +378,7 @@ async function imeKeys(field,enter="Enter"){
    assert.ok(await modal.isVisible());
    await page.locator(".task-undo-notice:visible .task-undo-apply").click();
    await page.waitForFunction(()=>!document.querySelector("#todo-header").checked);
+   assert.equal(await page.locator(".week-completion-fx").count(),0,"detail completion cue must retire after Undo");
    assert.ok(await modal.isVisible());
    await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
    await rowFor("Unseen before detail completion").waitFor({state:"visible"});

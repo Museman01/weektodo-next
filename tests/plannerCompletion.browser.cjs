@@ -40,6 +40,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         if(await immediateUndo.evaluate((el,p)=>el.contains(document.elementFromPoint(p.x,p.y)),undoPoint))await page.touchscreen.tap(undoPoint.x,undoPoint.y);
         else await immediateUndo.tap();
         await page.locator(".task-undo-notice").getByText("Undone",{exact:true}).waitFor();
+        assert.equal(await page.locator(".week-completion-fx").count(),0,"completed cue must not remain after successful Undo");
         await page.waitForTimeout(650);
         const reversal=await page.evaluate(()=>window.__completionUndoFrames);
         assert.ok(reversal.every(rows=>rows.filter(row=>row.visible&&row.opacity>.025).length<=1),"quick completion undo must not paint checked and unchecked copies together");

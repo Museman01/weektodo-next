@@ -1,6 +1,7 @@
 import { Toast } from "bootstrap";
 import toDoListRepository from "../repositories/toDoListRepository";
 import notifications from "./notifications";
+import { cancelCompletionCue } from "./uiMotion.mjs";
 import tasksHelper from "./tasksHelper";
 import { offerTaskUndo, taskUndo } from "./taskUndo.js";
 import { recordTaskChange, planTaskUndo, reuseUnchangedTaskRows } from "./taskUndoPlan.mjs";
@@ -48,6 +49,7 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config, 
   const action = ++latestAction, existingUndo = taskUndo.value;
   latestByRow.set(task,action);
   const parentChanged = !!task.checked !== !!before.before.checked;
+  if ((parentChanged && !task.checked) || (childChange && !childChange.checked)) cancelCompletionCue(task);
   const options = { checked: !!task.checked, sourceSignature, childChange,
     moveToBottom: parentChanged && config.moveCompletedTaskToBottom,
     reorder: parentChanged && config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined };
@@ -90,7 +92,10 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config, 
           notifications.refreshDayNotifications(vm,id);
         }
       }
-      if (latestByRow.get(task) === action) failedByRow.delete(task);
+      if (latestByRow.get(task) === action) {
+        failedByRow.delete(task);
+        cancelCompletionCue(task);
+      }
       const error = document.getElementById("taskCompletionSaveError");
       if (error) Toast.getOrCreateInstance(error).show();
     }
