@@ -9,7 +9,10 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
     const welcome=page.locator("#welcomeModal");
     await welcome.getByRole("button",{name:/Next/}).waitFor();
-    for(let i=0;i<3;i++) await welcome.getByRole("button",{name:/Next/}).click();
+    await welcome.getByRole("button",{name:/Next/}).click();
+    await welcome.locator('.welcome-style-card[data-style="lagoon"]').click();
+    await page.locator('#app-container[data-background-family="m3e"]').waitFor();
+    for(let i=0;i<2;i++) await welcome.getByRole("button",{name:/Next/}).click();
     await welcome.getByRole("button",{name:"Start planning"}).click();
     await welcome.waitFor({state:"hidden"});
     const mobile=page.locator(".phone-planner"), form=page.locator(".quick-add");
@@ -299,6 +302,25 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       assert.equal(await count.textContent(),"1 selected");
     };
     await hold(longRow(15));await checkToolbar();
+    // The two-digit count used to push Clear onto its own 44px row.
+    // Exercise the actual select-all state and restore the initial selection.
+    await all.tap();
+    assert.match(await count.textContent(), /^\d{2} selected$/);
+    const selectionLayout=await batch.locator(".batch-selection-tools").evaluate(el=>{
+      const bounds=el.getBoundingClientRect();
+      const controls=[...el.querySelectorAll("button")].map(button=>{
+        const r=button.getBoundingClientRect();
+        return {top:r.top,left:r.left,right:r.right,w:r.width,h:r.height,inside:r.left>=bounds.left-1&&r.right<=bounds.right+1};
+      });
+      return {family:document.querySelector("#app-container").dataset.backgroundFamily,height:bounds.height,controls};
+    });
+    assert.equal(selectionLayout.family,"m3e");
+    assert.ok(selectionLayout.height<=48,JSON.stringify(selectionLayout));
+    assert.ok(selectionLayout.controls.every(r=>r.h>=44&&r.w>=44&&r.inside),JSON.stringify(selectionLayout));
+    assert.ok(Math.abs(selectionLayout.controls[0].top-selectionLayout.controls[1].top)<1,JSON.stringify(selectionLayout));
+    await clear.tap();
+    await longRow(15).tap();
+    assert.equal(await count.textContent(),"1 selected");
     // At extreme landscape height the dock used to cover the focused row.
     // Select the invalid source date to exercise the taller toolbar, then
     // use keyboard focus while preserving the selected task and scroll area.
