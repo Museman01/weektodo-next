@@ -14,7 +14,8 @@
       </template>
       <template #default="{ active, isSelected, toggle, eligible, pending, cancel }">
         <TransitionGroup tag="ul" name="week-row" class="to-do-list" @keydown.esc="active && cancel()"
-          @before-enter="prepareDesktopRow" @before-leave="retireDesktopRow">
+          @before-enter="prepareDesktopRow" @after-enter="clearDesktopRowHandoff" @enter-cancelled="clearDesktopRowHandoff"
+          @before-leave="retireDesktopRow" @after-leave="finishDesktopLeave">
           <li v-for="(toDo, index) in toDoListState" :key="itemKey(toDo)" :data-desktop-row-index="index" :class="{ 'batch-row': active && eligible(toDo) }">
             <label v-if="active && eligible(toDo)" class="batch-pick">
               <input type="checkbox" :checked="isSelected(toDo)" :disabled="pending"
@@ -122,8 +123,39 @@ export default {
       this.setTodoListHeight();
       window.addEventListener("resize", this.setTodoListHeight);
     },
-    prepareDesktopRow(row) { row.inert = false; row.removeAttribute("aria-hidden"); },
-    retireDesktopRow(row) { row.inert = true; row.setAttribute("aria-hidden", "true"); },
+    clearDesktopRowHandoff(row) {
+      row.style.removeProperty("--desktop-row-restore-opacity");
+      row.style.removeProperty("--desktop-row-restore-offset");
+    },
+    prepareDesktopRow(row) {
+      row.inert = false;
+      row.removeAttribute("aria-hidden");
+      this.clearDesktopRowHandoff(row);
+      // Undo can recreate a task before the old visual row has left. Hand
+      // its rendered opacity and offset to the returning row, rather than
+      // cross-fading two offset copies of the same title.
+      const title = row.querySelector(".task-title-ink")?.title;
+      if (!title) return;
+      const matches = [...(this.retiringDesktopRows || [])].filter(previous =>
+        previous.isConnected && previous.dataset.desktopRowIndex === row.dataset.desktopRowIndex &&
+        previous.querySelector(".task-title-ink")?.title === title);
+      const visible = matches.map(previous => ({ previous, style: getComputedStyle(previous) }))
+        .filter(({ style }) => style.visibility !== "hidden").sort((a, b) => Number(b.style.opacity) - Number(a.style.opacity));
+      const source = visible[0];
+      if (!source) return;
+      const offset = Number.parseFloat(source.style.translate.split(/\s+/)[1]) || 0;
+      row.style.setProperty("--desktop-row-restore-opacity", source.style.opacity);
+      row.style.setProperty("--desktop-row-restore-offset", offset + "px");
+      // This affects only the obsolete visual copy, never stored task data.
+      for (const previous of matches) previous.style.visibility = "hidden";
+    },
+    retireDesktopRow(row) {
+      row.inert = true;
+      row.setAttribute("aria-hidden", "true");
+      if (!this.retiringDesktopRows) this.retiringDesktopRows = new Set();
+      this.retiringDesktopRows.add(row);
+    },
+    finishDesktopLeave(row) { this.retiringDesktopRows?.delete(row); },
     itemKey(task) {
       if (!this.itemKeys.has(task)) this.itemKeys.set(task, Symbol());
       return this.itemKeys.get(task);
