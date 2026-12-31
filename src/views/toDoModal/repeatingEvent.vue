@@ -120,46 +120,11 @@ export default {
     repeatingEvent: { required: true, type: [String, null] },
     todo: { required: true, type: [Object, null] },
   },
-  mounted() {
-    const trigger = this.$refs.trigger;
-    if (!trigger) return;
-    trigger.addEventListener("shown.bs.dropdown", this.fitDropdown);
-    window.addEventListener("resize", this.fitDropdown);
-    window.visualViewport?.addEventListener("resize", this.fitDropdown);
-    if (typeof ResizeObserver !== "undefined") {
-      this.repeatObserver = new ResizeObserver(this.fitDropdown);
-      this.repeatObserver.observe(this.$refs.form);
-    }
-  },
   beforeUnmount() {
-    const trigger = this.$refs.trigger;
-    trigger?.removeEventListener("shown.bs.dropdown", this.fitDropdown);
-    window.removeEventListener("resize", this.fitDropdown);
-    window.visualViewport?.removeEventListener("resize", this.fitDropdown);
-    this.repeatObserver?.disconnect();
-    const instance = trigger && Dropdown.getInstance(trigger);
+    const instance = this.$refs.trigger && Dropdown.getInstance(this.$refs.trigger);
     if (instance) { instance.hide(); instance.dispose(); }
   },
   methods: {
-    fitDropdown() {
-      const trigger = this.$refs.trigger, form = this.$refs.form, menu = form?.parentElement;
-      if (!trigger || !menu?.classList.contains("show")) return;
-      const rect = trigger.getBoundingClientRect(), viewport = window.visualViewport;
-      const top = viewport?.offsetTop || 0, bottom = Math.min(innerHeight, top + (viewport?.height || innerHeight));
-      const capacity = Math.max(70, Math.floor(Math.max(rect.top - top, bottom - rect.bottom) - 12));
-      const style = getComputedStyle(menu);
-      const natural = form.offsetHeight + ["paddingTop","paddingBottom","borderTopWidth","borderBottomWidth"].reduce((a,k)=>a+(parseFloat(style[k])||0),0);
-      if (natural > capacity) {
-        menu.style.setProperty("--repeat-fit-height", capacity + "px");
-        menu.style.setProperty("--repeat-fit-overflow", "auto");
-      } else {
-        menu.style.removeProperty("--repeat-fit-height");
-        menu.style.removeProperty("--repeat-fit-overflow");
-      }
-      // The menu may grow substantially when a frequency or end rule
-      // reveals fields. Recalculate Popper after the new height is painted.
-      Dropdown.getInstance(trigger)?.update();
-    },
     captureLayoutDraft() {
       if (!this.inline && this.$refs.trigger?.getAttribute("aria-expanded") !== "true") return null;
       const form = this.$refs.form, active = document.activeElement;
@@ -177,7 +142,7 @@ export default {
       this.$nextTick(() => {
         const form = this.$refs.form;
         if (!form?.isConnected || form.closest("[inert]")) return;
-        this.fitDropdown();
+        if (this.$refs.trigger) Dropdown.getInstance(this.$refs.trigger)?.update();
         if (dateDraft !== null && this.$refs.untilField) { this.$refs.untilField.restoreLayoutDraft(dateDraft); return; }
         const idField = focus ? [...form.querySelectorAll("[id]")].find(el => el.id === focus) : null;
         const field = idField || form.querySelector(focus === "monthDays" ? ".day-of-month" : focus === "count" ? "input.last-input" : "#task-repeat-frequency");
@@ -357,9 +322,6 @@ export default {
 .repeating-event-dropdown {
   margin-left: -80px !important;
   width: min(330px, calc(100vw - 32px));
-  max-block-size: var(--repeat-fit-height, none);
-  overflow-y: var(--repeat-fit-overflow, visible);
-  overscroll-behavior: contain;
 }
 
 .re-input {
