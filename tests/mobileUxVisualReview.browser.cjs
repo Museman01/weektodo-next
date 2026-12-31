@@ -34,8 +34,8 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
      if(accessible!==1||!focus||!desc) {failures.push(issue);console.error("CONFIRMATION ISSUE",JSON.stringify(issue));}
      else console.log("Confirmation initially focuses Cancel with correct accessible label",engine,theme,id);
      // Cancel by the safe default keyboard action when focus is correct;
-     // otherwise use Escape so the baseline cannot mutate even synthetic tasks.
-     if(focus)await page.keyboard.press("Enter");else await page.keyboard.press("Escape");
+     // otherwise use the Cancel button so the baseline cannot mutate even synthetic tasks.
+     if(focus)await page.keyboard.press("Enter");else await cancel.click();
      await dialog.waitFor({state:"hidden"});
      if(id!=="clearDataModal"){
       const restored=await listMenu.evaluate(el=>document.activeElement===el);
