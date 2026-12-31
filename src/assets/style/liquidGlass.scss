@@ -45,8 +45,7 @@
   --liquid-calendar-tint: 68%;
   --liquid-popover: color-mix(in srgb, var(--week-floor) var(--liquid-compact-tint), transparent);
   --liquid-popover-filter: blur(16px) saturate(1.08);
-  --liquid-hover-tint: 90%;
-  --liquid-hover: color-mix(in srgb, color-mix(in srgb, var(--week-raised) 72%, var(--week-petal)) var(--liquid-hover-tint), transparent);
+  --liquid-hover: color-mix(in srgb, color-mix(in srgb, var(--week-raised) 72%, var(--week-petal)) 90%, transparent);
   --liquid-floating-filter: blur(10px) saturate(1.12);
   --liquid-hover-filter: blur(24px) saturate(.94);
   --liquid-control-wash: linear-gradient(153deg, color-mix(in srgb, var(--glass-reflection) 43%, transparent), transparent 58%);
@@ -314,7 +313,7 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
 // strongly tinted in Gecko; full glass sheets and other engines are unchanged.
 @supports (-moz-appearance: none) {
   #app-container[data-background-family="glass"] {
-    --liquid-compact-tint: 95%; --liquid-calendar-tint: 95%; --liquid-hover-tint: 95%;
+    --liquid-compact-tint: 95%; --liquid-calendar-tint: 95%;
   }
 }
 // Without backdrop filtering, prioritize legibility over see-through text.
