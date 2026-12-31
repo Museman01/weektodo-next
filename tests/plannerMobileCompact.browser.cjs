@@ -150,6 +150,44 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const detail=page.locator("#toDoModal");await detail.waitFor({state:"visible"});
   await detail.locator(".task-details-close").tap();await detail.waitFor({state:"hidden"});
   await page.evaluate(()=>scrollTo(0,0));
+  // A document-level pointerdown outside an expanded row menu used to
+  // collapse it before touchend/click, retargeting every lower row.
+  const menuSession=await ctx.newCDPSession(page);
+  const menuRows=mobile.locator(".phone-tasks > .phone-task-list .phone-task");
+  const clearMenuNotice=async()=>{const close=page.locator(".task-undo-notice .task-undo-close");if(await close.isVisible()){await close.tap();await page.locator(".task-undo-notice").waitFor({state:"detached"})}};
+  await clearMenuNotice();
+  for(const motion of ["reduce","no-preference"]){
+    await page.emulateMedia({reducedMotion:motion});
+    for(const kind of ["detail","menu","check"]){
+      await page.evaluate(()=>scrollTo(0,0));
+      const first=menuRows.first(),target=menuRows.nth(2);
+      const expected=await target.locator(".task-title-ink").innerText();
+      await first.locator(".phone-row-action-toggle").tap();
+      await first.locator(".phone-row-actions").waitFor();
+      await page.waitForFunction(()=>!document.querySelector(".phone-actions-enter-active,.phone-actions-leave-active"));
+      const control=target.locator(kind==="detail"?".phone-task-detail":kind==="menu"?".phone-row-action-toggle":".phone-check input");
+      await control.scrollIntoViewIfNeeded();const box=await control.boundingBox(),point={x:Math.round(box.x+box.width/2),y:Math.round(box.y+box.height/2)};
+      assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest(".phone-task")?.querySelector(".task-title-ink")?.textContent,point),expected);
+      await menuSession.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});await page.waitForTimeout(80);
+      await menuSession.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+      if(kind==="detail"){
+        await detail.waitFor({state:"visible"});assert.equal((await detail.locator(".task-title-display").innerText()).trim(),expected);
+        await detail.locator(".task-details-close").tap();await detail.waitFor({state:"hidden"});
+      }else if(kind==="menu"){
+        const open=mobile.locator(".phone-task-actions-open");await open.waitFor();assert.equal(await open.locator(".task-title-ink").innerText(),expected);
+        await mobile.locator(".phone-summary").tap();await open.waitFor({state:"detached"});
+      }else{
+        await menuRows.getByText(expected,{exact:true}).waitFor({state:"detached"});
+        assert.equal(await menuRows.count(),11);
+        await customUndo.tap();await menuRows.getByText(expected,{exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector(".phone-task.week-row-move,.phone-task.week-row-leave-active"));
+        assert.equal(await menuRows.count(),12);await clearMenuNotice();
+      }
+      await page.waitForFunction(()=>!document.querySelector(".phone-actions-enter-active,.phone-actions-leave-active"));
+    }
+  }
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.evaluate(()=>scrollTo(0,0));
+  console.log("Actual touch while an upper task menu is open selects the exact lower title, menu, or checkbox under both motion preferences; outside dismissal and Undo preserved.");
   // A real touch start / vertical move must not allocate a live ripple on
   // a scrolling task row; ordinary taps still open the existing inspector.
   const session=await ctx.newCDPSession(page),row=mobile.locator(".phone-task-detail").nth(3);

@@ -500,6 +500,7 @@ export default {
     document.addEventListener("visibilitychange", this.refreshToday);
     document.addEventListener("touchstart", this.cancelWeekMultiTouch, { capture: true, passive: true });
     document.addEventListener("pointerdown", this.dismissQuickActionsOutside, true);
+    document.addEventListener("click", this.dismissQuickActionsOutside);
     window.addEventListener("focus", this.refreshToday);
     window.addEventListener("focus", this.loadWeekOverview);
     window.addEventListener("scroll", this.onDockScroll, { passive: true });
@@ -517,6 +518,7 @@ export default {
     document.removeEventListener("visibilitychange", this.refreshToday);
     document.removeEventListener("touchstart", this.cancelWeekMultiTouch, true);
     document.removeEventListener("pointerdown", this.dismissQuickActionsOutside, true);
+    document.removeEventListener("click", this.dismissQuickActionsOutside);
     window.removeEventListener("focus", this.refreshToday);
     window.removeEventListener("focus", this.loadWeekOverview);
     this.weekSummaryGeneration++;
@@ -755,6 +757,11 @@ export default {
     },
     dismissQuickActionsOutside(event) {
       if (!this.quickActionTask || this.quickActionPending) return;
+      // Collapsing an inline menu on pointerdown moves the rows underneath
+      // the finger before the browser synthesizes its click. Within the
+      // task list, let the actual click/row handler finish before dismissing.
+      // Blank space outside the list still dismisses immediately.
+      if (event.type === "pointerdown" && event.target?.closest(".phone-tasks")) return;
       const row = this.quickActionOrigin?.closest(".phone-task");
       if (!row || !row.contains(event.target)) this.closeQuickActions();
     },
