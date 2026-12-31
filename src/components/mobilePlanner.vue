@@ -784,7 +784,11 @@ export default {
       // not the notice or scroll itself, through the synthesized click.
       clearTimeout(this.noticePaddingTimer);
       this.noticePaddingPointer = event.pointerId;
-      this.$el.style.setProperty("--phone-pressed-padding", getComputedStyle(this.$el).paddingBottom);
+      const padding = getComputedStyle(this.$el).paddingBottom;
+      this.$el.style.setProperty("--phone-pressed-padding", padding);
+      // An inline snapshot avoids recomputing nested CSS math when the
+      // notice's conditional rules disappear. Leave all normal styles intact.
+      this.$el.style.paddingBottom = padding;
     },
     releaseNoticePadding(event) {
       if (this.noticePaddingPointer !== event.pointerId) return;
@@ -802,7 +806,10 @@ export default {
       clearTimeout(this.noticePaddingTimer);
       this.noticePaddingTimer = 0;
       this.noticePaddingPointer = null;
-      this.$el?.style?.removeProperty("--phone-pressed-padding");
+      if (this.$el?.style?.getPropertyValue("--phone-pressed-padding")) {
+        this.$el.style.removeProperty("padding-bottom");
+        this.$el.style.removeProperty("--phone-pressed-padding");
+      }
     },
     quickDateChoices(task) {
       if (task.checked || task.repeatingEvent != null || !this.config.calendar) return [];
