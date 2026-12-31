@@ -629,5 +629,33 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     console.log("Search uses latest cross-tab list metadata and opens the newly stored task",scenario);
     }catch(e){console.error("Cross-tab search regression",style,scenario,stage);throw e;}finally{await ctx.close()}
     }
+
+    // A stale search result that was originally duplicated may not select
+    // the sole surviving twin. Refreshing the query can open the survivor.
+    for(const style of ["lagoon"]){
+    const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const check=(name,actual,wanted)=>assert.deepEqual(actual,wanted,name);
+    try{
+    await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+    const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),search=page.locator(".global-search"),modal=page.locator("#toDoModal");
+    await mobile.locator(".phone-dock-destinations button").nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("Twin search audit list");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+    const section=mobile.locator(".phone-tasks");await section.waitFor();const id=await section.getAttribute("data-task-list-id"),twin="Search identical row";
+    for(const title of [twin,"Anchor between rows",twin]){await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(title);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});}
+    await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).tap();await search.getByRole("combobox").fill(twin);await search.getByText("Reading tasks…",{exact:true}).waitFor({state:"hidden"});const results=search.locator(".search-result").filter({has:page.getByText(twin,{exact:true})});await results.first().waitFor();check("two identical hits before delete",await results.count(),2);
+    stage="delete first identical task in real other tab";
+    const other=await ctx.newPage();other.on("pageerror",e=>errors.push(e.message));other.setDefaultTimeout(9000);await other.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+    const otherMobile=other.locator(".phone-planner");await otherMobile.locator(".phone-add").waitFor();if(!await otherMobile.locator(".phone-tasks").isVisible()||await otherMobile.locator(".phone-tasks").getAttribute("data-task-list-id")!==id){await otherMobile.locator(".phone-dock-destinations button").nth(2).tap();const card=otherMobile.locator(`.phone-list-card[data-list-id="${id}"]`);await card.waitFor();await card.tap();}
+    const otherRows=otherMobile.locator(".phone-tasks > .phone-task-list .phone-task");await otherRows.first().waitFor();check("external list initially three",await otherRows.count(),3);
+    await otherRows.first().locator(".phone-row-action-toggle").tap();await otherRows.first().locator(".phone-row-action-danger").tap();await other.locator(".task-undo-notice .task-undo-apply").waitFor();await other.waitForFunction(()=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===2);
+    const read=async()=>page.evaluate(async id=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{return await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok((r.result||[]).map(t=>t.text));r.onerror=()=>fail(r.error)})}finally{db.close()}},id);
+    check("other tab deleted first row",await read(),["Anchor between rows",twin]);
+    stage="click stale first hit";
+    await results.first().tap();await search.waitFor({state:"hidden"});await page.waitForTimeout(250);const opened=await modal.isVisible();console.log("UX_SEARCH_DELETED_TWIN_AFTER",JSON.stringify({style,opened,owner:opened?await modal.locator(".task-title-display").textContent():null,rows:await read()}));
+    check("deleted hit does not open surviving twin",opened,false);
+    if(opened){await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});}else{check("clear disappearance feedback",await page.locator(".quick-capture-feedback.has-feedback").isVisible(),true);}
+    check("no writes to surviving row",await read(),["Anchor between rows",twin]);
+    await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).tap();await search.getByRole("combobox").fill(twin);await search.getByText("Reading tasks…",{exact:true}).waitFor({state:"hidden"});await results.first().waitFor();check("fresh search has one remaining hit",await results.count(),1);await results.first().tap();await modal.waitFor({state:"visible"});check("fresh hit opens survivor",await modal.locator(".task-title-display").textContent(),twin);await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});check("final records",await read(),["Anchor between rows",twin]);check("no page errors",errors,[]);
+    console.log("Stale search hit for a deleted twin refuses to open its surviving duplicate, fresh search succeeds");
+    }catch(e){console.error("Deleted duplicate search regression",style,stage);throw e;}finally{await ctx.close()}
+    }
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
