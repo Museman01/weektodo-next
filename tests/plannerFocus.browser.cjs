@@ -128,6 +128,32 @@ async function search(page, title, mobile=false) {
       await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
       await page.waitForFunction(()=>!document.querySelector(".modal-backdrop"));
       console.log("Global shortcuts respect arriving/departing modal and nonmodal desktop drawer: "+width);
+      // A remote deletion before the selected search hit can leave an
+      // outgoing DOM row during animation. Selecting by raw child position
+      // would focus the previous survivor and let Enter edit the wrong task.
+      const prior=["Leave during search","Surviving predecessor","Exact animation search hit"];
+      for(const name of prior){await entry.fill(name);await entry.press("Enter");await today.getByText(name,{exact:true}).waitFor();}
+      const exact=today.locator(".inline-todo-item").filter({hasText:prior[2]}).locator(".inline-task-details");
+      await page.locator(".rail-search").click();await global.locator("input").fill(prior[2]);
+      await global.getByRole("option").filter({hasText:prior[2]}).waitFor();
+      const dateId=(await today.getAttribute("id")).slice(4);
+      await page.evaluate(({id,name})=>new Promise((resolve,reject)=>{
+        const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{
+          const db=req.result,tx=db.transaction("todo_lists","readwrite"),os=tx.objectStore("todo_lists"),q=os.get(id);
+          q.onsuccess=()=>os.put(q.result.filter(t=>t.text!==name),id);
+          tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>{db.close();reject(tx.error);};
+        };
+      }),{id:dateId,name:prior[0]});
+      await global.getByRole("option").filter({hasText:prior[2]}).click();await global.waitFor({state:"hidden"});
+      await focused(exact);
+      await page.keyboard.press("Enter");await modal.waitFor({state:"visible"});
+      assert.equal(await modal.locator("#task-title-field").inputValue(),prior[2]);
+      await modal.locator("#task-title-field").fill("Renamed exact animation search hit");
+      await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+      assert.ok(await today.getByText("Renamed exact animation search hit",{exact:true}).isVisible());
+      assert.ok(await today.getByText(prior[1],{exact:true}).isVisible());
+      assert.equal(await today.getByText(prior[0],{exact:true}).count(),0);
+      console.log("Animated remote removal never directs search or edit to the wrong surviving row: "+width);
       if(width===1440){
         // A search hit in the last custom column is covered by the old
         // right-hand drawer unless we save and retire that drawer first.
