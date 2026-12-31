@@ -2,6 +2,7 @@
   <button
     v-if="!inline"
     id="reDropDown"
+    ref="trigger"
     class="task-repeat-trigger"
     type="button"
     data-bs-toggle="dropdown"
@@ -119,7 +120,12 @@ export default {
     repeatingEvent: { required: true, type: [String, null] },
     todo: { required: true, type: [Object, null] },
   },
+  beforeUnmount() {
+    const instance = this.$refs.trigger && Dropdown.getInstance(this.$refs.trigger);
+    if (instance) { instance.hide(); instance.dispose(); }
+  },
   methods: {
+    hideDropdown() { if (this.$refs.trigger) Dropdown.getInstance(this.$refs.trigger)?.hide(); },
     invalidField(error) { return !this.repeatingEvent && this.formError === error; },
     done() {
       if (this.formError) return;
@@ -143,13 +149,13 @@ export default {
         repeatingEventId = null;
       }
 
-      if (!this.inline) Dropdown.getOrCreateInstance(document.getElementById("reDropDown")).hide();
+      this.hideDropdown();
 
       this.$emit("repeatingEventSelected", repeatingEventId);
     },
     split() {
       repeatingEventRepository.remove(this.repeatingEvent);
-      if (!this.inline) Dropdown.getOrCreateInstance(document.getElementById("reDropDown")).hide();
+      this.hideDropdown();
       this.$emit("repeatingEventSelected", null);
     },
     repeatingEventRule() {
