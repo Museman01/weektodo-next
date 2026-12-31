@@ -27,4 +27,4 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
-          xvfb-run -a node tests/mobileUxVisualReview.browser.cjs
+          node tests/mobileUxVisualReview.browser.cjs
