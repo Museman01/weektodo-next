@@ -77,7 +77,7 @@
       </div>
 
       <div class="d-flex flex-row re-form-row re-input">
-        <button v-if="!repeatingEvent" type="button" class="btn flex-fill" :disabled="!!formError" @click="done">
+        <button v-if="!repeatingEvent" type="button" class="btn flex-fill" :disabled="!!formError || savingRule" @click="done">
           {{ $t("todoDetails.done") }}
         </button>
         <button v-if="repeatingEvent" type="button" class="btn flex-fill" @click="split">
@@ -96,9 +96,9 @@ import { recurringOptions } from "../../helpers/recurringOptions.mjs";
 import { RRule, rrulestr } from "rrule";
 import repeatingEventRepository from "../../repositories/repeatingEventRepository";
 import moment from "moment";
-import { Dropdown } from "bootstrap";
+import { Dropdown, Toast } from "bootstrap";
 import repeatingEventHelper from "../../helpers/repeatingEvents.js";
-import repeatingEventByDateRepository from "../../repositories/repeatingEventByDateRepository";
+import { enqueueTaskMutation } from "../../helpers/taskMutationQueue.mjs";
 
 export default {
   name: "RepatingEvent",
@@ -107,6 +107,7 @@ export default {
   data() {
     return {
       repeatingType: "",
+      savingRule: false,
       interval: 1,
       ocurrencesType: "",
       ocurrences: 1,
@@ -188,30 +189,42 @@ export default {
     hideDropdown() { if (this.$refs.trigger) Dropdown.getInstance(this.$refs.trigger)?.hide(); },
     invalidField(error) { return !this.repeatingEvent && this.formError === error; },
     done() {
-      if (this.formError) return;
+      if (this.formError || this.savingRule) return;
       const rule = this.repeatingEventRule();
-      var repeatingEventId = this.repeatingEvent ? this.repeatingEvent : moment().format("x");
-      if (rule) {
-        let date = this.todo.listId;
-        var re_by_date = this.$store.getters.repeatingEventByDate[date];
-        if (!re_by_date) re_by_date = {};
-        re_by_date[repeatingEventId] = true;
-        repeatingEventByDateRepository.update(date, re_by_date);
-        const re_event = this.generateRepeatingEvent(rule, repeatingEventId);
-        repeatingEventRepository.update(repeatingEventId, re_event);
-        this.$store.commit("updateRepeatingEvent", { key: repeatingEventId, val: re_event });
-        this.$store.commit("addRepeatingEventToDateCache", re_event);
-        this.$store.getters.selectedDates.forEach((date) => {
-          repeatingEventHelper.generateRepeatingEventsIntances(date, this);
-        });
-      } else {
-        repeatingEventRepository.remove(repeatingEventId);
-        repeatingEventId = null;
+      if (!rule) {
+        this.hideDropdown();
+        this.$emit("repeatingEventSelected", null);
+        return;
       }
-
+      const store = this.$store, date = this.todo.listId;
+      const id = moment().format("x") + "-" + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
+      const event = this.generateRepeatingEvent(rule, id);
+      const reportFailure = () => Toast.getOrCreateInstance(document.getElementById("taskCompletionSaveError")).show();
+      this.savingRule = true;
+      // Reserve the rule and its source-date marker atomically before any
+      // queued task edit or date generation can act on this new rule.
+      const saving = enqueueTaskMutation(store, date, async () => {
+        const markers = await repeatingEventRepository.saveDefinition(event, date);
+        store.commit("loadRepeatingEventGeneratedByDate", { key: date, val: markers });
+      });
+      store.commit("updateRepeatingEvent", { key: id, val: event });
+      store.commit("addRepeatingEventToDateCache", event);
       this.hideDropdown();
-
-      this.$emit("repeatingEventSelected", repeatingEventId);
+      this.$emit("repeatingEventSelected", id);
+      saving.then(async () => {
+        const dates = [...new Set(store.getters.selectedDates)].filter(day => day !== date);
+        const results = await Promise.allSettled(dates.map(day => repeatingEventHelper.syncRecurringDate(day, { $store: store })));
+        if (results.some(result => result.status === "rejected")) reportFailure();
+      }, async () => {
+        store.commit("removeRepeatingEvent", id);
+        store.commit("resetRepeatingEventDateCache");
+        store.commit("loadRepeatingEventDateCache", store.getters.repeatingEventList);
+        // The source task's normal edit may already be queued. Reconcile
+        // the unmarked orphan after it settles, preserving the task itself.
+        try { await repeatingEventHelper.syncRecurringDate(date, { $store: store }); }
+        catch { /* The original task remains in storage for recovery. */ }
+        reportFailure();
+      }).finally(() => { this.savingRule = false; });
     },
     split() {
       repeatingEventRepository.remove(this.repeatingEvent);
