@@ -30,12 +30,13 @@ check("capture draft survives",await title.inputValue(),"Year boundary pending d
 }
 stage="after midnight current work";
 await mobile.getByText("Year boundary new",{exact:true}).waitFor();check("old task no longer in Today",await mobile.getByText("Year boundary old",{exact:true}).count(),0);
-await begin("Year boundary fresh today");await save();await mobile.getByText("Year boundary fresh today",{exact:true}).waitFor();
-await begin("Year boundary fresh tomorrow");await tomorrow();await save();
-await page.reload();await mobile.getByText("Year boundary fresh today",{exact:true}).waitFor();
-const rows=await persisted();const expected=[{text:"Year boundary fresh today",listId:"20270101",checked:false},{text:"Year boundary fresh tomorrow",listId:"20270102",checked:false},{text:"Year boundary new",listId:"20270101",checked:false},{text:scenario==="detail"?"Year boundary old edited":"Year boundary old",listId:"20261231",checked:false}];if(scenario==="capture")expected.push({text:"Year boundary pending draft",listId:"20270101",checked:false});expected.sort((a,b)=>a.text.localeCompare(b.text));check("exact persisted tasks on three dates",rows,expected);check("page errors",errors,[]);
+await begin("Year boundary fresh Alpha");console.log("UX_YEAR_POST_MIDNIGHT_DEST",await dest.locator("span").textContent(),await page.evaluate(()=>new Date().toString()));await save();console.log("UX_YEAR_POST_MIDNIGHT_ROWS",JSON.stringify(await persisted()));await mobile.getByText("Year boundary fresh Alpha",{exact:true}).waitFor();
+await begin("Year boundary fresh Beta");await tomorrow();await save();
+await page.reload();await mobile.getByText("Year boundary fresh Alpha",{exact:true}).waitFor();
+const rows=await persisted();const expected=[{text:"Year boundary fresh Alpha",listId:"20270101",checked:false},{text:"Year boundary fresh Beta",listId:"20270102",checked:false},{text:"Year boundary new",listId:"20270101",checked:false},{text:scenario==="detail"?"Year boundary old edited":"Year boundary old",listId:"20261231",checked:false}];if(scenario==="capture")expected.push({text:"Year boundary pending draft",listId:"20270101",checked:false});expected.sort((a,b)=>a.text.localeCompare(b.text));check("exact persisted tasks on three dates",rows,expected);check("page errors",errors,[]);
 console.log("UX_YEAR_ROLLOVER",JSON.stringify({style,scenario,checks}));if(checks.some(c=>!c.pass))failures.push({style,scenario,checks:checks.filter(c=>!c.pass)});
 }catch(e){console.log("UX_YEAR_ROLLOVER_ERROR",JSON.stringify({style,scenario,stage,error:String(e)}));failures.push({style,scenario,stage,error:String(e)})}finally{await ctx.close()}
 }
 if(failures.length)throw Error(JSON.stringify(failures));
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+
