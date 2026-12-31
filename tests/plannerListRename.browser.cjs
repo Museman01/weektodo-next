@@ -188,6 +188,29 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await p.waitForFunction(()=>!!document.activeElement?.closest(".desktop-planner .side-bar"));
     const persisted=await p.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").map(l=>l.listName));
     assert.equal(persisted.filter(n=>n===listName).length,1);assert.ok(!persisted.includes("Discard responsive rename"));
+    // A desktop inline rename must not auto-save because its parent is
+    // removed by the phone breakpoint. Transfer the actual list and draft.
+    const desktopHeader=p.locator(".desktop-planner .weekly-to-do-header").filter({hasText:listName});
+    const beginDesktopRename=async()=>{
+      await desktopHeader.locator(".list-menu-button").click();
+      await desktopHeader.locator(".dropdown-menu.show").getByRole("button",{name:"Rename list",exact:true}).click();
+      const field=desktopHeader.locator(".custom-todo-input");await field.waitFor();return field;
+    };
+    let desktopInput=await beginDesktopRename();
+    await desktopInput.fill("Unsaved desktop draft");await desktopInput.evaluate(el=>el.setSelectionRange(4,10));
+    await resize(390,840);
+    assert.equal(await input.inputValue(),"Unsaved desktop draft");assert.deepEqual(await input.evaluate(el=>[el.selectionStart,el.selectionEnd]),[4,10]);
+    assert.equal(await p.evaluate(n=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").some(l=>l.listName===n),listName),true);
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").some(l=>l.listName==="Unsaved desktop draft")),false);
+    await resize(1440,850);await composer.getByRole("button",{name:"Close",exact:true}).click();await composer.waitFor({state:"hidden"});await phone.waitFor({state:"detached"});
+    desktopInput=await beginDesktopRename();
+    await desktopInput.fill("Explicit desktop handoff");await desktopInput.evaluate(el=>el.setSelectionRange(2,9));
+    await resize(390,840);
+    assert.equal(await input.inputValue(),"Explicit desktop handoff");assert.deepEqual(await input.evaluate(el=>[el.selectionStart,el.selectionEnd]),[2,9]);
+    await composer.getByRole("button",{name:"Save",exact:true}).click();await composer.waitFor({state:"hidden"});
+    await phone.locator(".phone-section-title h2").getByText("Explicit desktop handoff",{exact:true}).waitFor();
+    const after=await p.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").map(l=>l.listName));
+    assert.equal(after.filter(n=>n==="Explicit desktop handoff").length,1);assert.ok(!after.includes(listName));
     assert.deepEqual(errors,[]);
     console.log("List composer input identity, selection, desktop Save and cancelled responsive rename passed.");
   } finally {await responsive.close();}
