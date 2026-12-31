@@ -76,6 +76,26 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    const dateDialog=panel.locator("#repeat-until-date-dialog");await dateDialog.waitFor({state:"visible"});
    const invalid=dateDialog.locator("#repeat-until-date-input");
    const draftError=dateDialog.locator("#repeat-until-date-draft-error");
+   // A phone keyboard can shrink only the visual viewport. Keep both the
+   // manual entry and a keyboard-focused date/footer reachable.
+   const fitDateField=async(top,bottom)=>{
+     await page.waitForFunction(({top,bottom})=>{
+       const d=document.querySelector("#repeat-until-date-dialog"),a=d.getBoundingClientRect(),
+         f=document.activeElement,b=f.getBoundingClientRect();
+       return a.top>=top-1&&a.bottom<=bottom+1&&d.contains(f)&&b.top>=a.top-1&&b.bottom<=a.bottom+1;
+     },{top,bottom});
+   };
+   await invalid.focus();
+   await page.evaluate(()=>{
+     const vv=window.visualViewport;
+     for(const [key,value] of Object.entries({height:182,offsetTop:60,scale:1}))Object.defineProperty(vv,key,{configurable:true,value});
+     vv.dispatchEvent(new Event("resize"));
+   });
+   await fitDateField(60,242);
+   await dateDialog.locator(".planner-date-footer button").last().evaluate(el=>el.focus({preventScroll:true}));
+   await fitDateField(60,242);
+   await page.evaluate(()=>{const vv=window.visualViewport;for(const k of ["height","offsetTop","scale"])delete vv[k];vv.dispatchEvent(new Event("resize"));});
+   await fitDateField(0,840);
    await invalid.fill("2026-02-31");
    assert.equal(await invalid.getAttribute("aria-invalid"),"true");
    assert.equal(await invalid.getAttribute("aria-describedby"),"repeat-until-date-draft-error");
