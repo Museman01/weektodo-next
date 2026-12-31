@@ -357,5 +357,32 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   console.log("Opaque glass hover card retains wash and prevents overlapping task text after child completion.");
   console.log("Hover three dots retain the actual pointer target, deletion remains explicit, overlay drawer preserves desktop column dimensions and scroll.");
   await ctx.close();
+  // A previously closed Bootstrap mobile modal leaves an inline display:none.
+  // Widening the same workspace must not hide the custom overlay permanently.
+  for(const reducedMotion of ["reduce","no-preference"]){
+    const phoneContext=await browser.newContext({viewport:{width:390,height:800},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion});
+    try{
+      const p=await phoneContext.newPage();await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+      const welcome=p.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
+      for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+      await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+      const mobile=p.locator(".phone-planner"),quick=p.locator(".quick-add"),dialog=p.locator("#toDoModal");
+      await mobile.locator(".phone-add").tap();await quick.locator("#quick-add-title").fill("Cross layout task");await quick.locator(".quick-add-submit").tap();await quick.waitFor({state:"hidden"});
+      await mobile.locator(".phone-task-detail").filter({hasText:"Cross layout task"}).tap();
+      await dialog.locator(".task-title-display").waitFor();await dialog.locator(".task-details-close").tap();await dialog.waitFor({state:"hidden"});
+      assert.equal(await dialog.evaluate(e=>e.style.display),"none");
+      await p.setViewportSize({width:1440,height:850});
+      const row=p.locator(".desktop-planner .inline-todo-item").filter({hasText:"Cross layout task"}),trigger=row.locator(".inline-task-details");
+      await trigger.waitFor({state:"visible"});await trigger.focus();await p.keyboard.press("Enter");
+      await dialog.waitFor({state:"visible"});
+      assert.ok(await dialog.evaluate(e=>e.classList.contains("task-details-panel")&&getComputedStyle(e).display==="block"));
+      assert.equal(await dialog.locator("#task-title-field").inputValue(),"Cross layout task");
+      await dialog.locator(".task-details-close").click();await dialog.waitFor({state:"hidden"});
+      await p.setViewportSize({width:390,height:800});await mobile.locator(".phone-task-detail").filter({hasText:"Cross layout task"}).tap();
+      await dialog.locator(".task-title-display").waitFor();assert.equal(await dialog.locator(".task-title-display").innerText(),"Cross layout task");
+      await dialog.locator(".task-details-close").tap();await dialog.waitFor({state:"hidden"});
+      console.log("Responsive modal to desktop overlay and back: correct task visible and closable ("+reducedMotion+").");
+    }finally{await phoneContext.close()}
+  }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -594,6 +594,10 @@ export default {
       }
       event.preventDefault();
       if (this.panelOpen) return;
+      // Bootstrap leaves display:none inline after a normal modal closes.
+      // The wide overlay uses CSS for visibility instead, so clear that
+      // stale modal declaration when switching from a narrow layout.
+      event.currentTarget.style.removeProperty("display");
       event.currentTarget.removeAttribute("aria-hidden");
       this.panelOpen = true;
       this.$nextTick(() => this.$refs.taskDialog?.focus({ preventScroll: true }));
