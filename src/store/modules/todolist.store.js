@@ -71,8 +71,10 @@ const mutations = {
     this.commit("loadTodoLists", { todoListId: obj.listId, todoList: [] });
   },
   removeCustomTodoList(state, obj) {
+    if (!obj?.id) return;
+    const index = state.cTodoListIds.findIndex(list => list.listId === obj.id);
     delete state.todoLists[obj.id];
-    state.cTodoListIds.splice(obj.index, 1);
+    if (index >= 0) state.cTodoListIds.splice(index, 1);
   },
   updateCustomTodoList(state, obj) {
     state.cTodoListIds[obj.index].listName = obj.name;

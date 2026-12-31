@@ -32,6 +32,16 @@ export default {
         store.commit("reorderCustomTodoLists", reordered);
         return true;
     },
+    remove(store, id) {
+        const saved = storageRepository.get('customTodoListIds');
+        if (!id || !Array.isArray(saved)) return false;
+        // A stale browser tab may not yet know about lists created or
+        // renamed elsewhere. Remove only the selected ID from current storage.
+        const existed = saved.some(list => list.listId === id);
+        if (existed) this.update(saved.filter(list => list.listId !== id));
+        store.commit("removeCustomTodoList", { id });
+        return existed;
+    },
     update(customToDoList) {
         storageRepository.set('customTodoListIds', customToDoList);
     }

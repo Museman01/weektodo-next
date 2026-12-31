@@ -25,12 +25,9 @@ export default {
   },
   methods: {
     removeCustomList: function () {
-      this.$store.commit('removeCustomTodoList', this.$store.getters.actions.cListToRmv);
-      var modalEl = document.getElementById('customListRemoveModal');
-      var modal = Modal.getInstance(modalEl);
-      customToDoListIdsRepository.update(this.$store.getters.cTodoListIds);
-      toDoListRepository.remove(this.$store.getters.actions.cListToRmv.id);
-      modal.hide();
+      const id = this.$store.getters.actions.cListToRmv?.id;
+      if (customToDoListIdsRepository.remove(this.$store, id)) toDoListRepository.remove(id);
+      Modal.getInstance(document.getElementById('customListRemoveModal'))?.hide();
     }
   }
 }
