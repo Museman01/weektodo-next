@@ -244,6 +244,7 @@ import taskUndoNotice from "./components/taskUndoNotice.vue";
 import { taskUndo, taskUndoInProgress } from "./helpers/taskUndo.js";
 import { pendingTaskCompletion } from "./helpers/quickTaskCompletion.js";
 import { waitForTaskMutations } from "./helpers/taskMutationQueue.mjs";
+import { settleTaskAppend } from "./helpers/settleTaskAppend.mjs";
 import quickAdd from "./components/quickAdd.vue";
 import globalSearch from "./components/globalSearch.vue";
 import { findSearchTaskIndex, isSearchDay, plannerShortcut, readStoredTaskList } from "./helpers/globalSearch.mjs";
@@ -628,8 +629,10 @@ export default {
             .format(moment(task.listId, "YYYYMMDD", true).toDate());
         }
         await waitForTaskMutations(this.$store, [task.listId]);
-        const saved = await toDoListRepository.append(task.listId, task,
+        const beforeAppend = JSON.stringify(this.$store.getters.todoLists[task.listId]);
+        let saved = await toDoListRepository.append(task.listId, task,
           this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined, validateDestination);
+        saved = await settleTaskAppend(this.$store, task.listId, saved, beforeAppend, () => withDb(db => readStoredTaskList(db, task.listId)));
         if (validateDestination) {
           // If a concurrent delete was queued after the append, do not
           // close the capture with a false success. The draft can be saved
@@ -640,7 +643,9 @@ export default {
           this.quickAddLists = customToDoListIdsRepository.load();
           this.publishCustomListDescriptor(descriptor);
         }
-        this.$store.commit("loadTodoLists", { todoListId: task.listId, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[task.listId], saved) });
+        const previous = this.$store.getters.todoLists[task.listId];
+        this.$store.commit("loadTodoLists", { todoListId: task.listId, todoList: saved.index >= 0
+          ? reuseRowsAfterAppend(previous, saved) : reuseUnchangedTaskRows(previous, saved.list) });
         notifications.refreshDayNotifications(this, task.listId);
         const feedback = this.$t("quickCapture.saved", { destination });
         if (payload.continueCapture === true) {
