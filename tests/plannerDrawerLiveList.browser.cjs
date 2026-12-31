@@ -98,6 +98,45 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.reload();await entry.waitFor({state:"visible"});
   await page.waitForFunction(()=>!document.querySelector(".day-header[aria-current=date]")?.closest(".to-do-list-container")?.querySelector(".loading-spinner"));
   assert.equal(await today.locator(".inline-todo-item").count(),0);
+  // Dragging a task to a different day should save the same pending
+  // child draft as moving via its details. Failed movement retains the
+  // draft and source, while Undo restores the moved task with the new child.
+  const draftTask="Dragged task with pending child", draftChild="Unsubmitted child";
+  await add(draftTask);await open(draftTask);
+  await newChild.fill(draftChild);
+  const otherId=await desktop.locator(".dated-panel .to-do-list-container").evaluateAll((els,id)=>els.find(e=>e.id!=="list"+id)?.id.slice(4),listId);
+  const destination=desktop.locator("#list"+otherId), targetZone=destination.locator(".fake-drop-zone");
+  async function dragWithDraft() {
+    await page.mouse.move(20,20);
+    const rect=await today.locator(".inline-todo-item").filter({hasText:draftTask}).boundingBox();
+    await page.mouse.move(rect.x+rect.width*.5,rect.y+rect.height*.5);
+    const hover=page.locator("#todo-item-active");await hover.waitFor({state:"visible"});
+    assert.equal(await hover.locator(".task-title-ink").innerText(),draftTask);
+    const transfer=await page.evaluateHandle(()=>new DataTransfer());
+    await hover.dispatchEvent("dragstart",{dataTransfer:transfer});
+    await page.waitForTimeout(60);
+    await targetZone.dispatchEvent("drop",{dataTransfer:transfer});
+    await hover.dispatchEvent("dragend",{dataTransfer:transfer});
+  }
+  await page.evaluate(({listId,draftTask})=>{
+    const original=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(value,key){
+      if(this.name==="todo_lists"&&key===listId&&Array.isArray(value)&&!value.some(task=>task.text===draftTask)){
+        IDBObjectStore.prototype.put=original;throw new DOMException("Injected move failure","QuotaExceededError");
+      }
+      return original.call(this,value,key);
+    };
+  },{listId,draftTask});
+  await dragWithDraft();await modal.getByRole("alert").waitFor();
+  assert.equal(await newChild.inputValue(),draftChild,"failure must retain the unsubmitted child");
+  assert.equal((await savedTask(draftTask)).subTaskList.length,0,"failed move writes neither source nor child");
+  await dragWithDraft();await modal.waitFor({state:"hidden"});
+  await destination.getByText(draftTask,{exact:true}).waitFor();
+  assert.equal(await savedTask(draftTask),null,"committed move removes exact source");
+  await page.locator(".task-undo-notice:visible .task-undo-apply").click();
+  await today.getByText(draftTask,{exact:true}).waitFor();
+  assert.deepEqual((await savedTask(draftTask)).subTaskList.map(s=>s.text),[draftChild],"Undo retains newly saved draft");
+  console.log("Cross-list drag commits a pending new child atomically, failed move retains the local draft, and Undo restores the child.");
   assert.deepEqual(errors,[]);
   console.log("Overlay drawer rebinds uniquely after background append, preserves an isolated child draft and focus, cancels without persisting it, saves explicit edits, closes safely after clear, and never resurrects deleted rows on reload.");
   await ctx.close();

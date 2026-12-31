@@ -390,7 +390,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await menu.waitFor({state:"hidden"});
         await p.waitForFunction(()=>document.activeElement===document.querySelector("#btnTaskOptionMenu"));
         assert.equal(await taskMenu.getAttribute("aria-expanded"),"false");
-        assert.ok(await dialog.isVisible(),"responsive change must keep the task open");
+        assert.ok(await dialog.isVisible() && await dialog.evaluate(el=>el.classList.contains("show")),
+          "responsive change must preserve the normal modal's open state");
         await openTaskMenu();await p.keyboard.press("Escape");await menu.waitFor({state:"hidden"});
         assert.ok(await dialog.isVisible(),"Escape must dismiss only the reopened menu");
       }

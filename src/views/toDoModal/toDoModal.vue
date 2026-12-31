@@ -1,5 +1,5 @@
 <template>
-  <div class="modal fade" :class="{ fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
+  <div class="modal fade" :class="{ show: bootstrapShown, fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
     @focusin="onTaskFocusIn" @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
     ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask || closePending" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -299,6 +299,7 @@ export default {
       narrowTask: window.matchMedia(mobilePlannerQuery).matches,
       panelOpen: false,
       panelLeaving: false,
+      bootstrapShown: false,
       mobileEntryPending: false,
       mobileEntryFocus: null,
       editingTitle: false,
@@ -387,6 +388,7 @@ export default {
     document.addEventListener("keydown", this.panelEscape);
     document.addEventListener("click", this.panelOutside);
     document.addEventListener("task-undo-draft", this.captureUndoEditorDraft);
+    document.addEventListener("task-drag-move-draft", this.captureDragMoveDraft);
     document.addEventListener("task-undo-draft-restored", this.settleUndoEditorDraft);
     window.addEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog.addEventListener("hide.bs.modal", this.onModalHide);
@@ -406,6 +408,7 @@ export default {
     document.removeEventListener("keydown", this.panelEscape);
     document.removeEventListener("click", this.panelOutside);
     document.removeEventListener("task-undo-draft", this.captureUndoEditorDraft);
+    document.removeEventListener("task-drag-move-draft", this.captureDragMoveDraft);
     document.removeEventListener("task-undo-draft-restored", this.settleUndoEditorDraft);
     window.removeEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.onModalHide);
@@ -457,14 +460,22 @@ export default {
       }
       this.queueTaskFieldVisibility();
     },
-    onTaskShown() {
-      const dialog = this.$refs.taskDialog, focus = this.mobileEntryFocus, pending = this.mobileEntryPending;
+    onTaskShown(event) {
+      const dialog = this.$refs.taskDialog, returnMenu = this.returnMenuAfterLayout;
+      if (event.target !== dialog || this.panelOpen) return;
+      // Vue's responsive class update must not erase Bootstrap's open
+      // state. The genuine shown event proves that this modal has arrived.
+      this.bootstrapShown = true;
+      dialog.classList.add("show");
+      const focus = returnMenu ? this.$refs.taskMenu : this.mobileEntryFocus;
+      const pending = this.mobileEntryPending || returnMenu;
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
+      this.returnMenuAfterLayout = false;
       // Bootstrap activates its focus trap at the end of the opening
       // animation. If the person already began editing, do not let that
       // initial focus on the modal root dismiss their live input.
-      if (pending && document.activeElement === dialog && dialog?.classList.contains("show") &&
+      if (pending && (document.activeElement === dialog || returnMenu && document.activeElement === document.body) && dialog?.classList.contains("show") &&
           focus?.isConnected && dialog.contains(focus) && focus.getClientRects().length &&
           !focus.disabled && !focus.closest("[inert]")) {
         focus.focus({ preventScroll: true });
@@ -568,6 +579,34 @@ export default {
       } else this.clearSubtaskEditor();
       this.rebindingLiveList = true;
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.todo, index });
+    },
+    captureDragMoveDraft(event) {
+      const request = event.detail, task = this.todo;
+      if (request.task !== task || (!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show"))) return;
+      if (!this.currentTaskList() || this.actionPending || this.movingTask || this.undoDraftPending ||
+          this.composingField || this.editFailure || this.closePending || this.navigationPending) {
+        event.preventDefault();
+        return;
+      }
+      const draft = taskEditorMoveDraft(task, {
+        title: this.titleDraft, notes: this.notesDraft,
+        editingIndex: task.subTaskList?.indexOf(this.editingSubtask) ?? -1,
+        subtaskText: this.subtaskDraft, newSubtaskText: this.newSubTask.text,
+      });
+      if (JSON.stringify({ ...task, ...draft }) === JSON.stringify(task)) return;
+      // Cross-list drag has the same save semantics as moving from the
+      // editor. Keep its unsubmitted child/text drafts atomic with the move.
+      request.draft = draft;
+      this.actionPending = true;
+      request.finish = committed => {
+        this.actionPending = false;
+        if (this.todo !== task) return;
+        if (committed) {
+          this.newSubTask.text = "";
+          this.clearSubtaskEditor();
+          this.$nextTick(() => this.reconcileLiveTask());
+        } else this.moveError = true;
+      };
     },
     captureUndoEditorDraft(event) {
       const request = event.detail;
@@ -753,7 +792,9 @@ export default {
         }
       });
     },
-    onDetailsHidden() {
+    onDetailsHidden(event) {
+      if (event.target !== this.$refs.taskDialog) return;
+      this.bootstrapShown = false;
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
       this.stopTaskViewportTracking();
@@ -769,7 +810,8 @@ export default {
       if (restore) this.returnDetailFocus(origin, mobileReturn);
     },
     onModalHide(event) {
-      if (this.allowDetailsHide) return;
+      if (event.target !== this.$refs.taskDialog) return;
+      if (this.allowDetailsHide) { this.bootstrapShown = false; return; }
       if (this.actionPending || this.undoDraftPending || this.closePending || this.editFailure) {
         event.preventDefault();
         return;
@@ -779,7 +821,7 @@ export default {
       if (pending) {
         event.preventDefault();
         this.finishCloseAfterPending(pending, !this.suppressDetailFocus);
-      }
+      } else this.bootstrapShown = false;
     },
     closeDetails(restoreFocus = true) {
       if (this.actionPending || this.undoDraftPending || this.closePending || this.editFailure) return false;
@@ -839,11 +881,22 @@ export default {
     closeTaskMenuForLayout() {
       const menu = this.$refs.taskActions, trigger = this.$refs.taskMenu;
       if (!menu?.classList.contains("show") || !trigger) return false;
-      const restore = menu.contains(document.activeElement) || document.activeElement === trigger;
+      const active = document.activeElement;
+      const restore = menu.contains(active) || active === trigger || active === this.$refs.taskDialog || active === document.body;
       // Mobile-only menu entries may disappear during a breakpoint change.
       // Retire the anchored popup before changing its DOM or focus trap.
       Dropdown.getInstance(trigger)?.hide();
-      if (restore && !trigger.disabled) trigger.focus({ preventScroll: true });
+      if (restore && !trigger.disabled) {
+        // Keep logical focus intent, not a DOM node that Vue may replace
+        // while rebuilding the responsive header.
+        this.returnMenuAfterLayout = true;
+        trigger.focus({ preventScroll: true });
+        this.$nextTick(() => {
+          const dialog = this.$refs.taskDialog, next = this.$refs.taskMenu;
+          if (next?.isConnected && !next.disabled &&
+              (document.activeElement === dialog || document.activeElement === document.body)) next.focus({ preventScroll: true });
+        });
+      }
       return restore;
     },
     updatePanelViewport() {
@@ -934,11 +987,18 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
-      this.closeTaskMenuForLayout();
+      // Adopt the class only after Bootstrap has actually made the normal
+      // modal visible, even if its arrival animation has not finished yet.
+      if (!this.panelOpen && this.$refs.taskDialog?.classList.contains("show")) this.bootstrapShown = true;
+      const restoreMenuFocus = this.closeTaskMenuForLayout();
+      const keepMenuEntryFocus = this.mobileEntryPending &&
+        (restoreMenuFocus || document.activeElement === this.$refs.taskMenu);
       this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
-      this.mobileEntryPending = false;
-      this.mobileEntryFocus = null;
+      // If the modal is still arriving, resizing must not discard the
+      // trigger that will regain focus after its focus trap activates.
+      this.mobileEntryPending = keepMenuEntryFocus;
+      this.mobileEntryFocus = keepMenuEntryFocus ? this.$refs.taskMenu : null;
       this.cancelSubtaskPointerDrag();
       this.saveTextEdits();
       this.editingTitle = false;
@@ -950,6 +1010,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.returnMenuAfterLayout = false;
       this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
       this.mobileEntryFocus = null;
