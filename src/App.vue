@@ -162,7 +162,7 @@
       <to-do-modal ref="taskDetails" :selectedTodo="selectedTodo" @missing-list="discardMissingCustomList"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
       <task-undo-notice />
-      <global-search :visible="globalSearchVisible" :lists="globalSearchLists" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
+      <global-search ref="globalSearch" :visible="globalSearchVisible" :lists="globalSearchLists" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
       <quick-add :mobile="!isDesktop && mobileViewport" :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="quickAddLists"
         :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" @destination-change="quickAddError = false" />
@@ -447,7 +447,7 @@ export default {
       let descriptorsRead = false;
       try { this.globalSearchLists = customToDoListIdsRepository.load(); descriptorsRead = true; }
       catch { this.globalSearchLists = []; }
-      const scope = this.$refs.mobilePlanner?.searchScope() || null;
+      const scope = !this.isDesktop && this.mobileViewport ? this.$refs.mobilePlanner?.searchScope() || null : null;
       const descriptor = scope && !scope.dated ? this.globalSearchLists.find(list => list.listId === scope.id) : null;
       this.globalSearchScope = scope?.dated ? scope : descriptor ? { ...scope, label: descriptor.listName } : null;
       if (descriptorsRead && scope && !scope.dated && !descriptor) this.discardMissingCustomList(scope.id, this.globalSearchLists);
@@ -504,6 +504,9 @@ export default {
         const ready = await this.prepareStoredSearchResult(result);
         if (!this.globalSearchVisible) return;
         this.globalSearchVisible = false;
+        await this.$nextTick();
+        await this.$refs.globalSearch?.waitForClose();
+        if (this.globalSearchVisible) return;
         if (!ready) return this.reportSearchMoved();
         await this.navigateStoredSearchResult(result);
       } catch {
@@ -512,7 +515,7 @@ export default {
       } finally { this.globalSearchNavigating = false; }
     },
     async navigateStoredSearchResult(result) {
-      if (this.$refs.mobilePlanner) {
+      if (!this.isDesktop && this.mobileViewport && this.$refs.mobilePlanner) {
         try {
           if (!await this.$refs.mobilePlanner.navigateSearchResult(result)) this.reportSearchMoved();
         } catch { this.reportSearchMoved(); }
@@ -595,7 +598,7 @@ export default {
     async openCapturedTask() {
       const target = this.quickAddTarget, phone = this.$refs.mobilePlanner;
       this.clearQuickFeedback();
-      if (!target || !phone) return;
+      if (!target || !phone || !this.mobileViewport || this.isDesktop) return;
       const revision = phone.dockNavigationRevision;
       const stillActive = () => this.$refs.mobilePlanner === phone && phone.dockNavigationRevision === revision &&
         !this.quickAddVisible && !this.globalSearchVisible && !taskUndoInProgress.value;
@@ -690,7 +693,7 @@ export default {
           this.quickAddVisible = false;
           this.clearQuickFeedback();
           this.quickAddFeedback = feedback;
-          const phone = this.$refs.mobilePlanner;
+          const phone = !this.isDesktop && this.mobileViewport ? this.$refs.mobilePlanner : null;
           const live = this.$store.getters.todoLists[task.listId];
           // Only offer navigation when capture saved outside the visible
           // destination. Keep the exact appended object and prior list for

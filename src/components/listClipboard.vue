@@ -1,8 +1,8 @@
 <template>
-  <dialog ref="dialog" class="list-clipboard-dialog app-native-dialog" :aria-label="$t(labelKey)" @close="restore" @keydown.esc.stop>
+  <dialog ref="dialog" class="list-clipboard-dialog app-native-dialog" :aria-label="$t(labelKey)" @close="restore" @cancel.prevent="close" @keydown.esc.stop>
     <div class="list-clipboard-heading">
       <h2>{{ $t(labelKey) }}</h2>
-      <button type="button" class="list-order-control" :aria-label="$t('phone.close')" @click="$refs.dialog.close()"><i class="bi-x-lg" aria-hidden="true"></i></button>
+      <button type="button" class="list-order-control" :aria-label="$t('phone.close')" @click="close"><i class="bi-x-lg" aria-hidden="true"></i></button>
     </div>
     <p>{{ $t('ui.copyTasksManual') }}</p>
     <textarea ref="text" readonly :value="text" :aria-label="$t(labelKey)" rows="7"></textarea>
@@ -12,9 +12,11 @@
 
 <script>
 import { listTasksText } from "../helpers/listTasksText.mjs";
+import { closeNativeDialog, cancelNativeDialogExit, waitForNativeDialogPaint } from "../helpers/nativeDialogMotion.mjs";
 export default {
   props: { labelKey: { type: String, default: "ui.copyTasks" } },
   data() { return { text: "", origin: null, copyRequest: 0 }; },
+  beforeUnmount() { cancelNativeDialogExit(this.$refs.dialog); },
   methods: {
     copy(tasks, origin, isCurrent) {
       return this.copyText(listTasksText(tasks), origin, isCurrent);
@@ -38,6 +40,7 @@ export default {
         if (document.body.classList.contains("modal-open") && !origin.closest(".modal.show")) return false;
         this.origin = origin;
         this.text = text;
+        cancelNativeDialogExit(dialog);
         if (!this.$refs.dialog.open) this.$refs.dialog.showModal();
         await this.$nextTick();
         if (active() && dialog.open) this.selectText();
@@ -47,20 +50,24 @@ export default {
     dismiss() {
       this.copyRequest++;
       if (this.$refs.dialog?.open) {
+        cancelNativeDialogExit(this.$refs.dialog);
         this.origin = null;
         this.$refs.dialog.close();
       }
     },
+    close() { closeNativeDialog(this.$refs.dialog); },
     selectText() {
       this.$refs.text?.focus();
       this.$refs.text?.select();
     },
-    restore() {
+    async restore() {
       if (this.$refs.dialog?.open) return;
       const origin = this.origin;
-      this.text = "";
+      const request = this.copyRequest;
       this.origin = null;
       if (origin?.isConnected) origin.focus();
+      await waitForNativeDialogPaint(this.$refs.dialog);
+      if (!this.$refs.dialog?.open && request === this.copyRequest) this.text = "";
     },
   },
 };
