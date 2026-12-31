@@ -380,8 +380,30 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       await dialog.locator(".task-details-close").click();await dialog.waitFor({state:"hidden"});
       await p.setViewportSize({width:390,height:800});await mobile.locator(".phone-task-detail").filter({hasText:"Cross layout task"}).tap();
       await dialog.locator(".task-title-display").waitFor();assert.equal(await dialog.locator(".task-title-display").innerText(),"Cross layout task");
+      const taskMenu=dialog.locator("#btnTaskOptionMenu"), menu=dialog.locator("#task-actions-menu");
+      async function openTaskMenu() {
+        await taskMenu.focus();await p.keyboard.press("Enter");
+        await p.waitForFunction(()=>document.querySelector("#task-actions-menu").classList.contains("show") &&
+          document.querySelector("#task-actions-menu").contains(document.activeElement));
+      }
+      async function verifyRetiredMenu() {
+        await menu.waitFor({state:"hidden"});
+        await p.waitForFunction(()=>document.activeElement===document.querySelector("#btnTaskOptionMenu"));
+        assert.equal(await taskMenu.getAttribute("aria-expanded"),"false");
+        assert.ok(await dialog.isVisible(),"responsive change must keep the task open");
+        await openTaskMenu();await p.keyboard.press("Escape");await menu.waitFor({state:"hidden"});
+        assert.ok(await dialog.isVisible(),"Escape must dismiss only the reopened menu");
+      }
+      await openTaskMenu();await p.setViewportSize({width:1440,height:850});
+      await dialog.locator("#task-title-field").waitFor();await verifyRetiredMenu();
+      assert.equal(await dialog.locator("#task-title-field").inputValue(),"Cross layout task");
+      await dialog.locator(".task-details-close").click();await dialog.waitFor({state:"hidden"});
+      await trigger.focus();await p.keyboard.press("Enter");await dialog.waitFor({state:"visible"});
+      await openTaskMenu();await p.setViewportSize({width:390,height:800});
+      await dialog.locator(".task-title-display").waitFor();await verifyRetiredMenu();
+      assert.equal(await dialog.locator(".task-title-display").innerText(),"Cross layout task");
       await dialog.locator(".task-details-close").tap();await dialog.waitFor({state:"hidden"});
-      console.log("Responsive modal to desktop overlay and back: correct task visible and closable ("+reducedMotion+").");
+      console.log("Responsive modal to desktop overlay and back: correct task, retired popup and usable keyboard focus ("+reducedMotion+").");
     }finally{await phoneContext.close()}
   }
 
