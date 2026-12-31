@@ -256,7 +256,7 @@
   .settings-language-options input { width: 18px; height: 18px; }
   .sync-settings { border: 0 !important; padding: 0 !important; margin: 0 !important; }
   .sync-settings summary { font-size: 14px; font-weight: 680; color: var(--settings-ink); }
-  .sync-settings[open] > :not(summary) { animation: settings-group-in 190ms var(--settings-curve) both; }
+  .sync-settings[open] > .sync-body { animation: settings-group-in 190ms var(--settings-curve) both; }
 
   .theme-picker-toolbar {
     display: flex; flex-wrap: wrap; gap: 7px 13px; align-items: center; margin-bottom: 12px;
