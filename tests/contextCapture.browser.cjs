@@ -775,5 +775,31 @@ check("records unchanged after clicking link",await read(),mode==="unchanged"?[a
 console.log("Capture link verifies exact persisted row, never opens deleted task",mode);
 }catch(e){console.error("Capture link stale task regression",style,mode,stage);throw e}finally{await ctx.close()}
 }
+
+    // The quick move View receipt must not navigate to a disappeared task.
+    for(const style of ["lagoon"])for(const mode of ["unique","twin","unchanged"]){
+const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const check=(name,actual,wanted)=>assert.deepEqual(actual,wanted,name);
+try{
+await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),search=page.locator(".global-search"),modal=page.locator("#toDoModal");
+const twin="Moved task link",anchor=mode==="unique"?"Anchor stays":twin;await mobile.locator(".phone-dock-destinations button").nth(0).tap();await mobile.locator(".phone-tasks").waitFor();const target=await mobile.locator(".phone-tasks").getAttribute("data-task-list-id");
+await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(anchor);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});await mobile.getByText(anchor,{exact:true}).waitFor();
+await mobile.locator(".phone-dock-destinations button").nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("Twin search audit list");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+const section=mobile.locator(".phone-tasks");await section.waitFor();const id=await section.getAttribute("data-task-list-id");
+await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(twin);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});
+const other=await ctx.newPage();other.on("pageerror",e=>errors.push(e.message));other.setDefaultTimeout(9000);await other.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");await other.locator(".phone-add").waitFor();await page.bringToFront();
+const row=mobile.locator(".phone-tasks > .phone-task-list .phone-task").filter({hasText:twin});await row.locator(".phone-row-action-toggle").tap();await row.getByRole("button",{name:"Move to today",exact:true}).tap();const notice=page.locator(".task-undo-notice"),link=notice.locator(".task-undo-reveal");await link.waitFor();await link.focus();
+const read=async(key=target)=>page.evaluate(async id=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{return await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok((r.result||[]).map(t=>t.text));r.onerror=()=>fail(r.error)})}finally{db.close()}},key);
+check("target contains both before deletion",await read(),[anchor,twin]);check("source empty after move",await read(id),[]);
+if(mode!=="unchanged"){
+stage="other tab deletes moved target";await other.reload();const om=other.locator(".phone-planner");await om.locator(".phone-add").waitFor();await om.locator(".phone-dock-destinations button").nth(0).tap();const rows=om.locator(".phone-tasks > .phone-task-list .phone-task");await rows.last().waitFor();check("other tab sees two",await rows.count(),2);await rows.last().locator(".phone-row-action-toggle").tap();await rows.last().locator(".phone-row-action-danger").tap();await other.locator(".task-undo-notice .task-undo-apply").waitFor();check("storage contains only original",await read(),[anchor]);
+}
+stage="select moved-task View link";await page.bringToFront();await link.tap();if(mode==="unchanged")await page.waitForFunction(id=>document.querySelector(".phone-tasks")?.dataset.taskListId===id,target);else await notice.getByText("Could not locate task",{exact:true}).waitFor();
+const error=(await notice.textContent()).includes("Could not locate task");check("View reports disappearance when moved task gone",error,mode!=="unchanged");check("active list stays source on missing target",await mobile.locator(".phone-tasks").getAttribute("data-task-list-id"),mode==="unchanged"?target:id);
+if(mode==="unchanged"){const last=mobile.locator(".phone-task-detail").last();await page.waitForFunction(el=>document.activeElement===el,await last.elementHandle());check("focus exact moved twin",await last.evaluate(el=>document.activeElement===el),true);}
+check("target persisted data unchanged",await read(),mode==="unchanged"?[anchor,twin]:[anchor]);check("source remains empty",await read(id),[]);check("no page errors",errors,[]);
+console.log("Moved-task View verifies latest storage and retains exact valid twin",mode);
+}catch(e){console.error("Moved View stale task regression",style,mode,stage);throw e}finally{await ctx.close()}
+}
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

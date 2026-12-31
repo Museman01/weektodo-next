@@ -17,9 +17,9 @@ check("target contains both before deletion",await read(),[anchor,twin]);check("
 if(mode!=="unchanged"){
 stage="other tab deletes moved target";await other.reload();const om=other.locator(".phone-planner");await om.locator(".phone-add").waitFor();await om.locator(".phone-dock-destinations button").nth(0).tap();const rows=om.locator(".phone-tasks > .phone-task-list .phone-task");await rows.last().waitFor();check("other tab sees two",await rows.count(),2);await rows.last().locator(".phone-row-action-toggle").tap();await rows.last().locator(".phone-row-action-danger").tap();await other.locator(".task-undo-notice .task-undo-apply").waitFor();check("storage contains only original",await read(),[anchor]);
 }
-stage="select moved-task View link";await page.bringToFront();await link.tap();await page.waitForTimeout(300);
+stage="select moved-task View link";await page.bringToFront();await link.tap();if(mode==="unchanged")await page.waitForFunction(id=>document.querySelector(".phone-tasks")?.dataset.taskListId===id,target);else await notice.getByText("Could not locate task",{exact:true}).waitFor();
 const error=(await notice.textContent()).includes("Could not locate task");check("View reports disappearance when moved task gone",error,mode!=="unchanged");check("active list stays source on missing target",await mobile.locator(".phone-tasks").getAttribute("data-task-list-id"),mode==="unchanged"?target:id);
-if(mode==="unchanged"){const last=mobile.locator(".phone-task-detail").last();check("focus exact moved twin",await last.evaluate(el=>document.activeElement===el),true);}
+if(mode==="unchanged"){const last=mobile.locator(".phone-task-detail").last();await page.waitForFunction(el=>document.activeElement===el,await last.elementHandle());check("focus exact moved twin",await last.evaluate(el=>document.activeElement===el),true);}
 check("target persisted data unchanged",await read(),mode==="unchanged"?[anchor,twin]:[anchor]);check("source remains empty",await read(id),[]);check("no page errors",errors,[]);
 console.log("UX_MOVE_STALE_VIEW",JSON.stringify({style,mode,checks}));if(checks.some(c=>!c.pass))failures.push({style,mode,checks:checks.filter(c=>!c.pass)});
 }catch(e){console.log("UX_MOVE_STALE_VIEW_ERROR",JSON.stringify({style,mode,stage,error:String(e)}));failures.push({style,mode,stage,error:String(e)})}finally{await ctx.close()}
