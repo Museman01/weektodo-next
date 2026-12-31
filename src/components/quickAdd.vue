@@ -50,17 +50,18 @@
           </div>
         </Transition>
       </div>
-      <p v-if="error" class="quick-add-error" role="alert">{{ $t("quickAdd.error") }}</p>
+      <p v-if="destinationUnavailable" class="quick-add-error" role="alert">{{ $t("quickAdd.destinationUnavailable") }}</p>
+      <p v-else-if="error" class="quick-add-error" role="alert">{{ $t("quickAdd.error") }}</p>
       <p v-else-if="parsed.ambiguousDate || parsed.ambiguousTime" class="quick-add-hint" role="status">{{ $t("quickAdd.ambiguous") }}</p>
       <p v-else-if="protectedDismiss" class="quick-add-hint" role="status">{{ $t("quickAdd.draftKept") }}</p>
       <p v-else-if="continuedFeedback && !raw.trim()" class="quick-add-hint quick-add-saved" role="status">{{ continuedFeedback }}</p>
       <p v-else class="quick-add-hint">{{ $t("quickAdd.hint") }}</p>
       <footer class="quick-add-actions">
-        <button type="button" class="quick-add-continue" :disabled="busy || !parsed.title"
+        <button type="button" class="quick-add-continue" :disabled="busy || !parsed.title || destinationUnavailable"
           :title="$t('quickAdd.addAndContinue') + ' (' + modifier + '+Enter)'" aria-keyshortcuts="Control+Enter Meta+Enter" @click="save(true)">
           {{ $t("quickAdd.addAndContinue") }}
         </button>
-        <button type="submit" class="quick-add-submit" :disabled="busy || !parsed.title">
+        <button type="submit" class="quick-add-submit" :disabled="busy || !parsed.title || destinationUnavailable">
           {{ $t(busy ? "quickAdd.saving" : "quickAdd.add") }}
         </button>
       </footer>
@@ -93,7 +94,7 @@ export default {
     context: { type: Object, default: () => ({}) },
     lists: { type: Array, default: () => [] },
   },
-  emits: ["submit", "cancel"],
+  emits: ["submit", "cancel", "destination-change"],
   data: () => ({
     raw: "", inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, protectedDismiss: false, now: new Date(),
   }),
@@ -102,8 +103,15 @@ export default {
     destination() { return captureDestination(this.context, this.parsed.date, this.destinationOverride); },
     customLists() { return this.lists.filter(list => list.listId !== inboxId); },
     destinationValue() { return this.date ? "date:" : "list:" + this.destination.listId; },
+    destinationUnavailable() {
+      return !this.date && this.destination.listId !== inboxId &&
+        !this.customLists.some(list => list.listId === this.destination.listId);
+    },
     destinationOptions() {
+      // Keep an explicit missing destination rather than displaying Inbox
+      // while the underlying draft still refers to the deleted list.
       return [{ value: "list:" + inboxId, label: this.$t("quickAdd.inbox") },
+        ...(this.destinationUnavailable ? [{ value: this.destinationValue, label: this.$t("quickAdd.unavailableList") }] : []),
         ...this.customLists.map(list => ({ value: "list:" + list.listId, label: list.listName })),
         { value: "date:", label: this.date ? this.dateLabel : this.$t("quickAdd.date") }];
     },
@@ -129,6 +137,7 @@ export default {
   },
   watch: {
     raw() { this.protectedDismiss = false; },
+    destinationValue() { if (this.visible) this.$emit("destination-change"); },
     visible() { this.syncDialog(); },
     async error(value) {
       if (!value) return;
@@ -203,7 +212,7 @@ export default {
       this.editorMotion = null;
       this.raw = "";
       this.destinationOverride = this.timeOverride = null;
-      this.undatedListId = this.customLists.some(list => list.listId === this.context.listId) ? this.context.listId : inboxId;
+      this.undatedListId = this.context.listId || inboxId;
       this.activeEditor = "";
       this.composing = this.submitted = this.protectedDismiss = false;
       this.now = new Date();
@@ -276,7 +285,7 @@ export default {
       if (kind === "date") {
         // Removing a temporary date should return to the list chosen before
         // scheduling, not silently move a custom-list draft into the inbox.
-        const listId = this.customLists.some(list => list.listId === this.undatedListId) ? this.undatedListId : inboxId;
+        const listId = this.undatedListId || inboxId;
         this.destinationOverride = value ? { date: value } : { listId };
       } else this.timeOverride = value || null;
       this.resizeEditor(() => { this.activeEditor = ""; });
@@ -323,7 +332,7 @@ export default {
       this.save(true);
     },
     async save(continueCapture = false) {
-      if (this.busy || this.submitted || this.composing || !this.parsed.title) return;
+      if (this.busy || this.submitted || this.composing || !this.parsed.title || this.destinationUnavailable) return;
       this.submitted = true;
       this.$emit("submit", { title: this.parsed.title, ...this.destination, time: this.time, continueCapture });
       await nextTick();
