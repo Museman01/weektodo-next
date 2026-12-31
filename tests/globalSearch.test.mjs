@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { indexedDB } from "fake-indexeddb";
-import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, makeSearchIndexIncremental, plannerShortcut, readStoredTaskLists, searchWorkspace, rankWorkspace, createWorkspaceRanker, filterWorkspaceRanked, workspaceSearchPage, searchContextLabels } from "../src/helpers/globalSearch.mjs";
+import { findSearchTaskIndex, mobileSearchTarget, isSearchDay, makeSearchIndex, makeSearchIndexIncremental, plannerShortcut, readStoredTaskLists, readStoredTaskList, searchWorkspace, rankWorkspace, createWorkspaceRanker, filterWorkspaceRanked, workspaceSearchPage, searchContextLabels } from "../src/helpers/globalSearch.mjs";
 
 const fixture = [
   ["20261216", [{ text: "Ship résumé", desc: "Check with Casey", checked: true }, { text: "Send plan", desc: "Invoice" }]],
@@ -53,6 +53,29 @@ test("the read-only cursor sees off-screen records but never opens another works
     assert.equal(searchWorkspace(results, "update address").total, 1);
     assert.equal(searchWorkspace(results, "sample fixture").total, 0);
   } finally { real.close(); demo.close(); }
+});
+
+test("refreshing a selected result reads the exact current list without recreating a missing list", async () => {
+  const db = await new Promise((resolve,reject) => {
+    const request = indexedDB.open("workspace-search-refresh",1);
+    request.onupgradeneeded = () => request.result.createObjectStore("todo_lists");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    const prior = {text:"Earlier"}, fresh = {text:"Added in another tab"};
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction("todo_lists","readwrite");
+      tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      tx.objectStore("todo_lists").put([prior,fresh],"project");
+    });
+    const snapshot=makeSearchIndex(await readStoredTaskLists(db),lists);
+    const result=searchWorkspace(snapshot,"Added in another tab").results[0];
+    assert.equal(findSearchTaskIndex([prior],result),-1);
+    assert.equal(findSearchTaskIndex(await readStoredTaskList(db,"project"),result),1);
+    assert.equal(await readStoredTaskList(db,"deleted"),null);
+    assert.deepEqual((await readStoredTaskLists(db)).map(([id])=>id),["project"]);
+  } finally { db.close(); }
 });
 
 test("shortcuts are deliberate and do not interfere while editing", () => {

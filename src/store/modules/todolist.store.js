@@ -1,4 +1,5 @@
 import dbRepository from "../../repositories/dbRepository";
+import { isSearchDay } from "../../helpers/globalSearch.mjs";
 
 const state = {
   todoLists: {},
@@ -94,7 +95,9 @@ const actions = {
             commit("loadTodoLists", { todoListId: todoListId, todoList: todoList });
           } else {
             commit("loadTodoLists", { todoListId: todoListId, todoList: [] });
-            dbRepository.add(db, "todo_lists", todoListId, []);
+            // A custom list may have been removed while a stale tab was
+            // mounting it. Loading is not creation: only initialize dates.
+            if (isSearchDay(todoListId)) dbRepository.add(db, "todo_lists", todoListId, []);
           }
           resolve();
         };

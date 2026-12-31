@@ -9,6 +9,11 @@ const queues = new WeakMap();
 const latestByRow = new WeakMap();
 const failedByRow = new WeakMap();
 let latestAction = 0;
+// A search jumps to the persisted snapshot only after this tab's already
+// queued completion writes for that list have finished.
+export function pendingTaskCompletion(store, id) {
+  return queues.get(store)?.get(id);
+}
 
 // Optimistic checkmarks and focus remain immediate. Store this one row in
 // order; publish the latest persisted list only if no newer UI changes are
