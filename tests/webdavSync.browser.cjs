@@ -2,7 +2,7 @@
  * PREVIEW_URL=http://127.0.0.1:8765/ node tests/webdavSync.browser.cjs
  * PLAYWRIGHT_MODULE and CHROMIUM_PATH may select local installations. */
 const assert = require("node:assert/strict");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { chromium, firefox } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const base = new URL(process.env.PREVIEW_URL || "http://127.0.0.1:8765/");
 const davFolder = new URL("dav/", base).href;
 const davFile = new URL("WeekToDo-sync.json", davFolder).href;
@@ -91,7 +91,8 @@ async function profile(browser) {
   return { context, page, errors };
 }
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  const engine = process.env.BROWSER_ENGINE || "chromium";
+  const browser = await (engine === "firefox" ? firefox.launch() : chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}));
   try {
     const a = await profile(browser);
     assert.equal(await a.page.locator("#sync-auto").isDisabled(), true);
@@ -152,7 +153,8 @@ async function profile(browser) {
     assert.equal(await b.page.locator("#sync-auto").isChecked(), false);
     assert.equal(await b.page.evaluate(secret => Object.values(localStorage).some(value => value.includes(secret)), password), false);
     // A real conflict must use the app confirmation, not the browser's
-    // generic dialog. Cancel leaves both snapshots intact.
+    // generic dialog. All cancellation methods keep both snapshots intact,
+    // retain sync settings focus, and respect normal/reduced-motion preferences.
     await a.page.locator("#sync-auto").uncheck();
     await setTask(a.page, "new server revision");
     await a.page.getByRole("button", {name:"Sync now"}).click();
@@ -164,11 +166,72 @@ async function profile(browser) {
     const use=b.page.getByRole("button",{name:"Use server tasks",exact:true});
     assert.ok(await use.isDisabled());
     await Promise.all([b.page.waitForEvent("download"),b.page.getByRole("button",{name:"Download device backup",exact:true}).click()]);
-    assert.ok(await use.isEnabled());await use.click();
-    const confirm=b.page.locator(".sync-confirm-dialog");await confirm.waitFor({state:"visible"});
-    await confirm.getByRole("button",{name:"Cancel",exact:true}).click();await confirm.waitFor({state:"hidden"});
+    assert.ok(await use.isEnabled());
+    const confirm=b.page.locator(".sync-confirm-dialog"), trigger=b.page.locator(".sync-settings .sync-actions").last().getByRole("button",{name:"Use server tasks",exact:true});
+    for(const viewport of ["desktop","mobileGlass"]) {
+      if(viewport==="mobileGlass"){
+        const settings=b.page.locator("#configModal");
+        await settings.locator("#config-display-tab").click();
+        const modern=settings.locator(".background-picker .theme-categories button").first();
+        if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
+        await settings.locator('.choice-card[data-week-background="glassPrism"]').click();
+        await b.page.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassPrism");
+        await settings.locator("#config-data-tab").click();
+        await trigger.focus();
+        await b.page.setViewportSize({width:390,height:840});
+        await b.page.waitForFunction(()=>document.querySelector("#configModal").dataset.settingsMode==="detail");
+      }
+      for(const reducedMotion of ["no-preference","reduce"]) {
+        await b.page.emulateMedia({reducedMotion});
+        for(const method of ["cancel","escape","backdrop"]) {
+          await trigger.click();await confirm.waitFor({state:"visible"});
+          await b.page.waitForFunction(el=>Number(getComputedStyle(el).opacity)===1, await confirm.elementHandle());
+          const focused=await confirm.evaluate(el=>document.activeElement===el.querySelector(".sync-confirm-cancel"));
+          assert.ok(focused,"cancel must receive initial focus");
+          const bounds=await confirm.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight};});
+          assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.right<=bounds.w+1&&bounds.bottom<=bounds.h+1,JSON.stringify(bounds));
+          const tracePromise=confirm.evaluate(async el=>{
+            const frames=[];
+            for(let i=0;i<36;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el);frames.push({display:s.display, opacity:Number(s.opacity),open:el.open,disabled:el.querySelector(".sync-confirm-approve").disabled});}
+            return frames;
+          });
+          await b.page.waitForTimeout(70);
+          if(method==="cancel")await confirm.locator(".sync-confirm-cancel").click();
+          if(method==="escape")await b.page.keyboard.press("Escape");
+          if(method==="backdrop")await b.page.mouse.click(5,5);
+          const frames=await tracePromise;
+          await confirm.waitFor({state:"hidden"});
+          const intermediate=frames.filter(f=>f.display!=="none"&&f.opacity>.04&&f.opacity<.98);
+          assert.ok(reducedMotion==="reduce"?intermediate.length===0:intermediate.length>0,JSON.stringify({method,reducedMotion,intermediate:intermediate.length}));
+          assert.ok(intermediate.every(f=>f.disabled),"cancel must revoke replacement consent during the fade");
+          assert.ok(await b.page.locator("#configModal").isVisible(),"closing nested dialog must not dismiss settings");
+          assert.ok(await trigger.isVisible(),"closing the confirmation must not navigate away from sync settings");
+          const restored=await trigger.evaluate(el=>document.activeElement===el);
+          assert.ok(restored,"closing confirmation must return focus to the initiating button");
+          assert.equal(await readTask(b.page),"conflicting device draft");
+          assert.equal(remote.tasks["sync-test"][0].text,"new server revision");
+          assert.ok(await trigger.isEnabled(),"cancel must preserve confirmed backup and review");
+          console.log("sync conflict cancellation",engine,viewport,reducedMotion,method,"intermediate frames",intermediate.length);
+        }
+      }
+    }
+    // An immediate second event during cancellation must never approve
+    // replacing the local draft. Try it before the reactive DOM updates.
+    await b.page.emulateMedia({reducedMotion:"no-preference"});
+    await trigger.click();await confirm.waitFor({state:"visible"});
+    const beforeRapidCancel=writes;
+    await confirm.evaluate(el=>{
+      el.querySelector(".sync-confirm-cancel").click();
+      el.querySelector(".sync-confirm-approve").click();
+    });
+    await confirm.waitFor({state:"hidden"});
     assert.equal(await readTask(b.page),"conflicting device draft");
+    assert.equal(writes,beforeRapidCancel);
     assert.equal(remote.tasks["sync-test"][0].text,"new server revision");
+    assert.ok(await trigger.isEnabled());
+    console.log("sync rapid cancellation rejected immediate replacement",engine);
+    await b.page.setViewportSize({width:1440,height:900});
+    await trigger.waitFor({state:"visible"});
     await b.page.locator(".sync-settings .sync-actions").last().getByRole("button",{name:"Use server tasks",exact:true}).click();
     await confirm.waitFor({state:"visible"});
     await Promise.all([b.page.waitForNavigation({waitUntil:"domcontentloaded"}),confirm.getByRole("button",{name:"Use server tasks",exact:true}).click()]);
