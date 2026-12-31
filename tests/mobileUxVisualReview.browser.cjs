@@ -168,6 +168,17 @@ async function profile(browser) {
     assert.ok(await use.isEnabled());
     const confirm=b.page.locator(".sync-confirm-dialog"), trigger=b.page.locator(".sync-settings .sync-actions").last().getByRole("button",{name:"Use server tasks",exact:true});
     const failures=[];
+    for(const viewport of ["desktop","mobileGlass"]) {
+      if(viewport==="mobileGlass"){
+        const settings=b.page.locator("#configModal");
+        await settings.locator("#config-display-tab").click();
+        await settings.locator('.choice-card[data-week-background="glassPrism"]').click();
+        await b.page.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassPrism");
+        await settings.locator("#config-data-tab").click();
+        await trigger.focus();
+        await b.page.setViewportSize({width:390,height:840});
+        await b.page.waitForFunction(()=>document.querySelector("#configModal").dataset.settingsMode==="detail");
+      }
     for(const reducedMotion of ["no-preference","reduce"]) {
       await b.page.emulateMedia({reducedMotion});
       for(const method of ["cancel","escape","backdrop"]) {
@@ -176,6 +187,8 @@ async function profile(browser) {
           await b.page.waitForFunction(el=>Number(getComputedStyle(el).opacity)===1, await confirm.elementHandle());
           const focused=await confirm.evaluate(el=>document.activeElement===el.querySelector(".sync-confirm-cancel"));
           assert.ok(focused,"cancel must receive initial focus");
+          const bounds=await confirm.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight};});
+          assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.right<=bounds.w+1&&bounds.bottom<=bounds.h+1,JSON.stringify(bounds));
           const tracePromise=confirm.evaluate(async el=>{
             const frames=[];
             for(let i=0;i<36;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el);frames.push({display:s.display, opacity:Number(s.opacity),open:el.open,disabled:el.querySelector(".sync-confirm-approve").disabled});}
@@ -190,14 +203,21 @@ async function profile(browser) {
           const intermediate=frames.filter(f=>f.display!=="none"&&f.opacity>.04&&f.opacity<.98);
           assert.ok(reducedMotion==="reduce"?intermediate.length===0:intermediate.length>0,JSON.stringify({method,reducedMotion,intermediate:intermediate.length}));
           assert.ok(await b.page.locator("#configModal").isVisible(),"closing nested dialog must not dismiss settings");
+          assert.ok(await trigger.isVisible(),"closing the confirmation must not navigate away from sync settings");
+          const restored=await trigger.evaluate(el=>document.activeElement===el);
+          assert.ok(restored,"closing confirmation must return focus to the initiating button");
           assert.equal(await readTask(b.page),"conflicting device draft");
           assert.equal(remote.tasks["sync-test"][0].text,"new server revision");
           assert.ok(await trigger.isEnabled(),"cancel must preserve confirmed backup and review");
-          console.log("sync conflict cancellation",engine,reducedMotion,method,"intermediate frames",intermediate.length);
-        } catch(e){failures.push({method,reducedMotion,error:e.message}); console.error("CASE FAILURE",JSON.stringify(failures[failures.length-1]));}
+          console.log("sync conflict cancellation",engine,viewport,reducedMotion,method,"intermediate frames",intermediate.length);
+        } catch(e){failures.push({viewport,method,reducedMotion,error:e.message}); console.error("CASE FAILURE",JSON.stringify(failures[failures.length-1]));
+          if(viewport==="mobileGlass" && !(await trigger.isVisible())) { console.error("Settings navigated to index during nested confirm dismissal"); break; }}
       }
     }
+    }
     assert.deepEqual(failures,[]);
+    await b.page.setViewportSize({width:1440,height:900});
+    await trigger.waitFor({state:"visible"});
     await b.page.locator(".sync-settings .sync-actions").last().getByRole("button",{name:"Use server tasks",exact:true}).click();
     await confirm.waitFor({state:"visible"});
     await Promise.all([b.page.waitForNavigation({waitUntil:"domcontentloaded"}),confirm.getByRole("button",{name:"Use server tasks",exact:true}).click()]);
