@@ -927,10 +927,9 @@ export default {
       const origin = this.detailReturnFocus, trigger = this.$refs.taskMenu;
       const returnMenuFocus = this.closeTaskMenuForLayout() || document.activeElement === trigger;
       const focused = document.activeElement;
-      const editorFocus = focused instanceof HTMLElement &&
-        (focused.closest("#task-schedule-content") || focused.matches(".new-sub-task input, .task-subtask-edit input")) &&
+      const scheduleFocus = focused instanceof HTMLElement && focused.closest("#task-schedule-content") &&
         this.$refs.taskDialog?.contains(focused) ? focused : null;
-      const returnFocus = returnMenuFocus ? trigger : editorFocus;
+      const returnFocus = returnMenuFocus ? trigger : scheduleFocus;
       // Resizing changes presentation, not the open task or its draft.
       this.panelOpen = false;
       this.panelLeaving = false;
@@ -1045,9 +1044,6 @@ export default {
         // The wide editor shows Schedule by default. An in-progress picker
         // or focused field must not implicitly collapse it on the phone.
         if (schedule?.contains(active) || schedule?.querySelector('[aria-expanded="true"]')) this.scheduleOpen = true;
-        // The desktop add-child field is always present; the phone must
-        // reveal that same live editor before the layout changes.
-        if (active === this.$refs.newSubTask || this.newSubTask.text) this.addingSubtask = true;
       }
       this.narrowTask = nextNarrow;
       if (!this.narrowTask) this.stopTaskViewportTracking();

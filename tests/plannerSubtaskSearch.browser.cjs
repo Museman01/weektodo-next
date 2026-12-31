@@ -367,29 +367,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   const edit=drawer.locator(".edit-sub-task");
   await edit.fill("Renamed after sorting");await edit.press("Enter");
   await wRows.filter({hasText:"Renamed after sorting"}).waitFor();
-  // The always-present desktop add field becomes a disclosure on a phone.
-  // Rotation must keep a live, unsaved draft visible and focused without
-  // accidentally adding it as a new child.
-  const pendingChild=drawer.locator("#new-sub-task"),addChild=drawer.locator(".task-add-subtask");
-  await pendingChild.fill("Unsubmitted desktop child");
-  await wide.setViewportSize({width:390,height:840});
-  await drawer.locator(":scope.narrow-task.show").waitFor();
-  await pendingChild.waitFor({state:"visible"});
-  await wide.waitForFunction(el=>document.activeElement===el,await pendingChild.elementHandle());
-  assert.equal(await pendingChild.inputValue(),"Unsubmitted desktop child");
-  assert.equal(await wRows.count(),3);
-  await pendingChild.press("Escape");await addChild.waitFor({state:"visible"});
-  assert.equal(await wRows.count(),3);
-  await addChild.click();await pendingChild.fill("Unsubmitted phone child");
-  await wide.setViewportSize({width:1440,height:900});
-  await wide.waitForFunction(()=>!document.querySelector("#toDoModal").classList.contains("narrow-task"));
-  assert.equal(await pendingChild.inputValue(),"Unsubmitted phone child");
-  await wide.setViewportSize({width:390,height:840});await drawer.locator(":scope.narrow-task.show").waitFor();
-  await pendingChild.waitFor({state:"visible"});
-  assert.equal(await pendingChild.inputValue(),"Unsubmitted phone child");assert.equal(await wRows.count(),3);
-  await pendingChild.press("Escape");await addChild.waitFor({state:"visible"});
-  assert.equal(await wRows.count(),3);
-  console.log("New child draft visibility, focus and explicit-submit behavior survive responsive layout changes.");
   await wideContext.close();
   assert.deepEqual(errors,[]);
   console.log("Desktop click and keyboard subtask reorder, duplicate child identity, boundary focus, Escape and normal editing passed.");
