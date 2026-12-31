@@ -23,7 +23,7 @@ export function toggleDesktopTask(vm, id, task, origin, event, onReorder, childA
   const sourceSignature = childAction?.sourceSignature || JSON.stringify(tasks);
   if (!task.checked) markTaskStrike(task);
   vm.$store.commit("checkTodo", { toDoListId: id, index });
-  if (task.checked) completionCue(origin, tasks.every(item => item.checked));
+  if (task.checked) completionCue(origin, tasks.every(item => item.checked), task);
   const move = task.checked && config.moveCompletedTaskToBottom;
   if (move || config.autoReorderTasks) onReorder?.();
   if (move) vm.$store.commit("moveTodoToEnd", { toDoListId: id, index });

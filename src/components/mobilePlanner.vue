@@ -1418,7 +1418,7 @@ export default {
       if (task.checked && event?.target?.closest(".phone-completed")) this.completedExpanded = true;
       if (!task.checked) {
         markTaskStrike(task);
-        completionCue(event?.target, this.tasksFor(toDoListId).every((item) => item === task || item.checked));
+        completionCue(event?.target, this.tasksFor(toDoListId).every((item) => item === task || item.checked), task);
       }
       this.$store.commit("checkTodo", { toDoListId, index });
       this.taskAnnouncement = this.$t(task.checked ? "motion.complete" : "motion.reopened", { name: task.text });

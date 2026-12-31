@@ -182,7 +182,7 @@ export default {
       subTask.checked = origin.checked;
       let next = subTask;
       if (subTask.checked) {
-        completionCue(origin);
+        completionCue(origin, false, toDo);
         if (this.moveSubtaskToBotttom) {
           next = todoList.slice(index + 1).find(task => !task.checked) ||
             todoList.slice(0, index).reverse().find(task => !task.checked) || subTask;
