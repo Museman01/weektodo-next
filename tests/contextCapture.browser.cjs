@@ -604,5 +604,30 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     check("no page errors",errors,[]);console.log("Quick capture rejects a list deleted in another tab and saves the retained draft only to the chosen surviving destination");
     }catch(e){console.error("Cross-tab deleted destination regression",style,stage);throw e;}finally{await ctx.close()}
     }
+
+    // A phone can remain on a stale list while another actual desktop tab
+    // renames or creates a list and adds a task. Search must use latest data.
+    for(const style of ["lagoon"])for(const scenario of ["existing","new"]){
+    const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const check=(name,actual,wanted)=>assert.deepEqual(actual,wanted,name);
+    try{
+    await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+    const mobile=page.locator(".phone-planner");
+    await mobile.locator(".phone-dock-destinations button").nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("Search original list");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+    const section=mobile.locator(".phone-tasks");await section.waitFor();const originalId=await section.getAttribute("data-task-list-id");
+    stage="add task in real desktop tab";
+    const other=await ctx.newPage();other.setDefaultTimeout(9000);other.on("pageerror",e=>errors.push(e.message));await other.setViewportSize({width:1440,height:850});await other.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+    let id=originalId,name="Search renamed list";const original=other.locator(`#list${originalId}`);await original.waitFor({state:"visible"});
+    if(scenario==="existing"){await original.locator(".custom-list-heading").dblclick();const input=original.locator(".custom-todo-input");await input.fill(name);await input.press("Enter");await original.getByText(name,{exact:true}).waitFor();}
+    else{name="Search new remote list";await other.locator(".rail-new-list").click();const input=other.locator(".custom-todo-input:visible");await input.waitFor();await input.fill(name);await input.press("Enter");await other.locator(".custom-list-name").filter({hasText:name}).waitFor();id=await other.evaluate(name=>JSON.parse(localStorage.getItem("customTodoListIds")).find(l=>l.listName===name)?.listId,name);}
+    const target=other.locator(`#list${id}`),entry=target.locator(".new-todo-input");await entry.fill("Cross tab unique task");await entry.press("Enter");await target.getByText("Cross tab unique task",{exact:true}).waitFor();
+    stage="search in already open phone tab";
+    await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).tap();const search=page.locator(".global-search");const query=search.getByRole("combobox");await query.fill("Cross tab unique task");await search.getByText("Reading tasks…",{exact:true}).waitFor({state:"hidden"});await page.waitForTimeout(120);
+    const result=search.locator(".search-result").filter({has:page.getByText("Cross tab unique task",{exact:true})});
+    const visible=await result.isVisible();check("fresh task found",visible,true);
+    if(visible){check("context uses authoritative name",await result.locator(".search-copy small").first().innerText().then(x=>x.includes(name)),true);await result.tap();await search.waitFor({state:"hidden"});const modal=page.locator("#toDoModal");const opened=await modal.waitFor({state:"visible",timeout:3500}).then(()=>true,()=>false);console.log("UX_SEARCH_CROSS_TAB_NAV",JSON.stringify({style,scenario,opened,mobileView:await mobile.getAttribute("data-phone-view"),section:await mobile.locator(".phone-tasks").getAttribute("data-task-list-id").catch(()=>null)}));check("opens exact fresh task",opened,true);if(opened){check("task title correct",await modal.locator(".task-title-display").textContent(),"Cross tab unique task");await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});check("correct list remains selected",await mobile.locator(".phone-tasks").getAttribute("data-task-list-id"),id);}}
+    check("no page errors",errors,[]);
+    console.log("Search uses latest cross-tab list metadata and opens the newly stored task",scenario);
+    }catch(e){console.error("Cross-tab search regression",style,scenario,stage);throw e;}finally{await ctx.close()}
+    }
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

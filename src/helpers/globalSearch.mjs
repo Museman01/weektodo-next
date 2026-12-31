@@ -27,6 +27,18 @@ export function readStoredTaskLists(db) {
   });
 }
 
+// Refresh a chosen result without creating a missing list. The caller
+// rechecks the custom descriptor before navigating to a stored row.
+export function readStoredTaskList(db, id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("todo_lists", "readonly");
+    const request = tx.objectStore("todo_lists").get(id);
+    tx.onabort = () => reject(tx.error || new Error("Could not read task list"));
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.oncomplete = () => resolve(Array.isArray(request.result) ? request.result : null);
+  });
+}
+
 function taskSignature(task) {
   return JSON.stringify([task?.text, task?.desc, task?.time, !!task?.checked, task?.repeatingEvent,
     task?.color, task?.alarm, task?.priority, task?.tags, task?.subTaskList?.map(s => [s?.text, s?.checked])]);
