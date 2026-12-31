@@ -164,6 +164,35 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     const close=async()=>{await m.locator(".task-details-close").click();await m.waitFor({state:"hidden"});};
     const choose=async(picker,label)=>{await picker.click();await form.getByRole("option",{name:label,exact:true}).click();};
     await open(a);await choose(frequency,"Days of Month");await form.locator(".day-of-month").fill("3,17,-1");await interval.fill("4");await choose(end,"Occurrences");await form.locator(".last-input").fill("5");
+    // Responsive replacement of the popup/inline editor must not discard an
+    // unfinished recurrence, or accidentally persist it during the resize.
+    await p.setViewportSize({width:390,height:840});
+    const inline=m.locator(".task-extra-panel");
+    await inline.waitFor({state:"visible"});
+    await p.waitForFunction(()=>document.querySelector("#repeat-interval")?.value==="4");
+    assert.equal(await inline.locator("#task-repeat-frequency").getAttribute("data-selected-value"),"6");
+    assert.equal(await inline.locator(".day-of-month").inputValue(),"3,17,-1");
+    assert.equal(await inline.locator(".last-input").inputValue(),"5");
+    const mobileEnd=inline.locator("#task-repeat-end");
+    await mobileEnd.click();await inline.getByRole("option",{name:"Until Date",exact:true}).click();
+    await inline.locator("#repeat-until-date-trigger").click();
+    let dateDialog=m.locator("#repeat-until-date-dialog");
+    await dateDialog.waitFor({state:"visible"});await dateDialog.locator("input").fill("2030-03-");
+    await p.setViewportSize({width:1440,height:850});
+    await form.locator(":scope.show").waitFor();
+    await dateDialog.waitFor({state:"visible"});
+    await p.waitForFunction(()=>document.querySelector("#repeat-until-date-input")?.value==="2030-03-");
+    assert.equal(await form.locator("#task-repeat-frequency").getAttribute("data-selected-value"),"6");
+    assert.equal(await form.locator(".day-of-month").inputValue(),"3,17,-1");
+    assert.equal(await form.locator("#repeat-interval").inputValue(),"4");
+    assert.equal(await form.locator("#repeat-until-date-trigger").getAttribute("data-selected-value"),"");
+    await dateDialog.locator("input").fill("2030-03-15");
+    await p.setViewportSize({width:390,height:840});await inline.waitFor({state:"visible"});await dateDialog.waitFor({state:"visible"});
+    await p.waitForFunction(()=>document.querySelector("#repeat-until-date-input")?.value==="2030-03-15");
+    await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
+    assert.equal(await inline.locator("#repeat-until-date-trigger").getAttribute("data-selected-value"),"2030-03-15");
+    await p.setViewportSize({width:1440,height:850});await form.locator(":scope.show").waitFor();
+    assert.equal(await form.locator("#repeat-until-date-trigger").getAttribute("data-selected-value"),"2030-03-15");
     await close();await open(b);assert.equal(await frequency.getAttribute("data-selected-value"),"");assert.equal(await interval.count(),0);
     await choose(frequency,"Daily");await interval.fill("2");await choose(end,"Occurrences");await form.locator(".last-input").fill("2");
     await form.getByRole("button",{name:"Done",exact:true}).click();await form.waitFor({state:"hidden"});await close();
@@ -175,7 +204,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     });
     assert.equal(persisted.filter(t=>t.text===a).length,1);assert.equal(persisted.find(t=>t.text===a).repeatingEvent,null);
     assert.ok(persisted.filter(t=>t.text===b).length>0&&persisted.filter(t=>t.text===b).every(t=>!!t.repeatingEvent));assert.deepEqual(wideErrors,[]);
-    console.log("Desktop recurrence drafts stay isolated between tasks; only an explicitly saved rule persists.");
+    console.log("Responsive recurrence draft, unconfirmed date, task isolation and explicit-save persistence verified.");
   } finally {await wide.close();}
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
