@@ -8,8 +8,8 @@
       <i class="bi-calendar-event" aria-hidden="true"></i><span>{{ formatted || label }}</span>
     </button>
     <dialog ref="dialog" :id="id + '-dialog'" class="app-date-dialog app-native-dialog"
-      :aria-labelledby="id + '-heading'" @cancel.prevent.stop="close" @click.self="close"
-      @keydown.esc.stop.prevent="close" @close="onClose" @focusin="queueVisibleFocus">
+      :aria-labelledby="id + '-heading'" @cancel.prevent.stop="cancelFromKeyboard" @click.self="close"
+      @keydown.capture="guardComposingKey" @keydown.esc.stop.prevent="cancelFromKeyboard" @close="onClose" @focusin="queueVisibleFocus">
       <header class="date-field-header">
         <h3 :id="id + '-heading'">{{ label }}</h3>
         <button type="button" class="date-field-close" :aria-label="$t('phone.close')" @click="close"><i class="bi-x-lg" aria-hidden="true"></i></button>
@@ -19,6 +19,7 @@
           placeholder="YYYY-MM-DD" autocomplete="off"
           :aria-invalid="draftError ? 'true' : undefined"
           :aria-describedby="draftError ? id + '-draft-error' : undefined"
+          @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false"
           @keydown.enter.prevent.stop="applyDraft" />
         <button type="button" class="date-field-done" :disabled="!validDraft" @click="applyDraft">{{ $t('todoDetails.done') }}</button>
       </div>
@@ -55,7 +56,7 @@ export default {
     modelValue: { type: String, default: null }, minDate: { type: String, default: "" }, disabled: Boolean,
     invalid: Boolean, describedBy: { type: String, default: undefined } },
   emits: ["update:modelValue"],
-  data: () => ({ open: false, draft: "" }),
+  data: () => ({ open: false, draft: "", composing: false }),
   computed: {
     parsedDraft() { return parseDate(this.draft); },
     minimum() { return parseDate(this.minDate); },
@@ -76,6 +77,15 @@ export default {
     if (this.$refs.dialog?.open) this.$refs.dialog.close();
   },
   methods: {
+    guardComposingKey(event) {
+      if (["Enter", "Escape"].includes(event.key) && (this.composing || event.isComposing || event.keyCode === 229)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    cancelFromKeyboard() {
+      if (!this.composing) this.close();
+    },
     clearViewport() {
       const style = this.$refs.dialog?.style;
       for (const key of ["--field-viewport-height", "--field-viewport-top", "--field-viewport-bottom"]) style?.removeProperty(key);
@@ -151,14 +161,17 @@ export default {
     focus() { this.$refs.trigger?.focus({preventScroll:true}); },
     show() {
       if (this.disabled || this.open || this.$refs.dialog.open) return;
+      this.composing = false;
       this.draft = this.modelValue || "";
       this.open = true;
       this.$refs.dialog.showModal();
       this.startViewportTracking();
     },
     close() { if (this.$refs.dialog?.open) this.$refs.dialog.close(); },
-    onClose() { this.stopViewportTracking(); this.open = false; this.focus(); },
-    applyDraft() { if (this.validDraft) this.pick(this.parsedDraft); },
+    onClose() { this.stopViewportTracking(); this.open = this.composing = false; this.focus(); },
+    applyDraft(event) {
+      if (!this.composing && !event?.isComposing && event?.keyCode !== 229 && this.validDraft) this.pick(this.parsedDraft);
+    },
     pick(date) {
       if (this.disabled) return;
       if (date && (this.minimum && date < this.minimum || date.getFullYear() < 1000 || date.getFullYear() > 9999)) return;

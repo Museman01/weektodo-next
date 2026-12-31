@@ -100,7 +100,20 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       return a.top>=37&&a.bottom<=291&&dialog.contains(field)&&b.top>=a.top-1&&b.bottom<=a.bottom+1;
     });
     await page.evaluate(()=>{const vv=window.visualViewport;for(const k of ["height","offsetTop","scale"])delete vv[k];vv.dispatchEvent(new Event("resize"));});
+    // IME confirmation must never accept a date or close the editor.
+    await dateInput.fill("2030-05-12");await dateInput.focus();
+    await dateInput.dispatchEvent("compositionstart",{data:""});
+    await page.keyboard.press("Enter");await page.keyboard.press("Escape");
+    await dateDialog.dispatchEvent("cancel",{cancelable:true});
+    assert.ok(await dateDialog.isVisible());assert.equal(await dateInput.inputValue(),"2030-05-12");
+    assert.equal(await dateTrigger.getAttribute("data-selected-value"),originalDate);
+    await dateInput.dispatchEvent("compositionend",{data:""});
+    for(const key of ["Enter","Escape"]){
+      assert.equal(await dateInput.evaluate((el,key)=>el.dispatchEvent(new KeyboardEvent("keydown",{key,keyCode:229,bubbles:true,cancelable:true})),key),false);
+      assert.ok(await dateDialog.isVisible());
+    }
     await page.keyboard.press("Escape");await dateDialog.waitFor({state:"hidden"});
+    assert.equal(await dateTrigger.getAttribute("data-selected-value"),originalDate);
     assert.equal(await count.textContent(),"2 selected");
     await dateTrigger.click();await dateDialog.waitFor({state:"visible"});
     const cells=await dateDialog.locator(".planner-date-weekdays span").count();assert.equal(cells,7);
