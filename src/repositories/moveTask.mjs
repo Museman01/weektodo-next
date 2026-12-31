@@ -16,6 +16,9 @@ export function moveTaskBetweenLists(db, from, to, expected, options = {}) {
     const targetRequest = store.get(to);
     targetRequest.onsuccess = () => {
       try {
+        // A custom list might be removed while the move waits for its
+        // write transaction. Do not consume the source into an orphan.
+        if (options.validateLists && !options.validateLists()) throw new Error("Selected list no longer exists");
         const source = sourceRequest.result ?? [], target = targetRequest.result ?? [];
         if (![source, target].every(Array.isArray)) throw new Error("Invalid task list");
         const index = resolveStoredTaskIndex(source, expected.before, expected.index, options.sourceSignature);
