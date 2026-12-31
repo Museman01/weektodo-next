@@ -14,7 +14,7 @@
       </template>
       <template #default="{ active, isSelected, toggle, eligible, pending, cancel }">
         <TransitionGroup tag="ul" name="week-row" class="to-do-list" @keydown.esc="active && cancel()"
-          @before-enter="prepareDesktopRow"
+          @before-enter="prepareDesktopRow" @after-enter="finishDesktopEnter" @enter-cancelled="finishDesktopEnter"
           @before-leave="retireDesktopRow" @after-leave="finishDesktopLeave">
           <li v-for="(toDo, index) in toDoListState" :key="itemKey(toDo)" :data-desktop-row-index="index" :class="{ 'batch-row': active && eligible(toDo) }">
             <label v-if="active && eligible(toDo)" class="batch-pick">
@@ -137,6 +137,7 @@ export default {
       this.rowHandoff.retire(row);
     },
     finishDesktopLeave(row) { this.rowHandoff.finish(row); },
+    finishDesktopEnter(row) { this.rowHandoff.finishEnter(row); },
     itemKey(task) {
       if (!this.itemKeys.has(task)) this.itemKeys.set(task, Symbol());
       return this.itemKeys.get(task);

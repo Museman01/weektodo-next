@@ -138,7 +138,7 @@
         </div>
         <task-batch-selection v-else ref="batchSelection" mobile :id="activeId" :tasks="tasksFor(activeId)" :enabled="!quickActionPending && (view === 'week' || view === 'today')"
           v-slot="{ active, isSelected, toggle, eligible, pending, pressStart, pressMove, pressEnd, detailClick }">
-          <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @after-leave="finishTaskRowLeave" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
+          <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @after-leave="finishTaskRowLeave" @before-enter="restoreTaskRow" @after-enter="finishTaskRowEnter" @enter-cancelled="finishTaskRowEnter" @leave-cancelled="cancelTaskRowLeave" @click.capture="guardTaskMotionClick">
             <li v-for="(row, rowPosition) in sortingTasks ? sortableRows : openRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" :data-phone-row-list="activeId" class="phone-task" :class="{ 'phone-task-done': row.task.checked, 'phone-task-actions-open': !active && quickActionTask === row.task }">
               <template v-if="sortingTasks">
                 <button type="button" class="phone-icon phone-sort-handle" :data-sort-handle-index="row.index"
@@ -207,7 +207,7 @@
               @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow"
               @after-enter="finishCompletedEnter" @after-leave="finishCompletedLeave">
             <div v-if="completedOpen" class="phone-completed-panel"><div class="phone-completed-clip">
-            <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @after-leave="finishTaskRowLeave" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @click.capture="guardTaskMotionClick">
+            <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @after-leave="finishTaskRowLeave" @before-enter="restoreTaskRow" @after-enter="finishTaskRowEnter" @enter-cancelled="finishTaskRowEnter" @leave-cancelled="cancelTaskRowLeave" @click.capture="guardTaskMotionClick">
               <li v-for="row in doneRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" :data-phone-row-list="activeId" class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"
                   :checked="isSelected(row.task)" :disabled="pending"
@@ -1376,6 +1376,8 @@ export default {
       this.rowHandoff.prepare(row);
     },
     finishTaskRowLeave(row) { this.rowHandoff.finish(row); },
+    finishTaskRowEnter(row) { this.rowHandoff.finishEnter(row); },
+    cancelTaskRowLeave(row) { this.restoreTaskRow(row); this.rowHandoff.finishEnter(row); },
     planCompletionFocus(task, origin) {
       this.completionFocus = null;
       if (!origin?.matches(":focus-visible") || document.activeElement !== origin) return;

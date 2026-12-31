@@ -67,3 +67,21 @@ test("ambiguous shifted duplicate titles and unrelated lists are not matched", (
     assert.equal(second.style.visibility, "hidden");
   } finally { globalThis.getComputedStyle = saved; }
 });
+
+test("incoming-first completion group reversal hides the old checked copy", () => {
+  const saved = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = row => ({ opacity: row.opacity, translate: row.translate, visibility: row.style.visibility || "visible" });
+  try {
+    const handoff = createTaskRowHandoff(row => ({ identity: row.identity, position: row.position, group: row.group }));
+    const restored = { ...mockRow("list-a/title", "0"), group: false };
+    const completed = { ...mockRow("list-a/title", "1"), group: true };
+    handoff.prepare(restored); handoff.retire(completed);
+    assert.equal(completed.style.getPropertyValue("opacity"), "0");
+    assert.equal(completed.style.visibility, "hidden");
+    assert.equal(restored.style.getPropertyValue("--week-row-restore-opacity"), "");
+    handoff.finishEnter(restored);
+    const later = { ...mockRow("list-a/title", "0"), group: false };
+    handoff.retire(later);
+    assert.equal(later.style.visibility, undefined);
+  } finally { globalThis.getComputedStyle = saved; }
+});
