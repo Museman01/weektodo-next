@@ -107,13 +107,13 @@ export default {
     if (!this.headless) this.startListLayout();
     let listId = this.id;
     this.loading = true;
-    this.$store.dispatch("loadTodoLists", listId).then(() => {
-      this.clearRemovedRepeatingEvents();
-      this.$store.dispatch("loadRepeatingEventGeneratedByDate", listId).then(() => {
+    this.$store.dispatch("loadTodoLists", listId).then(async () => {
+      try { if (!this.customTodoList) await repeatingEventHelper.syncRecurringDate(listId, this); }
+      catch { this.entryError = true; }
+      finally {
         this.loading = false;
-        repeatingEventHelper.generateRepeatingEventsIntances(listId, this);
         this.$emit("todoListMounted", listId);
-      });
+      }
     });
   },
   unmounted() {
@@ -319,10 +319,6 @@ export default {
     },
     onDragleave: function () {
       this.fakeItemsDragHover = false;
-    },
-    clearRemovedRepeatingEvents: function () {
-      if (this.customTodoList) return;
-      repeatingEventHelper.removeGeneratedRepeatingEvents(this.id, this);
     },
   },
   watch: {
