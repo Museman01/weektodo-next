@@ -68,7 +68,7 @@
             <i :class="narrowTask ? 'bi-arrow-left' : 'bi-x-lg'" aria-hidden="true"></i>
           </button>
         </div>
-        <p v-if="moveError" class="small mx-3 my-2" role="alert">{{ $t("phone.saveError") }}</p>
+        <p v-if="moveError" class="small mx-3 my-2" role="alert">{{ $t(moveError === "destinationUnavailable" ? "quickAdd.destinationUnavailable" : "phone.saveError") }}</p>
         <div class="modal-body" :inert="actionPending || undoDraftPending" @touchmove.passive="cancelCalendarReveal" @wheel.passive="cancelCalendarReveal">
           <Transition name="task-disclosure" @before-leave="retireSection" @after-leave="restoreExtraToolPosition">
           <div v-if="narrowTask && extraTool" class="task-disclosure">
@@ -261,6 +261,7 @@ import plannerCalendar from "../../components/plannerCalendar.vue";
 import plannerSelect from "../../components/plannerSelect.vue";
 import listClipboard from "../../components/listClipboard.vue";
 import toDoListRepository from "../../repositories/toDoListRepository";
+import customToDoListIdsRepository from "../../repositories/customToDoListIdsRepository";
 import moment from "moment";
 import { shouldCompleteParent } from "../../helpers/subtaskCompletion.mjs";
 import { reuseUnchangedTaskRows } from "../../helpers/taskUndoPlan.mjs";
@@ -1436,6 +1437,16 @@ export default {
       } catch {
         if (this.todo === task) {
           this.moveError = true;
+          if (!moment(newListId, "YYYYMMDD", true).isValid()) {
+            try {
+              const lists = customToDoListIdsRepository.load();
+              if (!lists.some(list => list.listId === newListId)) {
+                this.moveError = "destinationUnavailable";
+                this.$emit("missing-list", newListId, lists);
+                this.cListOptions = this.$store.getters.cTodoListIds;
+              }
+            } catch { /* A read failure is not confirmation of deletion. */ }
+          }
           this.loadingView = true;
           this.showingCalendar = moment(oldId, "YYYYMMDD", true).isValid();
           this.pickedDate = this.showingCalendar ? moment(oldId, "YYYYMMDD").toDate() : null;

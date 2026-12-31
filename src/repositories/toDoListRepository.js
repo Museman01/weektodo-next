@@ -1,4 +1,6 @@
 import dbRepository from "./dbRepository";
+import customToDoListIdsRepository from "./customToDoListIdsRepository";
+import { isSearchDay } from "../helpers/globalSearch.mjs";
 import { withDb } from "./withDb.js";
 import { appendTask } from "./appendTask.mjs";
 import { postponeTasks } from "./postponeTasks.mjs";
@@ -23,7 +25,12 @@ export default {
     return withDb((db) => postponeTasks(db, from, to, reorder));
   },
   move(from, to, expected, options) {
-    return withDb((db) => moveTaskBetweenLists(db, from, to, expected, options));
+    const customIds = [from, to].filter(id => !isSearchDay(id));
+    const validateLists = customIds.length ? () => {
+      const lists = customToDoListIdsRepository.load();
+      return customIds.every(id => lists.some(list => list.listId === id));
+    } : undefined;
+    return withDb(db => moveTaskBetweenLists(db, from, to, expected, { ...options, validateLists }));
   },
   reorderTask(id, expected, options) {
     return withDb(db => reorderTaskInList(db, id, expected, options));

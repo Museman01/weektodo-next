@@ -103,3 +103,21 @@ test("a stale duplicate cannot move the surviving twin or use it as a dropped an
    assert.deepEqual(await read(db,"today"),latest);assert.equal(await read(db,"tomorrow"),undefined);
  }finally{db.close();}
 });
+
+test("a queued move into a deleted custom list preserves source and never recreates the target",async()=>{
+ const db=await open();try{
+   const item={text:"Keep",listId:"today",subTaskList:[]},target="custom-list";
+   await appendTask(db,"today",item);await appendTask(db,target,{text:"Old target"});
+   let available=true;
+   const deleted=new Promise((resolve,reject)=>{
+     const tx=db.transaction("todo_lists","readwrite"),table=tx.objectStore("todo_lists");
+     tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+     table.get(target).onsuccess=()=>{available=false;table.delete(target)};
+   });
+   const move=moveTaskBetweenLists(db,"today",target,taskPosition([item],0),{
+     sourceSignature:JSON.stringify([item]),validateLists:()=>available,draft:{subTaskList:[{text:"Pending child"}]},
+   });
+   await deleted;await assert.rejects(move,/list no longer exists/);
+   assert.deepEqual(await read(db,"today"),[item]);assert.equal(await read(db,target),undefined);
+ }finally{db.close();}
+});

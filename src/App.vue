@@ -154,7 +154,7 @@
       <donate-modal v-if="isDesktop"></donate-modal>
       <welcome-modal></welcome-modal>
       <tips-modal :modifier="shortcutModifier"></tips-modal>
-      <to-do-modal :selectedTodo="selectedTodo"></to-do-modal>
+      <to-do-modal :selectedTodo="selectedTodo" @missing-list="discardMissingCustomList"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
       <task-undo-notice />
       <global-search :visible="globalSearchVisible" :lists="globalSearchLists" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
