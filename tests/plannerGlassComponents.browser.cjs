@@ -9,7 +9,7 @@ async function glass(locator,layer=false){
  assert.ok(s.image.includes("gradient"),JSON.stringify(s));
  assert.ok(s.shadow.includes("inset"),JSON.stringify(s));
  assert.ok(s.left>=-1&&s.right<=s.width+1,JSON.stringify(s));
- if(layer){assert.ok(s.blur.includes("blur"),JSON.stringify(s));assert.ok(s.alpha>=90&&s.alpha<=225,JSON.stringify(s));}
+ if(layer){assert.ok(s.blur.includes("blur"),JSON.stringify(s));assert.ok(s.alpha>=90&&s.alpha<=145,JSON.stringify(s));}
  else assert.equal(s.blur,"none",JSON.stringify(s));
  return s;
 }
@@ -55,12 +55,11 @@ async function glass(locator,layer=false){
    await theme("glassSmoke");const reference=await glass(settings.locator(".week-settings-surface"),true);
    const signature=s=>[s.color,s.image,s.blur];
    const sameMaterial=async locator=>assert.deepEqual(signature(await glass(locator,true)),signature(reference));
-   const compactMaterial=async locator=>{const pop=await glass(locator,true);assert.equal(pop.image,reference.image);assert.ok(pop.alpha>=205&&pop.alpha<=225,JSON.stringify(pop));assert.ok(parseFloat(pop.blur.match(/blur\(([^p]+)/)[1])>=10,JSON.stringify(pop));};
    await glass(settings.locator(".settings-close"));await glass(settings.locator("#setting-darkTheme + .settings-switch-track"));
    // A dropdown on a long settings page must track its live scrolling
    // container and never remain active after the trigger scrolls away.
    const settingsScroll=settings.locator(".settings-content"),font=settings.locator("#ui-font"),fontMenu=settings.locator("#ui-font-options");
-   await font.scrollIntoViewIfNeeded();await font.click();await fontMenu.waitFor({state:"visible"});await compactMaterial(fontMenu);
+   await font.scrollIntoViewIfNeeded();await font.click();await fontMenu.waitFor({state:"visible"});
    await page.waitForFunction(el=>{
      const r=el.getBoundingClientRect(),clip=el.closest(".settings-content").getBoundingClientRect();
      return r.top>=Math.max(0,clip.top)-1&&r.bottom<=Math.min(innerHeight,clip.bottom)+1;
@@ -89,7 +88,7 @@ async function glass(locator,layer=false){
    assert.equal(await quick.evaluate(el=>el.classList.contains("quick-add-mobile")),mobile);
    assert.equal(await quick.locator("#quick-add-title").evaluate(el=>parseFloat(getComputedStyle(el).fontSize)),mobile?18:16);
    const oldDestination=await destination.getAttribute("data-selected-value");
-   await destination.click();await compactMaterial(destMenu);
+   await destination.click();await sameMaterial(destMenu);
    await page.keyboard.press("Escape");await destMenu.waitFor({state:"hidden"});
    assert.equal(await destination.getAttribute("data-selected-value"),oldDestination);
    assert.ok(await quick.isVisible());
@@ -172,15 +171,15 @@ async function glass(locator,layer=false){
     const repeat=details.locator("#reDropDown");await glass(repeat);
     const shape=await repeat.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {radius:s.borderRadius,width:r.width,height:r.height,style:s.borderStyle}});
     assert.equal(shape.radius,"50%");assert.ok(Math.abs(shape.width-shape.height)<1,JSON.stringify(shape));
-    await repeat.click();await compactMaterial(details.locator(".repeating-event-dropdown"));
+    await repeat.click();await sameMaterial(details.locator(".repeating-event-dropdown"));
     await repeat.click();await details.locator(".repeating-event-dropdown").waitFor({state:"hidden"});
     await details.locator("#task-destination").click();
-    await compactMaterial(details.locator("#task-destination-options"));
+    await sameMaterial(details.locator("#task-destination-options"));
     await page.keyboard.press("Escape");await details.locator("#task-destination-options").waitFor({state:"hidden"});
    }
    const date=details.locator(".todo-list-selector .planner-date-trigger");
    await glass(date);await glass(details.locator("#task-time-field"));
-   await date.click();await compactMaterial(details.locator("#task-date-popup"));
+   await date.click();await sameMaterial(details.locator("#task-date-popup"));
    const calendar=details.locator("#task-date-popup");
    const checkCalendar=async()=>{const bounds=await calendar.evaluate(el=>{
     const p=el.getBoundingClientRect(),drawer=el.closest(".modal-content").getBoundingClientRect();
@@ -207,7 +206,7 @@ async function glass(locator,layer=false){
     await childDone.tap();await details.locator("#new-sub-task").waitFor({state:"hidden"});
     console.log("Mobile dark glass note and child actions use consistent glass surfaces and 44px touch targets.");
    }
-   await details.locator("#btnTaskOptionMenu").click();await compactMaterial(details.locator("#task-actions-menu"));
+   await details.locator("#btnTaskOptionMenu").click();await sameMaterial(details.locator("#task-actions-menu"));
    await details.locator("#btnTaskOptionMenu").click();
    if(!mobile){
     await page.emulateMedia({reducedMotion:"no-preference",contrast:"no-preference"});

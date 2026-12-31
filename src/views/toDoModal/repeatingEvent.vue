@@ -14,7 +14,7 @@
 
   <component :is="inline ? 'div' : 'ul'" :class="{ 'dropdown-menu repeating-event-dropdown': !inline }"
     :aria-labelledby="inline ? undefined : 'btnRepeatingEvent'">
-    <div class="mx-3 d-flex flex-column drop-container" :class="{ 'repeat-inline': inline }">
+    <div ref="form" class="mx-3 d-flex flex-column drop-container" :class="{ 'repeat-inline': inline }">
       <planner-select class="re-input" id="task-repeat-frequency" :label="$t('todoDetails.repeatFrequency')"
         v-model="repeatingType" :options="frequencies" :disabled="!!repeatingEvent" />
 
@@ -68,7 +68,7 @@
           :aria-describedby="invalidField('repeatCountError') ? 'repeat-count-error' : undefined"
         />
         <p v-if="invalidField('repeatCountError')" id="repeat-count-error" class="repeat-error" role="alert">{{ $t("todoDetails.repeatCountError") }}</p>
-        <planner-date-field v-if="ocurrencesType === 'untilDate'" id="repeat-until-date"
+        <planner-date-field ref="untilField" v-if="ocurrencesType === 'untilDate'" id="repeat-until-date"
           class="re-input" v-model="untilDate" :min-date="startDate"
           :label="$t('todoDetails.untilDate')" :disabled="!!repeatingEvent"
           :invalid="invalidField('repeatEndDateError')"
@@ -125,6 +125,30 @@ export default {
     if (instance) { instance.hide(); instance.dispose(); }
   },
   methods: {
+    captureLayoutDraft() {
+      if (!this.inline && this.$refs.trigger?.getAttribute("aria-expanded") !== "true") return null;
+      const form = this.$refs.form, active = document.activeElement;
+      if (!form) return null;
+      const select = active?.closest(".planner-select")?.querySelector(".planner-select-trigger");
+      const focus = form.contains(active) ? select?.id || active.id || (active.matches(".day-of-month") ? "monthDays" : active.matches("input.last-input") ? "count" : "") : "";
+      return { repeatingType: this.repeatingType, interval: this.interval, ocurrencesType: this.ocurrencesType,
+        ocurrences: this.ocurrences, untilDate: this.untilDate, daysOfMonth: this.daysOfMonth, weekdays: { ...this.weekdays },
+        dateDraft: this.$refs.untilField?.captureLayoutDraft() ?? null, focus };
+    },
+    restoreLayoutDraft(draft) {
+      const { focus, dateDraft, ...fields } = draft;
+      Object.assign(this, fields, { weekdays: { ...fields.weekdays } });
+      if (!this.inline && this.$refs.trigger) Dropdown.getOrCreateInstance(this.$refs.trigger).show();
+      this.$nextTick(() => {
+        const form = this.$refs.form;
+        if (!form?.isConnected || form.closest("[inert]")) return;
+        if (dateDraft !== null && this.$refs.untilField) { this.$refs.untilField.restoreLayoutDraft(dateDraft); return; }
+        const idField = focus ? [...form.querySelectorAll("[id]")].find(el => el.id === focus) : null;
+        const field = idField || form.querySelector(focus === "monthDays" ? ".day-of-month" : focus === "count" ? "input.last-input" : "#task-repeat-frequency");
+        if (field && !field.disabled) field.focus({ preventScroll: false });
+        else if (this.$refs.trigger) this.$refs.trigger.focus({ preventScroll: true });
+      });
+    },
     hideDropdown() { if (this.$refs.trigger) Dropdown.getInstance(this.$refs.trigger)?.hide(); },
     invalidField(error) { return !this.repeatingEvent && this.formError === error; },
     done() {

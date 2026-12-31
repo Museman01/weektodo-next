@@ -72,6 +72,11 @@ export default {
   watch: { disabled(value) { if (value) this.close(); } },
   beforeUnmount() { if (this.$refs.dialog?.open) this.$refs.dialog.close(); },
   methods: {
+    captureLayoutDraft() { return this.open ? this.draft : null; },
+    restoreLayoutDraft(draft) {
+      this.show();
+      if (this.open) { this.draft = draft; this.$nextTick(() => this.$refs.dialog?.querySelector("input")?.focus()); }
+    },
     focus() { this.$refs.trigger?.focus({preventScroll:true}); },
     show() {
       if (this.disabled || this.open || this.$refs.dialog.open) return;

@@ -62,8 +62,8 @@ const zh=["月光","翡翠","琥珀","烟晶","蔷薇"];
      await select(id);
      const ui=await page.evaluate(mobile=>{
       const root=document.querySelector("#app-container"),rail=root.querySelector(mobile?".phone-navigation":".desktop-planner > .side-bar"),surface=root.querySelector("#configModal .week-settings-surface");
-      const css=getComputedStyle(root),railPaint=getComputedStyle(rail,mobile?null:"::before");
-      return {canvas:css.getPropertyValue("--week-canvas").trim(),glass:css.getPropertyValue("--glass-surface").trim(),rail:railPaint.backgroundImage,railTone:railPaint.backgroundColor,surface:getComputedStyle(surface).backgroundImage,filter:railPaint.backdropFilter,expected:css.getPropertyValue(mobile?"--glass-mobile-filter":"--glass-filter").trim()};
+      const css=getComputedStyle(root);
+      return {canvas:css.getPropertyValue("--week-canvas").trim(),glass:css.getPropertyValue("--glass-surface").trim(),rail:getComputedStyle(rail).backgroundImage,railTone:getComputedStyle(rail).backgroundColor,surface:getComputedStyle(surface).backgroundImage,filter:getComputedStyle(rail).backdropFilter,expected:css.getPropertyValue(mobile?"--glass-mobile-filter":"--glass-filter").trim()};
      },mobile);
      const radius=value=>Number(value.match(/blur\(([.0-9]+)px\)/)[1]);
      assert.equal(radius(ui.filter),radius(ui.expected),JSON.stringify({id,ui}));
@@ -84,8 +84,8 @@ const zh=["月光","翡翠","琥珀","烟晶","蔷薇"];
      await select(id);
      const ui=await page.evaluate(mobile=>{
       const root=document.querySelector("#app-container"),rail=root.querySelector(mobile?".phone-navigation":".desktop-planner > .side-bar"),surface=root.querySelector("#configModal .week-settings-surface");
-      const s=getComputedStyle(root),railPaint=getComputedStyle(rail,mobile?null:"::before");
-      return {coat:s.getPropertyValue("--glass-coat").trim(),filter:railPaint.backdropFilter,fullFilter:s.getPropertyValue("--glass-filter").trim(),mobileFilter:s.getPropertyValue("--glass-mobile-filter").trim(),rail:railPaint.backgroundImage,surface:getComputedStyle(surface).backgroundImage};
+      const s=getComputedStyle(root);
+      return {coat:s.getPropertyValue("--glass-coat").trim(),filter:getComputedStyle(rail).backdropFilter,fullFilter:s.getPropertyValue("--glass-filter").trim(),mobileFilter:s.getPropertyValue("--glass-mobile-filter").trim(),rail:getComputedStyle(rail).backgroundImage,surface:getComputedStyle(surface).backgroundImage};
      },mobile);
      assert.ok(ui.coat.includes("gradient")&&ui.rail.includes("gradient")&&ui.surface.includes("gradient"),JSON.stringify(ui));
      const radius=value=>Number(value.match(/blur\(([.0-9]+)px\)/)[1]);
