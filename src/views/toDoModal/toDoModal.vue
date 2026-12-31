@@ -11,7 +11,7 @@
             <color-picker v-if="!narrowTask" :color="todo.color" @color-selected="changeColor"></color-picker>
 
             <button id="btnTaskOptionMenu" ref="taskMenu" class="task-menu-trigger task-editor-action" type="button"
-              data-bs-toggle="dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="task-actions-menu" :disabled="actionPending || movingTask"
+              data-bs-toggle="dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="task-actions-menu" :disabled="actionPending || movingTask || batchUndoDraftPending"
               @click="focusTaskMenuOnKeyboard" :aria-label="$t('todoDetails.actions')">
               <i class="bi-three-dots-vertical" aria-hidden="true"></i>
             </button>
@@ -63,13 +63,13 @@
             </button>
             <span class="task-detail-position" role="status" aria-live="polite" :aria-label="$t('todoDetails.taskPosition', { current: adjacentIndex + 1, total: adjacentTasks.length })">{{ adjacentIndex + 1 }}/{{ adjacentTasks.length }}</span>
           </div>
-          <button type="button" class="close-modal task-details-close" ref="closeModal" :disabled="actionPending" @click="closeDetails()"
+          <button type="button" class="close-modal task-details-close" ref="closeModal" :disabled="actionPending || batchUndoDraftPending" @click="closeDetails()"
             :aria-label="$t(narrowTask ? 'todoDetails.back' : 'todoDetails.close')">
             <i :class="narrowTask ? 'bi-arrow-left' : 'bi-x-lg'" aria-hidden="true"></i>
           </button>
         </div>
         <p v-if="moveError" class="small mx-3 my-2" role="alert">{{ $t("phone.saveError") }}</p>
-        <div class="modal-body" :inert="actionPending" @touchmove.passive="cancelCalendarReveal" @wheel.passive="cancelCalendarReveal">
+        <div class="modal-body" :inert="actionPending || batchUndoDraftPending" @touchmove.passive="cancelCalendarReveal" @wheel.passive="cancelCalendarReveal">
           <Transition name="task-disclosure" @before-leave="retireSection" @after-leave="restoreExtraToolPosition">
           <div v-if="narrowTask && extraTool" class="task-disclosure">
           <div>
@@ -314,6 +314,7 @@ export default {
       editorRevision: 0,
       movingTask: false,
       actionPending: false,
+      batchUndoDraftPending: false,
       navigationPending: false,
       navigationListId: null,
       moveError: false,
@@ -372,6 +373,7 @@ export default {
     this.$refs.taskDialog.addEventListener("shown.bs.modal", this.onTaskShown);
     document.addEventListener("keydown", this.panelEscape);
     document.addEventListener("click", this.panelOutside);
+    document.addEventListener("batch-undo-draft", this.captureBatchUndoDraft);
     window.addEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog.addEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
@@ -389,6 +391,7 @@ export default {
     this.$refs.taskDialog?.removeEventListener("shown.bs.modal", this.onTaskShown);
     document.removeEventListener("keydown", this.panelEscape);
     document.removeEventListener("click", this.panelOutside);
+    document.removeEventListener("batch-undo-draft", this.captureBatchUndoDraft);
     window.removeEventListener("keydown", this.onTaskMenuKey, true);
     this.$refs.taskDialog?.removeEventListener("hide.bs.modal", this.saveTaskEdits);
     this.$refs.taskDialog?.removeEventListener("hidden.bs.modal", this.onDetailsHidden);
@@ -550,6 +553,27 @@ export default {
       this.rebindingLiveList = true;
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: this.todo, index });
     },
+    captureBatchUndoDraft(event) {
+      const request = event.detail;
+      if ((!this.panelOpen && !this.$refs.taskDialog?.classList.contains("show")) ||
+          request.listId !== this.todo?.listId) return;
+      const task = this.todo, key = JSON.stringify(task);
+      const list = this.currentTaskList();
+      if (!list || this.actionPending || this.movingTask || this.composingField) {
+        event.preventDefault();
+        return;
+      }
+      const patch = taskEditorMoveDraft(task, {
+        title: this.titleDraft, notes: this.notesDraft,
+        editingIndex: task.subTaskList?.indexOf(this.editingSubtask) ?? -1,
+        subtaskText: this.subtaskDraft, newSubtaskText: this.newSubTask.text,
+      });
+      if (JSON.stringify({ ...task, ...patch }) === key) return;
+      request.editor = { index: list.indexOf(task), signature: key, sourceSignature: JSON.stringify(list), patch };
+      // The snapshot is now part of the pending atomic undo. Do not send an
+      // independent write from a blur, close or edit while it is in flight.
+      this.batchUndoDraftPending = true;
+    },
     async navigateTask(direction) {
       if (!this.narrowTask || this.navigationPending || this.actionPending || this.movingTask ||
           this.undoPending || this.composingField || !this.currentTaskList()) return;
@@ -688,7 +712,7 @@ export default {
       if (restore) this.returnDetailFocus(origin, mobileReturn);
     },
     closeDetails(restoreFocus = true) {
-      if (this.actionPending) return;
+      if (this.actionPending || this.batchUndoDraftPending) return;
       const dialog = this.$refs.taskDialog;
       if (!this.panelOpen) {
         this.suppressDetailFocus = !restoreFocus;
@@ -724,7 +748,7 @@ export default {
       // Only a genuine click in the left workspace's empty area dismisses the
       // inspector. Task cards, inputs, menus, the rail, and drag handles retain
       // their existing behavior.
-      if (!this.panelOpen || this.actionPending || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
+      if (!this.panelOpen || this.actionPending || this.batchUndoDraftPending || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
       const target = event.target;
       if (!target.closest(".desktop-planner main") || this.$refs.taskDialog?.contains(target)) return;
       if (target.closest("button,a,input,textarea,label,select,summary,[role=button],[role=menuitem],[contenteditable=true],.task-pill,.inline-todo-item,.item-drop-zone,.weekly-to-do-header,.main-horizontal-divider,.divider-icons-container,.dropdown-menu")) return;
@@ -937,7 +961,8 @@ export default {
       if (this.todo.subTaskList.length < 2) this.sortingSubtasks = false;
       this.updateTodo(false);
     },
-    saveTaskEdits() {
+    saveTaskEdits(event) {
+      if (this.batchUndoDraftPending) { event?.preventDefault?.(); return; }
       if (this.actionPending) return;
       this.saveTextEdits();
       this.doneEditSubTask(this.editingSubtask);
@@ -961,7 +986,7 @@ export default {
     addSubTask(event) {
       if (event && this.composingField && event.target?.contains(this.composingField)) return;
       const text = this.newSubTask.text.trim();
-      if (!text || this.actionPending || !this.currentTaskList()) return;
+      if (!text || this.actionPending || this.batchUndoDraftPending || !this.currentTaskList()) return;
       this.todo.subTaskList.push({ text, checked: false, editing: false });
       this.newSubTask.text = "";
       this.updateTodo(false);
@@ -994,7 +1019,7 @@ export default {
       this.focusSubtaskEditor(task);
     },
     doneEditSubTask(task) {
-      if (this.actionPending || !task || this.editingSubtask !== task) return;
+      if (this.actionPending || this.batchUndoDraftPending || !task || this.editingSubtask !== task) return;
       const text = this.subtaskDraft.trim();
       this.clearSubtaskEditor();
       if (!this.currentTaskList() || !this.todo.subTaskList.includes(task) || !text || text === task.text) return;
@@ -1034,7 +1059,7 @@ export default {
       }
     },
     saveTextEdits() {
-      if (this.actionPending || !this.currentTaskList() || !this.todo?.listId) return;
+      if (this.actionPending || this.batchUndoDraftPending || !this.currentTaskList() || !this.todo?.listId) return;
       const name = this.titleDraft.replace(/[\r\n]+/g, " ").trim() || this.todo.text || "";
       const notes = this.notesDraft;
       if (this.todo.text !== name || this.todo.desc !== notes) {
@@ -1536,7 +1561,12 @@ export default {
     }
   },
   watch: {
-    undoPending(pending) { if (!pending) this.$nextTick(this.reconcileLiveTask); },
+    undoPending(pending) {
+      if (!pending) {
+        this.batchUndoDraftPending = false;
+        this.$nextTick(this.reconcileLiveTask);
+      }
+    },
     liveSelectedList() { this.$nextTick(this.reconcileLiveTask); },
     liveTaskPresent(present) { if (!present) this.$nextTick(this.reconcileLiveTask); },
     fullscreenToDoModal() { this.updatePanelViewport(); },

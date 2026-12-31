@@ -144,3 +144,45 @@ test("sorted batch undo identifies the original moved positions even with identi
   assert.deepEqual(await read(db,from),[]);
   assert.deepEqual(await read(db,to),before);
 });
+
+test("batch undo atomically restores a moved task with its exact editor draft", async () => {
+  const rows = [row("first",from,{subTaskList:[]}),row("second",from,{subTaskList:[]})];
+  const db = await setup(rows);
+  const prior = row("existing",to,{subTaskList:[]});
+  await appendTask(db,to,prior);
+  const moved = await moveBatch(db,from,to,[0,1],JSON.stringify(rows));
+  const target = moved.changes[to], editor = { index: 1, signature: JSON.stringify(target[1]),
+    sourceSignature: JSON.stringify(target), patch: {text:"first edited",subTaskList:[{text:"draft",checked:false}]} };
+  await undoBatch(db,moved.undo,undefined,editor);
+  assert.deepEqual(await read(db,from),[{...rows[0],...editor.patch},rows[1]]);
+  assert.deepEqual(await read(db,to),[prior]);
+});
+
+test("batch undo never attaches a draft to an identical unrelated destination row", async () => {
+  const task = row("same",from,{subTaskList:[]});
+  const existing = {...task,listId:to};
+  const db = await setup([task]);await appendTask(db,to,existing);
+  const moved = await moveBatch(db,from,to,[0],JSON.stringify([task]));
+  const target = moved.changes[to], snapshot = JSON.stringify(target);
+  const editor = {index:0,signature:JSON.stringify(target[0]),sourceSignature:snapshot,patch:{subTaskList:[{text:"unsubmitted"}]}};
+  await assert.rejects(undoBatch(db,moved.undo,undefined,editor));
+  assert.deepEqual(await read(db,from),[]);
+  assert.deepEqual(await read(db,to),target);
+  await undoBatch(db,moved.undo,undefined,{...editor,index:1});
+  assert.deepEqual(await read(db,from),[{...task,...editor.patch}]);
+  assert.deepEqual(await read(db,to),[existing]);
+});
+
+test("batch undo leaves an unrelated unique draft untouched and aborts on unclear editor identity", async () => {
+  const task = row("moved",from,{subTaskList:[]}), existing = row("other",to,{subTaskList:[]});
+  const db = await setup([task]);await appendTask(db,to,existing);
+  const moved = await moveBatch(db,from,to,[0],JSON.stringify([task]));
+  const target = moved.changes[to];
+  const editor = {index:0,signature:JSON.stringify(existing),sourceSignature:JSON.stringify(target),patch:{subTaskList:[{text:"other draft"}]}};
+  await assert.rejects(undoBatch(db,moved.undo,undefined,{...editor,index:1}));
+  assert.deepEqual(await read(db,from),[]);
+  assert.deepEqual(await read(db,to),target);
+  await undoBatch(db,moved.undo,undefined,editor);
+  assert.deepEqual(await read(db,from),[task]);
+  assert.deepEqual(await read(db,to),[existing]);
+});
