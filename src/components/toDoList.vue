@@ -14,7 +14,8 @@
       </template>
       <template #default="{ active, isSelected, toggle, eligible, pending, cancel }">
         <TransitionGroup tag="ul" name="week-row" class="to-do-list" @keydown.esc="active && cancel()"
-          @before-enter="prepareDesktopRow" @before-leave="retireDesktopRow">
+          @before-enter="prepareDesktopRow"
+          @before-leave="retireDesktopRow" @after-leave="finishDesktopLeave">
           <li v-for="(toDo, index) in toDoListState" :key="itemKey(toDo)" :data-desktop-row-index="index" :class="{ 'batch-row': active && eligible(toDo) }">
             <label v-if="active && eligible(toDo)" class="batch-pick">
               <input type="checkbox" :checked="isSelected(toDo)" :disabled="pending"
@@ -49,6 +50,7 @@
 import { Modal } from "bootstrap";
 import loadingIndicator from "./loadingIndicator.vue";
 import { microFeedback } from "../helpers/uiMotion.mjs";
+import { createTaskRowHandoff, desktopTaskRowKey } from "../helpers/taskRowHandoff.mjs";
 import toDoItem from "./toDoItem";
 import taskBatchSelection from "./taskBatchSelection.vue";
 import moment from "moment";
@@ -85,6 +87,7 @@ export default {
     return {
       newToDo: { text: "", checked: false },
       itemKeys: new WeakMap(),
+      rowHandoff: createTaskRowHandoff(desktopTaskRowKey),
       fakeItemCounts: 6,
       fakeItemsDragHover: false,
       loading: false,
@@ -111,6 +114,7 @@ export default {
     });
   },
   unmounted() {
+    this.rowHandoff.clear();
     window.removeEventListener("resize", this.setTodoListHeight);
   },
   beforeCreate() {
@@ -122,8 +126,17 @@ export default {
       this.setTodoListHeight();
       window.addEventListener("resize", this.setTodoListHeight);
     },
-    prepareDesktopRow(row) { row.inert = false; row.removeAttribute("aria-hidden"); },
-    retireDesktopRow(row) { row.inert = true; row.setAttribute("aria-hidden", "true"); },
+    prepareDesktopRow(row) {
+      row.inert = false;
+      row.removeAttribute("aria-hidden");
+      this.rowHandoff.prepare(row);
+    },
+    retireDesktopRow(row) {
+      row.inert = true;
+      row.setAttribute("aria-hidden", "true");
+      this.rowHandoff.retire(row);
+    },
+    finishDesktopLeave(row) { this.rowHandoff.finish(row); },
     itemKey(task) {
       if (!this.itemKeys.has(task)) this.itemKeys.set(task, Symbol());
       return this.itemKeys.get(task);
