@@ -1230,13 +1230,13 @@ export default {
       }
       const pending = (async () => {
         await this.$store.dispatch("loadTodoLists", id);
-        await this.$store.dispatch("loadRepeatingEventGeneratedByDate", id);
-        repeatingEvents.removeGeneratedRepeatingEvents(id, this);
-        repeatingEvents.generateRepeatingEventsIntances(id, this);
+        await repeatingEvents.syncRecurringDate(id, this);
         this.loadedDays.add(id);
       })();
       this.pendingDays.set(id, pending);
-      try { await pending; } finally { this.pendingDays.delete(id); }
+      try { await pending; }
+      catch { this.saveError = true; }
+      finally { this.pendingDays.delete(id); }
     },
     openSettings() {
       Modal.getOrCreateInstance(document.getElementById("configModal")).show();

@@ -56,7 +56,6 @@
 <script>
 import { Toast, Modal } from "bootstrap";
 import repeatingEventHelper from "../helpers/repeatingEvents.js";
-import repeatingEventRepository from "../repositories/repeatingEventRepository";
 import comfirmModal from "../components/comfirmModal.vue";
 import moment from "moment";
 import plannerSelect from "../components/plannerSelect.vue";
@@ -109,27 +108,29 @@ export default {
       current.addEventListener("hide.bs.modal", () => current.removeEventListener("shown.bs.modal", close), { once: true });
       close();
     },
-    removeRepeatingTaskComfirmed: function () {
-      repeatingEventRepository.remove(this.idToRemove);
-      this.$store.commit("removeRepeatingEvent", this.idToRemove);
-      this.$store.getters.selectedDates.forEach((date) => {
-        repeatingEventHelper.removeGeneratedRepeatingEvents(date, this);
-      });
-      this.$store.commit("resetRepeatingEventDateCache");
-      this.$store.commit("loadRepeatingEventDateCache", this.$store.getters.repeatingEventList);
-      this.returnToRecurringList();
-      let toast = new Toast(document.getElementById("recurrentTaskRemoved"));
-      toast.show();
+    async removeRepeatingTaskComfirmed() {
+      const id = this.idToRemove;
+      try {
+        await repeatingEventHelper.deleteRecurringSeries(id, this);
+        Toast.getOrCreateInstance(document.getElementById("recurrentTaskRemoved")).show();
+      } catch {
+        Toast.getOrCreateInstance(document.getElementById("taskCompletionSaveError")).show();
+      } finally { this.returnToRecurringList(); }
     },
     removeRepeatingTaskCanceled: function () {
       this.returnToRecurringList();
     },
     returnToRecurringList() {
       const confirm = document.getElementById("removeReModal");
-      confirm.addEventListener("hidden.bs.modal", () => {
+      const reopen = () => {
         this.removePending = false;
-        Modal.getOrCreateInstance(document.getElementById("RecurrentEventsModal")).show();
-      }, { once: true });
+        if (!document.querySelector(".modal.show, dialog[open]")) {
+          Modal.getOrCreateInstance(document.getElementById("RecurrentEventsModal")).show();
+        }
+      };
+      if (confirm.getAttribute("aria-modal") === "true" || confirm.classList.contains("show")) {
+        confirm.addEventListener("hidden.bs.modal", reopen, { once: true });
+      } else reopen();
     },
   },
   computed: {

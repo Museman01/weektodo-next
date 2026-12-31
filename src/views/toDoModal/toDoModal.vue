@@ -286,7 +286,6 @@ import timePicker from "./timePicker";
 import repeatingEvent from "./repeatingEvent";
 import notifications from "../../helpers/notifications";
 import repeatingEventHelper from "../../helpers/repeatingEvents.js";
-import repeatingEventRepository from "../../repositories/repeatingEventRepository";
 import comfirmModal from "../../components/comfirmModal.vue";
 import linkifyStr from 'linkify-string';
 import tasksHelper from "../../helpers/tasksHelper";
@@ -1836,22 +1835,25 @@ export default {
         if (!await this.closeDetails(false)) dialog.removeEventListener("hidden.bs.modal", showConfirmation);
       }
     },
-    removeAllComfirmed() {
-      taskUndo.value = null;
-      repeatingEventRepository.remove(this.todo.repeatingEvent);
-      this.$store.commit("removeRepeatingEvent", this.todo.repeatingEvent);
-      this.$store.getters.selectedDates.forEach((date) => {
-        repeatingEventHelper.removeGeneratedRepeatingEvents(date, this);
-      });
-      this.$store.commit("resetRepeatingEventDateCache");
-      this.$store.commit("loadRepeatingEventDateCache", this.$store.getters.repeatingEventList);
-      let toast = new Toast(document.getElementById("recurrentTaskRemoved"));
-      toast.show();
+    async removeAllComfirmed() {
+      const id = this.todo.repeatingEvent;
+      try {
+        await repeatingEventHelper.deleteRecurringSeries(id, this);
+        taskUndo.value = null;
+        Toast.getOrCreateInstance(document.getElementById("recurrentTaskRemoved")).show();
+      } catch {
+        Toast.getOrCreateInstance(document.getElementById("taskCompletionSaveError")).show();
+        if (this.todo.repeatingEvent === id) this.removeAllCanceled();
+      }
     },
     removeAllCanceled() {
       const confirmDialog = document.getElementById("removeReModalToDoDetails");
-      confirmDialog.addEventListener("hidden.bs.modal",
-        () => Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show(), { once: true });
+      const reopen = () => {
+        if (!document.querySelector(".modal.show, dialog[open]")) Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show();
+      };
+      if (confirmDialog.getAttribute("aria-modal") === "true" || confirmDialog.classList.contains("show")) {
+        confirmDialog.addEventListener("hidden.bs.modal", reopen, { once: true });
+      } else reopen();
     },
     async copyTodo() {
       if (!this.currentTaskList() && !this.editFailure) return;

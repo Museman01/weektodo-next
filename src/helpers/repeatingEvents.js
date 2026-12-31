@@ -1,43 +1,56 @@
-import toDoListRepository from "../repositories/toDoListRepository";
-import repeatingEventByDateRepository from "../repositories/repeatingEventByDateRepository";
+import repeatingEventRepository from "../repositories/repeatingEventRepository";
+import { waitForTaskMutations, enqueueTaskMutation } from "./taskMutationQueue.mjs";
+import { isSearchDay } from "./globalSearch.mjs";
+import notifications from "./notifications";
+import { reuseUnchangedTaskRows } from "./taskUndoPlan.mjs";
+
+function commitRecurringRows(store, listId, fresh, rollbackRule = null) {
+  const current = store.getters.todoLists[listId] || [];
+  if (rollbackRule !== null) {
+    // If an interrupted creation has just been detached durably, retain
+    // the original editor row only when the exact corrected record is
+    // unambiguous. Avoid discarding the user's title or subtask draft.
+    const linked = current.filter(task => String(task.repeatingEvent) === String(rollbackRule));
+    if (linked.length === 1) {
+      const detached = { ...linked[0], repeatingEvent: null };
+      const signature = JSON.stringify(detached);
+      if (fresh.filter(task => JSON.stringify(task) === signature).length === 1) linked[0].repeatingEvent = null;
+    }
+  }
+  if (JSON.stringify(current) === JSON.stringify(fresh)) return;
+  store.commit("loadTodoLists", { todoListId: listId, todoList: reuseUnchangedTaskRows(current, fresh) });
+}
 import moment from "moment";
 import tasksHelper from "./tasksHelper";
 
 export default {
-  generateRepeatingEventsIntances(listId, vue) {
-    let r_events = vue.$store.getters.repeatingEventDateCache[listId] || [];
-    r_events.forEach((re_id) => {
-      var re = vue.$store.getters.repeatingEventList[re_id];
-      var re_by_date = vue.$store.getters.repeatingEventByDate[listId];
-      if (!re_by_date[re_id]) {
-        var new_instanced_event = JSON.parse(JSON.stringify(re.data));
-        new_instanced_event.listId = listId;
-        vue.$store.commit("addTodo", new_instanced_event);
-
-        if(vue.$store.getters.config.autoReorderTasks){
-          toDoListRepository.update(listId, tasksHelper.reorderTasksList(vue.$store.getters.todoLists[listId]));
-        } else {
-          toDoListRepository.update(listId, vue.$store.getters.todoLists[listId]);
-        }
-     
-        re_by_date[re_id] = true;
-        repeatingEventByDateRepository.update(listId, re_by_date);
-      }
-    });
+  async deleteRecurringSeries(id, vue) {
+    const store = vue.$store;
+    await waitForTaskMutations(store, Object.keys(store.getters.todoLists));
+    const affected = Object.entries(store.getters.todoLists)
+      .filter(([, rows]) => rows.some(task => task.repeatingEvent != null && String(task.repeatingEvent) === String(id)))
+      .map(([listId]) => listId);
+    const changed = await repeatingEventRepository.removeSeries(id, moment().format("YYYYMMDD"), affected);
+    store.commit("removeRepeatingEvent", id);
+    for (const { id: listId, list } of changed) {
+      if (!Object.prototype.hasOwnProperty.call(store.getters.todoLists, listId)) continue;
+      commitRecurringRows(store, listId, list);
+      notifications.refreshDayNotifications(vue, listId);
+    }
+    store.commit("resetRepeatingEventDateCache");
+    store.commit("loadRepeatingEventDateCache", store.getters.repeatingEventList);
   },
-  removeGeneratedRepeatingEvents(listId, vue) {
-    vue.$store.getters.todoLists[listId].forEach((todo, index) => {
-      if (todo.repeatingEvent && !vue.$store.getters.repeatingEventList[todo.repeatingEvent]) {
-        if (moment(todo.listId).isBefore(Date(), "day")) {
-          todo.repeatingEvent = null;
-        } else {
-          vue.$store.commit("removeTodo", {
-            toDoListId: todo.listId,
-            index: index,
-          });
-        }
-        toDoListRepository.update(todo.listId, vue.$store.getters.todoLists[todo.listId]);
-      }
+  syncRecurringDate(listId, vue, rollbackRule = null) {
+    if (!isSearchDay(listId)) return Promise.resolve();
+    const store = vue.$store;
+    return enqueueTaskMutation(store, listId, async () => {
+      const ids = [...(store.getters.repeatingEventDateCache[listId] || [])];
+      const saved = await repeatingEventRepository.syncDate(
+        listId, ids, moment().format("YYYYMMDD"),
+        store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
+      );
+      commitRecurringRows(store, listId, saved.list, rollbackRule);
+      store.commit("loadRepeatingEventGeneratedByDate", { key: listId, val: saved.markers });
     });
   },
 };

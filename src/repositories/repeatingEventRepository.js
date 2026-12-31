@@ -1,12 +1,24 @@
 import dbRepository from "./dbRepository";
+import { withDb } from "./withDb.js";
+import { removeRecurringSeries } from "./removeRecurringSeries.mjs";
+import { saveRecurringDefinition, syncRecurringDate } from "./syncRecurringDate.mjs";
 
 export default {
+  saveDefinition(event, date) {
+    return withDb(db => saveRecurringDefinition(db, event, date));
+  },
+  syncDate(date, requestedIds, today, reorder) {
+    return withDb(db => syncRecurringDate(db, date, requestedIds, today, reorder));
+  },
   update(repeatingEventId, repeatingEvent) {
     let db_req = dbRepository.open();
     db_req.onsuccess = function (event) {
       let db = event.target.result;
       dbRepository.update(db, "repeating_events", repeatingEventId, repeatingEvent);
     };
+  },
+  removeSeries(repeatingEventId, today, affectedListIds) {
+    return withDb(db => removeRecurringSeries(db, repeatingEventId, today, affectedListIds));
   },
   remove(repeatingEventId) {
     let db_req = dbRepository.open();
