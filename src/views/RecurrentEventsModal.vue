@@ -107,14 +107,18 @@ export default {
       });
       this.$store.commit("resetRepeatingEventDateCache");
       this.$store.commit("loadRepeatingEventDateCache", this.$store.getters.repeatingEventList);
-      let modal = new Modal(document.getElementById("RecurrentEventsModal"));
-      modal.show();
+      this.returnToRecurringList();
       let toast = new Toast(document.getElementById("recurrentTaskRemoved"));
       toast.show();
     },
     removeRepeatingTaskCanceled: function () {
-      let modal = new Modal(document.getElementById("RecurrentEventsModal"));
-      modal.show();
+      this.returnToRecurringList();
+    },
+    returnToRecurringList() {
+      const confirm = document.getElementById("removeReModal");
+      confirm.addEventListener("hidden.bs.modal", () => {
+        Modal.getOrCreateInstance(document.getElementById("RecurrentEventsModal")).show();
+      }, { once: true });
     },
   },
   computed: {

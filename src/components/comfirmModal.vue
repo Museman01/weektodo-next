@@ -16,9 +16,8 @@
         </div>
         <div class="horizontal-divider"></div>
         <div class="modal-footer d-flex">
-          <button ref="cancel" type="button" class="btn flex-fill" data-bs-dismiss="modal"
-            :data-bs-target="'#' + id" @click="onCancel"> {{ $t("ui.cancel") }} </button>
-          <button type="button" class="btn flex-fill" data-bs-dismiss="modal"  @click="onOk"> {{
+          <button ref="cancel" type="button" class="btn flex-fill" @click="onCancel"> {{ $t("ui.cancel") }} </button>
+          <button type="button" class="btn flex-fill" @click="onOk"> {{
               okText
           }} </button>
         </div>
@@ -95,8 +94,11 @@ export default {
     settle(event) {
       if (this.settled) return;
       this.settled = true;
+      // Own dismissal here: Bootstrap's delegated dismiss listener runs
+      // before Vue's button callback and would revoke the intended action.
       if (this.arrivalPending) this.closeAfterArrival = true;
       this.$emit(event);
+      if (!this.arrivalPending) Modal.getInstance(this.$refs.dialog)?.hide();
     },
     onOk() { this.settle("onOk"); },
     onCancel() { this.settle("onCancel"); }
