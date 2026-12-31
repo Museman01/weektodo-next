@@ -191,7 +191,21 @@ export default {
       else menu.style.removeProperty("--cal-fit-offset");
     },
     menuViewportChanged(event) {
-      if (event?.type === "scroll" && event.target instanceof Node && this.$refs.menu?.contains(event.target)) return;
+      const menu = this.$refs.menu;
+      if (event?.type === "scroll") {
+        if (event.target instanceof Node && menu?.contains(event.target)) return;
+        // A floating desktop picker follows its anchor while the editor
+        // scrolls, but must not become a detached overlay over unrelated
+        // fields after that anchor has left the visible scroll area.
+        const body = menu?.closest("#toDoModal .modal-body");
+        if (body && event.target === body && getComputedStyle(menu).position === "absolute") {
+          const anchor = this.$refs.trigger?.getBoundingClientRect(), bounds = body.getBoundingClientRect();
+          if (anchor && (anchor.bottom <= bounds.top || anchor.top >= bounds.bottom)) {
+            this.close(false);
+            return;
+          }
+        }
+      }
       if (this.menuFrame != null) return;
       this.menuFrame = requestAnimationFrame(() => {
         this.menuFrame = null;
