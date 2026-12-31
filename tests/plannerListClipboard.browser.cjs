@@ -101,6 +101,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await page.keyboard.press("Escape");await modal.waitFor({state:"hidden"});
   await page.waitForFunction(el=>document.activeElement===el,await copy.elementHandle());
   assert.equal(await mobile.locator(".phone-task-detail").count(),2);
+  await page.emulateMedia({reducedMotion:"no-preference"});await copy.click();await modal.waitFor({state:"visible"});
+  await page.waitForFunction(el=>Number(getComputedStyle(el).opacity)===1,await modal.elementHandle());
+  const exit=await modal.evaluate(async el=>{const value=el.querySelector("textarea").value,frames=[];el.querySelector(".list-clipboard-heading button").click();
+    for(let i=0;i<25;i++){await new Promise(requestAnimationFrame);const style=getComputedStyle(el);frames.push({display:style.display,opacity:Number(style.opacity),value:el.querySelector("textarea").value});}return {value,frames};});
+  const fading=exit.frames.filter(f=>f.display!=="none"&&f.opacity>.04);
+  assert.ok(fading.some(f=>f.opacity<.98));assert.ok(fading.every(f=>f.value===exit.value),"manual-copy content must remain during exit");
+  await modal.waitFor({state:"hidden"});await page.emulateMedia({reducedMotion:"reduce"});
   // Desktop must offer the same fallback in the corresponding list menu.
   await page.setViewportSize({width:1440,height:900});
   const header=page.locator(".desktop-planner .weekly-to-do-header").filter({hasText:name});
