@@ -801,5 +801,28 @@ check("target persisted data unchanged",await read(),mode==="unchanged"?[anchor,
 console.log("Moved-task View verifies latest storage and retains exact valid twin",mode);
 }catch(e){console.error("Moved View stale task regression",style,mode,stage);throw e}finally{await ctx.close()}
 }
+
+    // Closing or switching a detail editor preserves unrelated additions.
+    for(const style of ["lagoon"])for(const mode of ["child","title","adjacent"]){
+const ctx=await browser.newContext({viewport:{width:390,height:820},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const check=(name,actual,wanted)=>assert.deepEqual(actual,wanted,name);
+try{
+await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),search=page.locator(".global-search"),modal=page.locator("#toDoModal");
+await mobile.locator(".phone-dock-destinations button").nth(2).tap();await mobile.locator(".phone-new-list").tap();await mobile.locator("#phone-draft").fill("Twin search audit list");await mobile.locator(".phone-save").tap();await mobile.locator(".phone-composer").waitFor({state:"hidden"});
+const section=mobile.locator(".phone-tasks");await section.waitFor();const id=await section.getAttribute("data-task-list-id"),title="Draft original task",neighbor="Existing neighbor",newTitle="Draft original edited",remote="Newly added in other tab";
+for(const name of [title,neighbor]){await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(name);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});}
+const row=mobile.locator(".phone-task-detail").filter({hasText:title});await row.tap();await modal.waitFor({state:"visible"});
+const other=await ctx.newPage();other.on("pageerror",e=>errors.push(e.message));other.setDefaultTimeout(9000);await other.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const om=other.locator(".phone-planner"),of=other.locator(".quick-add");await om.locator(".phone-add").waitFor();if(!await om.locator(".phone-tasks").isVisible()||await om.locator(".phone-tasks").getAttribute("data-task-list-id")!==id){await om.locator(".phone-dock-destinations button").nth(2).tap();const card=om.locator(`.phone-list-card[data-list-id="${id}"]`);await card.waitFor();await card.tap();}
+stage="add unrelated task in other real tab";await om.locator(".phone-add").tap();await of.locator("#quick-add-title").fill(remote);await of.locator(".quick-add-submit").tap();await of.waitFor({state:"hidden"});await om.getByText(remote,{exact:true}).waitFor();
+const read=async()=>page.evaluate(async id=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{return await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok((r.result||[]).map(t=>({text:t.text,children:t.subTaskList?.map(x=>x.text)||[]})));r.onerror=()=>fail(r.error)})}finally{db.close()}},id);
+check("other tab insertion committed",(await read()).map(x=>x.text),[title,neighbor,remote]);
+stage="edit original draft then close or navigate";await page.bringToFront();if(mode==="title"){await modal.locator(".task-title-display").tap();await modal.locator("#task-title-field").fill(newTitle);}else{await modal.locator(".task-add-subtask").tap();await modal.locator("#new-sub-task").fill("Pending child preserved");}
+if(mode==="adjacent"){await modal.getByRole("button",{name:"Next task",exact:true}).tap();await page.waitForFunction(()=>document.querySelector(".task-title-display")?.textContent==="Existing neighbor");check("next editor is correct",await modal.locator(".task-title-display").textContent(),neighbor);}
+await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});await page.waitForTimeout(350);
+const expected=[{text:mode==="title"?newTitle:title,children:mode==="title"?[]:["Pending child preserved"]},{text:neighbor,children:[]},{text:remote,children:[]}];
+check("both edits persist with correct row identity",await read(),expected);await page.reload();await mobile.locator(".phone-add").waitFor();check("both edits still present after reload",await read(),expected);check("no page errors",errors,[]);
+console.log("Detail editor saves its own task without replacing unseen tasks",mode);
+}catch(e){console.error("Cross-tab detail draft regression",style,mode,stage);throw e}finally{await ctx.close()}
+}
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

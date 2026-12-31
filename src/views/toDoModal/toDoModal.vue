@@ -252,7 +252,7 @@
 import { celebrateToday } from "../../helpers/dailyConfetti.mjs";
 import { allowsMotion, completionCue } from "../../helpers/uiMotion.mjs";
 import { markTaskStrike } from "../../helpers/taskStrike.js";
-import { persistQuickCompletion } from "../../helpers/quickTaskCompletion.js";
+import { persistQuickCompletion, persistQuickEdit, pendingTaskCompletion } from "../../helpers/quickTaskCompletion.js";
 import { findLiveTaskIndex } from "../../helpers/liveTaskSelection.mjs";
 import { canUseTaskPanel, taskPanelQuery } from "../../helpers/taskDetailsLayout.mjs";
 import { mobilePlannerQuery } from "../../helpers/plannerLayout.mjs";
@@ -974,9 +974,8 @@ export default {
       const index = this.todo.subTaskList.indexOf(task);
       if (index < 0) return;
       if (this.editingSubtask === task) this.clearSubtaskEditor();
-      this.todo.subTaskList.splice(index, 1);
+      this.editTaskFields(["subTaskList"], () => this.todo.subTaskList.splice(index, 1));
       if (this.todo.subTaskList.length < 2) this.sortingSubtasks = false;
-      this.updateTodo(false);
     },
     saveTaskEdits(event) {
       if (this.undoDraftPending) { event?.preventDefault?.(); return; }
@@ -1004,9 +1003,8 @@ export default {
       if (event && this.composingField && event.target?.contains(this.composingField)) return;
       const text = this.newSubTask.text.trim();
       if (!text || this.actionPending || this.undoDraftPending || !this.currentTaskList()) return;
-      this.todo.subTaskList.push({ text, checked: false, editing: false });
+      this.editTaskFields(["subTaskList"], () => this.todo.subTaskList.push({ text, checked: false, editing: false }));
       this.newSubTask.text = "";
-      this.updateTodo(false);
     },
     cancelAddSubTask(event) {
       if (event.isComposing) { event.stopPropagation(); return; }
@@ -1040,8 +1038,7 @@ export default {
       const text = this.subtaskDraft.trim();
       this.clearSubtaskEditor();
       if (!this.currentTaskList() || !this.todo.subTaskList.includes(task) || !text || text === task.text) return;
-      task.text = text;
-      this.updateTodo(false);
+      this.editTaskFields(["subTaskList"], () => { task.text = text; });
     },
     focusSubtaskRow(task) {
       const key = this.subtaskKey(task);
@@ -1080,9 +1077,10 @@ export default {
       const name = this.titleDraft.replace(/[\r\n]+/g, " ").trim() || this.todo.text || "";
       const notes = this.notesDraft;
       if (this.todo.text !== name || this.todo.desc !== notes) {
-        this.todo.text = name;
-        this.todo.desc = notes;
-        this.updateTodo(false);
+        this.editTaskFields(["text", "desc"], () => {
+          this.todo.text = name;
+          this.todo.desc = notes;
+        });
       }
       this.titleDraft = name;
     },
@@ -1188,11 +1186,13 @@ export default {
       if (!list || fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
       const id = task.listId, before = taskPosition(list, list.indexOf(task));
       if (!before) return;
+      const sourceSignature = JSON.stringify(list);
       this.actionPending = true;
       this.moveError = false;
       try {
+        await pendingTaskCompletion(this.$store, id);
         const saved = await toDoListRepository.applyRowAction(id, before, "reorder-subtasks", {
-          sourceSignature: JSON.stringify(list), fromIndex, toIndex,
+          sourceSignature, fromIndex, toIndex,
         });
         const current = this.$store.getters.todoLists[id];
         const merged = reuseUnchangedTaskRows(current, saved.list);
@@ -1364,22 +1364,18 @@ export default {
       this.rebindingTask = true;
       this.$store.commit("actionsSelectedTodoIdUpdate", { toDo: restored, index });
     },
-    updateTodo: function (resetRepeatinEvent = true) {
-      const list = this.currentTaskList();
-      if (!list) return;
-      if (resetRepeatinEvent) this.todo.repeatingEvent = null;
-      this.updateTodoList(this.todo.listId, list);
-    },
-    updateTodoWithReorder: function (resetRepeatinEvent = true) {
-      const list = this.currentTaskList();
-      if (!list) return;
-      if (resetRepeatinEvent) this.todo.repeatingEvent = null;
-      this.updateTodoList(this.todo.listId, this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList(list) : list);
-    },
-    updateTodoList: function (todoListId, TodoList) {
-      if (!Array.isArray(TodoList) || this.$store.getters.todoLists[todoListId] !== TodoList) return;
-      notifications.refreshDayNotifications(this, todoListId);
-      toDoListRepository.update(todoListId, TodoList);
+    editTaskFields(fields, mutate, reorder = false) {
+      const list = this.currentTaskList(), task = this.todo;
+      const before = taskPosition(list, list?.indexOf(task) ?? -1);
+      if (!before) return;
+      const sourceSignature = JSON.stringify(list);
+      mutate();
+      const draft = Object.fromEntries(fields.filter(key => JSON.stringify(task[key]) !== JSON.stringify(before.before[key]))
+        .map(key => [key, task[key]]));
+      if (!Object.keys(draft).length) return;
+      const sort = reorder && this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined;
+      sort?.(list);
+      return persistQuickEdit(this, task.listId, before, sourceSignature, draft, sort);
     },
     getCListOptions: function () {
       this.cListOptions = this.$store.getters.cTodoListIds;
@@ -1415,11 +1411,13 @@ export default {
         editingIndex: task.subTaskList?.indexOf(this.editingSubtask) ?? -1,
         subtaskText: this.subtaskDraft, newSubtaskText: this.newSubTask.text,
       });
+      const sourceSignature = JSON.stringify(original);
       this.movingTask = true;
       this.moveError = false;
       try {
+        await Promise.all([pendingTaskCompletion(this.$store, oldId), pendingTaskCompletion(this.$store, newListId)]);
         const saved = await toDoListRepository.move(oldId, newListId, before, {
-          sourceSignature: JSON.stringify(original),
+          sourceSignature,
           draft,
           reorder: this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
         });
@@ -1471,6 +1469,7 @@ export default {
       this.actionPending = true;
       this.moveError = false;
       try {
+        await pendingTaskCompletion(this.$store, id);
         const saved = await toDoListRepository.applyRowAction(id, before, action, {
           sourceSignature, draft,
           reorder: this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
@@ -1558,28 +1557,24 @@ export default {
     },
     changeColor(color) {
       this.closeExtraTool();
-      this.todo.color = color;
-      this.updateTodo(false);
+      this.editTaskFields(["color"], () => { this.todo.color = color; });
     },
     changeTime(time) {
       if (!this.currentTaskList()) return;
-      this.todo.time = time;
-      if (!time) {
-        this.todo.alarm = false;
-      }
-      this.updateTodoWithReorder(false);
+      this.editTaskFields(["time", "alarm"], () => {
+        this.todo.time = time;
+        if (!time) this.todo.alarm = false;
+      }, true);
       this.index = this.todoList.indexOf(this.todo);
     },
     changeAlarm() {
       if (this.todo.time) {
-        this.todo.alarm = this.todo.alarm ? false : true;
-        this.updateTodo(false);
+        this.editTaskFields(["alarm"], () => { this.todo.alarm = !this.todo.alarm; });
       }
     },
     changeRepeatingEvent(repeatingEvent) {
       this.closeExtraTool();
-      this.todo.repeatingEvent = repeatingEvent;
-      this.updateTodo(false);
+      this.editTaskFields(["repeatingEvent"], () => { this.todo.repeatingEvent = repeatingEvent; });
     },
     pressEsc: function () {
       if (!this.panelOpen && document.activeElement.id == "toDoModal") {
