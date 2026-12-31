@@ -14,28 +14,38 @@
 import { listTasksText } from "../helpers/listTasksText.mjs";
 export default {
   props: { labelKey: { type: String, default: "ui.copyTasks" } },
-  data() { return { text: "", origin: null }; },
+  data() { return { text: "", origin: null, copyRequest: 0 }; },
   methods: {
-    copy(tasks, origin) {
-      return this.copyText(listTasksText(tasks), origin);
+    copy(tasks, origin, isCurrent) {
+      return this.copyText(listTasksText(tasks), origin, isCurrent);
     },
     async copyText(text, origin, isCurrent = () => true) {
       if (!text) return false;
+      const request = ++this.copyRequest;
+      const active = () => request === this.copyRequest && this.$refs.dialog?.isConnected &&
+        origin?.isConnected && origin.getClientRects().length > 0 && isCurrent();
       try {
         await navigator.clipboard.writeText(text);
-        return isCurrent();
+        return active();
       } catch {
         // A browser may deny clipboard access; show the same text locally.
-        if (!this.$refs.dialog?.isConnected || !isCurrent()) return false;
+        if (!active()) return false;
+        // Permission prompts can settle after the user has navigated or
+        // opened another modal. Do not put an obsolete copy on top of it.
+        const dialog = this.$refs.dialog;
+        if ([...document.querySelectorAll("dialog[open], .modal.show")].some(
+          surface => surface !== dialog && !surface.contains(origin))) return false;
+        if (document.body.classList.contains("modal-open") && !origin.closest(".modal.show")) return false;
         this.origin = origin;
         this.text = text;
         if (!this.$refs.dialog.open) this.$refs.dialog.showModal();
         await this.$nextTick();
-        this.selectText();
+        if (active() && dialog.open) this.selectText();
         return false;
       }
     },
     dismiss() {
+      this.copyRequest++;
       if (this.$refs.dialog?.open) {
         this.origin = null;
         this.$refs.dialog.close();

@@ -369,7 +369,7 @@ export default {
       taskTouch: null, swipeClick: null, noticePaddingPointer: null, noticePaddingTimer: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedLeaving: false, completedManualMotion: false, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null, completionSourceRect: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null, listReturnContext: null,
-      weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
+      weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listCopyGeneration: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
     };
   },
   computed: {
@@ -463,7 +463,7 @@ export default {
   watch: {
     ready: { immediate: true, handler() { this.loadCurrent(); this.loadWeekOverview(); } },
     canSortTasks(value) { if (!value) this.sortingTasks = false; },
-    activeId() { this.cancelSortDrag(); this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
+    activeId() { this.listCopyGeneration++; this.cancelSortDrag(); this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
     doneRows(rows) {
       if (!rows.length) this.completedLeaving = this.completedManualMotion = false;
       this.$nextTick(this.restoreCompletionFocus);
@@ -472,7 +472,7 @@ export default {
     taskRows(rows) {
       if (!this.quickActionPending && this.quickActionTask && !rows.some(row => row.task === this.quickActionTask)) this.closeQuickActions();
     },
-    view() { if (this.view !== "lists") this.listQuery = ""; this.rememberView(); this.loadWeekOverview(); },
+    view() { this.listCopyGeneration++; if (this.view !== "lists") this.listQuery = ""; this.rememberView(); this.loadWeekOverview(); },
     weekKey() { this.clearWeekSwipePreview(false); this.loadWeekOverview(); },
     pickedDay() { this.rememberView(); },
     pickedList() { this.rememberView(); },
@@ -1112,8 +1112,10 @@ export default {
     async copyList(origin) {
       const id = this.activeId;
       if (this.view !== "lists" || !this.isLoaded) return;
-      const copied = await this.$refs.listClipboard.copy(this.tasksFor(id), origin);
-      if (!copied || id !== this.activeId) return;
+      const generation = ++this.listCopyGeneration;
+      const current = () => generation === this.listCopyGeneration && this.view === "lists" && id === this.activeId;
+      const copied = await this.$refs.listClipboard.copy(this.tasksFor(id), origin, current);
+      if (!copied || !current()) return;
       this.listCopyFeedback = true;
       clearTimeout(this.listCopyTimer);
       this.listCopyTimer = setTimeout(() => { this.listCopyFeedback = false; }, 3000);
