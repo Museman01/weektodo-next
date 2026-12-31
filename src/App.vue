@@ -540,7 +540,11 @@ export default {
         const rows = this.$store.getters.todoLists[result.id];
         let position = task ? rows?.indexOf(task) ?? -1 : -1;
         if (result.kind === "task" && position < 0) position = findSearchTaskIndex(rows, result);
-        const row = result.kind === "task" ? current.querySelector(".to-do-list")?.children[position] : current;
+        // TransitionGroup retains departing rows until their animation
+        // ends. Use the live list index, not the DOM's child position.
+        const row = result.kind === "task"
+          ? current.querySelector(`.to-do-list > li[data-desktop-row-index="${position}"]:not([inert]):not(.week-row-leave-active)`)
+          : current;
         const target = result.kind === "task" ? row?.querySelector(".inline-task-details") : current.querySelector(".new-todo-input");
         return { row, target };
       };
