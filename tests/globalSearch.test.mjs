@@ -273,3 +273,18 @@ test("incremental query narrowing matches fresh ranking across edits, scope, Uni
     assert.deepEqual(actual,rankWorkspace(activeIndex,query,"all",scope));
   }
 });
+
+test("a stale identical search result cannot resolve to a different surviving duplicate",()=>{
+ const same={text:"Identical task",checked:false},anchor={text:"Anchor"},tasks=[same,anchor,{...same}];
+ const results=searchWorkspace(makeSearchIndex([["project",tasks]],lists),"Identical task").results;
+ assert.equal(results.length,2);
+ assert.equal(results[0].listSignatures,results[1].listSignatures,"one shared ordered proof");
+ assert.equal(findSearchTaskIndex(tasks,results[0]),0);
+ assert.equal(findSearchTaskIndex(tasks,results[1]),2);
+ assert.equal(findSearchTaskIndex([anchor,{...same}],results[0]),-1);
+ assert.equal(findSearchTaskIndex([same,{text:"Changed anchor"},{...same}],results[1]),-1);
+ const fresh=searchWorkspace(makeSearchIndex([["project",[anchor,same]]],lists),"Identical task").results[0];
+ assert.equal(findSearchTaskIndex([anchor,same],fresh),1);
+ assert.equal(findSearchTaskIndex([same,anchor],fresh),0);
+ assert.equal(findSearchTaskIndex([anchor,same,{...same}],fresh),-1);
+});

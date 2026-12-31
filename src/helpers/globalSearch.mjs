@@ -46,10 +46,18 @@ function taskSignature(task) {
 
 export function findSearchTaskIndex(tasks, result) {
   if (!Array.isArray(tasks) || result.kind !== "task") return -1;
-  if (tasks[result.index] && taskSignature(tasks[result.index]) === result.signature) return result.index;
+  const current = tasks.map(taskSignature);
+  const previous = result.listSignatures;
+  // An unchanged ordered snapshot identifies even an identical duplicate
+  // by position. Once that snapshot changes, only a row that was and is
+  // unique can be safely identified by its value.
+  if (Array.isArray(previous) && previous.length === current.length &&
+      previous.every((signature, i) => signature === current[i]) &&
+      current[result.index] === result.signature) return result.index;
   const same = [];
-  tasks.forEach((task, i) => { if (taskSignature(task) === result.signature) same.push(i); });
-  return same.length === 1 ? same[0] : -1;
+  current.forEach((signature, i) => { if (signature === result.signature) same.push(i); });
+  const wasUnique = !Array.isArray(previous) || previous.filter(signature => signature === result.signature).length === 1;
+  return wasUnique && same.length === 1 ? same[0] : -1;
 }
 
 function* searchIndexRecords(stored, customLists) {
@@ -64,15 +72,20 @@ function* searchIndexRecords(stored, customLists) {
     if (!dated && !names.has(id)) continue; // Not a live list in this workspace.
     const context = dated ? id.slice(0, 4) + "-" + id.slice(4, 6) + "-" + id.slice(6) : names.get(id);
     const foldedContext = fold(context + (dated ? " " + id : ""));
+    // One ordered proof shared by every result in this list. Fill it during
+    // the existing incremental pass, not by reserializing for each result.
+    // Partial indexes are never published.
+    const listSignatures = [];
     for (let index=0;index<tasks.length;index++) {
-      const task = tasks[index];
+      const task = tasks[index], signature = taskSignature(task);
+      listSignatures.push(signature);
       if (typeof task?.text !== "string" || !task.text.trim()) { yield null; continue; }
       const note = typeof task.desc === "string" ? task.desc : "";
       const subtasks = (Array.isArray(task.subTaskList) ? task.subTaskList : [])
         .filter(subtask => typeof subtask?.text === "string" && subtask.text.trim())
         .map(subtask => ({ text: subtask.text, folded: fold(subtask.text), checked: !!subtask.checked }));
       yield {
-        kind: "task", id, index, signature: taskSignature(task),
+        kind: "task", id, index, signature, listSignatures,
         title: task.text, note, subtasks, context, dated, checked: !!task.checked, time: task.time || "",
         foldedTitle: fold(task.text), foldedNote: fold(note), foldedContext,
       };
