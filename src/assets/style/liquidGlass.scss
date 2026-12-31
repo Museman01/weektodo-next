@@ -41,9 +41,7 @@
   --liquid-panel: color-mix(in srgb, var(--week-floor) 43%, transparent);
   // Compact overlays contain dense text. Retain a translucent tint, but
   // attenuate underlying glyphs even inside an existing backdrop root.
-  --liquid-compact-tint: 84%;
-  --liquid-calendar-tint: 68%;
-  --liquid-popover: color-mix(in srgb, var(--week-floor) var(--liquid-compact-tint), transparent);
+  --liquid-popover: color-mix(in srgb, var(--week-floor) 84%, transparent);
   --liquid-popover-filter: blur(16px) saturate(1.08);
   --liquid-hover: color-mix(in srgb, color-mix(in srgb, var(--week-raised) 72%, var(--week-petal)) 90%, transparent);
   --liquid-floating-filter: blur(10px) saturate(1.12);
@@ -218,7 +216,7 @@
   // compact floating grid a stronger frost and more substantial tint than
   // a full window, while still retaining visible transparency.
   #sidebar-date-popup {
-    --liquid-popover: color-mix(in srgb, var(--week-floor) var(--liquid-calendar-tint), transparent);
+    --liquid-popover: color-mix(in srgb, var(--week-floor) 68%, transparent);
     --liquid-popover-filter: blur(20px) saturate(1.08);
   }
   .dropdown-menu .dropdown-item {
@@ -306,14 +304,6 @@ body:has(#app-container[data-background-family="glass"].dark-theme) .modal-backd
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   #app-container[data-background-family="glass"] .quick-add :is(.quick-add-title,.quick-add-chips,.quick-add-editor-slot,.quick-add-hint,.quick-add-actions) {
     filter: none !important;
-  }
-}
-// Gecko software rendering can advertise backdrop-filter while painting
-// unblurred text underneath. Keep compact reading surfaces translucent but
-// strongly tinted in Gecko; full glass sheets and other engines are unchanged.
-@supports (-moz-appearance: none) {
-  #app-container[data-background-family="glass"] {
-    --liquid-compact-tint: 95%; --liquid-calendar-tint: 95%;
   }
 }
 // Without backdrop filtering, prioritize legibility over see-through text.
