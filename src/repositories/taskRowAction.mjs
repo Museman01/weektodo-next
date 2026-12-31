@@ -1,4 +1,5 @@
 import { taskPosition } from "../helpers/taskUndoPlan.mjs";
+import { resolveStoredTaskIndex } from "../helpers/storedTaskIdentity.mjs";
 
 const serial = value => JSON.stringify(value);
 const clone = value => JSON.parse(serial(value));
@@ -21,10 +22,7 @@ export function applyTaskRowAction(db, id, expected, action, options = {}) {
       try {
         const list = request.result;
         if (!Array.isArray(list)) throw new Error("Task list no longer exists");
-        const signature = serial(expected.before);
-        const found = list.flatMap((row, i) => serial(row) === signature ? [i] : []);
-        const sameSource = found.length > 1 && serial(list) === options.sourceSignature;
-        const index = found.length === 1 ? found[0] : sameSource && found.includes(expected.index) ? expected.index : -1;
+        const index = resolveStoredTaskIndex(list, expected.before, expected.index, options.sourceSignature);
         if (index < 0) throw new Error("Task changed; leave the list unchanged");
         if (action === "reorder-subtasks") {
           const children = list[index].subTaskList;

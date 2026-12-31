@@ -80,3 +80,12 @@ test("invalid or stale child completion cannot change persisted rows",async()=>{
   assert.deepEqual(await read(db),[newer]);
  }finally{db.close();}
 });
+
+test("completion cannot check the surviving twin after the selected identical row disappears",async()=>{
+ const db=await open();try{
+   const twin=row("Same"),anchor=row("Between"),visible=[twin,anchor,{...twin}],latest=[anchor,{...twin}];
+   await write(db,latest);
+   await assert.rejects(completeTaskTransaction(db,twin.listId,taskPosition(visible,0),{checked:true,sourceSignature:JSON.stringify(visible),moveToBottom:true}));
+   assert.deepEqual(await read(db),latest);
+ }finally{db.close();}
+});

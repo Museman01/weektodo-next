@@ -1,4 +1,5 @@
 import { taskPosition } from "../helpers/taskUndoPlan.mjs";
+import { resolveStoredTaskIndex } from "../helpers/storedTaskIdentity.mjs";
 
 const serial = (value) => JSON.stringify(value);
 const matches = (list, item) => list.flatMap((value, i) => serial(value) === serial(item) ? [i] : []);
@@ -17,9 +18,7 @@ export function moveTaskBetweenLists(db, from, to, expected, options = {}) {
       try {
         const source = sourceRequest.result ?? [], target = targetRequest.result ?? [];
         if (![source, target].every(Array.isArray)) throw new Error("Invalid task list");
-        const found = matches(source, expected.before);
-        const sameSource = found.length > 1 && serial(source) === options.sourceSignature;
-        const index = found.length === 1 ? found[0] : sameSource && found.includes(expected.index) ? expected.index : -1;
+        const index = resolveStoredTaskIndex(source, expected.before, expected.index, options.sourceSignature);
         if (index < 0) throw new Error("Task changed; leave both lists unchanged");
         let insert = target.length;
         if (options.anchor) {
@@ -58,11 +57,7 @@ export function reorderTaskInList(db, id, expected, options = {}) {
       try {
         const list = request.result;
         if (!Array.isArray(list)) throw new Error("Invalid task list");
-        const same = serial(list) === options.sourceSignature;
-        const locate = (row, hint) => {
-          const found = matches(list, row);
-          return found.length === 1 ? found[0] : same && found.includes(hint) ? hint : -1;
-        };
+        const locate = (row, hint) => resolveStoredTaskIndex(list, row, hint, options.sourceSignature);
         const index = locate(expected.before, expected.index);
         const anchor = options.anchor == null ? null : locate(options.anchor, options.anchorIndex);
         if (index < 0 || anchor === -1 || anchor === index) throw new Error("Task or destination changed");
