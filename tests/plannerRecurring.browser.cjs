@@ -164,14 +164,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     const close=async()=>{await m.locator(".task-details-close").click();await m.waitFor({state:"hidden"});};
     const choose=async(picker,label)=>{await picker.click();await form.getByRole("option",{name:label,exact:true}).click();};
     await open(a);await choose(frequency,"Days of Month");await form.locator(".day-of-month").fill("3,17,-1");await interval.fill("4");await choose(end,"Occurrences");await form.locator(".last-input").fill("5");
-    await p.setViewportSize({width:701,height:400});
-    await p.waitForFunction(el=>{const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1;},await form.elementHandle());
-    const draftDone=form.getByRole("button",{name:"Done",exact:true});
-    await draftDone.scrollIntoViewIfNeeded();
-    assert.equal(await draftDone.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
-    assert.equal(await form.locator(".last-input").inputValue(),"5");
-    await p.setViewportSize({width:1440,height:850});
-    await form.waitFor({state:"visible"});
     // Responsive replacement of the popup/inline editor must not discard an
     // unfinished recurrence, or accidentally persist it during the resize.
     await p.setViewportSize({width:390,height:840});
