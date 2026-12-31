@@ -43,8 +43,8 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
      }
      await list.getByText("Keep this synthetic task",{exact:true}).waitFor();
     }
-    await check("clearListModal","Clear List","Clear",async()=>{await listMenu.click();await list.getByRole("button",{name:"Clear List",exact:true}).click();});
-    await check("customListRemoveModal","Delete List","Delete",async()=>{await listMenu.click();await list.getByRole("button",{name:"Delete List",exact:true}).click();});
+    await check("clearListModal","Clear List","Clear",async()=>{await listMenu.click();console.log("List menu",await list.locator(".dropdown-menu").innerText());await list.locator('[data-bs-target="#clearListModal"]').click();});
+    await check("customListRemoveModal","Delete List","Delete",async()=>{await listMenu.click();console.log("List menu",await list.locator(".dropdown-menu").innerText());await list.locator('[data-bs-target="#customListRemoveModal"]').click();});
     await check("clearDataModal","Clear data","Clear data",async()=>{await rail.locator('[data-bs-target="#configModal"]').click();await settings.locator("#config-data-tab").click();await settings.locator("#clear-data-btn").click();});
     await page.reload();await list.getByText("Keep this synthetic task",{exact:true}).waitFor();
     assert.deepEqual(errors,[]);
