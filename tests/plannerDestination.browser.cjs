@@ -299,6 +299,22 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     assert.equal(await footer.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
     await p.keyboard.press("Escape");await railCalendar.waitFor({state:"hidden"});
     console.log("Short desktop calendar stays within viewport and editor; footer remains reachable.");
+    // After the anchor scrolls completely away, the fitted overlay must
+    // dismiss rather than pinning itself over the unrelated notes/children.
+    await p.setViewportSize({width:1440,height:700});
+    await dots.focus();await p.keyboard.press("Enter");await m.waitFor({state:"visible"});
+    const child=m.locator("#new-sub-task"),body=m.locator(".modal-body");
+    for(let i=0;i<14;i++){const text="Calendar scroll child "+i;await child.fill(text);await child.press("Enter");await m.getByText(text,{exact:true}).waitFor();}
+    await body.evaluate(el=>el.scrollTop=0);await calendarTrigger.click();await calendar.waitFor({state:"visible"});
+    const beforeScroll=await calendarTrigger.innerText();
+    await body.evaluate(el=>el.scrollTop=el.scrollHeight);
+    await p.waitForFunction(el=>{const r=el.getBoundingClientRect(),b=el.closest(".modal-body").getBoundingClientRect();return r.bottom<=b.top||r.top>=b.bottom;},await calendarTrigger.elementHandle());
+    await calendar.waitFor({state:"hidden"});
+    assert.equal(await calendarTrigger.innerText(),beforeScroll);
+    assert.equal(await m.locator(".task-subtask-row").count(),14);
+    await body.evaluate(el=>el.scrollTop=0);await calendarTrigger.click();await calendar.waitFor({state:"visible"});await p.keyboard.press("Escape");await calendar.waitFor({state:"hidden"});
+    assert.ok(await m.isVisible());
+    console.log("Calendar retires when its anchor scrolls offscreen and reopens without changing the task.");
     assert.deepEqual(wideErrors,[]);
     console.log("Desktop-first time and calendar input survive modal conversion, retain focus and page; only Apply saves the chosen time.");
   } finally {await wide.close();}
