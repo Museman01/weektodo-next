@@ -409,6 +409,42 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       console.log("Mobile continuous keyboard completion/reopen, cross-tab addition, stale-check rollback and persistent disclosure passed ("+reducedMotion+").");
       await context.close();
     }
+    // Opt-in celebration must stop when the last completion is reversed.
+    for(const width of [390,1440])for(const reducedMotion of ["reduce","no-preference"]){
+      const phone=width===390,context=await browser.newContext({viewport:{width,height:850},locale:"en-US",isMobile:phone,hasTouch:phone,serviceWorkers:"block",reducedMotion}),page=await context.newPage();
+      const errors=[];page.on("pageerror",e=>errors.push(e.message));
+      await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+      const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
+      for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+      await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+      const planner=page.locator(phone?".phone-planner":".desktop-planner"),settings=page.locator("#configModal");
+      const settingsButton=phone?planner.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}):planner.locator('.side-bar [data-bs-target="#configModal"]');
+      await settingsButton.click();await settings.waitFor({state:"visible"});await settings.locator("#config-behavior-tab").click();
+      await settings.locator("#setting-dailyConfetti").check();await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+      // Fresh isolated test storage guarantees exactly one task for the day.
+      const name="Last today task for celebration undo";
+      await page.evaluate(name=>new Promise((resolve,reject)=>{
+        const d=new Date(),id=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("");
+        const req=indexedDB.open("weekToDo",4);req.onerror=()=>reject(req.error);req.onsuccess=()=>{
+          const db=req.result,tx=db.transaction("todo_lists","readwrite");
+          tx.objectStore("todo_lists").put([{text:name,listId:id,checked:false,desc:"",subTaskList:[],color:"none",time:null,alarm:false,repeatingEvent:null}],id);
+          tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>{db.close();reject(tx.error);};
+        };
+      }),name);
+      await page.reload();
+      if(phone){const dock=planner.locator(".phone-dock-toggle");await dock.waitFor();if(await dock.getAttribute("aria-expanded")==="false")await dock.tap();await planner.locator(".phone-dock-destinations button").nth(0).tap();}
+      const row=planner.locator(phone?".phone-task:not([inert])":".to-do-list>li:not([inert]) .inline-todo-item").filter({hasText:name});
+      await row.waitFor();const check=()=>row.locator(phone?"input[data-completion-index]":".inline-task-check");
+      await check().click();
+      const canvas=page.locator(".daily-confetti");
+      if(reducedMotion==="no-preference")await canvas.waitFor({state:"visible"});else assert.equal(await canvas.count(),0);
+      const undo=page.locator(".task-undo-notice .task-undo-apply");await undo.waitFor({state:"visible"});
+      await undo.click();await page.locator(".task-undo-notice").getByText("Undone",{exact:true}).waitFor();await row.waitFor();
+      assert.equal(await canvas.count(),0,"full-screen celebration should stop once completion has been undone");
+      assert.equal(phone?await check().isChecked():await check().getAttribute("aria-pressed"),phone?false:"false");
+      assert.deepEqual(errors,[]);await context.close();
+      console.log("Last-task confetti respects opt-in and reduced motion, then retires after Undo: "+width+"/"+reducedMotion);
+    }
     // Independently reproduce automatic notice expiry with a fresh task list.
 for(const style of ["lagoon"])for(const reducedMotion of ["reduce","no-preference"]){
 const ctx=await browser.newContext({viewport:{width:320,height:560},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion}),page=await ctx.newPage();
