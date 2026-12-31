@@ -13,8 +13,8 @@ export default {
   moveBatch(from, to, indexes, sourceSignature, reorder) {
     return withDb(db => moveBatch(db, from, to, indexes, sourceSignature, reorder));
   },
-  undoBatch(record, reorder) {
-    return withDb(db => undoBatch(db, record, reorder));
+  undoBatch(record, reorder, editor) {
+    return withDb(db => undoBatch(db, record, reorder, editor));
   },
   append(toDoListId, task, reorder) {
     return withDb((db) => appendTask(db, toDoListId, task, reorder));
