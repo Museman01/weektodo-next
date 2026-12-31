@@ -7,6 +7,13 @@ export { taskPosition };
 export const taskUndo = shallowRef(null);
 export const taskUndoInProgress = shallowRef(false);
 
+// Detail editors can supply an exact unsaved draft for an undo that may
+// replace or remove their row. The transaction proves the row before saving.
+export function requestUndoEditorDraft(listId) {
+  const request = { listId, editor: null };
+  return document.dispatchEvent(new CustomEvent("task-undo-draft", { cancelable: true, detail: request })) ? request : null;
+}
+
 function listExists(vm, id) {
   return /^\d{8}$/.test(id) || vm.$store.getters.cTodoListIds.some((list) => list.listId === id);
 }
@@ -34,7 +41,10 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
         if (!proof) return false;
         let plan;
         try {
-          plan = await toDoListRepository.undoTask(record, proof);
+          const request = record.kind === "moved" || (record.kind === "checked" && record.childCompletionSignature === undefined && !record.childChange)
+            ? requestUndoEditorDraft(record.target) : { editor: null };
+          if (!request) return false;
+          plan = await toDoListRepository.undoTask(record, proof, request.editor);
         } catch {
           return false;
         }

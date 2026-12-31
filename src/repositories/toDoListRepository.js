@@ -45,8 +45,8 @@ export default {
   completeTask(id, expected, options) {
     return withDb(db => completeTaskTransaction(db, id, expected, options));
   },
-  undoTask(record, proof) {
-    return withDb(db => undoTaskTransaction(db, record, proof));
+  undoTask(record, proof, editor) {
+    return withDb(db => undoTaskTransaction(db, record, proof, editor));
   },
   remove(toDoListId) {
     let db_req = dbRepository.open();

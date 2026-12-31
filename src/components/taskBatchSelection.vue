@@ -29,7 +29,7 @@ import plannerDateField from "./plannerDateField.vue";
 import repository from "../repositories/toDoListRepository";
 import notifications from "../helpers/notifications";
 import tasksHelper from "../helpers/tasksHelper";
-import { taskUndo, taskUndoInProgress } from "../helpers/taskUndo.js";
+import { taskUndo, taskUndoInProgress, requestUndoEditorDraft } from "../helpers/taskUndo.js";
 import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
 
 export default {
@@ -231,8 +231,8 @@ export default {
           if (taskUndoInProgress.value) return false;
           taskUndoInProgress.value = true;
           try {
-            const request = { listId: result.undo.to, editor: null };
-            if (!document.dispatchEvent(new CustomEvent("batch-undo-draft", { cancelable: true, detail: request }))) return false;
+            const request = requestUndoEditorDraft(result.undo.to);
+            if (!request) return false;
             const restored = await repository.undoBatch(result.undo, reorder(), request.editor);
             this.apply(restored.changes);
             return true;
