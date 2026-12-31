@@ -1,5 +1,6 @@
 import { shallowRef } from "vue";
 import notifications from "./notifications";
+import { cancelCompletionCue } from "./uiMotion.mjs";
 import { waitForTaskMutations } from "./taskMutationQueue.mjs";
 import toDoListRepository from "../repositories/toDoListRepository";
 import { taskUndoProof, recordTaskChange, taskPosition, reuseUnchangedTaskRows, reuseChildCompletionRow } from "./taskUndoPlan.mjs";
@@ -79,6 +80,10 @@ export function offerTaskUndo(vm, kind, position, source, target = source, task,
           vm.$store.commit("loadTodoLists", { todoListId: id, todoList: merged });
         }
         const restored = lists[plan.listId]?.[plan.index];
+        if (record.kind === "checked" || record.kind === "subtask-checked") {
+          cancelCompletionCue(record.position.task);
+          if (record.task !== record.position.task) cancelCompletionCue(record.task);
+        }
         for (const id of ids) notifications.refreshDayNotifications(vm, id);
         const index = lists[plan.listId]?.indexOf(restored) ?? -1;
         const editorSettled = settleUndoEditorDraft(vm, request, plan);

@@ -2,8 +2,23 @@ export function allowsMotion() {
   return typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-// The cue belongs to the old position, so it remains visible when a checked task moves.
-export function completionCue(anchor, total = false) {
+// The cue belongs to the old position, so it remains visible when a checked
+// task moves. Associate it with the task so reversing that exact action
+// cannot leave a checked decoration over a now-unchecked row.
+const completionCues = new WeakMap();
+
+export function cancelCompletionCue(task) {
+  if (!task || typeof task !== "object") return;
+  const active = completionCues.get(task);
+  if (!active) return;
+  for (const { cue, timer } of active) {
+    window.clearTimeout(timer);
+    cue.remove();
+  }
+  completionCues.delete(task);
+}
+
+export function completionCue(anchor, total = false, task = null) {
   if (!allowsMotion() || !anchor || !anchor.isConnected) return;
   const box = anchor.getBoundingClientRect();
   if (!box.width || !box.height) return;
@@ -31,7 +46,15 @@ export function completionCue(anchor, total = false) {
     cue.append(point);
   }
   document.body.append(cue);
-  window.setTimeout(() => cue.remove(), total ? 535 : 420);
+  const owner = task && typeof task === "object" ? task : null;
+  const active = owner ? completionCues.get(owner) || new Set() : null;
+  const record = { cue, timer: 0 };
+  if (active) { active.add(record); completionCues.set(owner, active); }
+  record.timer = window.setTimeout(() => {
+    cue.remove();
+    active?.delete(record);
+    if (active && !active.size && completionCues.get(owner) === active) completionCues.delete(owner);
+  }, total ? 535 : 420);
 }
 
 export function microFeedback(target, kind = "save") {

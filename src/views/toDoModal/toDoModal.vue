@@ -1473,7 +1473,7 @@ export default {
       subtask.checked = origin.checked;
       let next = subtask;
       if (subtask.checked) {
-        completionCue(origin);
+        completionCue(origin, false, task);
         if (this.moveSubtaskToBotttom) {
           next = list.slice(index + 1).find(child => !child.checked) ||
             list.slice(0, index).reverse().find(child => !child.checked) || subtask;
@@ -1527,7 +1527,7 @@ export default {
       const tasks = this.$store.getters.todoLists[listId];
       if (task.checked) {
         markTaskStrike(task);
-        completionCue(origin);
+        completionCue(origin, false, task);
         if (this.$store.getters.config.moveCompletedTaskToBottom) {
           this.$store.commit("moveTodoToEnd", { toDoListId: listId, index });
         }
