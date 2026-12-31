@@ -68,6 +68,31 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         const close=page.locator(".task-undo-notice .task-undo-close");
         if(await close.isVisible())await close.click();
         console.log("Repeated real tap during completion motion does not complete the adjacent task; explicit Undo restores it.");
+        // The final pending row can move the archive header under its old
+        // checkbox, outside either row list's existing click guard.
+        await rows.first().locator(".phone-check input").tap();
+        await page.waitForFunction(()=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===2&&!document.querySelector(".phone-task.week-row-move,.phone-task.week-row-leave-active,.task-title-ink--sweeping"));
+        if(await completed.locator("summary").getAttribute("aria-expanded")==="false")await completed.locator("summary").tap();
+        await page.waitForFunction(()=>document.querySelector(".phone-completed")?.open&&!document.querySelector(".phone-completed-panel-enter-active"));
+        if(await close.isVisible())await close.tap();
+        const boundary=rows.last().locator(".phone-check input"),box=await boundary.boundingBox(),point={x:box.x+box.width/2,y:box.y+box.height/2};
+        await page.touchscreen.tap(point.x,point.y);
+        await page.waitForFunction(({x,y})=>document.elementFromPoint(x,y)?.closest("summary")&&document.querySelector(".phone-task.week-row-move,.phone-task.week-row-leave-active"),point);
+        await page.touchscreen.tap(point.x,point.y);
+        await page.waitForFunction(()=>!document.querySelector(".phone-task.week-row-move,.phone-task.week-row-leave-active,.task-title-ink--sweeping"));
+        assert.equal(await completed.locator("summary").getAttribute("aria-expanded"),"true","repeat tap must not collapse archive while it moves beneath checkbox");
+        assert.equal(await rows.count(),1);
+        await completed.locator("summary").tap();
+        await page.waitForFunction(()=>!document.querySelector(".phone-completed")?.open);
+        await completed.locator("summary").focus();await page.keyboard.press("Enter");
+        await page.waitForFunction(()=>document.querySelector(".phone-completed")?.open&&!document.querySelector(".phone-completed-panel-enter-active"));
+        for(let i=0;i<2;i++){
+          await completed.locator("input[data-completion-index]").first().focus();await page.keyboard.press("Space");
+          await page.waitForFunction(n=>document.querySelectorAll(".phone-tasks > .phone-task-list .phone-task").length===n&&!document.querySelector(".phone-task.week-row-move,.phone-task.week-row-leave-active,.task-title-ink--sweeping"),i+2);
+        }
+        await completed.waitFor({state:"detached"});
+        if(await close.isVisible())await close.tap();
+        console.log("Repeated touch at the pending/archive boundary cannot collapse moving disclosure; ordinary touch and keyboard work after movement.");
       }
       if(reducedMotion==="reduce"){
         const notice=page.locator(".task-undo-notice:visible"),toggle=mobile.locator(".phone-dock-toggle");

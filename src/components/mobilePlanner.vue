@@ -202,7 +202,7 @@
             </li>
           </component>
           <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen || completedLeaving">
-            <summary ref="completedSummary" :aria-expanded="completedOpen" @click.prevent="toggleCompleted()">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
+            <summary ref="completedSummary" :aria-expanded="completedOpen" @click.prevent="toggleCompleted($event)">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
             <Transition name="phone-completed-panel" :css="completedManualMotion && taskListMotion"
               @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow"
               @after-enter="finishCompletedEnter" @after-leave="finishCompletedLeave">
@@ -368,7 +368,7 @@ export default {
       sortingTasks: false, sortPending: false, sortError: false,
       quickActionTask: null, quickActionOrigin: null, quickActionPending: false, quickActionError: false,
       taskTouch: null, swipeClick: null,
-      taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedLeaving: false, completedManualMotion: false, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null,
+      taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedLeaving: false, completedManualMotion: false, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null, completionSourceRect: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null, listReturnContext: null,
       weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
     };
@@ -526,8 +526,17 @@ export default {
   methods: {
     isTaskStriking,
     listProgress,
-    toggleCompleted() {
+    toggleCompleted(event) {
       if (!this.activeId) return;
+      // The archive header can slide under the just-activated checkbox. A
+      // repeat pointer tap in that old hit area during the same row motion
+      // must not collapse the archive. Other header taps and keyboard
+      // activations remain available, including after the motion settles.
+      const source = this.completionSourceRect;
+      if (event?.detail && source && this.taskListMotion &&
+          event.clientX >= source.left && event.clientX <= source.right &&
+          event.clientY >= source.top && event.clientY <= source.bottom &&
+          this.$el.querySelector(".phone-task.week-row-move, .phone-task.week-row-leave-active, .task-title-ink--sweeping")) return;
       const next = !this.completedOpen;
       this.closeQuickActions();
       // Keep native details open until the explicit close animation finishes.
@@ -1261,12 +1270,15 @@ export default {
     clearCompletionMotionWindow() {
       clearTimeout(this.completionMotionTimer);
       this.completionMotionTimer = 0;
+      this.completionSourceRect = null;
       this.completionMotionCleanup?.();
       this.completionMotionCleanup = null;
     },
-    prepareCompletionMotionWindow() {
+    prepareCompletionMotionWindow(origin) {
       this.clearCompletionMotionWindow();
       if (!this.taskListMotion) return;
+      const bounds = origin?.closest(".phone-check")?.getBoundingClientRect();
+      if (bounds) this.completionSourceRect = { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom };
       this.completionMotionCleanup = prepareMobileCompletionMotion(this.$el);
       // Covers the strike cue and both the 220ms move and 180ms leave.
       this.completionMotionTimer = window.setTimeout(() => this.clearCompletionMotionWindow(), 650);
@@ -1326,7 +1338,7 @@ export default {
       const sourceSignature = JSON.stringify(this.tasksFor(toDoListId));
       const task = before?.task;
       if (!task) return;
-      this.prepareCompletionMotionWindow();
+      this.prepareCompletionMotionWindow(event?.target);
       this.planCompletionFocus(task, event?.target);
       // Reopening a task from an automatically expanded all-done section should
       // not hide the remaining completed tasks mid-operation.
