@@ -1,47 +1,37 @@
 const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
 (async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});try{
 const failures=[];
-for(const style of ["lagoon","glassClear","classic"])for(const scenario of ["detail","capture"])for(const moveOld of [false,true]){
-const ctx=await browser.newContext({viewport:{width:390,height:800},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));
+for(const style of ["lagoon","glassClear","classic"])for(const reducedMotion of ["reduce","no-preference"]){
+const ctx=await browser.newContext({viewport:{width:390,height:800},locale:"en-US",timezoneId:"Asia/Shanghai",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion}),page=await ctx.newPage();page.setDefaultTimeout(8000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));
+const checks=[],check=(name,actual,wanted)=>{const result={name,actual,wanted,pass:JSON.stringify(actual)===JSON.stringify(wanted)};checks.push(result);console.log("UX_ADJACENT_UNDO_STEP",JSON.stringify({style,reducedMotion,...result}))};
 try{
-await page.clock.install({time:new Date("2026-12-31T15:55:00Z")});await page.goto("http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
-const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),title=form.locator("#quick-add-title"),dest=form.locator("#quick-add-destination"),modal=page.locator("#toDoModal"),section=mobile.locator(".phone-tasks");
-await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).tap();const settings=page.locator("#configModal");await settings.locator("#config-behavior-tab").tap();const carry=settings.locator("#setting-moveOldTasks");await carry.setChecked(moveOld);await settings.locator(".settings-close").tap();await settings.waitFor({state:"hidden"});
-const checks=[],check=(name,actual,wanted)=>{const result={name,actual,wanted,pass:JSON.stringify(actual)===JSON.stringify(wanted)};checks.push(result);console.log("UX_YEAR_ROLLOVER_STEP",JSON.stringify({style,scenario,moveOld,...result}))};
-const begin=async name=>{await mobile.locator(".phone-add").tap();await title.fill(name)};
-const save=async()=>{await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"})};
-const tomorrow=async()=>{await form.locator(".quick-add-chip").first().locator("button").first().tap();const date=form.locator("#quick-add-date-editor");await date.getByRole("button",{name:"Tomorrow",exact:true}).tap();await date.waitFor({state:"hidden"})};
-const persisted=async()=>page.evaluate(async()=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{const rows=await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});return rows.flat().filter(t=>t.text.startsWith("Year boundary")).map(t=>({text:t.text,listId:t.listId,checked:t.checked})).sort((a,b)=>a.text.localeCompare(b.text))}finally{db.close()}});
-await section.waitFor();check("pre-midnight active date",await section.getAttribute("data-task-list-id"),"20261231");
-await begin("Year boundary old");await save();await mobile.getByText("Year boundary old",{exact:true}).waitFor();
-await begin("Year boundary new");await tomorrow();await save();
-stage="open editor before midnight";
-if(scenario==="detail"){
-await mobile.locator(".phone-task-detail").filter({hasText:"Year boundary old"}).tap();await modal.locator(".task-title-display").tap();await modal.locator("#task-title-field").fill("Year boundary old edited");
-}else{
-await begin("Year boundary pending draft");await tomorrow();check("explicitly picked tomorrow before midnight",await dest.getAttribute("data-selected-value"),"date:");
-}
-stage="local midnight";
-await page.clock.fastForward(6*60*1000);
-await page.waitForFunction(()=>document.querySelector(".phone-tasks")?.dataset.taskListId==="20270101");
-if(scenario==="detail"){
-check("old owner draft remains",await modal.locator("#task-title-field").inputValue(),"Year boundary old edited");await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});
-}else{
-check("capture draft survives",await title.inputValue(),"Year boundary pending draft");check("explicit date remains",await dest.getAttribute("data-selected-value"),"date:");await save();
-}
-stage="after midnight current work";
-await mobile.getByText("Year boundary new",{exact:true}).waitFor();check("old task no longer in Today",await mobile.getByText(scenario==="detail"?"Year boundary old edited":"Year boundary old",{exact:true}).count(),0);
-await begin("Year boundary fresh Alpha");console.log("UX_YEAR_POST_MIDNIGHT_DEST",await dest.locator("span").textContent(),await page.evaluate(()=>new Date().toString()));await save();console.log("UX_YEAR_POST_MIDNIGHT_ROWS",JSON.stringify(await persisted()));await mobile.getByText("Year boundary fresh Alpha",{exact:true}).waitFor();
-await begin("Year boundary fresh Beta");await tomorrow();await save();
-const expected=[{text:"Year boundary fresh Alpha",listId:"20270101",checked:false},{text:"Year boundary fresh Beta",listId:"20270102",checked:false},{text:"Year boundary new",listId:"20270101",checked:false},{text:scenario==="detail"?"Year boundary old edited":"Year boundary old",listId:"20261231",checked:false}];if(scenario==="capture")expected.push({text:"Year boundary pending draft",listId:"20270101",checked:false});expected.sort((a,b)=>a.text.localeCompare(b.text));check("exact tasks before reload",await persisted(),expected);
-await page.reload();await mobile.getByText("Year boundary fresh Alpha",{exact:true}).waitFor();
-const oldName=scenario==="detail"?"Year boundary old edited":"Year boundary old";
-if(moveOld){await mobile.getByText(oldName,{exact:true}).waitFor();expected.find(t=>t.text===oldName).listId="20270101";}
-check("exact persisted tasks after reload with carry setting",await persisted(),expected);check("page errors",errors,[]);
-console.log("UX_YEAR_ROLLOVER",JSON.stringify({style,scenario,moveOld,checks}));if(checks.some(c=>!c.pass))failures.push({style,scenario,moveOld,checks:checks.filter(c=>!c.pass)});
-}catch(e){console.log("UX_YEAR_ROLLOVER_ERROR",JSON.stringify({style,scenario,moveOld,stage,error:String(e)}));failures.push({style,scenario,moveOld,stage,error:String(e)})}finally{await ctx.close()}
+await page.goto("http://127.0.0.1:8765/");
+const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+const mobile=page.locator(".phone-planner"),form=page.locator(".quick-add"),modal=page.locator("#toDoModal"),title=modal.locator(".task-title-display");
+const row=name=>mobile.locator(".phone-task").filter({has:mobile.getByText(name,{exact:true})});
+const notice=page.locator(".task-undo-notice:visible"),apply=notice.locator(".task-undo-apply"),close=notice.locator(".task-undo-close");
+const read=async()=>page.evaluate(async()=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{const rows=await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});return rows.flat().filter(t=>t.text.startsWith("Adjacent audit")).map(t=>({text:t.text,checked:t.checked,children:t.subTaskList?.map(c=>c.text)||[]})).sort((a,b)=>a.text.localeCompare(b.text))}finally{db.close()}});
+for(const name of ["Adjacent audit A","Adjacent audit B","Adjacent audit D"]){await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill(name);await form.locator(".quick-add-submit").tap();await form.waitFor({state:"hidden"});await row(name).waitFor({state:"visible"});}
+stage="prepare completed group";
+await row("Adjacent audit D").locator(".phone-check input").tap();await apply.waitFor();await close.tap();await notice.waitFor({state:"hidden"});await row("Adjacent audit D").waitFor({state:"hidden"});
+const completed=mobile.locator(".phone-completed"),summary=completed.locator("summary");check("completed section collapsed",await completed.evaluate(el=>el.open),false);
+stage="finish A in detail then navigate within completed group";
+await row("Adjacent audit A").locator(".phone-task-detail").tap();await modal.waitFor({state:"visible"});check("initial owner",await title.textContent(),"Adjacent audit A");
+await modal.locator("#todo-header").tap();await apply.waitFor();check("completed A",await modal.locator("#todo-header").isChecked(),true);
+const prev=modal.getByRole("button",{name:"Previous task"}),next=modal.getByRole("button",{name:"Next task"}),position=modal.locator(".task-detail-position");
+await position.waitFor();const direction=await prev.getAttribute("aria-disabled")==="false"?prev:next;
+await direction.tap();await page.waitForFunction(()=>document.querySelector("#toDoModal .task-title-display")?.textContent==="Adjacent audit D");check("navigated owner",await title.textContent(),"Adjacent audit D");check("D checked",await modal.locator("#todo-header").isChecked(),true);
+stage="draft in D and undo A";
+await modal.locator(".task-add-subtask").tap();await modal.locator("#new-sub-task").fill("Child belongs to D");
+await apply.tap();await notice.getByText("Undone",{exact:true}).waitFor();check("undo does not switch editor",await title.textContent(),"Adjacent audit D");check("draft retained",await modal.locator("#new-sub-task").inputValue(),"Child belongs to D");check("D stays checked",await modal.locator("#todo-header").isChecked(),true);
+await close.tap();await notice.waitFor({state:"hidden"});
+stage="return from hidden completed row";
+await modal.locator(".task-details-close").tap();await modal.waitFor({state:"hidden"});await page.waitForTimeout(150);
+const focused=await page.evaluate(()=>{const e=document.activeElement;return {summary:e?.matches(".phone-completed summary"),row:e?.closest(".phone-task")?.querySelector(".task-title-ink")?.textContent||null,section:e?.closest(".phone-tasks")?.dataset.taskListId||null}});console.log("UX_ADJACENT_UNDO_RETURN",JSON.stringify({style,reducedMotion,focused}));check("focus restored to completed group when D hidden",focused.summary,true);
+const expected=[{text:"Adjacent audit A",checked:false,children:[]},{text:"Adjacent audit B",checked:false,children:[]},{text:"Adjacent audit D",checked:true,children:["Child belongs to D"]}];
+check("persisted task identities",await read(),expected);await page.reload();await row("Adjacent audit A").waitFor({state:"visible"});check("after reload",await read(),expected);check("no page errors",errors,[]);
+console.log("UX_ADJACENT_UNDO",JSON.stringify({style,reducedMotion,checks}));if(checks.some(c=>!c.pass))failures.push({style,reducedMotion,checks:checks.filter(c=>!c.pass)});
+}catch(e){console.log("UX_ADJACENT_UNDO_ERROR",JSON.stringify({style,reducedMotion,stage,error:String(e)}));failures.push({style,reducedMotion,stage,error:String(e)})}finally{await ctx.close()}
 }
 if(failures.length)throw Error(JSON.stringify(failures));
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
-
-
