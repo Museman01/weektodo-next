@@ -12,14 +12,14 @@ for(const style of ["classic","lagoon","glassClear"])for(const reducedMotion of 
  await tabs.nth(0).click();stage="mobile scoped search";await mobile.locator(".phone-toolbar button",{has:page.locator(".bi-search")}).click();await scope.waitFor();await scope.click();await input.fill("ScopeResize");
  await search.getByRole("button",{name:"All: 2",exact:true}).waitFor();await search.getByRole("button",{name:"Completed: 1",exact:true}).click();check("mobile scoped result",await results.count(),1);
  await page.setViewportSize({width:1440,height:850});await page.waitForFunction(()=>!document.querySelector(".phone-planner"));await page.waitForTimeout(400);
- check("scope remains active desktop",await scope.getAttribute("aria-pressed").catch(()=>null),"true");
+ check("scope remains active desktop",await scope.count()?await scope.getAttribute("aria-pressed"):null,"true");
  check("query retained desktop",await input.inputValue(),"ScopeResize");check("scope result count unchanged desktop",await search.getByRole("button",{name:"All: 2",exact:true}).count(),1);
  check("completion filter retained desktop",await search.getByRole("button",{name:"Completed: 1",exact:true}).getAttribute("aria-pressed"),"true");
  await page.setViewportSize({width:390,height:840});await mobile.waitFor();await page.waitForTimeout(400);
  check("scope remains active phone",await scope.getAttribute("aria-pressed"),"true");check("scope result count unchanged phone",await search.getByRole("button",{name:"All: 2",exact:true}).count(),1);
  check("same completed result after roundtrip",await results.first().locator("strong").innerText(),"ScopeResizeCompleted");await search.locator(".search-close").click();await search.waitFor({state:"hidden"});
  stage="quick capture unfinished time";await mobile.locator(".phone-add").click();const title=q.locator("#quick-add-title");await title.fill("QuickResizeDraft");
- await q.locator(".quick-add-chip button").nth(1).click();const time=q.locator("#quick-add-time-editor-manual");await time.fill("17:4");check("time editor open",await time.isVisible(),true);
+ await q.locator(".quick-add-chip").nth(1).locator("button").first().click();const time=q.locator("#quick-add-time-editor-manual");await time.fill("17:4");check("time editor open",await time.isVisible(),true);
  await page.setViewportSize({width:1440,height:850});await page.waitForFunction(()=>!document.querySelector(".phone-planner"));await page.waitForTimeout(300);
  check("quick title desktop",await title.inputValue(),"QuickResizeDraft");check("unconfirmed time desktop",await time.inputValue(),"17:4");
  await page.setViewportSize({width:390,height:840});await mobile.waitFor();await page.waitForTimeout(300);check("quick title phone",await title.inputValue(),"QuickResizeDraft");check("unconfirmed time phone",await time.inputValue(),"17:4");
