@@ -8,7 +8,7 @@
       <splash-screen v-if="isDesktop" ref="splash"></splash-screen>
       <mobile-planner v-if="!isDesktop && (mobileViewport || mobileComposerActive)" ref="mobilePlanner"
         :ready="initialLoadCompleted" :composer-only="!mobileViewport" @composer-active="onMobileComposerActive"
-        @quick-add="openQuickAdd" @search="openGlobalSearch" />
+        @composer-return-focus="restoreDesktopComposerFocus" @quick-add="openQuickAdd" @search="openGlobalSearch" />
       <div class="desktop-planner h-100">
         <side-bar ref="desktopSideBar" @change-date="setSelectedDate" @search="openGlobalSearch"
           :quick-add-ready="initialLoadCompleted" :shortcut-modifier="shortcutModifier"></side-bar>
@@ -715,9 +715,17 @@ export default {
     onMobileComposerActive(active) {
       if (this.mobileComposerActive === active) return;
       this.mobileComposerActive = active;
-      // During a desktop conversion the original phone trigger is hidden.
-      // Return keyboard focus to the equivalent visible desktop controls.
-      if (!active && !this.mobileViewport) this.$nextTick(() => {
+      if (!active && !this.mobileViewport) {
+        const focused = document.activeElement;
+        if (!focused?.getClientRects().length || focused === document.body || focused === document.documentElement ||
+            focused.closest(".phone-planner")) this.restoreDesktopComposerFocus();
+      }
+    },
+    restoreDesktopComposerFocus() {
+      // Restore keyboard focus as soon as the wide native dialog closes,
+      // without waiting for its visual departure or stealing later focus.
+      this.$nextTick(() => {
+        if (this.mobileViewport || document.querySelector("dialog[open], .modal.show")) return;
         const rail = this.$refs.desktopSideBar?.$el;
         const target = rail?.querySelector(".rail-new-list") || rail?.querySelector(".rail-today");
         if (target?.getClientRects().length) target.focus({ preventScroll: true });
