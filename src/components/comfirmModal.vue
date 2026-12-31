@@ -1,23 +1,23 @@
 <template>
-  <div class="modal fade" :id="id" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
+  <div ref="dialog" class="modal fade" :id="id" tabindex="-1" :aria-labelledby="id + '-title'"
+    :aria-describedby="id + '-description'" aria-hidden="true" @focusin="rememberArrivalFocus">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-body">
           <div class="d-flex flex-row">
-            <i :class="ico" class="main-icon" style="font-size: 38px; margin-right: 30px"></i>
+            <i :class="ico" aria-hidden="true" class="main-icon" style="font-size: 38px; margin-right: 30px"></i>
             <div style="margin-top: 2px">
-              <h6 class="modal-title">{{ title }}</h6>
-              <text class="modal-title" style="font-size: 0.9rem">
+              <h6 :id="id + '-title'" class="modal-title">{{ title }}</h6>
+              <p :id="id + '-description'" class="modal-title mb-0" style="font-size: 0.9rem">
                 {{ text }}
-              </text>
+              </p>
             </div>
           </div>
         </div>
         <div class="horizontal-divider"></div>
         <div class="modal-footer d-flex">
-          <button type="button" class="btn flex-fill" data-bs-dismiss="modal"
-            :data-bs-target="'#' + id" @click="onCancel"> {{ $t("ui.cancel") }} </button>
-          <button type="button" class="btn flex-fill" data-bs-dismiss="modal"  @click="onOk"> {{
+          <button ref="cancel" type="button" class="btn flex-fill" @click="onCancel"> {{ $t("ui.cancel") }} </button>
+          <button type="button" class="btn flex-fill" @click="onOk"> {{
               okText
           }} </button>
         </div>
@@ -27,6 +27,8 @@
 </template>
 
 <script>
+import { Modal } from "bootstrap";
+
 export default {
   name: "comfirmModal",
   props: {
@@ -36,9 +38,73 @@ export default {
     okText: { required: true },
     ico: { required: true },
   },
+  mounted() {
+    const dialog = this.$refs.dialog;
+    this.settled = true;
+    dialog.addEventListener("show.bs.modal", this.onShow);
+    dialog.addEventListener("shown.bs.modal", this.onShown);
+    dialog.addEventListener("hide.bs.modal", this.onHide);
+    dialog.addEventListener("hidden.bs.modal", this.onHidden);
+  },
+  beforeUnmount() {
+    const dialog = this.$refs.dialog;
+    dialog.removeEventListener("show.bs.modal", this.onShow);
+    dialog.removeEventListener("shown.bs.modal", this.onShown);
+    dialog.removeEventListener("hide.bs.modal", this.onHide);
+    dialog.removeEventListener("hidden.bs.modal", this.onHidden);
+  },
   methods: {
-    onOk: function () { this.$emit("onOk"); },
-    onCancel: function () { this.$emit("onCancel"); }
+    onShow(event) {
+      if (event.target !== this.$refs.dialog) return;
+      const trigger = event.relatedTarget || document.activeElement;
+      const menu = trigger?.closest?.(".dropdown-menu");
+      this.returnTarget = menu ? document.getElementById(menu.getAttribute("aria-labelledby")) : trigger;
+      this.settled = false;
+      this.arrivalPending = true;
+      this.arrivalFocus = null;
+      this.closeAfterArrival = false;
+    },
+    rememberArrivalFocus(event) {
+      const target = event.target;
+      if (this.arrivalPending && target !== this.$refs.dialog && this.$refs.dialog?.contains(target)) this.arrivalFocus = target;
+    },
+    onShown(event) {
+      if (event.target !== this.$refs.dialog) return;
+      const focus = this.arrivalFocus;
+      this.arrivalPending = false;
+      this.arrivalFocus = null;
+      if (this.closeAfterArrival) { Modal.getInstance(this.$refs.dialog)?.hide(); return; }
+      // Destructive action is never the default keyboard selection.
+      const target = focus?.isConnected && focus.getClientRects().length ? focus : this.$refs.cancel;
+      target?.focus({ preventScroll: true });
+    },
+    onHide(event) {
+      if (event.target !== this.$refs.dialog || this.settled) return;
+      // Escape or a backdrop dismissal is cancellation, not consent.
+      this.settled = true;
+      this.$emit("onCancel");
+    },
+    onHidden(event) {
+      if (event.target !== this.$refs.dialog) return;
+      const target = this.returnTarget;
+      this.returnTarget = null;
+      this.arrivalPending = false;
+      this.settled = true;
+      if (target?.isConnected && target.getClientRects().length && !target.disabled && !document.querySelector(".modal.show, dialog[open]")) {
+        target.focus({ preventScroll: true });
+      }
+    },
+    settle(event) {
+      if (this.settled) return;
+      this.settled = true;
+      // Own dismissal here: Bootstrap's delegated dismiss listener runs
+      // before Vue's button callback and would revoke the intended action.
+      if (this.arrivalPending) this.closeAfterArrival = true;
+      this.$emit(event);
+      if (!this.arrivalPending) Modal.getInstance(this.$refs.dialog)?.hide();
+    },
+    onOk() { this.settle("onOk"); },
+    onCancel() { this.settle("onCancel"); }
   }
 };
 </script>

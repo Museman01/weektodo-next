@@ -5,9 +5,8 @@
 </template>
 
 <script>
-import { Modal } from 'bootstrap'
+import { Toast } from 'bootstrap'
 import customToDoListIdsRepository from "../../repositories/customToDoListIdsRepository";
-import toDoListRepository from "../../repositories/toDoListRepository";
 import comfirmModal from "../../components/comfirmModal.vue";
 
 export default {
@@ -23,14 +22,19 @@ export default {
       return null;
     }
   },
+  data: () => ({ removingIds: new Set() }),
   methods: {
-    removeCustomList: function () {
-      this.$store.commit('removeCustomTodoList', this.$store.getters.actions.cListToRmv);
-      var modalEl = document.getElementById('customListRemoveModal');
-      var modal = Modal.getInstance(modalEl);
-      customToDoListIdsRepository.update(this.$store.getters.cTodoListIds);
-      toDoListRepository.remove(this.$store.getters.actions.cListToRmv.id);
-      modal.hide();
+    async removeCustomList() {
+      const id = this.$store.getters.actions.cListToRmv?.id;
+      if (!id || this.removingIds.has(id)) return;
+      this.removingIds.add(id);
+      try {
+        await customToDoListIdsRepository.remove(this.$store, id);
+      } catch {
+        Toast.getOrCreateInstance(document.getElementById("taskCompletionSaveError")).show();
+      } finally {
+        this.removingIds.delete(id);
+      }
     }
   }
 }
