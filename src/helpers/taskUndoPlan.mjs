@@ -158,13 +158,6 @@ export function planPersistedTaskUndo(record, lists, proof, editor = null) {
     previous: resolve(original, proof.previous, proof.sourceSignature),
     next: resolve(original, proof.next, proof.sourceSignature),
   };
-  if (record.kind === "deleted") {
-    const count = matching(original, rowSignature(position.before)).length;
-    if (count > proof.deletedMatches) return null;
-    return planTaskUndo({ ...record, position }, lists);
-  }
-  const row = resolve(destination, proof.row, proof.targetSignature);
-  if (!row) return null;
   let editorRow;
   if (editor) {
     let previous;
@@ -173,9 +166,29 @@ export function planPersistedTaskUndo(record, lists, proof, editor = null) {
         rowSignature(previous[editor.index]) !== editor.signature) return null;
     const count = matching(previous, editor.signature).length;
     editorRow = resolve(destination, { signature: editor.signature, index: editor.index, count }, editor.sourceSignature);
+    if (!editorRow) return null;
+  }
+  if (record.kind === "deleted") {
+    const count = matching(original, rowSignature(position.before)).length;
+    if (count > proof.deletedMatches) return null;
+    const plan = planTaskUndo({ ...record, position }, lists);
+    // Restoring an identical deleted task makes the previously unique
+    // survivor ambiguous. Save its pending draft on the exact survivor,
+    // not the newly restored twin, and return that proven position.
+    if (plan && editorRow && matching(plan.changes[record.source], editor.signature).length !== 1) {
+      const index = plan.changes[record.source].indexOf(editorRow);
+      if (index < 0) return null;
+      plan.changes[record.source][index] = { ...editorRow, ...editor.patch };
+      plan.editorResult = { listId: record.source, index };
+    }
+    return plan;
+  }
+  const row = resolve(destination, proof.row, proof.targetSignature);
+  if (!row) return null;
+  if (editorRow) {
     // A different, unique row can keep its active editor. A duplicate that
     // cannot be safely rebound must not lose its draft as a side effect.
-    if (!editorRow || (editorRow !== row && matching(destination, editor.signature).length !== 1)) return null;
+    if (editorRow !== row && matching(destination, editor.signature).length !== 1) return null;
     if (editorRow === row && (record.childChange || record.childCompletionSignature !== undefined)) return null;
   }
   const plan = planTaskUndo({ ...record, position, task: row, signature: proof.row.signature }, lists);

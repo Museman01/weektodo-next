@@ -204,3 +204,26 @@ test("move undo rejects ambiguous unrelated draft and never transfers a unique u
   assert.deepEqual(await read(db,source),[{...row,listId:source}]);assert.deepEqual(await read(db,target),[twin,other]);
  }finally{db.close();}
 });
+
+test("undo deleting a twin saves the pending draft only to the exact existing survivor",async()=>{
+ const db=await open();try{
+  const erased={...task("Same"),subTaskList:[]},anchor=task("Anchor"),survivor={...erased},id=erased.listId;
+  const record=recordTaskChange("deleted",taskPosition([erased,anchor,survivor],0),id);
+  const ui={[id]:[anchor,survivor]},proof=taskUndoProof(record,ui);
+  const editor={index:1,signature:JSON.stringify(survivor),sourceSignature:JSON.stringify(ui[id]),patch:{subTaskList:[{text:"Survivor draft",checked:false}]}};
+  await write(db,ui);const plan=await undoTaskTransaction(db,record,proof,editor);
+  assert.deepEqual(plan.editorResult,{listId:id,index:2});
+  assert.deepEqual(await read(db,id),[erased,anchor,{...survivor,...editor.patch}]);
+ }finally{db.close();}
+});
+
+test("undo deleting a distinct row leaves the unique survivor draft in its live editor",async()=>{
+ const db=await open();try{
+  const erased=task("Deleted"),survivor=task("Survivor"),id=erased.listId;
+  const record=recordTaskChange("deleted",taskPosition([erased,survivor],0),id);
+  const ui={[id]:[survivor]},proof=taskUndoProof(record,ui);
+  const editor={index:0,signature:JSON.stringify(survivor),sourceSignature:JSON.stringify(ui[id]),patch:{subTaskList:[{text:"Still local"}]}};
+  await write(db,ui);const plan=await undoTaskTransaction(db,record,proof,editor);
+  assert.equal(plan.editorResult,undefined);assert.deepEqual(await read(db,id),[erased,survivor]);
+ }finally{db.close();}
+});
