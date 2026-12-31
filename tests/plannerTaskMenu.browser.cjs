@@ -471,5 +471,44 @@ async function imeKeys(field,enter="Enter"){
    console.log((mobile?"Mobile":"Desktop panel")+" task-action menu focus, keyboard arrows/Home/End, Escape, Tab, clipboard access and denial fallback, duplicate/delete/undo with unseen additions passed.");
    await context.close();
   }
+  // The desktop title/note fields become mobile disclosures. A responsive
+  // layout conversion must not be an implicit commit or discard action.
+  const responsive=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
+  try {
+   const p=await responsive.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await onboard(p);
+   const day=p.locator(".desktop-planner .to-do-list-container").filter({has:p.locator(".day-header[aria-current=date]")}),entry=day.locator(".new-todo-input"),original="Responsive text draft";
+   await entry.fill(original);await entry.press("Enter");
+   const dots=day.locator(".inline-todo-item").filter({hasText:original}).locator(".inline-task-details");
+   await dots.focus();await p.keyboard.press("Enter");
+   const m=p.locator("#toDoModal"),title=m.locator("#task-title-field"),note=m.locator("#task-note-field"),summary=m.locator(".task-note-summary");
+   await m.waitFor({state:"visible"});
+   const saved=()=>p.evaluate(async()=>{const db=await new Promise((res,rej)=>{const q=indexedDB.open("weekToDo",4);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});try{const rows=await new Promise((res,rej)=>{const q=db.transaction("todo_lists").objectStore("todo_lists").getAll();q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});const row=rows.flat().find(t=>t.text?.startsWith("Responsive text"));return {title:row?.text,note:row?.desc||""};}finally{db.close();}});
+   async function waitSaved(expected){for(let i=0;i<30;i++){if(JSON.stringify(await saved())===JSON.stringify(expected))return;await pause(30);}assert.deepEqual(await saved(),expected);}
+   const resize=async(width,height)=>{await p.setViewportSize({width,height});await p.waitForFunction(w=>document.querySelector("#toDoModal")?.classList.contains("narrow-task")===(w<701),width);await p.waitForTimeout(350);};
+   async function preserve(field,value,start,end,width,height){
+    await field.fill(value);await field.evaluate((el,[a,b])=>el.setSelectionRange(a,b),[start,end]);await resize(width,height);await focused(field);
+    assert.equal(await field.inputValue(),value);assert.deepEqual(await field.evaluate(el=>[el.selectionStart,el.selectionEnd]),[start,end]);
+   }
+   await preserve(title,"Responsive text pending desktop",5,12,390,840);
+   assert.deepEqual(await saved(),{title:original,note:""});await title.press("Escape");
+   await m.locator(".task-title-display").waitFor();assert.equal(await m.locator(".task-title-display").innerText(),original);
+   await m.locator(".task-title-display").click();
+   await preserve(title,"Responsive text confirmed after rotation",5,13,1440,850);
+   assert.deepEqual(await saved(),{title:original,note:""});await title.press("Enter");
+   await waitSaved({title:"Responsive text confirmed after rotation",note:""});
+   await title.fill(original);await title.press("Enter");await waitSaved({title:original,note:""});
+   await preserve(note,"Discard this note after rotation",3,10,390,840);
+   assert.deepEqual(await saved(),{title:original,note:""});await note.press("Escape");await note.waitFor({state:"hidden"});await summary.click();await focused(note);
+   const noteValue="Keep this note on deliberate blur.";
+   await preserve(note,noteValue,5,12,1440,850);
+   assert.deepEqual(await saved(),{title:original,note:""});await title.focus();
+   await waitSaved({title:original,note:noteValue});
+   // Preview remains an open disclosure when moving to the phone layout.
+   await m.getByRole("button",{name:"Preview notes",exact:true}).click();
+   await m.locator(".todo-description").waitFor({state:"visible"});await resize(390,840);await m.locator(".todo-description").waitFor({state:"visible"});
+   assert.equal(await m.locator(".todo-description").innerText(),noteValue);
+   assert.deepEqual(errors,[]);
+   console.log("Responsive title/note drafts, selection, focus, Escape, explicit commit, deliberate blur and Markdown preview passed.");
+  } finally {await responsive.close();}
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
