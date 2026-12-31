@@ -118,6 +118,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    // The calendar follows a valid typed date and never steals text input focus.
    await calendar.locator('[data-day="2027-1-2"][aria-pressed=true][tabindex="0"]').waitFor();
    assert.ok(await invalid.evaluate(el=>document.activeElement===el));
+   await invalid.dispatchEvent("compositionstart",{data:""});
+   await dateDialog.dispatchEvent("cancel",{cancelable:true});
+   assert.ok(await dateDialog.isVisible());assert.equal(await invalid.inputValue(),"2027-01-02");
+   assert.equal(await trigger.getAttribute("data-selected-value"),"");
+   await invalid.dispatchEvent("compositionend",{data:""});
    await dateDialog.getByRole("button",{name:"Done",exact:true}).click();await dateDialog.waitFor({state:"hidden"});
    assert.equal(await trigger.getAttribute("aria-invalid"),null);
    assert.equal(await panel.locator("#repeat-enddate-error").count(),0);
