@@ -934,11 +934,15 @@ export default {
     duplicateAndClose() { return this.applyRowAction("duplicate"); },
     removeAndClose() { return this.applyRowAction("delete"); },
     updateTaskViewport() {
-      this.closeTaskMenuForLayout();
+      const restoreMenuFocus = this.closeTaskMenuForLayout();
+      const keepMenuEntryFocus = this.mobileEntryPending &&
+        (restoreMenuFocus || document.activeElement === this.$refs.taskMenu);
       this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
-      this.mobileEntryPending = false;
-      this.mobileEntryFocus = null;
+      // If the modal is still arriving, resizing must not discard the
+      // trigger that will regain focus after its focus trap activates.
+      this.mobileEntryPending = keepMenuEntryFocus;
+      this.mobileEntryFocus = keepMenuEntryFocus ? this.$refs.taskMenu : null;
       this.cancelSubtaskPointerDrag();
       this.saveTextEdits();
       this.editingTitle = false;
