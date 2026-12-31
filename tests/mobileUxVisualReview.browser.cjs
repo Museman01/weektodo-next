@@ -26,7 +26,7 @@ const assert=require("node:assert/strict");const {chromium}=require("/tmp/mobile
       await s.locator("#setting-darkTheme").setChecked(dark);await s.locator(".settings-close").click();await s.waitFor({state:"hidden"});
       await rail.locator(".planner-date-trigger").click();await popup.waitFor({state:"visible"});await g.waitForTimeout(180);await g.mouse.move(1000,800);
       const r=await popup.boundingBox(),clip={x:Math.floor(r.x+8),y:Math.floor(r.y+8),width:Math.floor(r.width-16),height:Math.floor(r.height-16)};
-      const tint=await popup.evaluate(el=>({color:getComputedStyle(el).backgroundColor,blur:getComputedStyle(el).backdropFilter}));assert.ok(tint.blur.includes("blur")&&tint.color.startsWith("rgba"),JSON.stringify(tint));
+      const tint=await popup.evaluate(el=>{const style=getComputedStyle(el),canvas=document.createElement("canvas");canvas.width=canvas.height=1;const ctx=canvas.getContext("2d");ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {color:style.backgroundColor,blur:style.backdropFilter,alpha:ctx.getImageData(0,0,1,1).data[3]};});assert.ok(tint.blur.includes("blur")&&tint.alpha>0&&tint.alpha<255,JSON.stringify(tint));
       const diff=await measure(clip);
       assert.ok(diff.visible===0,"Chrome calendar must keep translucent context without readable underlying title ink: "+JSON.stringify({theme,dark,diff}));
       console.log("Chrome translucent calendar pixel audit",JSON.stringify({theme,dark,diff}));
