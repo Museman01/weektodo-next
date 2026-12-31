@@ -7,8 +7,8 @@
       <slot v-if="!iconOnly" name="caption"><span>{{ displayDate || $t("calendarPicker.choose") }}</span></slot>
     </button>
     <Transition name="anchored-menu" @before-enter="prepareMenu" @before-leave="retireMenu"
-      @after-enter="$emit('layout-ready')" @after-leave="$emit('layout-ready')">
-    <div v-if="hasOpened" v-show="open" :id="id" class="planner-date-popover" :class="{ 'planner-date-popover--inline': inline }" role="dialog" :aria-label="$t('calendarPicker.choose')">
+      @after-enter="enteredMenu" @after-leave="$emit('layout-ready')">
+    <div v-if="hasOpened" v-show="open" ref="menu" :id="id" class="planner-date-popover" :class="{ 'planner-date-popover--inline': inline }" role="dialog" :aria-label="$t('calendarPicker.choose')">
       <header class="planner-date-header">
         <button type="button" :aria-label="$t('calendarPicker.previous')" :disabled="!canShift(-1)" @click="shift(-1)"><i class="bi-chevron-left" aria-hidden="true"></i></button>
         <button type="button" class="planner-date-heading" :aria-label="$t('calendarPicker.changeView', { period: heading })"
@@ -120,6 +120,7 @@ export default {
   beforeUnmount() {
     this.stopPageMotion();
     document.removeEventListener("pointerdown", this.outside);
+    this.stopMenuTracking();
   },
   methods: {
     stopPageMotion() {
@@ -135,6 +136,7 @@ export default {
       const state = [this.mode, this.year, this.month].join(":");
       this.$nextTick(() => {
         if (!this.open || state !== [this.mode, this.year, this.month].join(":")) return;
+        this.fitMenu();
         focus?.();
         if (!page?.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
         this.stopPageMotion();
@@ -148,9 +150,75 @@ export default {
         ], { duration: 210, easing: "cubic-bezier(.22,.68,.32,1)" });
         pageMotion.set(page, animation);
         animation.onfinish = () => {
-          if (pageMotion.get(page) === animation) pageMotion.delete(page);
+          if (pageMotion.get(page) === animation) { pageMotion.delete(page); this.fitMenu(); }
         };
       });
+    },
+    // The desktop popover is anchored to its trigger, but must remain
+    // within the real visible calendar area when the window is short.
+    // Do not change the in-flow phone / quick-capture calendars.
+    fitMenu() {
+      const menu = this.$refs.menu;
+      if (!menu || !this.open || this.inline) return;
+      const desktop = menu.closest(".desktop-planner, #toDoModal:not(.narrow-task)");
+      if (!desktop || getComputedStyle(menu).position !== "absolute") {
+        for (const key of ["--cal-fit-offset", "--cal-fit-height", "--cal-fit-overflow"]) menu.style.removeProperty(key);
+        return;
+      }
+      const viewport = window.visualViewport;
+      let top = viewport?.scale > 1.01 ? 0 : viewport?.offsetTop || 0;
+      let bottom = viewport?.scale > 1.01 ? innerHeight : Math.min(innerHeight, top + (viewport?.height || innerHeight));
+      const body = menu.closest("#toDoModal .modal-body");
+      if (body) {
+        const rect = body.getBoundingClientRect();
+        top = Math.max(top, rect.top + body.clientTop);
+        bottom = Math.min(bottom, rect.top + body.clientTop + body.clientHeight);
+      }
+      const cap = Math.max(80, Math.floor(bottom - top - 16));
+      const border = menu.offsetHeight - menu.clientHeight;
+      const clipped = menu.scrollHeight + border > cap;
+      if (clipped) {
+        menu.style.setProperty("--cal-fit-height", cap + "px");
+        menu.style.setProperty("--cal-fit-overflow", "auto");
+      } else {
+        menu.style.removeProperty("--cal-fit-height");
+        menu.style.removeProperty("--cal-fit-overflow");
+      }
+      const previous = parseFloat(menu.style.getPropertyValue("--cal-fit-offset")) || 0;
+      const rect = menu.getBoundingClientRect(), base = rect.top - previous;
+      const next = Math.round(Math.max(top + 8, Math.min(base, bottom - 8 - rect.height)) - base);
+      if (next) menu.style.setProperty("--cal-fit-offset", next + "px");
+      else menu.style.removeProperty("--cal-fit-offset");
+    },
+    menuViewportChanged(event) {
+      if (event?.type === "scroll" && event.target instanceof Node && this.$refs.menu?.contains(event.target)) return;
+      if (this.menuFrame != null) return;
+      this.menuFrame = requestAnimationFrame(() => {
+        this.menuFrame = null;
+        this.fitMenu();
+      });
+    },
+    startMenuTracking() {
+      window.addEventListener("resize", this.menuViewportChanged);
+      document.addEventListener("scroll", this.menuViewportChanged, true);
+      window.visualViewport?.addEventListener("resize", this.menuViewportChanged);
+      window.visualViewport?.addEventListener("scroll", this.menuViewportChanged);
+    },
+    stopMenuTracking() {
+      if (this.menuFrame != null) cancelAnimationFrame(this.menuFrame);
+      this.menuFrame = null;
+      window.removeEventListener("resize", this.menuViewportChanged);
+      document.removeEventListener("scroll", this.menuViewportChanged, true);
+      window.visualViewport?.removeEventListener("resize", this.menuViewportChanged);
+      window.visualViewport?.removeEventListener("scroll", this.menuViewportChanged);
+    },
+    enteredMenu() { this.fitMenu(); this.$emit("layout-ready"); },
+    revealFocusedButton(button) {
+      const menu = this.$refs.menu;
+      if (!menu || menu.scrollHeight <= menu.clientHeight) return;
+      const outer = menu.getBoundingClientRect(), inner = button.getBoundingClientRect();
+      if (inner.top < outer.top + 4) menu.scrollTop += inner.top - outer.top - 4;
+      else if (inner.bottom > outer.bottom - 4) menu.scrollTop += inner.bottom - outer.bottom + 4;
     },
     prepareMenu(menu) {
       menu.inert = false;
@@ -192,8 +260,8 @@ export default {
         });
       }
       this.$emit("open-change", true);
-      if (!this.inline) document.addEventListener("pointerdown", this.outside);
-      this.$nextTick(() => this.focusDay(keyOf(initial)));
+      if (!this.inline) { document.addEventListener("pointerdown", this.outside); this.startMenuTracking(); }
+      this.$nextTick(() => { this.fitMenu(); this.focusDay(keyOf(initial)); });
     },
     close(restore = false) {
       if (!this.open) return;
@@ -201,6 +269,7 @@ export default {
       this.stopPageMotion();
       this.$emit("open-change", false);
       document.removeEventListener("pointerdown", this.outside);
+      this.stopMenuTracking();
       if (restore) this.$nextTick(() => this.$refs.trigger?.focus({ preventScroll: true }));
     },
     escape(event) {
@@ -261,7 +330,7 @@ export default {
     },
     focusPeriod(value) {
       const button = this.$refs.page?.querySelector(`[data-period="${value}"]:not(:disabled)`);
-      if (button) { this.focusedPeriod = value; button.focus({ preventScroll: true }); }
+      if (button) { this.focusedPeriod = value; button.focus({ preventScroll: true }); this.revealFocusedButton(button); }
     },
     keyPeriods(event) {
       const value = event.target?.dataset.period;
@@ -281,7 +350,7 @@ export default {
     },
     focusDay(key) {
       const button = this.$refs.root?.querySelector(`[data-day="${key}"]:not(:disabled)`);
-      if (button) { this.focusedDayKey = key; button.focus({ preventScroll: true }); }
+      if (button) { this.focusedDayKey = key; button.focus({ preventScroll: true }); this.revealFocusedButton(button); }
     },
     keyDays(event) {
       const key = event.target?.dataset.day;
