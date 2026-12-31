@@ -158,3 +158,49 @@ test("standalone reopened child undo restores checked state without moving or ch
   assert.equal(row.subTaskList[0],first);assert.equal(first.checked,true);assert.equal(second.checked,false);
  }finally{db.close();}
 });
+
+test("quick move undo atomically restores an active task draft while preserving independent additions",async()=>{
+ const db=await open();try{
+  const row={...task("Moved"),desc:"",subTaskList:[]},source=row.listId,target="20261229",other=task("Other",target);
+  const position=taskPosition([row],0);
+  row.listId=target;
+  const record=recordTaskChange("moved",position,source,target,row);
+  const ui={[source]:[],[target]:[other,row]},proof=taskUndoProof(record,ui);
+  const patch={text:"Edited moved",desc:"Draft note",subTaskList:[{text:"Unsubmitted child",checked:false}]};
+  const editor={index:1,signature:JSON.stringify(row),sourceSignature:JSON.stringify(ui[target]),patch};
+  const later=task("Later",target);
+  await write(db,{[source]:[],[target]:[later,other,row]});
+  await undoTaskTransaction(db,record,proof,editor);
+  assert.deepEqual(await read(db,source),[{...row,...patch,listId:source}]);
+  assert.deepEqual(await read(db,target),[later,other]);
+ }finally{db.close();}
+});
+
+test("parent completion undo saves the active draft without reapplying its completed state",async()=>{
+ const db=await open();try{
+  const row={...task("Parent"),desc:"",subTaskList:[]},id=row.listId,other=task("Other");
+  const position=taskPosition([row,other],0);row.checked=true;
+  const record=recordTaskChange("checked",position,id,id,row);
+  const ui={[id]:[other,row]},proof=taskUndoProof(record,ui);
+  const patch={text:row.text,desc:"Unsubmitted note",subTaskList:[{text:"Unsubmitted child",checked:false}]};
+  const editor={index:1,signature:JSON.stringify(row),sourceSignature:JSON.stringify(ui[id]),patch};
+  await write(db,ui);
+  await undoTaskTransaction(db,record,proof,editor);
+  assert.deepEqual(await read(db,id),[{...row,...patch,checked:false},other]);
+ }finally{db.close();}
+});
+
+test("move undo rejects ambiguous unrelated draft and never transfers a unique unrelated draft",async()=>{
+ const db=await open();try{
+  const row=task("Same"),source=row.listId,target="20261229",position=taskPosition([row],0);
+  row.listId=target;const twin={...row},other=task("Other",target);
+  const record=recordTaskChange("moved",position,source,target,row);
+  const ui={[source]:[],[target]:[twin,other,row]},proof=taskUndoProof(record,ui);
+  const editor=(index)=>({index,signature:JSON.stringify(ui[target][index]),sourceSignature:JSON.stringify(ui[target]),patch:{subTaskList:[{text:"Not moved"}]}});
+  await write(db,ui);
+  await assert.rejects(undoTaskTransaction(db,record,proof,editor(0)));
+  assert.deepEqual(await read(db,source),[]);assert.deepEqual(await read(db,target),ui[target]);
+  await undoTaskTransaction(db,record,proof,editor(1));
+  assert.deepEqual(await read(db,source),[{...row,listId:source}]);assert.deepEqual(await read(db,target),[twin,other]);
+ }finally{db.close();}
+});
