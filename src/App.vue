@@ -107,7 +107,6 @@
           <div v-show="cTodoList.length" id="desktop-custom-rail" class="todo-slider slides" ref="customListContainer">
             <to-do-list
               v-for="(cTodoList, index) in cTodoList"
-              ref="desktopCustomLists"
               :key="cTodoList.listId"
               :id="cTodoList.listId"
               :headless="!isDesktop && mobileViewport"
@@ -723,19 +722,7 @@ export default {
       });
     },
     handlePlannerResize() {
-      const mobile = window.matchMedia(mobilePlannerQuery).matches;
-      let draft = null;
-      if (!this.isDesktop && mobile && !this.mobileViewport && !this.mobileComposerActive) {
-        for (const list of this.$refs.desktopCustomLists || []) {
-          draft = list.takeRenameDraft();
-          if (draft) break;
-        }
-      }
-      if (draft) this.mobileComposerActive = true;
-      this.mobileViewport = mobile;
-      if (draft) this.$nextTick(async () => {
-        if (!await this.$refs.mobilePlanner?.restoreDesktopRename(draft)) this.mobileComposerActive = false;
-      });
+      this.mobileViewport = window.matchMedia(mobilePlannerQuery).matches;
       this.$nextTick(() => { this.measureRails(); this.weekResetScroll(); });
     },
     measureRails() {
