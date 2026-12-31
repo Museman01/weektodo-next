@@ -1,5 +1,49 @@
 .phone-planner { display: none; }
 
+// Keep just the already-open list composer alive across a wide layout.
+// The phone planner itself remains hidden and the native dialog retains
+// its DOM identity, draft, selection, focus trap and save state.
+.phone-planner--composer-only {
+  display: contents;
+  --phone-paper: var(--week-canvas, #eff3f6);
+  --phone-card: var(--week-raised, #f9fbfd);
+  --phone-line: var(--week-line, #d4dde6);
+  --phone-ink: var(--week-ink, #192a39);
+  --phone-muted: var(--week-muted, #4f6475);
+  --phone-accent: var(--week-primary, #245b75);
+  --phone-accent-text: var(--week-onPrimary, #ffffff);
+  > :not(.phone-composer) { display: none !important; }
+  .phone-composer {
+    position: fixed; inset: 0; margin: auto;
+    width: min(440px, calc(100vw - 24px)); max-width: 100%;
+    max-height: min(90dvh, var(--composer-viewport-height, 90dvh)); overflow-y: auto; overscroll-behavior: contain;
+    padding: 14px 18px 18px; border: 1px solid var(--phone-line); border-radius: 24px;
+    color: var(--phone-ink); background: var(--phone-card);
+  }
+  .phone-composer::backdrop { background: rgba(9, 16, 25, .48); }
+  .phone-composer-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .phone-composer h2 { font-size: 21px; margin: 0; }
+  .phone-composer .phone-icon {
+    display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    border: 1px solid var(--phone-line); border-radius: 14px; background: var(--phone-card); color: inherit;
+  }
+  .phone-composer #phone-draft {
+    width: 100%; min-height: 50px; margin: 5px 0 12px; padding: 0 12px; border-radius: 13px;
+    border: 1px solid var(--phone-line); font-size: 16px; color: var(--phone-ink); background: var(--phone-paper);
+    user-select: text; -webkit-user-select: text;
+  }
+  .phone-composer .phone-save {
+    min-height: 46px; width: 100%; border-radius: 18px; font-weight: 660;
+    background: var(--phone-accent); color: var(--phone-accent-text);
+  }
+  .phone-error { margin: 8px 0 0; }
+}
+#app-container[data-background-family="flat"] .phone-planner--composer-only {
+  .phone-composer, .phone-composer .phone-icon, .phone-composer #phone-draft, .phone-composer .phone-save {
+    border-radius: var(--classic-control-radius, 6px);
+  }
+}
+
 @media screen and (max-width: 700px), screen and (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
   #app-container:has(.phone-planner) {
     height: auto;
