@@ -47,12 +47,12 @@
         </button>
       </li>
       <li v-if="menuAvailability.completeAll">
-        <button class="dropdown-item" type="button" @click="check_all_items">
+        <button class="dropdown-item" type="button" :disabled="bulkWorking || postponing" @click="check_all_items">
           <i class="bi-check2-all"></i> <span>{{ $t('ui.completeAll') }}</span>
         </button>
       </li>
       <li v-if="menuAvailability.reorder">
-        <button class="dropdown-item" type="button" @click="sortItems">
+        <button class="dropdown-item" type="button" :disabled="bulkWorking || postponing" @click="sortItems">
           <i class="bi-sort-down"></i> <span>{{ $t('ui.reorder') }}</span>
         </button>
       </li>
@@ -62,7 +62,7 @@
         </button>
       </li>
       <li v-if="menuAvailability.postpone">
-        <button class="dropdown-item" type="button" @click="moveUndoneItems" :disabled="postponing">
+        <button class="dropdown-item" type="button" @click="moveUndoneItems" :disabled="postponing || bulkWorking">
           <i class="bi-reply-all"></i> <span>{{ $t('ui.postpone') }}</span>
         </button>
       </li>
@@ -88,7 +88,7 @@
       </li>
     </ul>
     <list-clipboard ref="listClipboard" />
-    <span v-if="postponeError" class="small" role="alert">{{ $t("phone.saveError") }}</span>
+    <span v-if="postponeError || bulkError" class="small" role="alert">{{ $t("phone.saveError") }}</span>
   </div>
 </template>
 
@@ -104,6 +104,7 @@ import toDoListRepository from "../repositories/toDoListRepository";
 import customToDoListIdsRepository from "../repositories/customToDoListIdsRepository";
 import notifications from "../helpers/notifications";
 import tasksHelper from "../helpers/tasksHelper";
+import { enqueueTaskMutation } from "../helpers/taskMutationQueue.mjs";
 import { Dropdown, Toast } from 'bootstrap';
 
 export default {
@@ -122,6 +123,7 @@ export default {
       editing: false,
       postponing: false,
       postponeError: false,
+      bulkWorking: false, bulkError: false,
       name: "", nameComposing: false, maxListNameLength: MAX_LIST_NAME_LENGTH, renameError: "",
     };
   },
@@ -139,12 +141,26 @@ export default {
   beforeUnmount() { this.menuDropdown?.dispose(); },
   methods: {
     focusMenu() { this.$refs.listMenu?.focus(); },
-    check_all_items: function () {
-      this.$store.commit("checkAllItems", this.id);
-      this.updateTodoList(this.id, this.$store.getters.todoLists[this.id]);
+    check_all_items() { return this.applyBulkAction("complete"); },
+    async applyBulkAction(action) {
+      if (this.bulkWorking || this.postponing) return;
+      const id = this.id, signature = JSON.stringify(this.toDoList || []);
+      this.bulkWorking = true;
+      this.bulkError = false;
+      try {
+        await enqueueTaskMutation(this.$store, id, async () => {
+          const list = await toDoListRepository.bulkListAction(id, action, signature, tasksHelper.reorderTasksList);
+          this.$store.commit("loadTodoLists", { todoListId: id, todoList: list });
+          notifications.refreshDayNotifications(this, id);
+        });
+      } catch {
+        this.bulkError = true;
+      } finally {
+        this.bulkWorking = false;
+      }
     },
     async moveUndoneItems() {
-      if (this.postponing) return;
+      if (this.postponing || this.bulkWorking) return;
       const from = this.id;
       const date = moment(from, "YYYYMMDD", true);
       if (!date.isValid()) return;
@@ -168,10 +184,6 @@ export default {
     },
     moments: function (date) {
       return moment(date);
-    },
-    updateTodoList: function (todoListId, TodoList) {
-      notifications.refreshDayNotifications(this, todoListId);
-      toDoListRepository.update(todoListId, TodoList);
     },
     editToDoListName() {
       if (this.editing) return;
@@ -234,9 +246,7 @@ export default {
         name: this.$store.getters.cTodoListIds[this.cTodoListIndex].listName,
       });
     },
-    sortItems: function () {
-      toDoListRepository.update(this.id, tasksHelper.reorderTasksList(this.toDoList));
-    },
+    sortItems() { return this.applyBulkAction("reorder"); },
     clearList: function () {
       this.$store.commit("setListToClear", this.id);
     },
