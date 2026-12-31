@@ -144,5 +144,38 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   assert.deepEqual(errors,[]);
   console.log("Mobile recurring weekdays keyboard selection, 44px targets, invalid rules disabled and persisted custom schedule verified.");
   await context.close();
+  // A new task with no saved recurrence must not inherit the unfinished
+  // form of a previous task which also has no saved recurrence ID.
+  const wide=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
+  try {
+    const p=await wide.newPage(),wideErrors=[];p.on("pageerror",e=>wideErrors.push(e.message));
+    await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+    const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();
+    for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();
+    await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+    const m=p.locator("#toDoModal"),day=p.locator(".desktop-planner .to-do-list-container").filter({has:p.locator(".day-header[aria-current=date]")}),entry=day.locator(".new-todo-input"),a="Repeat isolation A",b="Repeat isolation B";
+    for(const title of [a,b]){await entry.fill(title);await entry.press("Enter");await day.getByText(title,{exact:true}).waitFor();}
+    const form=m.locator(".repeating-event-dropdown"),frequency=form.locator("#task-repeat-frequency"),interval=form.locator("#repeat-interval"),end=form.locator("#task-repeat-end");
+    const open=async title=>{
+      const dots=day.locator(".inline-todo-item").filter({hasText:title}).locator(".inline-task-details");await dots.focus();await p.keyboard.press("Enter");
+      await p.waitForFunction(t=>document.querySelector("#task-title-field")?.value===t,title);
+      await m.locator("#reDropDown").click();await form.locator(":scope.show").waitFor();
+    };
+    const close=async()=>{await m.locator(".task-details-close").click();await m.waitFor({state:"hidden"});};
+    const choose=async(picker,label)=>{await picker.click();await form.getByRole("option",{name:label,exact:true}).click();};
+    await open(a);await choose(frequency,"Days of Month");await form.locator(".day-of-month").fill("3,17,-1");await interval.fill("4");await choose(end,"Occurrences");await form.locator(".last-input").fill("5");
+    await close();await open(b);assert.equal(await frequency.getAttribute("data-selected-value"),"");assert.equal(await interval.count(),0);
+    await choose(frequency,"Daily");await interval.fill("2");await choose(end,"Occurrences");await form.locator(".last-input").fill("2");
+    await form.getByRole("button",{name:"Done",exact:true}).click();await form.waitFor({state:"hidden"});await close();
+    await open(a);assert.equal(await frequency.getAttribute("data-selected-value"),"");assert.equal(await interval.count(),0);await close();
+    await open(b);assert.equal(await interval.inputValue(),"2");assert.equal(await form.locator(".last-input").inputValue(),"2");assert.ok(await frequency.isDisabled());await close();
+    const persisted=await p.evaluate(async()=>{
+      const db=await new Promise((res,rej)=>{const q=indexedDB.open("weekToDo",4);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
+      try{return (await new Promise((res,rej)=>{const q=db.transaction("todo_lists").objectStore("todo_lists").getAll();q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})).flat().filter(t=>t.text==="Repeat isolation A"||t.text==="Repeat isolation B");}finally{db.close();}
+    });
+    assert.equal(persisted.filter(t=>t.text===a).length,1);assert.equal(persisted.find(t=>t.text===a).repeatingEvent,null);
+    assert.ok(persisted.filter(t=>t.text===b).length>0&&persisted.filter(t=>t.text===b).every(t=>!!t.repeatingEvent));assert.deepEqual(wideErrors,[]);
+    console.log("Desktop recurrence drafts stay isolated between tasks; only an explicitly saved rule persists.");
+  } finally {await wide.close();}
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
