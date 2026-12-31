@@ -427,7 +427,8 @@ export default {
     momentToday() { return moment().format("YYYYMMDD"); },
     onPlannerShortcut(event) {
       if (!(this.isDesktop || !this.mobileViewport) || !this.initialLoadCompleted || this.quickAddVisible ||
-        this.globalSearchVisible || document.querySelector(".modal.show")) return;
+        this.globalSearchVisible || document.body.classList.contains("modal-open") ||
+        document.querySelector(".modal.show, dialog[open]")) return;
       const action = plannerShortcut(event);
       if (!action) return;
       event.preventDefault();
