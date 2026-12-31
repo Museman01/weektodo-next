@@ -101,7 +101,7 @@
         <button class="phone-new-list" type="button" @click="openComposer('list', $event.currentTarget)"><span class="phone-list-icon"><i class="bi-plus-lg" aria-hidden="true"></i></span><span>{{ $t('phone.newList') }}</span></button>
       </div>
 
-      <section v-else :key="activeId || 'tasks'" class="phone-tasks" :data-task-list-id="activeId" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="escapeTaskMode" @focusin="revealBatchKeyboardFocus">
+      <section v-else :key="activeId || 'tasks'" class="phone-tasks" :data-task-list-id="activeId" :class="{ 'phone-scene': view !== 'today' }" :style="taskSceneStyle" :aria-label="$t('phone.tasks')" @keydown.esc="escapeTaskMode" @focusin="revealBatchKeyboardFocus" @pointerdown.capture="holdNoticePadding">
         <div class="phone-section-title">
           <div class="phone-section-name">
             <button v-if="view === 'lists'" class="phone-icon" type="button" :aria-label="$t('phone.allLists')" @click="selectList('')"><i class="bi-arrow-left" aria-hidden="true"></i></button>
@@ -367,7 +367,7 @@ export default {
       dockNavigationRevision: 0, dockPagePositions: new Map(),
       sortingTasks: false, sortPending: false, sortError: false,
       quickActionTask: null, quickActionOrigin: null, quickActionPending: false, quickActionError: false,
-      taskTouch: null, swipeClick: null,
+      taskTouch: null, swipeClick: null, noticePaddingPointer: null, noticePaddingTimer: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedLeaving: false, completedManualMotion: false, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null, completionSourceRect: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null, listReturnContext: null,
       weekSummary: {}, weekSummaryGeneration: 0, listCopyFeedback: false, listCopyTimer: 0, listQuery: "", maxListNameLength: MAX_LIST_NAME_LENGTH,
@@ -501,6 +501,10 @@ export default {
     document.addEventListener("touchstart", this.cancelWeekMultiTouch, { capture: true, passive: true });
     document.addEventListener("pointerdown", this.dismissQuickActionsOutside, true);
     document.addEventListener("click", this.dismissQuickActionsOutside);
+    document.addEventListener("pointerup", this.releaseNoticePadding, true);
+    document.addEventListener("pointercancel", this.releaseNoticePadding, true);
+    document.addEventListener("click", this.finishNoticePadding);
+    window.addEventListener("blur", this.clearNoticePadding);
     window.addEventListener("focus", this.refreshToday);
     window.addEventListener("focus", this.loadWeekOverview);
     window.addEventListener("scroll", this.onDockScroll, { passive: true });
@@ -519,6 +523,11 @@ export default {
     document.removeEventListener("touchstart", this.cancelWeekMultiTouch, true);
     document.removeEventListener("pointerdown", this.dismissQuickActionsOutside, true);
     document.removeEventListener("click", this.dismissQuickActionsOutside);
+    document.removeEventListener("pointerup", this.releaseNoticePadding, true);
+    document.removeEventListener("pointercancel", this.releaseNoticePadding, true);
+    document.removeEventListener("click", this.finishNoticePadding);
+    window.removeEventListener("blur", this.clearNoticePadding);
+    this.clearNoticePadding();
     window.removeEventListener("focus", this.refreshToday);
     window.removeEventListener("focus", this.loadWeekOverview);
     this.weekSummaryGeneration++;
@@ -764,6 +773,36 @@ export default {
       if (event.type === "pointerdown" && event.target?.closest(".phone-tasks")) return;
       const row = this.quickActionOrigin?.closest(".phone-task");
       if (!row || !row.contains(event.target)) this.closeQuickActions();
+    },
+    holdNoticePadding(event) {
+      if (!event.isPrimary || event.button !== 0) return;
+      const root = this.$el.closest("#app-container");
+      const held = this.$el.style.getPropertyValue("--phone-pressed-padding");
+      if (!held && !root?.querySelector(":scope > .task-undo-notice, :scope > .app-body > .quick-capture-feedback.quick-capture-phone.has-feedback")) return;
+      // Notice expiry can reduce the document's scroll range while a
+      // finger is down near its end. Hold just the existing clearance,
+      // not the notice or scroll itself, through the synthesized click.
+      clearTimeout(this.noticePaddingTimer);
+      this.noticePaddingPointer = event.pointerId;
+      this.$el.style.setProperty("--phone-pressed-padding", getComputedStyle(this.$el).paddingBottom);
+    },
+    releaseNoticePadding(event) {
+      if (this.noticePaddingPointer !== event.pointerId) return;
+      if (event.type === "pointercancel") { this.clearNoticePadding(); return; }
+      this.noticePaddingPointer = null;
+      // Fallback for a release that generates no click.
+      this.noticePaddingTimer = setTimeout(this.clearNoticePadding, 400);
+    },
+    finishNoticePadding(event) {
+      if (!event.detail || this.noticePaddingPointer !== null || !this.$el.style.getPropertyValue("--phone-pressed-padding")) return;
+      clearTimeout(this.noticePaddingTimer);
+      this.noticePaddingTimer = setTimeout(this.clearNoticePadding, 0);
+    },
+    clearNoticePadding() {
+      clearTimeout(this.noticePaddingTimer);
+      this.noticePaddingTimer = 0;
+      this.noticePaddingPointer = null;
+      this.$el?.style?.removeProperty("--phone-pressed-padding");
     },
     quickDateChoices(task) {
       if (task.checked || task.repeatingEvent != null || !this.config.calendar) return [];

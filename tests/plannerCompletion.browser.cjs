@@ -378,6 +378,40 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await page.waitForFunction(()=>document.querySelectorAll(".phone-task[data-phone-motion-offscreen]").length===0);
         await page.evaluate(()=>window.__motionObserver.disconnect());
         console.log("Completion-only offscreen marking: no DOM attribute churn during scroll, correct far rows at both ends, marks cleared after motion.");
+        // The page's reserved Undo space may expire during a real tap at
+        // the bottom of a long list. Observe the original deadline without
+        // changing it, and release only once the notice has disappeared.
+        if(await feedbackNotice.isVisible()){await feedbackNotice.locator(".task-undo-close").tap();await feedbackNotice.waitFor({state:"detached"})}
+        await first.scrollIntoViewIfNeeded();
+        await page.evaluate(()=>{
+          const native=window.setTimeout;window.__restoreNoticeTimer=()=>{window.setTimeout=native};
+          window.setTimeout=function(fn,ms,...args){if(ms===8000)window.__noticeDeadline=performance.now()+ms;return native.call(this,fn,ms,...args)};
+        });
+        await first.locator(".phone-row-action-toggle").tap();
+        await first.getByRole("button",{name:"Move to tomorrow",exact:true}).tap();
+        await feedbackNotice.getByText("Moved to tomorrow",{exact:true}).waitFor();
+        await page.waitForFunction(()=>!!window.__noticeDeadline);
+        await page.evaluate(()=>scrollTo(0,document.scrollingElement.scrollHeight));await page.waitForTimeout(180);
+        await page.evaluate(()=>scrollTo(0,document.scrollingElement.scrollHeight));
+        const expiryTarget=group.locator(".phone-task").last(),expiryName=await expiryTarget.locator(".task-title-ink").innerText();
+        const expiryBox=await expiryTarget.locator("input[data-completion-index]").boundingBox(),xy={x:Math.round(expiryBox.x+expiryBox.width/2),y:Math.round(expiryBox.y+expiryBox.height/2)};
+        const beforeExpiry=await latest(), priorChecked=new Set(beforeExpiry.filter(t=>t.checked).map(t=>t.text));
+        await page.waitForFunction(()=>window.__noticeDeadline-performance.now()<180);
+        const hitAndScroll=()=>page.evaluate(({x,y})=>({task:document.elementFromPoint(x,y)?.closest(".phone-task")?.querySelector(".task-title-ink")?.textContent,scroll:scrollY,padding:getComputedStyle(document.querySelector(".phone-planner")).paddingBottom}),xy);
+        const beforePress=await hitAndScroll();assert.equal(beforePress.task,expiryName);
+        const expirySession=await context.newCDPSession(page);
+        await expirySession.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[xy]});
+        await feedbackNotice.waitFor({state:"detached",timeout:2500});
+        assert.deepEqual(await hitAndScroll(),beforePress,"notice expiry cannot move task beneath a held touch");
+        await expirySession.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+        await group.getByText(expiryName,{exact:true}).waitFor({state:"detached"});
+        let newlyChecked=[];for(let i=0;i<30;i++){newlyChecked=(await latest()).filter(t=>t.checked&&!priorChecked.has(t.text)).map(t=>t.text);if(newlyChecked.length)break;await page.waitForTimeout(30);}
+        assert.deepEqual(newlyChecked,[expiryName]);
+        await page.waitForFunction(()=>!document.querySelector(".phone-planner").style.getPropertyValue("--phone-pressed-padding"));
+        await feedbackNotice.locator(".task-undo-close").tap();await feedbackNotice.waitFor({state:"detached"});
+        assert.equal(await mobile.evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom)),84);
+        await page.evaluate(()=>window.__restoreNoticeTimer());
+        console.log("Real touch remains on the same last task across automatic Undo expiry; clearance releases after activation and normal padding restores.");
       }
       assert.deepEqual(errors,[]);
       console.log("Mobile continuous keyboard completion/reopen, cross-tab addition, stale-check rollback and persistent disclosure passed ("+reducedMotion+").");
