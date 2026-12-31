@@ -104,3 +104,13 @@ test("aborting marker persistence also rolls back the generated row", async () =
     assert.equal(await read(db,"repeating_events_by_date",tomorrow),undefined);
   } finally { db.close(); }
 });
+
+test("rule end dates keep the existing serialized representation rather than cloning locale functions", async () => {
+  const db = await open("recurring-date-" + ++seq);
+  try {
+    const end = { locale: { format() {} }, toJSON() { return "2027-01-08T00:00:00.000Z"; } };
+    const rule = {...event, start_date: new Date("2027-01-01T00:00:00Z"), end_date: end};
+    await saveRecurringDefinition(db,rule,today);
+    assert.deepEqual(await read(db,"repeating_events","rule"),JSON.parse(JSON.stringify(rule)));
+  } finally { db.close(); }
+});

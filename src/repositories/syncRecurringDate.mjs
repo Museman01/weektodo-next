@@ -88,7 +88,9 @@ export function saveRecurringDefinition(db, definition, date) {
         const prior = request.result ?? {};
         if (!record(prior)) throw new Error("Invalid recurrence markers");
         result = { ...prior, [id]: true };
-        rules.add(definition, id);
+        // Match the existing repository format: Moment instances may contain
+        // locale functions that cannot be cloned by IndexedDB.
+        rules.add(JSON.parse(JSON.stringify(definition)), id);
         dates.put(result, date);
       } catch (error) { failure = error; tx.abort(); }
     };
