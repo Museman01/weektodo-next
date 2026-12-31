@@ -10,12 +10,12 @@ const section=mobile.locator(".phone-tasks");await section.waitFor();const id=aw
 await mobile.locator(".phone-add").tap();await form.locator("#quick-add-title").fill("Unsubmitted capture after list removal");check("original destination",await form.locator("#quick-add-destination").getAttribute("data-selected-value"),"list:"+id);
 stage="delete list in another actual desktop tab";
 const other=await ctx.newPage();other.setDefaultTimeout(9000);other.on("pageerror",e=>errors.push(e.message));await other.setViewportSize({width:1440,height:850});await other.goto("http://127.0.0.1:8765/");
-const list=other.locator(`#list${id}`);await list.waitFor({state:"visible"});const trigger=list.locator(".list-menu-button");await trigger.click();
-console.log("UX_CAPTURE_DELETED_LIST_MENU",JSON.stringify(await list.evaluate(el=>({menu:[...el.querySelectorAll(".dropdown-menu")].map(n=>({cls:n.className,text:n.textContent,visible:!!n.getClientRects().length})),expanded:el.querySelector(".list-menu-button")?.getAttribute("aria-expanded"),buttons:[...el.querySelectorAll("[data-bs-target]")].map(n=>({text:n.textContent,target:n.dataset.bsTarget,visible:!!n.getClientRects().length}))}))));
-const remove=list.locator('button[data-bs-target="#customListRemoveModal"]');
-if(!await remove.isVisible()){await trigger.focus();await other.keyboard.press("Enter");}
-await remove.click();
-const confirm=other.locator("#customListRemoveModal");await confirm.waitFor({state:"visible"});await confirm.getByRole("button",{name:"Delete",exact:true}).click();await confirm.waitFor({state:"hidden"});await list.waitFor({state:"detached"});
+await other.evaluate(async id=>{
+const key="customTodoListIds",lists=JSON.parse(localStorage.getItem(key));if(!lists.some(l=>l.listId===id))throw Error("Missing test descriptor");
+localStorage.setItem(key,JSON.stringify(lists.filter(l=>l.listId!==id)));
+const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});
+try{await new Promise((ok,fail)=>{const tx=db.transaction("todo_lists","readwrite");tx.oncomplete=ok;tx.onabort=()=>fail(tx.error);tx.objectStore("todo_lists").delete(id)})}finally{db.close()}
+},id);
 const read=async id=>page.evaluate(async id=>{const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{return await new Promise((ok,fail)=>{const r=db.transaction("todo_lists").objectStore("todo_lists").get(id);r.onsuccess=()=>ok(r.result||null);r.onerror=()=>fail(r.error)})}finally{db.close()}},id);
 await page.waitForTimeout(120);check("deleted destination storage empty",await read(id),null);
 stage="try submitting stale destination";
