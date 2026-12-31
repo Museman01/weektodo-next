@@ -53,11 +53,10 @@ async function applyColors(update, request) {
 // In settings, old/new planner snapshots are not coherent with the live
 // dialog and its translucent backdrop. Commit every control color and
 // family geometry once, then blend only the decorative canvas paint.
-async function switchLiveSettings(update, request, effectClass, anchor) {
+async function switchLiveSettings(update, request, effectClass, anchor, previous) {
   const canvas = document.getElementById("app-container");
   const scroller = anchor?.closest(".settings-content");
   const top = anchor?.isConnected && scroller ? anchor.getBoundingClientRect().top : null;
-  const previous = canvas && getComputedStyle(canvas).backgroundColor;
   const wasDark = canvas?.classList.contains("dark-theme");
   await applyColors(update, request);
   if (request !== version) return;
@@ -81,11 +80,15 @@ async function switchLiveSettings(update, request, effectClass, anchor) {
 function switchColors(update, effectClass, geometry, anchor) {
   const request = ++version;
   const root = document.documentElement;
+  const settingsOpen = !!anchor?.closest("#configModal") || !!document.querySelector('#configModal.show,#configModal[aria-modal="true"]');
+  const canvas = settingsOpen && document.getElementById("app-container");
+  // For a rapid second click, sample the paint actually on screen before
+  // cancelling the previous blend, not its already committed end color.
+  const previous = canvas && getComputedStyle(canvas).backgroundColor;
   cancelThemeTransition();
 
   const apply = () => applyColors(update, request);
-  const settingsOpen = !!anchor?.closest("#configModal") || !!document.querySelector('#configModal.show,#configModal[aria-modal="true"]');
-  if (settingsOpen) return switchLiveSettings(update, request, effectClass, anchor);
+  if (settingsOpen) return switchLiveSettings(update, request, effectClass, anchor, previous);
   if (!effectClass || !allowsMotion() || document.visibilityState !== "visible" ||
       typeof document.startViewTransition !== "function") return apply();
 
