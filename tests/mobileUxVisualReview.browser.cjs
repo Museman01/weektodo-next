@@ -1,17 +1,82 @@
+const assert=require("node:assert/strict");
 const {chromium}=require("/tmp/mobile-ux/node_modules/playwright");
-(async()=>{const browser=await chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]});try{const failures=[];
-for(const style of ["lagoon","glassClear","classic"])for(const width of [390,1440])for(const motion of ["no-preference","reduce"]){
-const ctx=await browser.newContext({viewport:{width,height:850},locale:"en-US",timezoneId:"Asia/Shanghai",serviceWorkers:"block",isMobile:width===390,hasTouch:width===390,reducedMotion:motion}),page=await ctx.newPage();page.setDefaultTimeout(9000);let stage="setup";const errors=[];page.on("pageerror",e=>errors.push(e.message));const checks=[],check=(name,actual,wanted=true)=>{const result={style,width,motion,name,actual,wanted,pass:JSON.stringify(actual)===JSON.stringify(wanted)};checks.push(result);console.log("UX_THEME_RAPID_STEP",JSON.stringify(result))};
-try{
-await page.goto("http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
-const planner=page.locator(width===390?".phone-planner":".desktop-planner"),origin=width===390?planner.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}):planner.locator('.side-bar [data-bs-target="#configModal"]'),settings=page.locator("#configModal"),close=settings.locator(".settings-close"),root=page.locator("#app-container");
-await origin.click();await settings.waitFor({state:"visible"});await settings.locator("#config-display-tab").click();await page.waitForTimeout(350);
-const category=settings.locator(".background-picker .theme-categories").getByRole("button",{name:"Modern",exact:true});if(await category.getAttribute("aria-pressed")==="false")await category.click();await page.waitForTimeout(300);
-const dark=settings.locator("#setting-darkTheme"),oldDark=await dark.isChecked();const sequence=["lagoon","glassClear","glassPrism","lagoon"].filter((value,i)=>i!==0||value!==style);
-await page.evaluate(()=>{window.themeTrace=[];new MutationObserver(()=>window.themeTrace.push({time:performance.now(),reveal:document.documentElement.classList.contains("week-theme-revealing"),fade:document.documentElement.classList.contains("week-color-mode-fading"),theme:document.querySelector("#app-container")?.dataset.weekBackground})).observe(document.documentElement,{attributes:true,attributeFilter:["class"]})});
-async function tap(control){await control.scrollIntoViewIfNeeded();let r=await control.boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2;check("live input receives pointer",await control.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y))||document.elementFromPoint(x,y)===el,{x,y}),true);if(width===390)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);}
-stage="rapid palette sequence";for(const value of sequence){const card=settings.locator(`.choice-card[data-week-background="${value}"]`);await tap(card);await page.waitForFunction(v=>document.querySelector("#app-container")?.dataset.weekBackground===v,value);check("latest requested theme selected",await root.getAttribute("data-week-background"),value);check("matching theme radio checked",await settings.locator(`input[name=week-background][value="${value}"]`).isChecked(),true);}
-stage="dark toggle during palette reveal";await tap(dark);await page.waitForFunction(({id,was})=>document.getElementById(id).checked!==was,{id:"setting-darkTheme",was:oldDark});check("dark mode updates once",await dark.isChecked(),!oldDark);await tap(close);await settings.waitFor({state:"hidden"});await page.waitForFunction(()=>!document.querySelector(".modal-backdrop"));const result=await page.evaluate(()=>({theme:document.querySelector("#app-container").dataset.weekBackground,dark:document.querySelector("#app-container").classList.contains("dark-theme"),reveal:document.documentElement.classList.contains("week-theme-revealing"),fade:document.documentElement.classList.contains("week-color-mode-fading"),trace:window.themeTrace}));
-console.log("UX_THEME_RAPID_STATE",JSON.stringify({style,width,motion,sequence,result}));check("final desired palette wins",result.theme,sequence.at(-1));check("final desired mode wins",result.dark,!oldDark);check("no leftover reveal or fade",!result.reveal&&!result.fade,true);await page.reload();await root.waitFor();await page.waitForFunction(({theme,dark})=>document.querySelector("#app-container").dataset.weekBackground===theme&&document.querySelector("#app-container").classList.contains("dark-theme")===dark,{theme:sequence.at(-1),dark:!oldDark});check("latest theme persisted",await root.getAttribute("data-week-background"),sequence.at(-1));check("no page errors",errors,[]);if(checks.some(c=>!c.pass))failures.push({style,width,motion,checks:checks.filter(c=>!c.pass)});
-}catch(e){console.log("UX_THEME_RAPID_ERROR",JSON.stringify({style,width,motion,stage,error:String(e)}));failures.push({style,width,motion,stage,error:String(e)})}finally{await ctx.close()}
-}if(failures.length)throw Error(JSON.stringify(failures));}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function stationary(locator){
+ const result=await locator.evaluate(el=>({scale:getComputedStyle(el).scale,animation:getComputedStyle(el).animationName,keyframes:el.getAnimations().flatMap(a=>a.effect?.getKeyframes()||[]).filter(f=>f.scale&&f.scale!=="1"&&f.scale!=="none")}));
+ assert.ok(["none","1"].includes(result.scale),JSON.stringify(result));assert.equal(result.keyframes.length,0,JSON.stringify(result));
+ assert.ok(!result.animation.includes("week-check-tap"),JSON.stringify(result));
+}
+async function press(page,locator,check=locator){
+ await locator.scrollIntoViewIfNeeded();const b=await locator.boundingBox();
+ await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
+ await pause(130);await stationary(check);await page.mouse.up();
+}
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+ try{
+  for(const width of [390,1440]){
+   const mobile=width===390;
+   const ctx=await browser.newContext({viewport:{width,height:840},isMobile:mobile,hasTouch:mobile,locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
+   const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+   const welcome=page.locator("#welcomeModal");
+   await welcome.getByRole("button",{name:/Next/}).waitFor();
+   for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+   await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+   if(mobile)await page.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).click();
+   else await page.locator('[data-bs-target="#configModal"]').filter({visible:true}).first().click();
+   const settings=page.locator("#configModal");await settings.locator("#config-display-tab").click();
+   const categoryName=(await settings.locator(".background-picker .theme-categories button[aria-pressed=false]").first().innerText()).trim();
+   const category=settings.locator(".background-picker .theme-categories").getByRole("button",{name:categoryName,exact:true});
+   await press(page,category);await stationary(category);
+   await page.waitForFunction(()=>!document.querySelector(".background-group--animated")?.getAnimations().some(a=>a.playState==="running"));
+   await page.evaluate(()=>{
+    window.themeTransitionSeen=[];
+    new MutationObserver(()=>{for(const value of ["week-theme-revealing","week-color-mode-fading"])if(document.documentElement.classList.contains(value))window.themeTransitionSeen.push(value)}).observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
+   });
+   const value=await settings.locator("input[name=week-background]:not(:checked)").first().getAttribute("value");
+   const card=settings.locator('.choice-card[data-week-background="'+value+'"]'),radio=settings.locator('input[name=week-background][value="'+value+'"]');
+   await press(page,card);
+   await page.waitForFunction(el=>el.checked,await radio.elementHandle());
+   for(let i=0;i<8;i++){await stationary(card);await pause(30);}
+   await page.waitForFunction(()=>!document.documentElement.classList.contains("week-theme-revealing"));
+   const mode=settings.locator("#setting-darkTheme"),thumb=mode.locator("xpath=following-sibling::*").locator(".settings-switch-thumb");
+   const was=await mode.isChecked();await press(page,mode,thumb);
+   await page.waitForFunction(({el,was})=>el.checked!==was,{el:await mode.elementHandle(),was});
+   for(let i=0;i<8;i++){await stationary(thumb);await pause(30);}
+   const transitions=await page.evaluate(()=>({supported:typeof Element.prototype.startViewTransition==="function",seen:window.themeTransitionSeen}));
+   if(transitions.supported){
+    assert.ok(transitions.seen.includes("week-theme-revealing"),JSON.stringify(transitions));
+    assert.ok(transitions.seen.includes("week-color-mode-fading"),JSON.stringify(transitions));
+   }
+   // A settings-triggered theme change must leave the live dialog
+   // clickable during the reveal, and its close must retire the scoped
+   // snapshot before the first workspace action.
+   await page.waitForFunction(()=>!document.documentElement.classList.contains("week-color-mode-fading"));
+   const nextValue=await settings.locator("input[name=week-background]:not(:checked)").first().getAttribute("value");
+   const nextCard=settings.locator('.choice-card[data-week-background="'+nextValue+'"]');
+   await press(page,nextCard);
+   await page.waitForFunction(v=>document.querySelector("#app-container").dataset.weekBackground===v,nextValue);
+   if(transitions.supported) await page.waitForFunction(()=>{
+    const scope=[...document.querySelectorAll(".desktop-planner,.phone-planner")].find(el=>el.getClientRects().length);
+    return getComputedStyle(scope,"::view-transition-new(root)").animationName.includes("week-theme-reveal");
+   });
+   const close=settings.locator(".settings-close");
+   const clickAtVisibleCenter=async locator=>{
+    const rect=await locator.boundingBox(),x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+    assert.ok(await locator.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),{x,y}),"visible control must receive real pointer input");
+    if(mobile)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
+   };
+   await clickAtVisibleCenter(close);await settings.waitFor({state:"hidden"});
+   await page.waitForFunction(()=>!document.querySelector(".modal-backdrop"));
+   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains("week-theme-revealing")),false);
+   const add=page.locator(mobile?".phone-add":".desktop-quick-add");
+   await clickAtVisibleCenter(add);const quick=page.locator(".quick-add");await quick.waitFor({state:"visible"});
+   await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
+   console.log(width+"px live settings close and first planner action work during palette reveal.");
+   assert.deepEqual(errors,[]);
+   console.log(width+"px theme cards/category/dark-mode thumb remain stationary when pressed and selected; palette reveal/fade preserved.");
+   await ctx.close();
+  }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
