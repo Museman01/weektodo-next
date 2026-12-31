@@ -15,7 +15,7 @@
         <button type="button" class="date-field-close" :aria-label="$t('phone.close')" @click="close"><i class="bi-x-lg" aria-hidden="true"></i></button>
       </header>
       <div class="date-field-entry">
-        <input :id="id + '-input'" :aria-label="label" v-model.trim="draft" type="text"
+        <input ref="input" :id="id + '-input'" :aria-label="label" v-model.trim="draft" type="text"
           placeholder="YYYY-MM-DD" autocomplete="off"
           :aria-invalid="draftError ? 'true' : undefined"
           :aria-describedby="draftError ? id + '-draft-error' : undefined"
@@ -23,7 +23,7 @@
         <button type="button" class="date-field-done" :disabled="!validDraft" @click="applyDraft">{{ $t('todoDetails.done') }}</button>
       </div>
       <p v-if="draftError" :id="id + '-draft-error'" class="date-field-error" role="status">{{ draftError }}</p>
-      <planner-calendar v-if="open" :id="id + '-calendar'" inline
+      <planner-calendar v-if="open" ref="calendar" :id="id + '-calendar'" inline
         :model-value="parsedDraft" :min-date="minimum"
         :week-starts-on="$store.getters.config.weekStartOnMonday ? 1 : 0"
         @update:model-value="pick" @dismiss="close" />
@@ -72,10 +72,32 @@ export default {
   watch: { disabled(value) { if (value) this.close(); } },
   beforeUnmount() { if (this.$refs.dialog?.open) this.$refs.dialog.close(); },
   methods: {
-    captureLayoutDraft() { return this.open ? this.draft : null; },
-    restoreLayoutDraft(draft) {
+    captureLayoutDraft() {
+      if (!this.open) return null;
+      const input = this.$refs.input, active = document.activeElement;
+      const calendar = this.$refs.calendar?.captureLayoutState();
+      const control = active?.closest(".date-field-close, .date-field-done");
+      return { draft: this.draft, calendar,
+        focus: calendar?.focus ? "calendar" : control?.classList.contains("date-field-close") ? "close" :
+          control?.classList.contains("date-field-done") ? "done" : "input",
+        start: input?.selectionStart, end: input?.selectionEnd, direction: input?.selectionDirection };
+    },
+    async restoreLayoutDraft(state) {
       this.show();
-      if (this.open) { this.draft = draft; this.$nextTick(() => this.$refs.dialog?.querySelector("input")?.focus()); }
+      if (!this.open) return;
+      this.draft = state.draft;
+      // Let the newly mounted calendar initialize from the typed date before
+      // restoring the user's independently browsed month or year.
+      await this.$nextTick();
+      await this.$nextTick();
+      if (!this.$refs.dialog?.open) return;
+      if (state.calendar) await this.$refs.calendar?.restoreLayoutState(state.calendar, state.focus === "calendar");
+      if (!this.$refs.dialog?.open || state.focus === "calendar") return;
+      const input = this.$refs.input;
+      const control = state.focus === "close" ? this.$refs.dialog.querySelector(".date-field-close") :
+        state.focus === "done" ? this.$refs.dialog.querySelector(".date-field-done:not(:disabled)") : null;
+      (control || input)?.focus({ preventScroll: true });
+      if (!control && state.start != null) input?.setSelectionRange(state.start, state.end, state.direction || "none");
     },
     focus() { this.$refs.trigger?.focus({preventScroll:true}); },
     show() {
