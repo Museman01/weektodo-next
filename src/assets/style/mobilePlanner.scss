@@ -31,6 +31,16 @@
     padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
 
+  // Reserve only the space occupied by the actual page-level Undo notice,
+  // until its leave animation finishes. Keep the dock and modal layout
+  // unchanged; a fully scrolled list can still reach its final row/summary.
+  #app-container:has(> .task-undo-notice) .phone-planner {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom) + var(--phone-undo-height, 54px));
+  }
+  #app-container:has(> .task-undo-notice) .phone-planner .phone-tasks :is(.phone-task-detail, .phone-check input, summary) {
+    scroll-margin-bottom: calc(92px + env(safe-area-inset-bottom) + var(--phone-undo-height, 54px));
+  }
+
   .dark-theme .phone-planner {
     --phone-paper: var(--week-canvas, #12171e);
     --phone-card: var(--week-raised, #202832);
