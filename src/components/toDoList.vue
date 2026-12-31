@@ -13,8 +13,9 @@
           :today-id="todayId" :toDoList="toDoListState" :batch-available="canStart" @begin-batch="begin" />
       </template>
       <template #default="{ active, isSelected, toggle, eligible, pending, cancel }">
-        <TransitionGroup tag="ul" name="week-row" class="to-do-list" @keydown.esc="active && cancel()">
-          <li v-for="(toDo, index) in toDoListState" :key="itemKey(toDo)" :class="{ 'batch-row': active && eligible(toDo) }">
+        <TransitionGroup tag="ul" name="week-row" class="to-do-list" @keydown.esc="active && cancel()"
+          @before-enter="prepareDesktopRow" @before-leave="retireDesktopRow">
+          <li v-for="(toDo, index) in toDoListState" :key="itemKey(toDo)" :data-desktop-row-index="index" :class="{ 'batch-row': active && eligible(toDo) }">
             <label v-if="active && eligible(toDo)" class="batch-pick">
               <input type="checkbox" :checked="isSelected(toDo)" :disabled="pending"
                 :aria-label="$t('batch.pick', { task: toDo.text })" @change="toggle(toDo)" />
@@ -121,6 +122,8 @@ export default {
       this.setTodoListHeight();
       window.addEventListener("resize", this.setTodoListHeight);
     },
+    prepareDesktopRow(row) { row.inert = false; row.removeAttribute("aria-hidden"); },
+    retireDesktopRow(row) { row.inert = true; row.setAttribute("aria-hidden", "true"); },
     itemKey(task) {
       if (!this.itemKeys.has(task)) this.itemKeys.set(task, Symbol());
       return this.itemKeys.get(task);
