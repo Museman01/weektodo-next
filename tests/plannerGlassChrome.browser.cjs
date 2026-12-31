@@ -157,6 +157,47 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
    await page.reload();await task.waitFor({state:"visible"});await verifyClassic();
    assert.equal(await task.count(),1);
+   if(width===390||width===1440){
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    const opener=mobile?planner.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}):rail.locator('[data-bs-target="#configModal"]');
+    async function openSettingsEarly(){
+     await page.evaluate(()=>{window.settingsShown=false;document.querySelector("#configModal").addEventListener("shown.bs.modal",()=>window.settingsShown=true,{once:true});});
+     if(mobile)await opener.tap();else await opener.click();
+     await settings.waitFor({state:"visible"});
+    }
+    async function tapWhileEntering(control){
+     await page.waitForFunction(el=>{
+      const r=el.getBoundingClientRect(),modal=document.querySelector("#configModal");
+      return r.width>0&&r.height>0&&Number(getComputedStyle(modal).opacity)>=.35&&
+       el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+     },await control.elementHandle());
+     const rect=await control.boundingBox(),x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+     if(mobile)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
+    }
+    await openSettingsEarly();
+    await tapWhileEntering(settings.locator("#config-display-tab"));
+    const focus=mobile?settings.locator("#settings-modal-title"):settings.locator(".background-picker .theme-categories button").first();
+    if(!mobile)await focus.focus();
+    await page.waitForFunction(()=>window.settingsShown);
+    await page.waitForFunction(el=>document.activeElement===el,await focus.elementHandle());
+    assert.equal(await settings.getAttribute("data-settings-page"),"display");
+    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+    await page.waitForFunction(()=>!document.querySelector(".modal-backdrop")&&!document.body.classList.contains("modal-open"));
+    await openSettingsEarly();await tapWhileEntering(settings.locator(".settings-close"));
+    await settings.waitFor({state:"hidden"});
+    await page.waitForFunction(()=>!document.querySelector(".modal-backdrop")&&!document.body.classList.contains("modal-open"));
+    await openSettingsEarly();await page.waitForFunction(()=>window.settingsShown);
+    await settings.locator("#config-display-tab").click();
+    const toggle=settings.locator("#setting-darkTheme"),checked=await toggle.isChecked();
+    await toggle.focus();await page.setViewportSize(width===390?{width:1440,height}:{width:390,height});
+    await toggle.waitFor({state:"visible"});
+    await page.waitForFunction(el=>document.activeElement===el,await toggle.elementHandle());
+    await page.keyboard.press("Space");assert.equal(await toggle.isChecked(),!checked);
+    await page.keyboard.press("Space");assert.equal(await toggle.isChecked(),checked);
+    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+    await page.waitForFunction(()=>!document.querySelector(".modal-backdrop")&&!document.body.classList.contains("modal-open"));
+    console.log("Settings first visible category, close and responsive control focus work: "+width);
+   }
    assert.deepEqual(errors,[]);
    console.log(width+"x"+height+" readable settings rows, switch targets, back focus, distinct glass rail/settings and Material restoration passed.");
    await ctx.close();
