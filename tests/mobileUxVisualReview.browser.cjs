@@ -1,238 +1,55 @@
-/* Real settings UI, two isolated browser profiles, and a synthetic WebDAV server.
- * PREVIEW_URL=http://127.0.0.1:8765/ node tests/webdavSync.browser.cjs
- * PLAYWRIGHT_MODULE and CHROMIUM_PATH may select local installations. */
-const assert = require("node:assert/strict");
-const { chromium, firefox } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const base = new URL(process.env.PREVIEW_URL || "http://127.0.0.1:8765/");
-const davFolder = new URL("dav/", base).href;
-const davFile = new URL("WeekToDo-sync.json", davFolder).href;
-const isolated = base.pathname.startsWith("/webdav-auto-preview/");
-const dbName = isolated ? "weekToDo-webdav-preview" : "weekToDo";
-const password = "test-only-app-password";
-let remote = null, revision = 0, writes = 0, reads = 0;
-const etag = () => '"rev-' + revision + '"';
-async function dav(route) {
-  const request = route.request();
-  const headers = await request.allHeaders();
-  if (headers.authorization !== "Basic " + Buffer.from("test-user:" + password).toString("base64")) {
-    return route.fulfill({ status: 401 });
-  }
-  if (request.method() === "GET") {
-    reads++;
-    return remote ? route.fulfill({ status: 200, json: remote, headers: { ETag: etag() } }) : route.fulfill({ status: 404 });
-  }
-  assert.equal(request.method(), "PUT");
-  const matches = remote ? headers["if-match"] === etag() : headers["if-none-match"] === "*";
-  if (!matches) return route.fulfill({ status: 412 });
-  remote = request.postDataJSON(); revision++; writes++;
-  return route.fulfill({ status: 204 });
-}
-async function setTask(page, title) {
-  await page.evaluate(async ({text, dbName}) => {
-    const db = await new Promise((resolve, reject) => {
-      const req = indexedDB.open(dbName, 4);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    try {
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction("todo_lists", "readwrite");
-        tx.oncomplete = resolve; tx.onabort = () => reject(tx.error);
-        tx.objectStore("todo_lists").put([{ text, listId:"sync-test", checked:false, subTaskList:[] }], "sync-test");
-      });
-    } finally { db.close(); }
-  }, {text: title, dbName});
-}
-async function readTask(page) {
-  return page.evaluate(async (dbName) => {
-    const db = await new Promise(resolve => {
-      const req = indexedDB.open(dbName, 4); req.onsuccess = () => resolve(req.result);
-    });
-    try {
-      return await new Promise(resolve => {
-        const req = db.transaction("todo_lists").objectStore("todo_lists").get("sync-test");
-        req.onsuccess = () => resolve(req.result?.[0]?.text || null);
-      });
-    } finally { db.close(); }
-  }, dbName);
-}
-async function status(page, text) {
-  await page.waitForFunction(value => document.querySelector(".sync-status")?.textContent.includes(value), text);
-}
-async function openSettings(page) {
-  await page.locator('[data-bs-target="#configModal"]').click();
-  await page.locator("#config-data-tab").click();
-  const details = page.locator(".sync-settings");
-  if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
-  await page.locator("#sync-token").waitFor();
-}
-async function profile(browser) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", serviceWorkers: "block" });
-  await context.route(davFile, dav);
-  const page = await context.newPage();
-  const errors = []; page.on("pageerror", e => errors.push(e.message));
-  await page.goto(base.href);
-  // Complete the real onboarding rather than editing settings during startup.
-  const welcome = page.locator("#welcomeModal");
-  await welcome.getByRole("button", { name: /Next/ }).click();
-  await welcome.getByRole("button", { name: /Next/ }).click();
-  await welcome.getByRole("button", { name: /Next/ }).click();
-  await welcome.getByRole("button", { name: "Start planning" }).click();
-  await welcome.waitFor({ state: "hidden" });
-  await page.locator(".desktop-quick-add").waitFor();
-  const indicator = page.locator(".desktop-corner-actions .sync-indicator");
-  assert.equal(await indicator.getAttribute("data-sync-state"), "off");
-  await indicator.click();
-  await page.locator("#sync-token").waitFor();
-  assert.equal(await page.locator(".sync-settings").getAttribute("open"), "");
-  await page.locator("#sync-address").fill(davFolder);
-  await page.locator("#sync-account").fill("test-user");
-  await page.locator("#sync-token").fill(password);
-  return { context, page, errors };
-}
-(async () => {
-  const engine = process.env.BROWSER_ENGINE || "chromium";
-  const browser = await (engine === "firefox" ? firefox.launch() : chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));
-  try {
-    const a = await profile(browser);
-    assert.equal(await a.page.locator("#sync-auto").isDisabled(), true);
-    await a.page.getByRole("button", { name: "Sync now" }).click();
-    await status(a.page, "Tasks saved to the server.");
-    const aIndicator = a.page.locator(".desktop-corner-actions .sync-indicator");
-    assert.equal(await aIndicator.getAttribute("data-sync-state"), "synced");
-    assert.ok(await aIndicator.locator("time").getAttribute("datetime"));
-    assert.match(await aIndicator.getAttribute("aria-label"), /Last sync:/);
-    const b = await profile(browser);
-    await b.page.getByRole("button", { name: "Sync now" }).click();
-    await status(b.page, "Device and server are up to date.");
-
-    await a.page.bringToFront();
-    await a.page.locator("#sync-auto").check();
-    await status(a.page, "Device and server are up to date.");
-    await setTask(a.page, "automatic upload");
-    await a.page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await status(a.page, "Tasks saved to the server.");
-    assert.equal(remote.tasks["sync-test"][0].text, "automatic upload");
-    assert.equal(writes, 2);
-
-    await b.page.bringToFront();
-    await b.page.locator("#sync-auto").check();
-    await status(b.page, "New server tasks are available.");
-    assert.equal(await b.page.locator("#sync-auto").isChecked(), false);
-    assert.equal(await b.page.locator(".desktop-corner-actions .sync-indicator").getAttribute("data-sync-state"), "pending");
-    assert.equal(await readTask(b.page), null);
-    // Exercise the real download path: a second tab can change a preference
-    // after the snapshot has been validated but before the database is replaced.
-    await b.page.evaluate(() => {
-      const clear = IDBObjectStore.prototype.clear;
-      IDBObjectStore.prototype.clear = function () {
-        if (this.name === "todo_lists") {
-          const config = JSON.parse(localStorage.getItem("config"));
-          config.darkTheme = !config.darkTheme;
-          localStorage.setItem("config", JSON.stringify(config));
-          localStorage.setItem("qa-expected-theme", JSON.stringify(config.darkTheme));
-        }
-        return clear.call(this);
-      };
-    });
-    await Promise.all([
-      b.page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-      b.page.getByRole("button", { name: "Sync now" }).click(),
-    ]);
-    await b.page.waitForFunction(() => document.querySelector(".desktop-quick-add"));
-    assert.equal(await readTask(b.page), "automatic upload");
-    assert.equal(await b.page.evaluate(() => {
-      const expected = localStorage.getItem("qa-expected-theme");
-      return expected !== null && JSON.parse(expected) === JSON.parse(localStorage.getItem("config")).darkTheme;
-    }), true);
-    const reloaded = b.page.locator(".desktop-corner-actions .sync-indicator");
-    assert.equal(await reloaded.getAttribute("data-sync-state"), "reconnect");
-    assert.ok(await reloaded.locator("time").getAttribute("datetime"));
-    await openSettings(b.page);
-    assert.equal(await b.page.locator("#sync-token").inputValue(), "");
-    assert.equal(await b.page.locator("#sync-auto").isChecked(), false);
-    assert.equal(await b.page.evaluate(secret => Object.values(localStorage).some(value => value.includes(secret)), password), false);
-    // A real conflict must use the app confirmation, not the browser's
-    // generic dialog. Cancel leaves both snapshots intact.
-    await a.page.locator("#sync-auto").uncheck();
-    await setTask(a.page, "new server revision");
-    await a.page.getByRole("button", {name:"Sync now"}).click();
-    await status(a.page,"Tasks saved to the server.");
-    await b.page.locator("#sync-token").fill(password);
-    await setTask(b.page, "conflicting device draft");
-    await b.page.getByRole("button",{name:"Sync now"}).click();
-    await status(b.page,"The device and server copies differ.");
-    const use=b.page.getByRole("button",{name:"Use server tasks",exact:true});
-    assert.ok(await use.isDisabled());
-    await Promise.all([b.page.waitForEvent("download"),b.page.getByRole("button",{name:"Download device backup",exact:true}).click()]);
-    assert.ok(await use.isEnabled());
-    const confirm=b.page.locator(".sync-confirm-dialog"), trigger=b.page.locator(".sync-settings .sync-actions").last().getByRole("button",{name:"Use server tasks",exact:true});
-    const failures=[];
-    for(const viewport of ["desktop","mobileGlass"]) {
-      if(viewport==="mobileGlass"){
-        const settings=b.page.locator("#configModal");
-        await settings.locator("#config-display-tab").click();
-        const modern=settings.locator(".background-picker .theme-categories button").first();
-        if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
-        await settings.locator('.choice-card[data-week-background="glassPrism"]').click();
-        await b.page.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassPrism");
-        await settings.locator("#config-data-tab").click();
-        await trigger.focus();
-        await b.page.setViewportSize({width:390,height:840});
-        await b.page.waitForFunction(()=>document.querySelector("#configModal").dataset.settingsMode==="detail");
-      }
-    for(const reducedMotion of ["no-preference","reduce"]) {
-      await b.page.emulateMedia({reducedMotion});
-      for(const method of ["cancel","escape","backdrop"]) {
-        try {
-          await trigger.click();await confirm.waitFor({state:"visible"});
-          await b.page.waitForFunction(el=>Number(getComputedStyle(el).opacity)===1, await confirm.elementHandle());
-          const focused=await confirm.evaluate(el=>document.activeElement===el.querySelector(".sync-confirm-cancel"));
-          assert.ok(focused,"cancel must receive initial focus");
-          const bounds=await confirm.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight};});
-          assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.right<=bounds.w+1&&bounds.bottom<=bounds.h+1,JSON.stringify(bounds));
-          const tracePromise=confirm.evaluate(async el=>{
-            const frames=[];
-            for(let i=0;i<36;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el);frames.push({display:s.display, opacity:Number(s.opacity),open:el.open,disabled:el.querySelector(".sync-confirm-approve").disabled});}
-            return frames;
-          });
-          await b.page.waitForTimeout(70);
-          if(method==="cancel")await confirm.locator(".sync-confirm-cancel").click();
-          if(method==="escape")await b.page.keyboard.press("Escape");
-          if(method==="backdrop")await b.page.mouse.click(5,5);
-          const frames=await tracePromise;
-          await confirm.waitFor({state:"hidden"});
-          const intermediate=frames.filter(f=>f.display!=="none"&&f.opacity>.04&&f.opacity<.98);
-          assert.ok(reducedMotion==="reduce"?intermediate.length===0:intermediate.length>0,JSON.stringify({method,reducedMotion,intermediate:intermediate.length}));
-          assert.ok(await b.page.locator("#configModal").isVisible(),"closing nested dialog must not dismiss settings");
-          assert.ok(await trigger.isVisible(),"closing the confirmation must not navigate away from sync settings");
-          const restored=await trigger.evaluate(el=>document.activeElement===el);
-          assert.ok(restored,"closing confirmation must return focus to the initiating button");
-          assert.equal(await readTask(b.page),"conflicting device draft");
-          assert.equal(remote.tasks["sync-test"][0].text,"new server revision");
-          assert.ok(await trigger.isEnabled(),"cancel must preserve confirmed backup and review");
-          console.log("sync conflict cancellation",engine,viewport,reducedMotion,method,"intermediate frames",intermediate.length);
-        } catch(e){failures.push({viewport,method,reducedMotion,error:e.message}); console.error("CASE FAILURE",JSON.stringify(failures[failures.length-1]));
-          if(viewport==="mobileGlass" && !(await trigger.isVisible())) { console.error("Settings navigated to index during nested confirm dismissal"); break; }}
-      }
+const assert=require("node:assert/strict");
+const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+const engine=process.env.BROWSER_ENGINE||"chromium";
+(async()=>{
+ const browser=await (engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));
+ try {
+  const failures=[];
+  for(const theme of ["classic","glassClear"]){
+   const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
+   try {
+    const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+    const welcome=page.locator("#welcomeModal");
+    await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();
+    await welcome.locator('.welcome-style-card[data-style="'+theme+'"]').click();
+    for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();
+    await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+    const desktop=page.locator(".desktop-planner"),rail=desktop.locator(".side-bar"),settings=page.locator("#configModal");
+    await rail.locator(".rail-new-list").click();
+    const editor=desktop.locator(".custom-todo-input:visible");
+    await editor.fill("Safe Review List");await editor.press("Enter");await editor.waitFor({state:"hidden"});
+    const list=desktop.locator(".to-do-list-container").filter({has:page.locator(".custom-list-name").getByText("Safe Review List",{exact:true})});
+    await list.locator(".new-todo-input").fill("Keep this synthetic task");await list.locator(".new-todo-input").press("Enter");await list.getByText("Keep this synthetic task",{exact:true}).waitFor();
+    const listMenu=list.locator(".list-menu-button");
+    async function check(id,title,action,open){
+     await open();
+     const dialog=page.locator("#"+id);
+     await dialog.waitFor({state:"visible"});await page.waitForTimeout(500);
+     const cancel=dialog.getByRole("button",{name:"Cancel",exact:true});
+     const accessible=await page.getByRole("dialog",{name:title,exact:true}).count();
+     const focus=await cancel.evaluate(el=>document.activeElement===el);
+     const desc=await dialog.evaluate(el=>{const id=el.getAttribute("aria-describedby");return !!id&&!!document.getElementById(id)?.textContent.trim();});
+     const issue={theme,id,accessible,focus,desc};
+     if(accessible!==1||!focus||!desc) {failures.push(issue);console.error("CONFIRMATION ISSUE",JSON.stringify(issue));}
+     else console.log("Confirmation initially focuses Cancel with correct accessible label",engine,theme,id);
+     // Cancel by the safe default keyboard action when focus is correct;
+     // otherwise use Escape so the baseline cannot mutate even synthetic tasks.
+     if(focus)await page.keyboard.press("Enter");else await page.keyboard.press("Escape");
+     await dialog.waitFor({state:"hidden"});
+     if(id!=="clearDataModal"){
+      const restored=await listMenu.evaluate(el=>document.activeElement===el);
+      if(!restored){failures.push({theme,id,restored});console.error("CONFIRMATION FOCUS NOT RESTORED",theme,id);}
+     }
+     await list.getByText("Keep this synthetic task",{exact:true}).waitFor();
     }
-    }
-    assert.deepEqual(failures,[]);
-    await b.page.setViewportSize({width:1440,height:900});
-    await trigger.waitFor({state:"visible"});
-    await b.page.locator(".sync-settings .sync-actions").last().getByRole("button",{name:"Use server tasks",exact:true}).click();
-    await confirm.waitFor({state:"visible"});
-    await Promise.all([b.page.waitForNavigation({waitUntil:"domcontentloaded"}),confirm.getByRole("button",{name:"Use server tasks",exact:true}).click()]);
-    assert.equal(await readTask(b.page),"new server revision");
-    // Invalid server data cannot enter conflict acceptance or replace tasks.
-    remote.lists.push({listId:"duplicate",listName:"One"},{listId:"duplicate",listName:"Two"});
-    revision++;
-    await openSettings(b.page);
-    await b.page.locator("#sync-token").fill(password);
-    await b.page.getByRole("button",{name:"Sync now"}).click();
-    await status(b.page,"Server data is invalid. Device data was not changed.");
-    assert.equal(await readTask(b.page),"new server revision");
-    assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
-    console.log("WebDAV UI: two profiles, automatic upload, incoming review, manual download, session-only credentials", { reads, writes });
-  } finally { await browser.close(); }
-})().catch(err => { console.error(err); process.exitCode = 1; });
+    await check("clearListModal","Clear List","Clear",async()=>{await listMenu.click();await list.getByRole("button",{name:"Clear List",exact:true}).click();});
+    await check("customListRemoveModal","Delete List","Delete",async()=>{await listMenu.click();await list.getByRole("button",{name:"Delete List",exact:true}).click();});
+    await check("clearDataModal","Clear data","Clear data",async()=>{await rail.locator('[data-bs-target="#configModal"]').click();await settings.locator("#config-data-tab").click();await settings.locator("#clear-data-btn").click();});
+    await page.reload();await list.getByText("Keep this synthetic task",{exact:true}).waitFor();
+    assert.deepEqual(errors,[]);
+   } finally {await ctx.close();}
+  }
+  assert.deepEqual(failures,[]);
+ } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});
