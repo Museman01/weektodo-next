@@ -197,7 +197,7 @@ export default {
         return;
       }
       const store = this.$store, date = this.todo.listId;
-      const id = moment().format("x") + "-" + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
+      const id = moment().format("x") + "-" + (window.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
       const event = this.generateRepeatingEvent(rule, id);
       const reportFailure = () => Toast.getOrCreateInstance(document.getElementById("taskCompletionSaveError")).show();
       this.savingRule = true;
