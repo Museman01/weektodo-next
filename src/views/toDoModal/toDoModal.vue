@@ -460,13 +460,16 @@ export default {
       this.queueTaskFieldVisibility();
     },
     onTaskShown() {
-      const dialog = this.$refs.taskDialog, focus = this.mobileEntryFocus, pending = this.mobileEntryPending;
+      const dialog = this.$refs.taskDialog, returnMenu = this.returnMenuAfterLayout;
+      const focus = returnMenu ? this.$refs.taskMenu : this.mobileEntryFocus;
+      const pending = this.mobileEntryPending || returnMenu;
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
+      this.returnMenuAfterLayout = false;
       // Bootstrap activates its focus trap at the end of the opening
       // animation. If the person already began editing, do not let that
       // initial focus on the modal root dismiss their live input.
-      if (pending && document.activeElement === dialog && dialog?.classList.contains("show") &&
+      if (pending && (document.activeElement === dialog || returnMenu && document.activeElement === document.body) && dialog?.classList.contains("show") &&
           focus?.isConnected && dialog.contains(focus) && focus.getClientRects().length &&
           !focus.disabled && !focus.closest("[inert]")) {
         focus.focus({ preventScroll: true });
@@ -869,11 +872,22 @@ export default {
     closeTaskMenuForLayout() {
       const menu = this.$refs.taskActions, trigger = this.$refs.taskMenu;
       if (!menu?.classList.contains("show") || !trigger) return false;
-      const restore = menu.contains(document.activeElement) || document.activeElement === trigger;
+      const active = document.activeElement;
+      const restore = menu.contains(active) || active === trigger || active === this.$refs.taskDialog || active === document.body;
       // Mobile-only menu entries may disappear during a breakpoint change.
       // Retire the anchored popup before changing its DOM or focus trap.
       Dropdown.getInstance(trigger)?.hide();
-      if (restore && !trigger.disabled) trigger.focus({ preventScroll: true });
+      if (restore && !trigger.disabled) {
+        // Keep logical focus intent, not a DOM node that Vue may replace
+        // while rebuilding the responsive header.
+        this.returnMenuAfterLayout = true;
+        trigger.focus({ preventScroll: true });
+        this.$nextTick(() => {
+          const dialog = this.$refs.taskDialog, next = this.$refs.taskMenu;
+          if (next?.isConnected && !next.disabled &&
+              (document.activeElement === dialog || document.activeElement === document.body)) next.focus({ preventScroll: true });
+        });
+      }
       return restore;
     },
     updatePanelViewport() {
@@ -984,6 +998,7 @@ export default {
       this.updatePanelViewport();
     },
     resetLayout() {
+      this.returnMenuAfterLayout = false;
       this.extraToolReturn = this.extraToolRestorePending = null;
       this.clearSubtaskMotion();
       this.mobileEntryFocus = null;
