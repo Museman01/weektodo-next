@@ -414,3 +414,9 @@ html.week-color-mode-fading::view-transition-new(root) {
     }
   }
 }
+
+/* The palette snapshots must never intercept controls in the live workspace. */
+html:is(.week-theme-revealing,.week-color-mode-fading)::view-transition-group(root),
+html:is(.week-theme-revealing,.week-color-mode-fading)::view-transition-image-pair(root),
+html:is(.week-theme-revealing,.week-color-mode-fading)::view-transition-old(root),
+html:is(.week-theme-revealing,.week-color-mode-fading)::view-transition-new(root) { pointer-events: none !important; }
