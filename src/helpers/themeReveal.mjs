@@ -14,6 +14,30 @@ export function revealGeometry(rect, width, height, point) {
   return { x, y, radius };
 }
 
+// A scoped snapshot uses the planner's own coordinate system (including
+// the desktop zoom setting), not the window coordinate system.
+export function localRevealGeometry(geometry, rect, width = rect.width, height = rect.height) {
+  if (!rect.width || !rect.height || !width || !height) return geometry;
+  return revealGeometry(rect, width, height, {
+    x: (geometry.x - rect.left) * width / rect.width,
+    y: (geometry.y - rect.top) * height / rect.height,
+  });
+}
+
+// Skipping a view transition does not discard its update callback. A close
+// or resize only stops the visual snapshot; the selected palette is retained.
+export function cancelThemeTransition() {
+  const transition = active;
+  active = null;
+  transition?.skipTransition();
+  document.documentElement.classList.remove(fadeClass, revealClass);
+}
+
+function activePlanner() {
+  return [...document.querySelectorAll(".desktop-planner,.phone-planner")]
+    .find(el => el.getClientRects().length);
+}
+
 async function applyColors(update, request) {
   if (request !== version) return;
   const root = document.documentElement;
@@ -31,19 +55,21 @@ async function applyColors(update, request) {
 function switchColors(update, effectClass, geometry) {
   const request = ++version;
   const root = document.documentElement;
-  active?.skipTransition();
-  active = null;
-  root.classList.remove(fadeClass, revealClass);
+  cancelThemeTransition();
 
   const apply = () => applyColors(update, request);
   const settingsOpen = !!document.querySelector("#configModal.show");
-  const scope = [...document.querySelectorAll(".desktop-planner,.phone-planner")].find(el => el.getClientRects().length);
-  const scoped = settingsOpen && typeof scope?.startViewTransition === "function";
-  console.log("UX_THEME_SCOPE", JSON.stringify({settingsOpen,scoped,elementApi:typeof Element.prototype.startViewTransition}));
-  if (settingsOpen && !scoped) return apply();
+  const scope = settingsOpen ? activePlanner() : null;
+  const scoped = typeof scope?.startViewTransition === "function";
+  // Document-wide snapshots disable hit testing while animating. Keep
+  // the settings window live by scoping the effect to the planner. On
+  // browsers without scoped transitions, apply the palette directly.
   if (!effectClass || !allowsMotion() || document.visibilityState !== "visible" ||
-      !scoped && typeof document.startViewTransition !== "function") return apply();
+      (settingsOpen ? !scoped : typeof document.startViewTransition !== "function")) return apply();
 
+  if (geometry && scoped) {
+    geometry = localRevealGeometry(geometry, scope.getBoundingClientRect(), scope.offsetWidth, scope.offsetHeight);
+  }
   if (geometry) {
     root.style.setProperty("--week-reveal-x", geometry.x + "px");
     root.style.setProperty("--week-reveal-y", geometry.y + "px");

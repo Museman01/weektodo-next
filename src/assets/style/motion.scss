@@ -331,13 +331,21 @@ html.week-theme-revealing { --week-palette-transition-duration: 600ms; }
 html.week-color-mode-fading { --week-palette-transition-duration: 350ms; }
 
 // Hold the old palette in place while the new frame expands from the selected card.
-html.week-theme-revealing::view-transition { pointer-events: none; }
+// Settings-triggered changes use an element-scoped snapshot behind the live dialog.
+html.week-theme-revealing::view-transition,
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition { pointer-events: none; }
 html.week-theme-revealing::view-transition-group(root),
-html.week-theme-revealing::view-transition-old(root) { animation: none; }
-html.week-theme-revealing::view-transition-image-pair(root) { isolation: auto; }
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-group(root),
 html.week-theme-revealing::view-transition-old(root),
-html.week-theme-revealing::view-transition-new(root) { mix-blend-mode: normal; }
-html.week-theme-revealing::view-transition-new(root) {
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-old(root) { animation: none; }
+html.week-theme-revealing::view-transition-image-pair(root),
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-image-pair(root) { isolation: auto; }
+html.week-theme-revealing::view-transition-old(root),
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-old(root),
+html.week-theme-revealing::view-transition-new(root),
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-new(root) { mix-blend-mode: normal; }
+html.week-theme-revealing::view-transition-new(root),
+html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-new(root) {
   animation:
     week-theme-reveal var(--week-palette-transition-duration) cubic-bezier(.25, .1, .25, 1) both,
     week-theme-reveal-depth var(--week-palette-transition-duration) linear both;
@@ -355,10 +363,14 @@ html.week-theme-revealing::view-transition-new(root) {
 }
 
 // Only the old and new frames blend; colors and filters below swap once.
-html.week-color-mode-fading::view-transition { pointer-events: none; }
+html.week-color-mode-fading::view-transition,
+html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition { pointer-events: none; }
 html.week-color-mode-fading::view-transition-group(root),
+html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition-group(root),
 html.week-color-mode-fading::view-transition-old(root),
-html.week-color-mode-fading::view-transition-new(root) {
+html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition-old(root),
+html.week-color-mode-fading::view-transition-new(root),
+html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition-new(root) {
   animation-duration: var(--week-palette-transition-duration);
   animation-timing-function: cubic-bezier(.25, .1, .25, 1);
 }
@@ -414,16 +426,3 @@ html.week-color-mode-fading::view-transition-new(root) {
     }
   }
 }
-
-/* Scoped theme animation leaves the settings window as live, interactive UI. */
-html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition { pointer-events: none; }
-html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-group(root),
-html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-old(root) { animation: none; }
-html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-image-pair(root) { isolation: auto; }
-html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-old(root),
-html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-new(root) { mix-blend-mode: normal; }
-html.week-theme-revealing :is(.desktop-planner,.phone-planner)::view-transition-new(root) { animation: week-theme-reveal var(--week-palette-transition-duration) cubic-bezier(.25,.1,.25,1) both,week-theme-reveal-depth var(--week-palette-transition-duration) linear both; }
-html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition { pointer-events: none; }
-html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition-group(root),
-html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition-old(root),
-html.week-color-mode-fading :is(.desktop-planner,.phone-planner)::view-transition-new(root) { animation-duration: var(--week-palette-transition-duration); animation-timing-function: cubic-bezier(.25,.1,.25,1); }
