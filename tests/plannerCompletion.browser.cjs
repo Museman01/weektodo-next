@@ -378,44 +378,25 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
         await page.waitForFunction(()=>document.querySelectorAll(".phone-task[data-phone-motion-offscreen]").length===0);
         await page.evaluate(()=>window.__motionObserver.disconnect());
         console.log("Completion-only offscreen marking: no DOM attribute churn during scroll, correct far rows at both ends, marks cleared after motion.");
-        // The page's reserved Undo space may expire during a real tap at
-        // the bottom of a long list. Observe the original deadline without
-        // changing it, and release only once the notice has disappeared.
-        if(await feedbackNotice.isVisible()){await feedbackNotice.locator(".task-undo-close").tap();await feedbackNotice.waitFor({state:"detached"})}
-        await first.scrollIntoViewIfNeeded();
-        await page.evaluate(()=>{
-          const native=window.setTimeout;window.__restoreNoticeTimer=()=>{window.setTimeout=native};
-          window.setTimeout=function(fn,ms,...args){if(ms===8000)window.__noticeDeadline=performance.now()+ms;return native.call(this,fn,ms,...args)};
-        });
-        await first.locator(".phone-row-action-toggle").tap();
-        await first.getByRole("button",{name:"Move to tomorrow",exact:true}).tap();
-        await feedbackNotice.getByText("Moved to tomorrow",{exact:true}).waitFor();
-        await page.waitForFunction(()=>!!window.__noticeDeadline);
-        await page.evaluate(()=>scrollTo(0,document.scrollingElement.scrollHeight));await page.waitForTimeout(180);
-        await page.evaluate(()=>scrollTo(0,document.scrollingElement.scrollHeight));
-        const expiryTarget=group.locator(".phone-task").last(),expiryName=await expiryTarget.locator(".task-title-ink").innerText();
-        const expiryBox=await expiryTarget.locator("input[data-completion-index]").boundingBox(),xy={x:Math.round(expiryBox.x+expiryBox.width/2),y:Math.round(expiryBox.y+expiryBox.height/2)};
-        const beforeExpiry=await latest(), priorChecked=new Set(beforeExpiry.filter(t=>t.checked).map(t=>t.text));
-        await page.waitForFunction(()=>window.__noticeDeadline-performance.now()<180);
-        const hitAndScroll=()=>page.evaluate(({x,y})=>({task:document.elementFromPoint(x,y)?.closest(".phone-task")?.querySelector(".task-title-ink")?.textContent,scroll:scrollY,padding:getComputedStyle(document.querySelector(".phone-planner")).paddingBottom}),xy);
-        const beforePress=await hitAndScroll();assert.equal(beforePress.task,expiryName);
-        const expirySession=await context.newCDPSession(page);
-        await expirySession.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[xy]});
-        await feedbackNotice.waitFor({state:"detached",timeout:2500});
-        assert.deepEqual(await hitAndScroll(),beforePress,"notice expiry cannot move task beneath a held touch");
-        await expirySession.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-        await group.getByText(expiryName,{exact:true}).waitFor({state:"detached"});
-        let newlyChecked=[];for(let i=0;i<30;i++){newlyChecked=(await latest()).filter(t=>t.checked&&!priorChecked.has(t.text)).map(t=>t.text);if(newlyChecked.length)break;await page.waitForTimeout(30);}
-        assert.deepEqual(newlyChecked,[expiryName]);
-        await page.waitForFunction(()=>!document.querySelector(".phone-planner").style.getPropertyValue("--phone-pressed-padding"));
-        await feedbackNotice.locator(".task-undo-close").tap();await feedbackNotice.waitFor({state:"detached"});
-        assert.equal(await mobile.evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom)),84);
-        await page.evaluate(()=>window.__restoreNoticeTimer());
-        console.log("Real touch remains on the same last task across automatic Undo expiry; clearance releases after activation and normal padding restores.");
       }
       assert.deepEqual(errors,[]);
       console.log("Mobile continuous keyboard completion/reopen, cross-tab addition, stale-check rollback and persistent disclosure passed ("+reducedMotion+").");
       await context.close();
     }
+    // Independently reproduce automatic notice expiry with a fresh task list.
+for(const style of ["lagoon"])for(const reducedMotion of ["reduce","no-preference"]){
+const ctx=await browser.newContext({viewport:{width:320,height:560},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion}),page=await ctx.newPage();
+await page.addInitScript(()=>{const orig=window.setTimeout;window.setTimeout=function(fn,ms,...args){if(ms===8000)window.undoDeadline=performance.now()+ms;return orig.call(this,fn,ms,...args)}});
+await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();await welcome.getByRole("button",{name:/Next/}).click();await welcome.locator(`.welcome-style-card[data-style="${style}"]`).click();for(let i=0;i<2;i++)await welcome.getByRole("button",{name:/Next/}).click();await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+const id=await page.evaluate(async()=>{const d=new Date(),id=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("");const db=await new Promise((ok,fail)=>{const r=indexedDB.open("weekToDo",4);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});try{await new Promise((ok,fail)=>{const tx=db.transaction("todo_lists","readwrite");tx.oncomplete=ok;tx.onabort=()=>fail(tx.error);tx.objectStore("todo_lists").put(Array.from({length:16},(_,i)=>({text:"Expiry "+String(i).padStart(2,"0"),listId:id,checked:false,desc:"",subTaskList:[],color:"none",time:null,alarm:false,repeatingEvent:null})),id)})}finally{db.close()}return id});
+await page.reload();const mobile=page.locator(".phone-planner"),first=mobile.locator(".phone-task").filter({hasText:"Expiry 00"});await first.waitFor();await first.locator(".phone-row-action-toggle").tap();await first.getByRole("button",{name:"Move to tomorrow",exact:true}).tap();const notice=page.locator(".task-undo-notice");await notice.getByText("Moved to tomorrow",{exact:true}).waitFor();await page.waitForFunction(()=>!!window.undoDeadline);
+await page.evaluate(()=>scrollTo(0,document.scrollingElement.scrollHeight));await page.waitForTimeout(180);await page.evaluate(()=>scrollTo(0,document.scrollingElement.scrollHeight));await page.waitForTimeout(120);
+const target=mobile.locator(".phone-tasks > .phone-task-list .phone-task").last(),expected=await target.locator(".task-title-ink").innerText(),r=await target.locator(".phone-check input").boundingBox(),x=Math.round(r.x+r.width/2),y=Math.round(r.y+r.height/2);
+await page.evaluate(({x,y})=>{const describe=e=>({tag:e?.tagName,task:e?.closest(".phone-task")?.querySelector(".task-title-ink")?.textContent});window.expTrace=[];window.expHit=()=>({hit:describe(document.elementFromPoint(x,y)),scroll:scrollY,max:document.scrollingElement.scrollHeight-innerHeight,notice:!!document.querySelector(".task-undo-notice"),padding:getComputedStyle(document.querySelector(".phone-planner")).paddingBottom,remaining:window.undoDeadline-performance.now()});for(const type of ["pointerdown","pointerup","click"])document.addEventListener(type,e=>window.expTrace.push({type,...describe(e.target),t:performance.now()}),true)},{x,y});
+const session=await ctx.newCDPSession(page);await page.waitForFunction(()=>window.undoDeadline-performance.now()<180);
+const before=await page.evaluate(()=>window.expHit());await session.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});await notice.waitFor({state:"detached",timeout:2000});const during=await page.evaluate(()=>window.expHit());await session.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await page.waitForTimeout(650);
+const after=await page.evaluate(async id=>{const db=await new Promise((resolve,reject)=>{const req=indexedDB.open("weekToDo",4);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});try{const rows=await new Promise((resolve,reject)=>{const req=db.transaction("todo_lists").objectStore("todo_lists").get(id);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});return {checked:rows.filter(t=>t.checked).map(t=>t.text),modal:!!document.querySelector("#toDoModal.show"),trace:window.expTrace}}finally{db.close()}},id);console.log("UX_NOTICE_EXPIRY_TOUCH",JSON.stringify({style,reducedMotion,expected,before,during,after}));if(before.hit.task!==expected||during.hit.task!==expected||before.scroll!==during.scroll||before.max!==during.max||before.padding!=="146px"||before.padding!==during.padding||during.notice||after.modal||after.checked.length!==1||after.checked[0]!==expected)throw Error(JSON.stringify({style,reducedMotion,expected,before,during,after}));
+await page.waitForFunction(()=>!document.querySelector(".phone-planner").style.getPropertyValue("--phone-pressed-padding"));await notice.locator(".task-undo-close").tap();await notice.waitFor({state:"detached"});const padding=await mobile.evaluate(el=>getComputedStyle(el).paddingBottom);console.log("UX_NOTICE_EXPIRY_RESTORE",style,reducedMotion,padding);if(padding!=="84px")throw Error("held padding not restored: "+padding);await ctx.close();
+}
   } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
