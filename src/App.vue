@@ -157,7 +157,7 @@
       <to-do-modal :selectedTodo="selectedTodo"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
       <task-undo-notice />
-      <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
+      <global-search :visible="globalSearchVisible" :lists="globalSearchLists" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
       <quick-add :mobile="!isDesktop && mobileViewport" :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="quickAddLists"
         :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" @destination-change="quickAddError = false" />
@@ -234,16 +234,18 @@ import importingModal from "./views/importingModal.vue";
 import RecurrentEventsModal from "./views/RecurrentEventsModal.vue";
 import repeatingEventRepository from "./repositories/repeatingEventRepository";
 import toDoListRepository from "./repositories/toDoListRepository";
+import { withDb } from "./repositories/withDb.js";
 import ReorderCustomListsModal from "./views/ReorderCustomListsModal.vue";
 import toastMessage from "./components/toastMessage";
 import activeToDo from "./components/activeToDo.vue";
 import tasksHelper from "./helpers/tasksHelper";
 import taskUndoNotice from "./components/taskUndoNotice.vue";
-import { taskUndo } from "./helpers/taskUndo.js";
+import { taskUndo, taskUndoInProgress } from "./helpers/taskUndo.js";
+import { pendingTaskCompletion } from "./helpers/quickTaskCompletion.js";
 import quickAdd from "./components/quickAdd.vue";
 import globalSearch from "./components/globalSearch.vue";
-import { findSearchTaskIndex, isSearchDay, plannerShortcut } from "./helpers/globalSearch.mjs";
-import { reuseRowsAfterAppend } from "./helpers/taskUndoPlan.mjs";
+import { findSearchTaskIndex, isSearchDay, plannerShortcut, readStoredTaskList } from "./helpers/globalSearch.mjs";
+import { reuseRowsAfterAppend, reuseUnchangedTaskRows } from "./helpers/taskUndoPlan.mjs";
 import { inboxId, quickCaptureTask, withInbox } from "./helpers/quickCapture.mjs";
 
 export default {
@@ -285,6 +287,8 @@ export default {
       initialLoadCompleted: false,
       globalSearchVisible: false,
       globalSearchScope: null,
+      globalSearchLists: [],
+      globalSearchNavigating: false,
       searchReveal: "",
       shortcutModifier: /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform) ? "⌘" : "Ctrl",
       quickAddVisible: false,
@@ -428,12 +432,71 @@ export default {
       else this.openQuickAdd();
     },
     openGlobalSearch() {
-      if (!this.initialLoadCompleted || this.quickAddVisible || this.globalSearchVisible) return;
-      this.globalSearchScope = this.$refs.mobilePlanner?.searchScope() || null;
+      if (!this.initialLoadCompleted || this.quickAddVisible || this.globalSearchVisible || this.globalSearchNavigating) return;
+      // The index already reads latest task records; use the matching
+      // persisted list descriptors rather than stale tab-local labels.
+      try { this.globalSearchLists = customToDoListIdsRepository.load(); }
+      catch { this.globalSearchLists = []; }
+      const scope = this.$refs.mobilePlanner?.searchScope() || null;
+      const descriptor = scope && !scope.dated ? this.globalSearchLists.find(list => list.listId === scope.id) : null;
+      this.globalSearchScope = scope?.dated ? scope : descriptor ? { ...scope, label: descriptor.listName } : null;
       this.globalSearchVisible = true;
     },
+    publishCustomListDescriptor(descriptor) {
+      const custom = this.$store.getters.cTodoListIds;
+      const index = custom.findIndex(item => item.listId === descriptor.listId);
+      if (index < 0) {
+        if (descriptor.listId === inboxId) custom.unshift(descriptor);
+        else custom.push(descriptor);
+      } else if (custom[index].listName !== descriptor.listName) {
+        this.$store.commit("updateCustomTodoList", { index, name: descriptor.listName });
+      }
+    },
+    async prepareStoredSearchResult(result) {
+      const id = result.id, dated = isSearchDay(id);
+      const descriptor = () => customToDoListIdsRepository.load().find(list => list.listId === id);
+      if (!dated && !descriptor()) return false;
+      await pendingTaskCompletion(this.$store, id);
+      if (!this.globalSearchVisible || taskUndoInProgress.value) return false;
+      const before = JSON.stringify(this.$store.getters.todoLists[id]);
+      // A search hit comes from storage, so an already loaded list can
+      // still lack the new row. Read its current records before opening it.
+      const fresh = result.kind === "task" ? await withDb(db => readStoredTaskList(db, id)) : null;
+      if (!this.globalSearchVisible) return false;
+      if (result.kind === "task" && findSearchTaskIndex(fresh, result) < 0) return false;
+      if (!dated) {
+        const latest = descriptor();
+        if (!latest) return false;
+        this.publishCustomListDescriptor(latest);
+      }
+      // Mounting a newly discovered custom list initializes its local
+      // array. Publish the read-only snapshot after that render, not before.
+      await this.$nextTick();
+      if (!this.globalSearchVisible || taskUndoInProgress.value || (!dated && !descriptor())) return false;
+      if (fresh) {
+        const previous = this.$store.getters.todoLists[id];
+        const current = JSON.stringify(previous);
+        // Never overwrite a newer local mutation that occurred during the read.
+        if (before !== undefined && current !== before && current !== JSON.stringify(fresh)) return false;
+        this.$store.commit("loadTodoLists", { todoListId: id, todoList: reuseUnchangedTaskRows(previous, fresh) });
+      }
+      return true;
+    },
     async goToSearchResult(result) {
-      this.globalSearchVisible = false;
+      if (!this.globalSearchVisible || this.globalSearchNavigating) return;
+      this.globalSearchNavigating = true;
+      try {
+        const ready = await this.prepareStoredSearchResult(result);
+        if (!this.globalSearchVisible) return;
+        this.globalSearchVisible = false;
+        if (!ready) return this.reportSearchMoved();
+        await this.navigateStoredSearchResult(result);
+      } catch {
+        if (this.globalSearchVisible) this.globalSearchVisible = false;
+        this.reportSearchMoved();
+      } finally { this.globalSearchNavigating = false; }
+    },
+    async navigateStoredSearchResult(result) {
       if (this.$refs.mobilePlanner) {
         try {
           if (!await this.$refs.mobilePlanner.navigateSearchResult(result)) this.reportSearchMoved();
@@ -556,15 +619,7 @@ export default {
           if (!descriptor) throw new Error("The selected list no longer exists");
           destination = descriptor.listName;
           this.quickAddLists = customToDoListIdsRepository.load();
-          const custom = this.$store.getters.cTodoListIds;
-          const index = custom.findIndex(item => item.listId === task.listId);
-          if (index < 0) {
-            // A newly added list in another tab must be navigable after capture.
-            if (task.listId === inboxId) custom.unshift(descriptor);
-            else custom.push(descriptor);
-          } else if (custom[index].listName !== destination) {
-            this.$store.commit("updateCustomTodoList", { index, name: destination });
-          }
+          this.publishCustomListDescriptor(descriptor);
         }
         this.$store.commit("loadTodoLists", { todoListId: task.listId, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[task.listId], saved) });
         notifications.refreshDayNotifications(this, task.listId);
