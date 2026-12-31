@@ -15,6 +15,12 @@ for(const style of ["classic","lagoon","glassClear"])for(const reducedMotion of 
  await mobile.locator(".phone-section-title h2").getByText("Responsive actual list",{exact:true}).waitFor();
  stage="rename draft";await mobile.getByRole("button",{name:"Rename list",exact:true}).click();await field.fill("Responsive pending rename");await field.evaluate(e=>e.setSelectionRange(6,14));
  await resize(1440,850);let visible=await state("rename desktop","Responsive pending rename",[6,14]);if(visible){await composer.getByRole("button",{name:"Close",exact:true}).click();await composer.waitFor({state:"hidden"});}
- await resize(390,840);await mobile.locator(".phone-section-title h2").getByText("Responsive actual list",{exact:true}).waitFor();check("cancelled rename did not change list",await mobile.locator(".phone-section-title h2").innerText(),"Responsive actual list");check("no page errors",errors,[]);
+ await resize(390,840);
+ const names=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").map(x=>x.listName));
+ check("cancelled rename did not change list",(await names()).filter(n=>n==="Responsive actual list").length,1);check("cancelled rename never persisted",(await names()).includes("Responsive pending rename"),false);
+ if(visible)check("desktop composer really closed",await composer.isVisible(),false);
+ await tabs.nth(2).click();await newList.waitFor({state:"visible"});await newList.click();await field.fill("Desktop explicit list");await field.evaluate(e=>e.setSelectionRange(3,9));await resize(1440,850);
+ const saveVisible=await state("explicit desktop save draft","Desktop explicit list",[3,9]);if(saveVisible){await composer.getByRole("button",{name:"Save",exact:true}).click();await composer.waitFor({state:"hidden"});await page.waitForFunction(()=>JSON.parse(localStorage.getItem("customTodoListIds")||"[]").some(x=>x.listName==="Desktop explicit list"));}
+ check("desktop explicit save creates exactly one list",(await names()).filter(n=>n==="Desktop explicit list").length,1);check("no page errors",errors,[]);
  }catch(e){fails++;console.log("UX_LIST_COMPOSER_RESIZE_ERROR",JSON.stringify({style,reducedMotion,stage,error:String(e)}))}finally{await ctx.close()}
 }await browser.close();if(fails)process.exitCode=1})().catch(e=>{console.error(e);process.exitCode=1});
