@@ -37,7 +37,7 @@
     </div>
     <dialog ref="remoteConfirm" class="sync-confirm-dialog app-native-dialog" aria-labelledby="sync-confirm-heading"
       @cancel.prevent.stop="cancelRemote" @keydown.esc.prevent.stop="cancelRemote"
-      @click.self="cancelRemote" @close="remoteConfirmation = null">
+      @click.self="cancelRemote" @close="onRemoteClosed">
       <h3 id="sync-confirm-heading">{{ $t("sync.useRemote") }}</h3>
       <p>{{ $t("sync.confirmRemote") }}</p>
       <div class="sync-confirm-actions">
@@ -70,6 +70,7 @@ import { acceptRemote, downloadSnapshot, forgetServer, runSync, savedConnection,
 
 import syncIndicator from "./syncIndicator.vue";
 import { syncPresentation } from "../helpers/syncPresentation.mjs";
+import { closeNativeDialog, cancelNativeDialogExit, isNativeDialogExiting } from "../helpers/nativeDialogMotion.mjs";
 
 const errors = new Set(["badAddress", "missingToken", "unreachable", "denied", "changed", "tooLarge", "invalidData", "davFolder", "davAccount", "davRevision", "syncBusy"]);
 
@@ -116,6 +117,7 @@ export default {
     window.addEventListener("online", this.autoTick);
   },
   beforeUnmount() {
+    cancelNativeDialogExit(this.$refs.remoteConfirm);
     this.autoEnabled = false;
     this.statusObserver?.disconnect();
     window.removeEventListener("online", this.updateOnline);
@@ -202,17 +204,23 @@ export default {
       this.remoteConfirmation = this.review;
       this.$refs.remoteConfirm.showModal();
     },
+    onRemoteClosed() {
+      // A queued native close event must not invalidate a fresh review.
+      if (!this.$refs.remoteConfirm?.open) this.remoteConfirmation = null;
+    },
     cancelRemote() {
-      if (this.$refs.remoteConfirm?.open) this.$refs.remoteConfirm.close();
+      // Revoke consent immediately, even while the native dialog is fading.
       this.remoteConfirmation = null;
+      return closeNativeDialog(this.$refs.remoteConfirm);
     },
     async useRemote() {
-      const review = this.remoteConfirmation;
-      if (this.busy || !review || !this.backedUp || review !== this.review || !this.$refs.remoteConfirm?.open) return;
-      this.cancelRemote();
+      const review = this.remoteConfirmation, dialog = this.$refs.remoteConfirm, token = this.token;
+      if (this.busy || !review || !this.backedUp || review !== this.review || !dialog?.open || isNativeDialogExiting(dialog)) return;
       this.autoEnabled = false; this.autoNotice = ""; this.busy = true;
       try {
-        await acceptRemote(review, this.token);
+        await this.cancelRemote();
+        if (review !== this.review || token !== this.token || !this.backedUp) return;
+        await acceptRemote(review, token);
         window.location.reload();
       } catch (err) { this.status = errors.has(err.code) ? err.code : "failed"; }
       finally { this.busy = false; }
