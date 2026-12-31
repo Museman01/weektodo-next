@@ -325,18 +325,17 @@ import { nextDockScroll, dockSwipe } from "../helpers/dockMotion.mjs";
 import { weekSwipe, weekSwipeCancelled } from "../helpers/weekSwipe.mjs";
 import { createPointerReorder } from "../helpers/pointerReorder.mjs";
 import repeatingEvents from "../helpers/repeatingEvents.js";
-import { taskPosition, offerTaskUndo, taskUndoInProgress } from "../helpers/taskUndo.js";
+import { taskPosition, offerTaskUndo, taskUndo, taskUndoInProgress } from "../helpers/taskUndo.js";
 import { reuseUnchangedTaskRows } from "../helpers/taskUndoPlan.mjs";
 import toDoListRepository from "../repositories/toDoListRepository";
 import notifications from "../helpers/notifications";
-import { persistQuickCompletion } from "../helpers/quickTaskCompletion.js";
+import { persistQuickCompletion, pendingTaskCompletion } from "../helpers/quickTaskCompletion.js";
 import { isTaskStriking, markTaskStrike } from "../helpers/taskStrike.js";
 import customListRepository from "../repositories/customToDoListIdsRepository.js";
 import tasksHelper from "../helpers/tasksHelper.js";
 import { captureViewport } from "../helpers/captureViewport.mjs";
 import { mobileCaptureContext } from "../helpers/quickCapture.mjs";
-import { findSearchTaskIndex, mobileSearchTarget } from "../helpers/globalSearch.mjs";
-import { findLiveTaskIndex } from "../helpers/liveTaskSelection.mjs";
+import { findSearchTaskIndex, mobileSearchTarget, readStoredTaskList } from "../helpers/globalSearch.mjs";
 import { mobileRowMotion, prepareMobileCompletionMotion } from "../helpers/mobileRowMotion.js";
 
 // The gesture translation is separate from the completion list's FLIP
@@ -839,10 +838,13 @@ export default {
           this.$store.commit("loadTodoLists", { todoListId: target, todoList: reuseUnchangedTaskRows(lists[target], saved.target) });
           notifications.refreshDayNotifications(this, id);
           notifications.refreshDayNotifications(this, target);
-          const moved = lists[target][saved.index], capturedList = lists[target].slice();
+          const moved = lists[target][saved.index], capture = {
+            kind: "task", id: target, captureIndex: saved.index,
+            captureRow: JSON.parse(JSON.stringify(moved)), captureSnapshot: JSON.stringify(lists[target]),
+          };
           offerTaskUndo(this, "moved", saved.before, id, target, moved, undefined, {
             label: action === "today" ? "undo.movedToday" : "undo.movedTomorrow",
-            reveal: () => this.revealMovedTask(target, capturedList, moved),
+            reveal: () => this.revealMovedTask(target, capture),
           });
         }
         this.closeQuickActions();
@@ -857,9 +859,20 @@ export default {
         if (this.activeId === id && this.quickActionTask === task) this.quickActionError = true;
       } finally { this.quickActionPending = false; }
     },
-    async revealMovedTask(target, capturedList, moved) {
-      if (!this.$el?.isConnected || !this.config.calendar ||
-          findLiveTaskIndex(this.tasksFor(target), capturedList, moved) < 0) return false;
+    async revealMovedTask(target, capture) {
+      if (!this.$el?.isConnected || !this.config.calendar) return false;
+      const receipt = taskUndo.value, originRevision = this.dockNavigationRevision;
+      const valid = revision => this.$el?.isConnected && this.config.calendar &&
+        this.dockNavigationRevision === revision && taskUndo.value === receipt && !taskUndoInProgress.value;
+      await pendingTaskCompletion(this.$store, target);
+      if (!valid(originRevision)) return false;
+      const before = JSON.stringify(this.tasksFor(target));
+      const fresh = await withDb(db => readStoredTaskList(db, target));
+      if (!valid(originRevision) || findSearchTaskIndex(fresh, capture) < 0) return false;
+      const current = this.tasksFor(target), currentSignature = JSON.stringify(current), freshSignature = JSON.stringify(fresh);
+      if (currentSignature !== before && currentSignature !== freshSignature) return false;
+      if (currentSignature !== freshSignature)
+        this.$store.commit("loadTodoLists", { todoListId: target, todoList: reuseUnchangedTaskRows(current, fresh) });
       const view = target === this.today ? "today" : "week";
       this.changeView(view);
       const revision = this.dockNavigationRevision;
@@ -867,8 +880,8 @@ export default {
       await this.$nextTick();
       await this.loadCurrent();
       await this.$nextTick();
-      if (!this.$el?.isConnected || this.activeId !== target || this.dockNavigationRevision !== revision) return false;
-      const index = findLiveTaskIndex(this.tasksFor(target), capturedList, moved);
+      if (!valid(revision) || this.activeId !== target) return false;
+      const index = findSearchTaskIndex(this.tasksFor(target), capture);
       if (index < 0) return false;
       const row = this.$el.querySelector(`.phone-task-detail[data-task-index="${index}"]`);
       if (!row) return false;
