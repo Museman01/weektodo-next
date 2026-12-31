@@ -42,14 +42,15 @@
 }
 #app-container .planner-date--side .planner-date-trigger { width: 46px; font-size: 17px; border-radius: 999px; }
 #app-container .planner-date-popover {
-  position: absolute; z-index: 35; top: calc(100% + 6px); inset-inline-start: 0;
+  position: absolute; z-index: 35; top: calc(100% + 6px + var(--cal-fit-offset, 0px)); inset-inline-start: 0;
   width: 304px; max-width: calc(100vw - 48px); padding: 8px;
+  max-block-size: var(--cal-fit-height, none); overflow-y: var(--cal-fit-overflow, visible); overscroll-behavior: contain;
   background: var(--cal-surface); color: var(--cal-ink); border: 1px solid var(--cal-border);
   border-radius: 22px; box-shadow: 0 12px 30px rgba(7,21,36,.20);
   --menu-origin: var(--menu-x, 20%) top; --menu-lift: 0 -7px;
 }
 #app-container .planner-date--side .planner-date-popover {
-  top: 0; inset-inline-start: calc(100% + 8px); --menu-origin: left top; --menu-lift: -5px 0;
+  top: var(--cal-fit-offset, 0px); inset-inline-start: calc(100% + 8px); --menu-origin: left top; --menu-lift: -5px 0;
 }
 #app-container .planner-date-header { display: grid; grid-template-columns: 40px minmax(0,1fr) 40px; align-items: center; gap: 2px; }
 #app-container .planner-date-header button { min-height: 40px; padding: 0 2px; border-radius: 14px; }

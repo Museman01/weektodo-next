@@ -280,6 +280,25 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await p.setViewportSize({width:1440,height:850});await p.waitForFunction(()=>!document.querySelector("#toDoModal").classList.contains("narrow-task"));
     assert.equal(await calendar.locator(".planner-date-heading").innerText(),month);
     await p.keyboard.press("Escape");await calendar.waitFor({state:"hidden"});assert.ok(await m.isVisible());
+    // A short desktop window must keep the calendar within the actual
+    // scrollable editor, not leave its last week beyond the viewport.
+    await p.setViewportSize({width:701,height:400});
+    await calendarTrigger.click();await calendar.waitFor({state:"visible"});
+    await p.waitForFunction(el=>{const r=el.getBoundingClientRect(),b=el.closest(".modal-body").getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=Math.min(innerHeight,b.bottom)+1&&r.left>=0&&r.right<=innerWidth;},await calendar.elementHandle());
+    const todayButton=calendar.getByRole("button",{name:"Today",exact:true});
+    await calendar.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    await todayButton.scrollIntoViewIfNeeded();
+    assert.equal(await todayButton.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
+    await todayButton.click();await calendar.waitFor({state:"hidden"});
+    await m.locator(".task-details-close").click();await m.waitFor({state:"hidden"});
+    const rail=p.locator(".desktop-planner .side-bar .planner-date-trigger"),railCalendar=p.locator("#sidebar-date-popup");
+    await rail.click();await railCalendar.waitFor({state:"visible"});
+    await p.waitForFunction(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth;},await railCalendar.elementHandle());
+    const footer=railCalendar.getByRole("button",{name:"Today",exact:true});
+    await footer.scrollIntoViewIfNeeded();
+    assert.equal(await footer.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
+    await p.keyboard.press("Escape");await railCalendar.waitFor({state:"hidden"});
+    console.log("Short desktop calendar stays within viewport and editor; footer remains reachable.");
     assert.deepEqual(wideErrors,[]);
     console.log("Desktop-first time and calendar input survive modal conversion, retain focus and page; only Apply saves the chosen time.");
   } finally {await wide.close();}
