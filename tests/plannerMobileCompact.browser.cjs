@@ -185,12 +185,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
       await page.waitForFunction(()=>!document.querySelector(".phone-actions-enter-active,.phone-actions-leave-active"));
     }
   }
+  const animatedMenuRow=await menuRows.first().elementHandle();
   await page.emulateMedia({reducedMotion:"reduce"});
+  await page.waitForFunction(el=>!el.isConnected,animatedMenuRow);
+  await menuRows.nth(3).waitFor({state:"visible"});
   await page.evaluate(()=>scrollTo(0,0));
   console.log("Actual touch while an upper task menu is open selects the exact lower title, menu, or checkbox under both motion preferences; outside dismissal and Undo preserved.");
   // A real touch start / vertical move must not allocate a live ripple on
   // a scrolling task row; ordinary taps still open the existing inspector.
   const session=await ctx.newCDPSession(page),row=mobile.locator(".phone-task-detail").nth(3);
+  await row.waitFor({state:"visible"});
   const rowBox=await row.boundingBox(),x=Math.round(rowBox.x+rowBox.width/2),y=Math.round(rowBox.y+rowBox.height/2);
   await session.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
   assert.equal(await row.locator(".week-press-layer").count(),0);
