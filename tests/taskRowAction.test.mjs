@@ -75,3 +75,14 @@ test("stale parent, ambiguous rows and invalid child positions never reorder",as
    assert.deepEqual(await read(db,"today"),[parent,parent]);
  }finally{db.close();}
 });
+
+test("a deleted identical twin cannot become the surviving target of stale row actions",async()=>{
+ const db=await open();try{
+   const twin=entry("Same"),anchor=entry("Between"),visible=[twin,anchor,{...twin}],latest=[anchor,{...twin}];
+   for(const row of latest)await appendTask(db,"today",row);
+   for(const action of ["delete","duplicate","reorder-subtasks"]){
+     await assert.rejects(applyTaskRowAction(db,"today",taskPosition(visible,0),action,{sourceSignature:JSON.stringify(visible),fromIndex:0,toIndex:1}));
+     assert.deepEqual(await read(db,"today"),latest);
+   }
+ }finally{db.close();}
+});
