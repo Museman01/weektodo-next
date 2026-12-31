@@ -467,11 +467,23 @@ export default {
       // state. The genuine shown event proves that this modal has arrived.
       this.bootstrapShown = true;
       dialog.classList.add("show");
+      this.modalArrivalPending = false;
+      const deferredClose = this.closeAfterArrival;
+      this.closeAfterArrival = null;
       const focus = returnMenu ? this.$refs.taskMenu : this.mobileEntryFocus;
       const pending = this.mobileEntryPending || returnMenu;
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
       this.returnMenuAfterLayout = false;
+      // Bootstrap ignores hide() during its arrival transition. Honor an
+      // actual early Back/Close request as soon as that same task is shown.
+      if (deferredClose?.task === this.todo) {
+        this.$nextTick(() => {
+          if (this.todo === deferredClose.task && dialog.classList.contains("show") && !this.panelOpen)
+            this.closeDetails(deferredClose.restoreFocus);
+        });
+        return;
+      }
       // Bootstrap activates its focus trap at the end of the opening
       // animation. If the person already began editing, do not let that
       // initial focus on the modal root dismiss their live input.
@@ -707,7 +719,9 @@ export default {
         ? origin.closest(".phone-tasks")?.dataset.taskListId || null : null;
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
-      if (!this.canShowPanel()) {
+      this.closeAfterArrival = null;
+      this.modalArrivalPending = !this.canShowPanel();
+      if (this.modalArrivalPending) {
         // A responsive drawer-to-modal conversion may be on a narrow
         // desktop window as well as a phone. Preserve its menu trigger
         // through Bootstrap's final focus-trap activation in either case.
@@ -795,6 +809,8 @@ export default {
     onDetailsHidden(event) {
       if (event.target !== this.$refs.taskDialog) return;
       this.bootstrapShown = false;
+      this.modalArrivalPending = false;
+      this.closeAfterArrival = null;
       this.mobileEntryPending = false;
       this.mobileEntryFocus = null;
       this.stopTaskViewportTracking();
@@ -845,6 +861,10 @@ export default {
     finishCloseDetails(restoreFocus = true) {
       const dialog = this.$refs.taskDialog;
       if (!this.panelOpen) {
+        if (this.modalArrivalPending) {
+          this.closeAfterArrival = { task: this.todo, restoreFocus };
+          return true;
+        }
         this.suppressDetailFocus = !restoreFocus;
         this.allowDetailsHide = true;
         try { Modal.getInstance(dialog)?.hide(); }
