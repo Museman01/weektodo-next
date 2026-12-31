@@ -636,7 +636,25 @@ export default {
         if (body) body.scrollTop = 0;
       } finally { this.navigationPending = false; }
     },
+    panelTravelOffset(dialog = this.$refs.taskDialog) {
+      const rect = dialog?.getBoundingClientRect(), parent = dialog?.parentElement?.getBoundingClientRect();
+      if (!rect?.width || !parent) return 0;
+      // The panel rests against its parent's right edge. Percentage remains
+      // accurate even when the planner is zoomed or resized.
+      return Math.max(0, Math.min(100, (rect.right - parent.right) / rect.width * 100));
+    },
     openWideDetails(event) {
+      const dialog = event.currentTarget;
+      // Reverse an in-flight departure from the actual rendered position,
+      // not from an abrupt new offscreen starting pose.
+      if (this.panelLeaving) {
+        const offset = this.panelTravelOffset(dialog);
+        dialog.style.setProperty("--task-overlay-arrive-from", offset + "%");
+        dialog.style.setProperty("--task-overlay-arrive-duration", Math.max(80, Math.round(285 * offset / 100)) + "ms");
+      } else if (!this.panelOpen) {
+        dialog.style.removeProperty("--task-overlay-arrive-from");
+        dialog.style.removeProperty("--task-overlay-arrive-duration");
+      }
       clearTimeout(this.panelLeaveTimer);
       this.panelLeaving = false;
       const origin = event.relatedTarget || document.activeElement;
@@ -784,6 +802,14 @@ export default {
       const origin = this.detailReturnFocus;
       this.detailReturnFocus = null;
       const animate = restoreFocus && this.canShowPanel() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let duration = 245;
+      if (animate) {
+        // Closing before arrival finishes should not snap back to the edge.
+        const offset = this.panelTravelOffset(dialog);
+        duration = Math.max(80, Math.round(245 * (100 - offset) / 100));
+        dialog.style.setProperty("--task-overlay-depart-from", offset + "%");
+        dialog.style.setProperty("--task-overlay-depart-duration", duration + "ms");
+      }
       this.panelLeaving = animate;
       this.panelOpen = false;
       if (dialog.contains(document.activeElement)) document.activeElement.blur();
@@ -795,7 +821,7 @@ export default {
           if (!this.panelLeaving) return;
           this.panelLeaving = false;
           this.resetLayout();
-        }, 255);
+        }, duration + 10);
       } else this.resetLayout();
       if (restoreFocus) this.returnDetailFocus(origin);
       return true;
@@ -2297,8 +2323,8 @@ export default {
     opacity: 1;
     overflow: visible;
     z-index: 50;
-    animation: task-overlay-arrive 285ms cubic-bezier(.22,.8,.25,1);
-    &.task-details-leaving { pointer-events: none; animation: task-overlay-depart 245ms cubic-bezier(.45,0,.65,1) both; }
+    animation: task-overlay-arrive var(--task-overlay-arrive-duration, 285ms) cubic-bezier(.22,.8,.25,1);
+    &.task-details-leaving { pointer-events: none; animation: task-overlay-depart var(--task-overlay-depart-duration, 245ms) cubic-bezier(.45,0,.65,1) both; }
 
     .modal-dialog {
       height: 100%;
@@ -2321,8 +2347,8 @@ export default {
 }
 // The whole panel travels as an overlay. No opacity animation on the
 // wrapper: a translucent ancestor would interrupt glass backdrop sampling.
-@keyframes task-overlay-arrive { from { translate: 100% 0; } to { translate: 0 0; } }
-@keyframes task-overlay-depart { from { translate: 0 0; } to { translate: 100% 0; } }
+@keyframes task-overlay-arrive { from { translate: var(--task-overlay-arrive-from, 100%) 0; } to { translate: 0 0; } }
+@keyframes task-overlay-depart { from { translate: var(--task-overlay-depart-from, 0%) 0; } to { translate: 100% 0; } }
 @media (prefers-reduced-motion: reduce) {
   #app-container .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel,
   #app-container .app-body:has(> #toDoModal.task-details-panel) > #toDoModal.task-details-panel.task-details-leaving { animation: none; }
