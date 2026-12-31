@@ -9,10 +9,45 @@ const queues = new WeakMap();
 const latestByRow = new WeakMap();
 const failedByRow = new WeakMap();
 let latestAction = 0;
-// A search jumps to the persisted snapshot only after this tab's already
-// queued completion writes for that list have finished.
+// Searches and receipt navigation jump to storage only after this tab's
+// queued row writes for the list have finished.
 export function pendingTaskCompletion(store, id) {
   return queues.get(store)?.get(id);
+}
+
+// Keep local row edits and optimistic completions in their original order.
+function enqueueTaskMutation(store, id, work) {
+  if (!queues.has(store)) queues.set(store, new Map());
+  const queue = queues.get(store);
+  const pending = (queue.get(id) || Promise.resolve()).then(work);
+  queue.set(id, pending);
+  pending.finally(() => { if (queue.get(id) === pending) queue.delete(id); });
+  return pending;
+}
+
+export function persistQuickEdit(vm, id, before, sourceSignature, draft, reorder) {
+  const store = vm.$store, task = before.task;
+  const expectedAfter = JSON.stringify(store.getters.todoLists[id]);
+  const patch = JSON.parse(JSON.stringify(draft));
+  return enqueueTaskMutation(store, id, async () => {
+    try {
+      const saved = await toDoListRepository.applyRowAction(id, before, "edit", { sourceSignature, draft: patch, reorder });
+      const current = store.getters.todoLists[id];
+      if (Array.isArray(current) && JSON.stringify(current) === expectedAfter) {
+        const merged = reuseUnchangedTaskRows(current, saved.list);
+        if (current.includes(task) && JSON.stringify(task) === JSON.stringify(saved.list[saved.index]))
+          merged[saved.index] = task;
+        store.commit("loadTodoLists", { todoListId: id, todoList: merged });
+      }
+      notifications.refreshDayNotifications(vm, id);
+      return true;
+    } catch {
+      if (vm.todo === task) vm.moveError = true;
+      const error = document.getElementById("taskCompletionSaveError");
+      if (error) Toast.getOrCreateInstance(error).show();
+      return false;
+    }
+  });
 }
 
 // Optimistic checkmarks and focus remain immediate. Store this one row in
@@ -25,8 +60,6 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config, 
   const childrenAfter = childChange ? JSON.stringify(task.subTaskList) : undefined;
   const action = ++latestAction, existingUndo = taskUndo.value;
   latestByRow.set(task,action);
-  if (!queues.has(store)) queues.set(store,new Map());
-  const queue = queues.get(store);
   const parentChanged = !!task.checked !== !!before.before.checked;
   const options = { checked: !!task.checked, sourceSignature, childChange,
     moveToBottom: parentChanged && config.moveCompletedTaskToBottom,
@@ -75,7 +108,5 @@ export function persistQuickCompletion(vm, id, before, sourceSignature, config, 
       if (error) Toast.getOrCreateInstance(error).show();
     }
   };
-  const pending=(queue.get(id)||Promise.resolve()).then(work);
-  queue.set(id,pending);
-  pending.finally(()=>{ if(queue.get(id)===pending) queue.delete(id); });
+  return enqueueTaskMutation(store, id, work);
 }

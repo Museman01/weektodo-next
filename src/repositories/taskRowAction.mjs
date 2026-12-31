@@ -8,7 +8,7 @@ const clone = value => JSON.parse(serial(value));
 // replace the complete list using a stale UI snapshot; other tabs may
 // already have added or edited unrelated rows.
 export function applyTaskRowAction(db, id, expected, action, options = {}) {
-  if (!id || !expected?.before || !["duplicate", "delete", "reorder-subtasks"].includes(action)) {
+  if (!id || !expected?.before || !["duplicate", "delete", "reorder-subtasks", "edit"].includes(action)) {
     return Promise.reject(new Error("Invalid task action"));
   }
   return new Promise((resolve, reject) => {
@@ -34,6 +34,18 @@ export function applyTaskRowAction(db, id, expected, action, options = {}) {
           children.splice(toIndex, 0, children.splice(fromIndex, 1)[0]);
           store.put(list, id);
           result = { list, index };
+          return;
+        }
+        if (action === "edit") {
+          const allowed = new Set(["text", "desc", "subTaskList", "color", "time", "alarm", "repeatingEvent"]);
+          const patch = clone(options.draft || {});
+          if (!Object.keys(patch).length || Object.keys(patch).some(key => !allowed.has(key)))
+            throw new Error("Invalid task edit");
+          const saved = { ...list[index], ...patch };
+          list[index] = saved;
+          options.reorder?.(list);
+          store.put(list, id);
+          result = { list, index: list.indexOf(saved) };
           return;
         }
         const saved = { ...list[index], ...clone(options.draft || {}) };
