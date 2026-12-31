@@ -159,8 +159,8 @@
       <task-undo-notice />
       <global-search :visible="globalSearchVisible" :lists="cTodoList" :modifier="shortcutModifier" :mobile="!isDesktop && mobileViewport" :scope="globalSearchScope"
         @close="globalSearchVisible = false" @navigate="goToSearchResult" />
-      <quick-add :mobile="!isDesktop && mobileViewport" :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="cTodoList"
-        :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" />
+      <quick-add :mobile="!isDesktop && mobileViewport" :visible="quickAddVisible" :busy="quickAddSaving" :error="quickAddError" :context="quickAddContext" :lists="quickAddLists"
+        :modifier="shortcutModifier" :capture-revision="quickAddRevision" :continued-feedback="quickAddInlineFeedback" @submit="saveQuickTask" @cancel="closeQuickAdd" @destination-change="quickAddError = false" />
       <div ref="quickCaptureFeedback" :class="['quick-capture-feedback', { 'has-feedback': quickAddFeedback, 'quick-capture-phone': !isDesktop && mobileViewport, 'quick-capture-actionable': quickAddTarget && !isDesktop && mobileViewport }]"
         @focusin="pauseQuickFeedback" @focusout="resumeQuickFeedback">
         <span role="status" aria-live="polite">{{ quickAddFeedback }}</span>
@@ -289,6 +289,7 @@ export default {
       shortcutModifier: /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform) ? "⌘" : "Ctrl",
       quickAddVisible: false,
       quickAddContext: {},
+      quickAddLists: [],
       quickAddSaving: false,
       quickAddError: false,
       quickAddRevision: 0,
@@ -497,6 +498,17 @@ export default {
       this.quickAddFeedback = this.$t("workspaceSearch.moved");
       this.quickAddFeedbackTimer = setTimeout(this.clearQuickFeedback, 3200);
     },
+    refreshQuickAddLists(candidate) {
+      const lists = customToDoListIdsRepository.load();
+      this.quickAddLists = lists;
+      if (!candidate || candidate === inboxId || isSearchDay(candidate) || lists.some(list => list.listId === candidate)) return;
+      // A list confirmed deleted in storage must not remain an actionable
+      // stale card in this workspace. Only remove its local view/state.
+      const index = this.cTodoList.findIndex(list => list.listId === candidate);
+      if (index >= 0) this.$store.commit("removeCustomTodoList", { id: candidate, index });
+      const phone = this.$refs.mobilePlanner;
+      if (phone?.pickedList === candidate) phone.pickedList = "";
+    },
     openQuickAdd(context) {
       if (!this.initialLoadCompleted || this.quickAddSaving) return;
       this.clearQuickFeedback();
@@ -504,6 +516,9 @@ export default {
       this.quickAddInlineFeedback = "";
       // Desktop shortcut and global action remain context-free.
       this.quickAddContext = context?.date || context?.listId ? context : {};
+      // Read descriptors from storage rather than a stale workspace array.
+      try { this.refreshQuickAddLists(this.quickAddContext.listId); }
+      catch { this.quickAddLists = this.cTodoList.slice(); }
       this.quickAddVisible = true;
     },
     closeQuickAdd() {
@@ -513,28 +528,43 @@ export default {
       if (!this.quickAddVisible || this.quickAddSaving) return;
       this.quickAddSaving = true;
       this.quickAddError = false;
+      let task;
       try {
-        const task = quickCaptureTask(payload);
-        let destination;
-        if (task.listId === inboxId) {
+        task = quickCaptureTask(payload);
+        let destination, validateDestination;
+        if (!isSearchDay(task.listId)) {
           const existing = customToDoListIdsRepository.load();
-          const lists = withInbox(existing, this.$t("quickCapture.inbox"));
+          const lists = task.listId === inboxId ? withInbox(existing, this.$t("quickCapture.inbox")) : existing;
           if (lists !== existing) customToDoListIdsRepository.update(lists);
-          destination = lists.find((list) => list.listId === inboxId).listName;
-        } else if (!isSearchDay(task.listId)) {
-          destination = this.cTodoList.find(list => list.listId === task.listId)?.listName;
-          if (destination == null) throw new Error("The selected list no longer exists");
+          this.quickAddLists = lists;
+          validateDestination = () => customToDoListIdsRepository.load().find(list => list.listId === task.listId);
+          const descriptor = validateDestination();
+          if (!descriptor) throw new Error("The selected list no longer exists");
+          destination = descriptor.listName;
         } else {
           const locale = this.$i18n.locale === "zh_cn" ? "zh-CN" : "en";
           destination = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" })
             .format(moment(task.listId, "YYYYMMDD", true).toDate());
         }
         const saved = await toDoListRepository.append(task.listId, task,
-          this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined);
-        const custom = this.$store.getters.cTodoListIds;
-        if (task.listId === inboxId && !custom.some((item) => item.listId === inboxId)) {
-          // Keep the reactive array used by both planners; its indexes are used by list headers.
-          custom.unshift({ listId: inboxId, listName: destination });
+          this.$store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined, validateDestination);
+        if (validateDestination) {
+          // If a concurrent delete was queued after the append, do not
+          // close the capture with a false success. The draft can be saved
+          // to a surviving destination instead.
+          const descriptor = validateDestination();
+          if (!descriptor) throw new Error("The selected list no longer exists");
+          destination = descriptor.listName;
+          this.quickAddLists = customToDoListIdsRepository.load();
+          const custom = this.$store.getters.cTodoListIds;
+          const index = custom.findIndex(item => item.listId === task.listId);
+          if (index < 0) {
+            // A newly added list in another tab must be navigable after capture.
+            if (task.listId === inboxId) custom.unshift(descriptor);
+            else custom.push(descriptor);
+          } else if (custom[index].listName !== destination) {
+            this.$store.commit("updateCustomTodoList", { index, name: destination });
+          }
         }
         this.$store.commit("loadTodoLists", { todoListId: task.listId, todoList: reuseRowsAfterAppend(this.$store.getters.todoLists[task.listId], saved) });
         notifications.refreshDayNotifications(this, task.listId);
@@ -558,6 +588,8 @@ export default {
           this.quickAddFeedbackTimer = setTimeout(this.clearQuickFeedback, this.quickAddTarget ? 6000 : 2800);
         }
       } catch {
+        // Refresh the available destinations, not the unsaved task.
+        try { this.refreshQuickAddLists(task?.listId); } catch { /* Keep current options. */ }
         this.quickAddError = true;
       } finally {
         this.quickAddSaving = false;
