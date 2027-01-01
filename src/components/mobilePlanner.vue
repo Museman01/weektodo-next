@@ -181,8 +181,9 @@
                   @keydown.esc.stop.prevent="closeQuickActions(true)">
                   <i :class="quickActionTask === row.task ? 'bi-x-lg' : 'bi-three-dots'" aria-hidden="true"></i>
                 </button>
-                <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow">
-                  <div v-if="quickActionTask === row.task" class="phone-row-actions" role="group"
+                <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow"
+                  @leave-cancelled="restoreTaskRow" @after-leave="finishQuickActionLeave(row.task)">
+                  <div v-if="quickActionTask === row.task || quickActionLeaving.has(row.task)" v-show="quickActionTask === row.task" class="phone-row-actions" role="group"
                     :aria-label="$t('phone.taskQuickActions', { task: row.task.text })" @keydown.esc.stop.prevent="closeQuickActions(true)">
                     <div class="phone-row-action-clip"><div class="phone-row-action-content">
                     <button v-for="destination in quickDateChoices(row.task)" :key="destination" type="button" class="phone-row-action"
@@ -228,8 +229,9 @@
                   @keydown.esc.stop.prevent="closeQuickActions(true)">
                   <i :class="quickActionTask === row.task ? 'bi-x-lg' : 'bi-three-dots'" aria-hidden="true"></i>
                 </button>
-                <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow">
-                  <div v-if="quickActionTask === row.task" class="phone-row-actions" role="group"
+                <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow"
+                  @leave-cancelled="restoreTaskRow" @after-leave="finishQuickActionLeave(row.task)">
+                  <div v-if="quickActionTask === row.task || quickActionLeaving.has(row.task)" v-show="quickActionTask === row.task" class="phone-row-actions" role="group"
                     :aria-label="$t('phone.taskQuickActions', { task: row.task.text })" @keydown.esc.stop.prevent="closeQuickActions(true)">
                     <div class="phone-row-action-clip"><div class="phone-row-action-content">
                     <button v-for="destination in quickDateChoices(row.task)" :key="destination" type="button" class="phone-row-action"
@@ -368,6 +370,7 @@ export default {
       dockNavigationRevision: 0, dockPagePositions: new Map(),
       sortingTasks: false, sortPending: false, sortError: false,
       quickActionTask: null, quickActionOrigin: null, quickActionPending: false, quickActionError: false,
+      quickActionLeaving: new Map(),
       taskTouch: null, swipeClick: null, noticePaddingPointer: null, noticePaddingTimer: 0,
       taskAnnouncement: "", taskListMotion: allowsMotion(), completedExpanded: null, completedLeaving: false, completedManualMotion: false, completedPreferences: new Map(), completionFocus: null, completionMotionTimer: 0, completionMotionCleanup: null, completionSourceRect: null,
       weekSceneDirection: 0, taskSceneDirection: 0, returningToLists: false, weekTouch: null, listReturnContext: null,
@@ -479,7 +482,7 @@ export default {
       this.updateComposerViewport();
     } },
     canSortTasks(value) { if (!value) this.sortingTasks = false; },
-    activeId() { this.listCopyGeneration++; this.cancelSortDrag(); this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
+    activeId() { this.listCopyGeneration++; this.cancelSortDrag(); this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.quickActionLeaving.clear(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
     doneRows(rows) {
       if (!rows.length) this.completedLeaving = this.completedManualMotion = false;
       this.$nextTick(this.restoreCompletionFocus);
@@ -777,16 +780,34 @@ export default {
       if (this.quickActionPending || this.undoPending || this.sortingTasks || task.repeatingEvent != null ||
           !this.tasksFor(this.activeId).includes(task)) return;
       if (this.quickActionTask === task) { this.closeQuickActions(); return; }
+      this.keepQuickActionForLeave(this.quickActionTask);
       this.quickActionTask = task;
+      this.quickActionLeaving.delete(task);
       this.quickActionOrigin = origin;
       this.quickActionError = false;
     },
     closeQuickActions(restoreFocus = false) {
       if (restoreFocus && this.quickActionPending) return;
       const origin = this.quickActionOrigin;
+      this.keepQuickActionForLeave(this.quickActionTask);
       this.quickActionTask = this.quickActionOrigin = null;
       this.quickActionError = false;
       if (restoreFocus) this.$nextTick(() => origin?.isConnected && origin.focus({ preventScroll: true }));
+    },
+    keepQuickActionForLeave(task) {
+      if (!task || !this.tasksFor(this.activeId).includes(task)) return;
+      // Keep only an outgoing menu mounted until its leave ends. A new
+      // activation of the same row then reverses the same live element.
+      const marker = Symbol();
+      this.quickActionLeaving.set(task, marker);
+      setTimeout(() => {
+        // A row can disappear through navigation, completion or sorting
+        // before its normal after-leave hook. Do not retain it indefinitely.
+        if (this.quickActionLeaving.get(task) === marker) this.finishQuickActionLeave(task);
+      }, 450);
+    },
+    finishQuickActionLeave(task) {
+      if (this.quickActionTask !== task) this.quickActionLeaving.delete(task);
     },
     dismissQuickActionsOutside(event) {
       if (!this.quickActionTask || this.quickActionPending) return;
