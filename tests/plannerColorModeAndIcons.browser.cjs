@@ -28,26 +28,32 @@ async function reviewColorModeAndIcons(browser,engine){
    await page.evaluate(()=>{
     window.colorModePaints=[];
     const original=Element.prototype.animate;
+    const sampler=document.createElement("canvas");sampler.width=sampler.height=1;
+    const paintContext=sampler.getContext("2d",{willReadFrequently:true});const colorCache=new Map();
     Element.prototype.animate=function(frames,options){
      const effect=original.call(this,frames,options);
      if(options?.id==="week-color-mode-paint"){
       const record={target:this.id||this.className,frames,options,mid:false};window.colorModePaints.push(record);
       if(record.target==="app-container"||String(record.target).includes("week-settings-surface")){
        const start=frames[0],end=frames[1],el=this;
-       record.diagnosticSamples=[];
        // The first genuine painted frame can arrive at 17 ms on Firefox.
        // Compare numerical colors, not CSS serialization or a time-window guess.
        const channels=value=>{
-        const match=/^(rgba?|color)\((?:srgb\s+)?(.+)\)$/.exec(value||"");
-        if(!match)return null;
-        const vals=match[2].match(/-?(?:\d*\.)?\d+%?/g)||[];
-        if(vals.length<3||vals.length>4)return null;
-        return vals.map((v,i)=>parseFloat(v)/(v.endsWith("%")?100:i===3||match[1]==="color"?1:255));
+        if(!value||!CSS.supports("color",value))return null;
+        if(colorCache.has(value))return colorCache.get(value);
+        // Normalize all computed color spaces (including Chromium's Oklab
+        // interpolation) to actual sRGB pixels, avoiding serialization-only differences.
+        paintContext.clearRect(0,0,1,1);
+        paintContext.fillStyle="transparent";paintContext.fillStyle=value;
+        paintContext.fillRect(0,0,1,1);
+        const rgba=Array.from(paintContext.getImageData(0,0,1,1).data);
+        colorCache.set(value,rgba);return rgba;
        };
        const distinct=(a,b)=>{
         const x=channels(a),y=channels(b);
         if(!x||!y)return false;
-        return [0,1,2,3].some(i=>Math.abs((x[i]??1)-(y[i]??1))>0.0005);
+        // Two 8-bit steps allow for canvas premultiplied-alpha rounding.
+        return x.some((v,i)=>Math.abs(v-y[i])>2);
        };
        const sample=()=>{
         if(effect.playState==="finished"||effect.playState==="idle")return;
@@ -55,9 +61,8 @@ async function reviewColorModeAndIcons(browser,engine){
         if(t>0&&t<options.duration){
          const css=getComputedStyle(el);
          const colors={backgroundColor:css.backgroundColor,color:css.color};
-         record.diagnosticSamples.push({t,colors,parsed:Object.fromEntries(Object.keys(colors).map(k=>[k,[channels(start[k]),channels(colors[k]),channels(end[k])]]))});
          if(Object.keys(colors).every(k=>distinct(start[k],end[k])&&distinct(colors[k],start[k])&&distinct(colors[k],end[k]))){
-          record.mid={t,colors};return;
+          record.mid={t,colors,rgba:Object.fromEntries(Object.keys(colors).map(k=>[k,[channels(start[k]),channels(colors[k]),channels(end[k])]]))};return;
          }
         }
         requestAnimationFrame(sample);
@@ -82,13 +87,8 @@ async function reviewColorModeAndIcons(browser,engine){
      await toggle.click();await page.waitForFunction(v=>document.querySelector("#app-container").classList.contains("dark-theme")===v,!old);
      if(motion==="no-preference"){
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.target==="app-container")&&window.colorModePaints.some(p=>String(p.target).includes("week-settings-surface")));
-      try{
-       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&p.target==="app-container"));
-       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&String(p.target).includes("week-settings-surface")));
-      }catch(error){
-       console.log("COLOR MODE NUMERIC DIAGNOSTIC",engine,width,theme,n,JSON.stringify(await page.evaluate(()=>window.colorModePaints.filter(p=>p.diagnosticSamples))));
-       throw error;
-      }
+      await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&p.target==="app-container"));
+      await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&String(p.target).includes("week-settings-surface")));
       console.log("COLOR MODE REAL PAINT PASS",engine,width,theme,n,JSON.stringify(await page.evaluate(()=>window.colorModePaints.filter(p=>p.mid).map(p=>({target:p.target,...p.mid})))));
       assert.ok(await page.evaluate(()=>window.colorModePaints.every(p=>p.frames.every(f=>Object.keys(f).every(k=>/^(backgroundColor|color|border(?:Top|Right|Bottom|Left)Color|--week-bloom|--week-petal)$/.test(k))))));
      }else{
