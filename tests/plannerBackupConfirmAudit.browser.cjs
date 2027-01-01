@@ -21,29 +21,43 @@ async function reviewBackupConfirmation(browser,engine){
   for(const [kind,method] of [["restore","escape"],["restore","backdrop"],["clear","escape"],["clear","backdrop"]]){
    const id=kind==="restore"?"restoreBackupModal":"clearDataModal";
    const dialog=p.locator("#"+id),button=dialog.getByRole("button",{name:"Cancel",exact:true});
-   const s=await openSettings(p);await s.locator("#config-data-tab").click();
-   await s.waitFor();await s.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));
-   await p.evaluate(id=>{
-     const el=document.getElementById(id);
-     window.__backupArrival={shown:false,events:[]};
-     el.addEventListener("shown.bs.modal",()=>window.__backupArrival.shown=true,{once:true});
-     const record=e=>{if(e.isTrusted && (e.type==="keydown"?e.key==="Escape":e.clientX===5&&e.clientY===5))window.__backupArrival.events.push({type:e.type,shown:window.__backupArrival.shown,visible:el.classList.contains("show"),target:e.target?.id||e.target?.tagName,focus:document.activeElement?.id||document.activeElement?.tagName});};
-     document.addEventListener("keydown",record,{capture:true,once:true});
-     document.addEventListener("click",record,{capture:true});
-     window.__backupArrivalCleanup=()=>{document.removeEventListener("keydown",record,true);document.removeEventListener("click",record,true)};
-   },id);
-   if(kind==="restore")await s.locator("#file-selector").setInputFiles({name:"BackupA.wtdb",mimeType:"application/json",buffer:a});
-   else await s.locator("#clear-data-btn").click();
-   await p.waitForFunction(id=>{const el=document.getElementById(id);return el.classList.contains("show")&&!window.__backupArrival.shown},id,{timeout:4000,polling:"raf"});
-   if(method==="escape")await p.keyboard.press("Escape");else await p.mouse.click(5,5);
-   const record=await p.evaluate(()=>{window.__backupArrivalCleanup();return window.__backupArrival});
-   const early=record.events.find(e=>e.visible&&!e.shown);
-   assert.ok(early,"input must be during actual entrance, not after shown: "+JSON.stringify(record));
-   const dismissed=await dialog.waitFor({state:"hidden",timeout:2000}).then(()=>true,()=>false);
-   console.log("BACKUP ARRIVAL FIRST DISMISS",engine,kind,method,JSON.stringify({early,dismissed}));
-   if(!dismissed){failures.push({kind,method,record});await button.click();await dialog.waitFor({state:"hidden"});}
-   await settle(p);assert.deepEqual(await snapshot(p),original);
-   const focus=await p.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,settingsTrigger:document.activeElement?.getAttribute("data-bs-target")}));assert.equal(focus.settingsTrigger,"#configModal");console.log("BACKUP ARRIVAL CANCEL SAFETY",engine,kind,method,focus);
+   let sampled=false;
+   // CI scheduling can deliver a trusted click after the animation has
+   // already ended. Verify that cancellation anyway, then re-open a fresh
+   // confirmation to acquire the required actual entrance evidence.
+   // Never retry a missed dismissal, failed data check, or wrong target.
+   for(let attempt=1;attempt<=3;attempt++){
+    const s=await openSettings(p);await s.locator("#config-data-tab").click();
+    await s.waitFor();await s.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));
+    await p.evaluate(id=>{
+      const el=document.getElementById(id);
+      window.__backupArrival={shown:false,events:[]};
+      el.addEventListener("shown.bs.modal",()=>window.__backupArrival.shown=true,{once:true});
+      const record=e=>{if(e.isTrusted && (e.type==="keydown"?e.key==="Escape":e.clientX===5&&e.clientY===5))window.__backupArrival.events.push({type:e.type,shown:window.__backupArrival.shown,visible:el.classList.contains("show"),target:e.target?.id||e.target?.tagName,focus:document.activeElement?.id||document.activeElement?.tagName});};
+      document.addEventListener("keydown",record,{capture:true,once:true});
+      document.addEventListener("click",record,{capture:true});
+      window.__backupArrivalCleanup=()=>{document.removeEventListener("keydown",record,true);document.removeEventListener("click",record,true)};
+    },id);
+    if(kind==="restore")await s.locator("#file-selector").setInputFiles({name:"BackupA.wtdb",mimeType:"application/json",buffer:a});
+    else await s.locator("#clear-data-btn").click();
+    await p.waitForFunction(id=>document.getElementById(id).classList.contains("show"),id,{timeout:4000,polling:"raf"});
+    // Diagnostic-only control proves the late-sample branch is exercised
+    // and doesn't count as entrance evidence.
+    if(process.env.BACKUP_FORCE_LATE_SAMPLE==="1"&&attempt===1)await p.waitForFunction(()=>window.__backupArrival.shown);
+    if(method==="escape")await p.keyboard.press("Escape");else await p.mouse.click(5,5);
+    const record=await p.evaluate(()=>{window.__backupArrivalCleanup();return window.__backupArrival});
+    const input=record.events.find(e=>e.visible&&(method==="escape"?e.type==="keydown":e.type==="click"&&e.target===id));
+    assert.ok(input,"trusted input must reach the visible confirmation: "+JSON.stringify(record));
+    const early=!input.shown;
+    const dismissed=await dialog.waitFor({state:"hidden",timeout:2000}).then(()=>true,()=>false);
+    console.log(early?"BACKUP ARRIVAL FIRST DISMISS":"BACKUP ARRIVAL LATE SAMPLE",engine,kind,method,JSON.stringify({attempt,early:early?input:null,input,dismissed}));
+    if(!dismissed){failures.push({kind,method,record});await button.click();await dialog.waitFor({state:"hidden"});}
+    await settle(p);assert.deepEqual(await snapshot(p),original);
+    const focus=await p.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,settingsTrigger:document.activeElement?.getAttribute("data-bs-target")}));assert.equal(focus.settingsTrigger,"#configModal");console.log("BACKUP ARRIVAL CANCEL SAFETY",engine,kind,method,focus);
+    if(!dismissed)break; // genuine failure: do not retry into a pass
+    if(early){sampled=true;break;}
+   }
+   assert.ok(sampled,"no successful actual entrance sample after up to three attempts: "+kind+" "+method);
   }
   for(const [width,height,zoom,motion,method,mobile] of [[1920,840,100,"reduce","enter",false],[1920,420,200,"reduce","button",false],[800,720,200,"no-preference","escape",false],[390,720,200,"no-preference","backdrop",true]]){
    const label=width+"x"+height+"/"+zoom+"%/"+method;await p.setViewportSize({width:1920,height:840});await p.emulateMedia({reducedMotion:motion});const s=await openSettings(p);await s.locator("#config-display-tab").click();await s.locator("#setting-zoom").evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));},zoom);await p.waitForFunction(v=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".app-body")).zoom)-v/100)<.01,zoom);await s.locator(".settings-close").click();await s.waitFor({state:"hidden"});await settle(p);await p.setViewportSize({width,height});
