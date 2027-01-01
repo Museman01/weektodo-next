@@ -175,6 +175,11 @@ async function assertTask(page,name,child) {
   const site=await serve(baseline);
   const browser=engine==="firefox"?await firefox.launch():await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
   try {
+    // The time-reversal sampling needs a fresh browser before the long zoom suite.
+    site.swap(candidate);
+    try{
+      await require("./plannerTimeDisclosureReversal.browser.cjs").reviewTimeDisclosureReversal(browser,engine,{url:site.url,isolatedPreview:true});
+    }finally{site.swap(baseline);}
     const ctx=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",serviceWorkers:"allow",reducedMotion:"reduce"});
     const errors=[],bad=[];
     const attach=async()=>{const p=await ctx.newPage();p.on("pageerror",e=>errors.push(e.message));p.on("response",r=>{if(r.url().startsWith(new URL(site.url).origin+prefix)&&r.status()>=400)bad.push([r.status(),r.url()]);});return p;};
@@ -328,7 +333,6 @@ async function assertTask(page,name,child) {
     if(engine==="chromium")await require("./plannerRowSwipeClickPreview.browser.cjs").reviewRowSwipeClick(browser,site.url);
     await require("./plannerRowMenuReversal.browser.cjs").reviewRowMenuReversal(browser,engine,{url:site.url,isolatedPreview:true});
     await require("./plannerArchiveReversal.browser.cjs").reviewArchiveReversal(browser,engine,{url:site.url,isolatedPreview:true});
-    await require("./plannerTimeDisclosureReversal.browser.cjs").reviewTimeDisclosureReversal(browser,engine,{url:site.url,isolatedPreview:true});
     console.log("PREVIEW ZOOM PASS",engine,"isolated preview search, capture, recurrence, copy, short-window controls, settings, manager, help, narrow settings and backup confirmation across 100/160/200%");
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
