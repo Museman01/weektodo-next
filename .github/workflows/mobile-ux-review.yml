@@ -11,7 +11,7 @@ jobs:
       matrix:
         engine: [chromium, firefox]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,4 +31,7 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
-          PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright BROWSER_ENGINE=${{ matrix.engine }} FORCED_COLORS=active node tests/plannerCloseIconOptical.browser.cjs
+          for attempt in 1 2 3; do
+            echo "Repeated complete interaction review attempt $attempt"
+            PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright BROWSER_ENGINE=${{ matrix.engine }} node tests/plannerColorModeAndIcons.browser.cjs
+          done
