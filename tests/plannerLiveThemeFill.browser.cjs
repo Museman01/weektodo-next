@@ -50,14 +50,16 @@ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),en
    // animation time to save its painted frame for visual inspection.
    const next=card("graphite");await next.scrollIntoViewIfNeeded();await p.evaluate(()=>{window.__freezeFill=true;window.__fillTargets=[];});
    await next.click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="graphite"&&document.getAnimations().some(a=>a.id==="week-theme-live-fill"&&a.playState==="paused"));
-   const frozen=await p.evaluate(()=>{const root=document.querySelector("#app-container"),surface=document.querySelector(".week-settings-surface");return {radius:getComputedStyle(root).getPropertyValue("--week-live-fill-radius"),root:getComputedStyle(root).backgroundImage,surface:getComputedStyle(surface).backgroundImage,animations:document.getAnimations().filter(a=>a.id==="week-theme-live-fill").length};});
+   const frozen=await p.evaluate(()=>{const root=document.querySelector("#app-container"),surface=document.querySelector(".week-settings-surface");return {backdrop:getComputedStyle(surface).backdropFilter, radius:getComputedStyle(root).getPropertyValue("--week-live-fill-radius"),root:getComputedStyle(root).backgroundImage,surface:getComputedStyle(surface).backgroundImage,animations:document.getAnimations().filter(a=>a.id==="week-theme-live-fill").length};});
    console.log("LIVE FILL FROZEN",engine,width,JSON.stringify(frozen));assert.ok(parseFloat(frozen.radius)>0&&frozen.animations>1&&frozen.surface.includes("radial-gradient(circle"),JSON.stringify(frozen));
    await p.screenshot({path:path.join(out,engine+"-"+width+"-fill-at-240ms.png")});
    // Closing during the real in-flight fill must retain the new palette,
    // restore all original CSS declarations and allow the very next click.
    const close=settings.locator(".settings-close");const b=await close.boundingBox();assert.ok(await close.evaluate((e,b)=>e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),b));
    await close.click();await settings.waitFor({state:"hidden"});await p.waitForFunction(()=>!document.querySelector(".modal-backdrop")&&!document.getAnimations().some(a=>a.id==="week-theme-live-fill"));
+   await p.waitForFunction(()=>!document.querySelector("[data-week-live-fill]"));
    assert.equal(await p.evaluate(()=>document.querySelector("#app-container").style.getPropertyValue("background-image")),"");
+   assert.equal(await settings.locator(".week-settings-surface").evaluate(el=>el.style.getPropertyValue("backdrop-filter")),"");
    assert.equal(await p.locator("#app-container").getAttribute("data-week-background"),"graphite");
    await p.locator(mobile?".phone-add":".desktop-quick-add").click();await p.locator(".quick-add").waitFor();await p.locator(".quick-add-close").click();await p.locator(".quick-add").waitFor({state:"hidden"});
    await p.emulateMedia({reducedMotion:"reduce"});if(mobile)await p.locator(".phone-toolbar button",{has:p.locator(".bi-gear")}).click();else await p.locator('[data-bs-target="#configModal"]').filter({visible:true}).first().click();

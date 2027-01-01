@@ -339,6 +339,9 @@ html.week-colors-switching #app-container *::after {
   inherits: false;
   initial-value: 0px;
 }
+#app-container[data-week-live-fill], #app-container [data-week-live-fill] {
+  transition: none !important;
+}
 html.week-theme-revealing { --week-palette-transition-duration: 600ms; }
 html.week-color-mode-fading { --week-palette-transition-duration: 350ms; }
 

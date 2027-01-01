@@ -123,7 +123,8 @@ const fillSelectors = [
   "#configModal .settings-options"
 ];
 const fillProperties = ["background-color", "background-image", "background-size", "background-position",
-  "background-repeat", "background-origin", "background-clip", "background-attachment"];
+  "background-repeat", "background-origin", "background-clip", "background-attachment",
+  "backdrop-filter", "-webkit-backdrop-filter"];
 
 function captureLiveFill(geometry) {
   if (!geometry || !allowsMotion() || document.visibilityState !== "visible") return [];
@@ -138,7 +139,8 @@ function captureLiveFill(geometry) {
         ? (Math.hypot(geometry.x - running.geometry.x, geometry.y - running.geometry.y) <= radius / running.scale
           ? running.after : running.before)
         : getComputedStyle(el).backgroundColor;
-      return {el,before};
+      const style = getComputedStyle(el);
+      return {el,before,backdrop:style.backdropFilter || style.webkitBackdropFilter || "none"};
     });
 }
 
@@ -150,15 +152,20 @@ function finishLiveFill(record) {
     if (value) record.el.style.setProperty(name,value,priority);
     else record.el.style.removeProperty(name);
   }
+  // Do not let a normal background transition fade through transparency
+  // when the final radial frame is handed back to the actual theme paint.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!revealPaints.some(item => item.el === record.el)) record.el.removeAttribute("data-week-live-fill");
+  }));
 }
 
 function playLiveFill(snapshot, geometry) {
   // Every surface uses a common viewport origin and circle radius, adjusted
   // for its own CSS zoom. Even off-origin cards fill only as the wave arrives.
   const changes = snapshot.filter(({el}) => el.isConnected && modePaintVisible(el))
-    .map(({el,before}) => {
+    .map(({el,before,backdrop}) => {
       const css = getComputedStyle(el);
-      return {el,before,after:css.backgroundColor,
+      return {el,before,backdrop,after:css.backgroundColor,afterBackdrop:css.backdropFilter || css.webkitBackdropFilter || "none",
         image:css.backgroundImage,size:css.backgroundSize,position:css.backgroundPosition,
         repeat:css.backgroundRepeat,origin:css.backgroundOrigin,clip:css.backgroundClip,attachment:css.backgroundAttachment};
     });
@@ -175,6 +182,14 @@ function playLiveFill(snapshot, geometry) {
     // Replace the base color, not the glass material or its opacity. The
     // existing paint layers remain above the moving old/new color boundary.
     const style = el.style;
+    el.setAttribute("data-week-live-fill", "");
+    // When leaving a translucent glass family, retain its old blur until
+    // the remaining old translucent paint is fully covered. The new opaque
+    // part is unaffected, and underlying text never ghosts through it.
+    if (paint.backdrop !== "none" && paint.afterBackdrop === "none") {
+      style.setProperty("backdrop-filter",paint.backdrop,"important");
+      style.setProperty("-webkit-backdrop-filter",paint.backdrop,"important");
+    }
     style.setProperty("background-color","transparent","important");
     style.setProperty("background-image",layer(paint.image,fill),"important");
     style.setProperty("background-size",layer(paint.size,"100% 100%"),"important");
