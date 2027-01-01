@@ -16,13 +16,13 @@ async function reviewGlassContrast(browser,engine){
    let dark=false;
    const check=async(label,loc)=>{
     await p.emulateMedia({contrast:"more"});await settle();const high=await style(loc);
-    await p.emulateMedia({contrast:"no-preference"});await settle();const normal=await style(loc);
+    await p.emulateMedia({contrast:"no-preference"});await settle();await loc.evaluate(el=>Promise.all(el.getAnimations({subtree:false}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));await settle();const normal=await style(loc);
     const pass=high.contrast&&high.alpha===255&&high.blur==="none"&&high.image==="none"&&high.visible&&!normal.contrast&&normal.alpha<255&&normal.image.includes("gradient")&&normal.blur.includes("blur");
     const record={engine,width,dark,label,pass,high,normal};console.log("GLASS CONTRAST SURFACE",JSON.stringify(record));if(!pass)failures.push(record);
    };
    await open();const modern=s.locator(".background-picker .theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
    await s.locator('.choice-card[data-week-background="glassClear"]').click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassClear");await close();
-   await add.click();await quick.locator("#quick-add-title").fill("Contrast probe task");await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});await planner.getByText("Contrast probe task",{exact:true}).waitFor();
+   if(mobile){await planner.locator(".phone-dock-destinations button").nth(0).click();await add.click();await quick.locator("#quick-add-title").fill("Contrast probe task");await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});}else{const day=planner.locator(".to-do-list-container").filter({has:p.locator(".day-header[aria-current=date]")});const entry=day.locator(".new-todo-input");await entry.fill("Contrast probe task");await entry.press("Enter");}await planner.getByText("Contrast probe task",{exact:true}).waitFor();
    for(dark of [false,true]){
     await open();const toggle=s.locator("#setting-darkTheme");if(await toggle.isChecked()!==dark)await toggle.click();await p.waitForFunction(d=>document.querySelector("#app-container").classList.contains("dark-theme")===d,dark);
     await check("settings",s.locator(".week-settings-surface"));
