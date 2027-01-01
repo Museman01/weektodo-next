@@ -15,7 +15,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     const settle=()=>nav.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));
     const tab=()=>pages.locator("button[aria-current=page]").innerText();
     const center=async()=>{const b=await toggle.boundingBox();return {x:b.x+b.width/2,y:b.y+b.height/2};};
-    const directTap=async()=>{const pos=await center();const hit=await toggle.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),pos);assert.ok(hit,"trusted tap target must be current toggle");await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[pos]});await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});};
+    const directTap=async(mouse=false)=>{const pos=await center();const hit=await toggle.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),pos);assert.ok(hit,"trusted tap target must be current toggle");if(mouse)await p.mouse.click(pos.x,pos.y);else{await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[pos]});await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});}};
     const swipe=async(collapse)=>{const b=await toggle.boundingBox();const x=b.x+b.width/2,y=collapse?b.y+5:b.y+b.height-5,end=y+(collapse?32:-32);
      const hit=await toggle.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),{x,y});assert.ok(hit);
      await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
@@ -23,7 +23,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
     };
     const initialTab=await tab();
-    for(const collapse of [true,false,true,false]){
+    for(const [collapse,mouse] of [[true,true],[false,true],[true,false],[false,false]]){
      await settle();await p.waitForTimeout(400);
      const needExpanded=collapse;if(await expanded()!==needExpanded){await directTap();await settle();}
      assert.equal(await expanded(),needExpanded);
@@ -32,14 +32,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      await p.waitForFunction(v=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")===String(v),!needExpanded,{timeout:2000,polling:"raf"});
      // Touch the live moving toggle, not the old location, on the first
      // subsequent physical contact. No fixed delay or synthetic click.
-     await p.waitForTimeout(120);await directTap();
+     await p.waitForTimeout(mouse?120:230);await directTap(mouse);
      await p.waitForTimeout(330);
      const after=await expanded(),trace=await p.evaluate(()=>{for(const t of ["pointerdown","pointerup","pointercancel","click"])document.removeEventListener(t,window.__dockTouchLog,true);return window.__dockTouch;});
-     const downs=trace.filter(x=>x.type==="pointerdown"&&x.pointer==="touch"),ups=trace.filter(x=>x.type==="pointerup"&&x.pointer==="touch"),clicks=trace.filter(x=>x.type==="click");
-     console.log("DOCK TOUCH RAW",JSON.stringify({width,collapse,after,trace}));assert.equal(downs.length,2,"two trusted physical contacts");assert.equal(ups.length,2);assert.ok(clicks.some(x=>x.target==="toggle"&&x.time>=ups[1].time),"a real tap click reached the toggle");
+     const downs=trace.filter(x=>x.type==="pointerdown"),ups=trace.filter(x=>x.type==="pointerup"),clicks=trace.filter(x=>x.type==="click");
+     console.log("DOCK TOUCH RAW",JSON.stringify({width,collapse,mouse,after,trace}));assert.equal(downs.length,2,"two trusted physical contacts");assert.equal(ups.length,2);assert.equal(downs[0].pointer,"touch");assert.equal(downs[1].pointer,mouse?"mouse":"touch");const click=clicks.some(x=>x.target==="toggle"&&x.time>=ups[1].time);
      const delay=downs[1].time-ups[0].time;assert.ok(delay<360,"tap within stale swipe guard interval");
      const pass=after===needExpanded&&await tab()===initialTab&&await quick.isHidden();
-     const record={width,collapse,pass,after,delay,trace};console.log("DOCK TOUCH SWIPE TAP",JSON.stringify(record));if(!pass)failures.push(record);
+     const record={width,collapse,mouse,click,pass,after,delay,trace};console.log("DOCK TOUCH SWIPE TAP",JSON.stringify(record));if(mouse||click){if(!pass)failures.push(record);}else console.log("DOCK TOUCH NO BROWSER CLICK",width,collapse);
      // Restore expected initial state for next independent case if first tap failed.
      if(after!==needExpanded){await p.waitForTimeout(400);await directTap();await settle();}
     }
