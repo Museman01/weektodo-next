@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict");
 async function reviewSettingsHandoff(browser,engine){
- const ctx=await browser.newContext({viewport:{width:1440,height:1100},locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
+ const ctx=await browser.newContext({viewport:{width:1920,height:1600},locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
  try{
   const page=await ctx.newPage(),errors=[],failures=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
@@ -28,7 +28,7 @@ async function reviewSettingsHandoff(browser,engine){
    for(let attempt=0;attempt<3;attempt++){
     await page.evaluate(()=>window.handoffTrace=[]);await open.click();
     const selector="#configModal .settings-action-row:has(.bi-info-circle)";
-    const coord=await page.waitForFunction(sel=>{const b=document.querySelector(sel);if(!b||!b.closest(".modal.show"))return false;const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:false;},selector);
+    const coord=await page.waitForFunction(sel=>{const b=document.querySelector(sel);if(!b||!b.closest(".modal.show"))return false;b.scrollIntoView({block:"center",behavior:"instant"});const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:false;},selector);
     const {x,y}=await coord.jsonValue();await page.mouse.click(x,y);
     const opened=await about.waitFor({state:"visible",timeout:2200}).then(()=>true,()=>false);
     const trace=await page.evaluate(()=>window.handoffTrace.slice());
