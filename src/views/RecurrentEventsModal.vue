@@ -9,7 +9,7 @@
             <planner-select class="recurring-filter" id="recurring-filter" :label="$t('todoDetails.repeatFrequency')"
               v-model="repeatingType" :options="frequencies" />
           </div>
-          <button type="button" class="recurring-close close-modal" data-bs-dismiss="modal" :aria-label="$t('phone.close')">
+          <button type="button" class="recurring-close close-modal" @click="closeRecurringManager" :aria-label="$t('phone.close')">
             <i class="bi-x-lg" aria-hidden="true"></i>
           </button>
         </div>
@@ -75,6 +75,15 @@ export default {
     };
   },
   methods: {
+    closeRecurringManager() {
+      const dialog = document.getElementById("RecurrentEventsModal");
+      const close = () => Modal.getInstance(dialog)?.hide();
+      // Bootstrap ignores hide during its opening transition. Queue the
+      // first close request rather than requiring another click.
+      dialog.addEventListener("shown.bs.modal", close, {once:true});
+      dialog.addEventListener("hide.bs.modal", () => dialog.removeEventListener("shown.bs.modal", close), {once:true});
+      close();
+    },
     frecuency: function (task) {
       switch (task.type) {
         case "0":
