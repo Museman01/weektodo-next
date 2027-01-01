@@ -1,0 +1,39 @@
+name: Update public release descriptions
+on:
+  push:
+    branches: [docs/release-copy-20270102]
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and revise release descriptions only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, os
+          from pathlib import Path
+          repo=os.environ['GITHUB_REPOSITORY']
+          changes=json.loads(Path('release-copy.json').read_text())
+          def read(change):
+              return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/releases/{change["id"]}'],text=True))
+          def identity(release):
+              return dict(name=release['name'],tag=release['tag_name'],prerelease=release['prerelease'],draft=release['draft'],assets=[dict(id=a['id'],name=a['name']) for a in release['assets']])
+          def expected(change):
+              return {k:change[k] for k in ('name','tag','prerelease','draft','assets')}
+          for change in changes:
+              release=read(change)
+              assert identity(release)==expected(change), f'Unexpected release identity {change["tag"]}'
+              assert release['body'] in (change['old'],change['next']), f'Release text changed externally {change["tag"]}'
+          for change in changes:
+              release=read(change)
+              if release['body']!=change['next']:
+                  subprocess.run(['gh','api','-X','PATCH',f'repos/{repo}/releases/{change["id"]}','--input','-'],input=json.dumps({'body':change['next']}),text=True,check=True,capture_output=True)
+              after=read(change)
+              assert identity(after)==expected(change) and after['body']==change['next'], f'Verification failed {change["tag"]}'
+              print(f'PUBLIC DESCRIPTION VERIFIED {change["tag"]}: {len(after["assets"])} assets unchanged')
+          PY
