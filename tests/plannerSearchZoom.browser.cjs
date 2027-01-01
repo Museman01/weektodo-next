@@ -22,7 +22,13 @@ async function reviewSearchZoom(browser,engine){
      await settings.locator("#setting-zoom").evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));},zoom);
      await page.waitForFunction(v=>Math.abs(parseFloat(document.querySelector(".app-body").style.zoom)/(document.querySelector(".app-body").style.zoom.endsWith("%")?100:1)-v/100)<.01,zoom);
      await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await page.setViewportSize({width:1920,height});
-     await page.keyboard.press("Control+k");await search.waitFor();await input.fill("SearchZoom");
+     // A hidden Bootstrap dialog can still be completing backdrop removal.
+     // Keyboard shortcuts intentionally stay blocked during that dismissal.
+     await page.waitForFunction(()=>!document.body.classList.contains("modal-open")&&!document.querySelector(".modal.show,dialog[open],.modal-backdrop"));
+     const shortcutState=await page.evaluate(()=>({active:document.activeElement?.tagName,id:document.activeElement?.id,bodyModal:document.body.classList.contains("modal-open")}));
+     await page.keyboard.press("Control+k");
+     try{await search.waitFor();}catch(error){console.log("SEARCH SHORTCUT NOT OPEN",engine,zoom,height,shortcutState);throw error;}
+     await input.fill("SearchZoom");
      await search.getByRole("button",{name:"All: 75",exact:true}).waitFor();
      let wrong=0,overscroll=0,unreachable=0,overflow=0,records=[];
      async function audit(key,i){

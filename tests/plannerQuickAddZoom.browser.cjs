@@ -30,7 +30,7 @@ async function reviewQuickAddZoom(browser,engine){
    await settings.locator("#setting-zoom").evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));},zoom);
    await page.waitForFunction(v=>Math.abs(parseFloat(document.querySelector(".app-body").style.zoom)/(document.querySelector(".app-body").style.zoom.endsWith("%")?100:1)-v/100)<.01,zoom);
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await page.setViewportSize({width:1920,height});
-   await page.waitForFunction(()=>!document.body.classList.contains("modal-open")&&!document.querySelector(".modal.show,dialog[open]"));await page.locator(".desktop-quick-add").click();await quick.waitFor();await title.fill("Quick zoom "+zoom+" "+height);
+   await page.waitForFunction(()=>!document.body.classList.contains("modal-open")&&!document.querySelector(".modal.show,dialog[open],.modal-backdrop"));await page.locator(".desktop-quick-add").click();await quick.waitFor();await title.fill("Quick zoom "+zoom+" "+height);
    await audit("collapsed",zoom,height);
    if(zoom===160||zoom===200){
      await page.emulateMedia({reducedMotion:"no-preference"});
