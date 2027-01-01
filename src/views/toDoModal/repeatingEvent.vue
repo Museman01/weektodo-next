@@ -80,7 +80,7 @@
         <button v-if="!repeatingEvent" type="button" class="btn flex-fill" :disabled="!!formError || savingRule" @click="done">
           {{ $t("todoDetails.done") }}
         </button>
-        <button v-if="repeatingEvent" type="button" class="btn flex-fill" @click="split">
+        <button v-if="repeatingEvent" type="button" class="btn flex-fill" :disabled="savingRule" @click="split">
           {{ $t("todoDetails.split") }}
         </button>
       </div>
@@ -238,10 +238,22 @@ export default {
         reportFailure();
       } finally { this.savingRule = false; }
     },
-    split() {
-      repeatingEventRepository.remove(this.repeatingEvent);
-      this.hideDropdown();
-      this.$emit("repeatingEventSelected", null);
+    async split() {
+      if (this.savingRule) return;
+      const task = this.todo, listId = task.listId, store = this.$store;
+      const rows = store.getters.todoLists[listId], expected = taskPosition(rows, rows?.indexOf(task) ?? -1);
+      if (!expected) return;
+      this.savingRule = true;
+      try {
+        await repeatingEventHelper.deleteRecurringSeries(this.repeatingEvent, this, {
+          listId, expected, sourceSignature: JSON.stringify(rows),
+        });
+        this.hideDropdown();
+        this.$emit("repeatingEventSelected", null, true);
+      } catch {
+        const error = document.getElementById("taskCompletionSaveError");
+        if (error) Toast.getOrCreateInstance(error).show();
+      } finally { this.savingRule = false; }
     },
     repeatingEventRule() {
       if (!this.hasFrequency) return null;

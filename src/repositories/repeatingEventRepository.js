@@ -17,8 +17,8 @@ export default {
       dbRepository.update(db, "repeating_events", repeatingEventId, repeatingEvent);
     };
   },
-  removeSeries(repeatingEventId, today, affectedListIds) {
-    return withDb(db => removeRecurringSeries(db, repeatingEventId, today, affectedListIds));
+  removeSeries(repeatingEventId, today, affectedListIds, retain) {
+    return withDb(db => removeRecurringSeries(db, repeatingEventId, today, affectedListIds, retain));
   },
   remove(repeatingEventId) {
     let db_req = dbRepository.open();
