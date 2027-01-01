@@ -36,6 +36,22 @@ async function reviewManagerZoom(browser,engine,options={}){
    const target=manager.locator("tbody tr").filter({hasText:title});await target.waitFor();await click(target.locator(".recurring-remove"),label+" remove request");await inspect(confirm,label+" recurring confirmation");const cancel=confirm.getByRole("button",{name:"Cancel",exact:true});await p.waitForFunction(el=>document.activeElement===el,await cancel.elementHandle());await click(cancel,label+" recurring cancel");await confirm.waitFor({state:"hidden"});await inspect(manager,label+" recurrence return");await target.waitFor();await click(manager.locator(".recurring-close"),label+" recurrence close");await manager.waitFor({state:"hidden"});await settle();
    await day.locator(".list-menu-button").click();await day.locator('[data-bs-target="#clearListModal"]').click();await inspect(clear,label+" list clear confirmation");const cc=clear.getByRole("button",{name:"Cancel",exact:true});await p.waitForFunction(el=>document.activeElement===el,await cc.elementHandle());await click(cc,label+" clear cancel");await clear.waitFor({state:"hidden"});await settle();await day.getByText(title,{exact:true}).waitFor();assert.deepEqual(await saved(),initial);
   }
+  // A desktop zoomed manager may remain open as the viewport switches to
+  // the phone layout. The same visible modal and its Bootstrap state must
+  // survive, with the recurring task and close affordance preserved.
+  await p.setViewportSize({width:1920,height:840});
+  await rail.locator('[data-bs-target="#RecurrentEventsModal"]').click();await stable(manager);
+  const before=await manager.evaluate(el=>({className:el.className,opacity:Number(getComputedStyle(el).opacity),zoom:el.currentCSSZoom}));
+  await p.setViewportSize({width:390,height:800});await p.locator(".phone-planner").waitFor();await p.waitForFunction(()=>Math.abs(document.querySelector("#RecurrentEventsModal").currentCSSZoom-1)<.01);
+  await stable(manager);
+  const after=await manager.evaluate(el=>({className:el.className,opacity:Number(getComputedStyle(el).opacity),zoom:el.currentCSSZoom,hit:el.querySelector(".recurring-close").contains(document.elementFromPoint(...(()=>{let r=el.querySelector(".recurring-close").getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()))}));
+  console.log("MANAGER RESPONSIVE PAINT",engine,JSON.stringify({before,after}));
+  if(!before.className.split(" ").includes("show")||before.opacity<.95||!after.className.split(" ").includes("show")||after.opacity<.95||!after.hit)failures.push({kind:"responsive paint",before,after});
+  await manager.getByText(title,{exact:true}).waitFor();await click(manager.locator(".recurring-close"),"responsive close");await manager.waitFor({state:"hidden"});await settle();
+  await p.setViewportSize({width:1920,height:840});await planner.waitFor();await rail.locator('[data-bs-target="#RecurrentEventsModal"]').click();await stable(manager);
+  const reopened=await manager.evaluate(el=>({shown:el.classList.contains("show"),opacity:Number(getComputedStyle(el).opacity),zoom:el.currentCSSZoom}));
+  console.log("MANAGER RESPONSIVE REOPEN",engine,JSON.stringify(reopened));if(!reopened.shown||reopened.opacity<.95||Math.abs(reopened.zoom-2)>.01)failures.push({kind:"responsive reopen",reopened});
+  await manager.getByText(title,{exact:true}).waitFor();await click(manager.locator(".recurring-close"),"responsive desktop close");await manager.waitFor({state:"hidden"});await settle();assert.deepEqual(await saved(),initial);
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"manager and confirmation controls must stay inside the physical viewport and remain usable");console.log("MANAGER ZOOM PASS",engine);
  }finally{await ctx.close()}
 }
