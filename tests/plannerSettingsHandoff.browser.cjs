@@ -40,7 +40,7 @@ async function reviewSettingsHandoff(browser,engine){
       staleOpened=await about.waitFor({state:"visible",timeout:1000}).then(()=>true,()=>false);
     }
     const result={theme,attempt,wasEarly,opened,staleOpened,trace};console.log("SETTINGS HANDOFF AUDIT",engine,JSON.stringify(result));
-    if(!opened||!click?.trusted)failures.push(result);
+    if(!opened||!click?.trusted||trace.filter(e=>e.id==="aboutModal"&&e.type==="show.bs.modal").length!==1)failures.push(result);
     if(await about.isVisible()){await about.locator(".about-close").click();await about.waitFor({state:"hidden"});}
     assert.equal(await page.locator(".modal-backdrop").count(),0);
     assert.ok(!await page.evaluate(()=>document.body.classList.contains("modal-open")));
@@ -51,6 +51,21 @@ async function reviewSettingsHandoff(browser,engine){
     assert.equal(await about.isVisible(),false,"no stale About on unrelated settings close");
    }
    assert.ok(early>0,"at least one early trusted settings action "+theme);
+   // A second physical click on Close while settings is still entering
+   // must cancel the pending navigation, not open About later.
+   let canceled=false;
+   for(let attempt=0;attempt<3&&!canceled;attempt++){
+    await page.evaluate(()=>window.handoffTrace=[]);await open.click();
+    const selector="#configModal .settings-action-row:has(.bi-info-circle)";
+    const point=await page.waitForFunction(sel=>{const b=document.querySelector(sel);if(!b?.closest(".modal.show"))return false;b.scrollIntoView({block:"center",behavior:"instant"});const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:false;},selector);
+    const p=await point.jsonValue();await page.mouse.click(p.x,p.y);
+    const close=await page.evaluate(()=>{const b=document.querySelector("#configModal .settings-close"),r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return document.querySelector("#configModal").classList.contains("show")&&b.contains(document.elementFromPoint(x,y))&&!window.handoffTrace.some(e=>e.type==="shown.bs.modal")?{x,y}:null;});
+    if(close){await page.mouse.click(close.x,close.y);await settings.waitFor({state:"hidden"});await page.waitForTimeout(450);assert.equal(await about.isVisible(),false,"explicit Close cancels pending About");canceled=true;}
+    else {await about.waitFor({state:"visible"});await about.locator(".about-close").click();await about.waitFor({state:"hidden"});}
+   }
+   assert.ok(canceled,"trusted cancellation during entry "+theme);
+   assert.equal(await page.locator(".modal-backdrop").count(),0);
+   console.log("SETTINGS CANCEL PASS",engine,theme);
   }
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"first clicked About must navigate from settings");console.log("SETTINGS HANDOFF PASS",engine);
  }finally{await ctx.close()}

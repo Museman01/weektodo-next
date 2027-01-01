@@ -284,6 +284,7 @@ export default {
     this.$refs.settingsModal.addEventListener("hide.bs.modal", this.onSettingsHide);
   },
   beforeUnmount() {
+    this.cancelSettingsHandoff();
     this.viewport?.removeEventListener?.("change", this.updateViewport);
     this.$refs.settingsModal.removeEventListener("show.bs.modal", this.onShow);
     this.$refs.settingsModal.removeEventListener("shown.bs.modal", this.onShown);
@@ -300,6 +301,7 @@ export default {
     },
     onShow(event) {
       if (event.target !== this.$refs.settingsModal) return;
+      this.cancelSettingsHandoff();
       this.settingsArrivalPending = true;
       this.settingsEntryFocus = null;
       this.settingsCloseAfterArrival = false;
@@ -331,6 +333,8 @@ export default {
       if (event.target === this.$refs.settingsModal) cancelThemeTransition();
     },
     closeSettings() {
+      // An explicit Close cancels any not-yet-completed navigation.
+      this.cancelSettingsHandoff();
       if (this.settingsArrivalPending) { this.settingsCloseAfterArrival = true; return; }
       Modal.getInstance(this.$refs.settingsModal)?.hide();
     },
@@ -457,11 +461,34 @@ export default {
     nextModal: function (currentId, nextId, whenShown) {
       const current = document.getElementById(currentId);
       const next = document.getElementById(nextId);
-      current.addEventListener("hidden.bs.modal", () => {
+      const showNext = () => {
         if (whenShown) next.addEventListener("shown.bs.modal", whenShown, { once: true });
         Modal.getOrCreateInstance(next, { backdrop: "static", keyboard: nextId === "tipsModal" }).show();
-      }, { once: true });
+      };
+      if (current === this.$refs.settingsModal) {
+        // Use the existing arrival-aware settings close path. Bootstrap
+        // otherwise ignores hide() while entering and the listener would
+        // open the next modal after an unrelated future close.
+        if (!current.classList.contains("show") || this.settingsHandoff) return;
+        const afterHidden = () => {
+          this.settingsHandoff = null;
+          showNext();
+        };
+        this.settingsHandoff = { current, afterHidden, nextId };
+        current.addEventListener("hidden.bs.modal", afterHidden, { once: true });
+        if (this.settingsArrivalPending) this.settingsCloseAfterArrival = true;
+        else Modal.getInstance(current)?.hide();
+        return;
+      }
+      current.addEventListener("hidden.bs.modal", showNext, { once: true });
       Modal.getInstance(current).hide();
+    },
+    cancelSettingsHandoff() {
+      const pending = this.settingsHandoff;
+      if (!pending) return;
+      pending.current.removeEventListener("hidden.bs.modal", pending.afterHidden);
+      this.settingsHandoff = null;
+      if (pending.nextId === "restoreBackupModal") this.pendingBackup = null;
     },
     exportData: function () {
       this.nextModal("configModal", "exportingModal", () => exportTool.export());
