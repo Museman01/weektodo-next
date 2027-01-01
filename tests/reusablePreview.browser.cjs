@@ -114,6 +114,52 @@ async function checkPreviewReorder(page,isPhone,engine){
   await page.emulateMedia({reducedMotion:"reduce"});
   console.log("PREVIEW REORDER CLOSE PASS",engine,isPhone?"mobile":"desktop",early);
 }
+async function checkPreviewRecurring(page,isPhone,engine){
+  const title=isPhone?"Preview recurrence phone":"Preview recurrence desktop";
+  const mobile=page.locator(".phone-planner"),quick=page.locator(".quick-add"),detail=page.locator("#toDoModal");
+  const click=async loc=>isPhone&&engine==="chromium"?loc.tap():loc.click();
+  if(isPhone){
+    await click(mobile.locator(".phone-dock-destinations button").nth(0));await click(mobile.locator(".phone-add"));
+    await quick.locator("#quick-add-title").fill(title);await click(quick.locator(".quick-add-submit"));await quick.waitFor({state:"hidden"});
+    await click(mobile.locator(".phone-task-detail").filter({has:page.getByText(title,{exact:true})}));await detail.waitFor({state:"visible"});
+    await click(detail.locator("#btnTaskOptionMenu"));await click(detail.locator(".dropdown-menu.show").getByText("Recurring tasks",{exact:true}));
+  }else{
+    await add(page,title);await openTask(page,title);await detail.locator("#reDropDown").click();
+  }
+  const panel=detail.locator(isPhone?".task-extra-panel":".repeating-event-dropdown.show");await panel.waitFor({state:"visible"});
+  await click(panel.locator("#task-repeat-frequency"));await click(panel.getByRole("option",{name:"Daily",exact:true}));
+  await click(panel.getByRole("button",{name:"Done",exact:true}));await panel.waitFor({state:"hidden"});
+  await click(detail.locator(".task-details-close"));await detail.waitFor({state:"hidden"});
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  if(isPhone)await click(mobile.locator(".phone-dock-destinations button").nth(1));
+  const manager=page.locator("#RecurrentEventsModal"),confirm=page.locator("#removeReModal");
+  const opener=isPhone?mobile.locator('[data-bs-target="#RecurrentEventsModal"]'):page.locator('.desktop-planner .side-bar [data-bs-target="#RecurrentEventsModal"]');
+  const remove=manager.locator("tr").filter({has:page.getByText(title,{exact:true})}).locator(".recurring-remove");
+  await page.evaluate(()=>{
+    window.previewRecurringTrace=[];const d=document.getElementById("RecurrentEventsModal"),c=document.getElementById("removeReModal");
+    for(const [el,id] of [[d,"manager"],[c,"confirm"]]) for(const type of ["show.bs.modal","shown.bs.modal","hide.bs.modal","hidden.bs.modal"])el.addEventListener(type,()=>window.previewRecurringTrace.push({id,type,t:performance.now()}));
+    d.addEventListener("click",e=>{const type=e.target.closest(".recurring-remove")?"remove":e.target.closest(".recurring-close")?"close":null;if(type)window.previewRecurringTrace.push({id:"manager",type,t:performance.now(),trusted:e.isTrusted});},true);
+  });
+  const physical=async p=>isPhone?page.touchscreen.tap(p.x,p.y):page.mouse.click(p.x,p.y);
+  let early=0;
+  for(let i=0;i<3;i++){
+    await page.evaluate(()=>window.previewRecurringTrace=[]);await opener.click();
+    const coord=await page.waitForFunction(title=>{const rows=[...document.querySelectorAll("#RecurrentEventsModal.show tr")],r=rows.find(x=>x.textContent.includes(title));const b=r?.querySelector(".recurring-remove");if(!b)return false;const t=b.getBoundingClientRect(),x=t.left+t.width/2,y=t.top+t.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:false;},title);
+    await physical(await coord.jsonValue());
+    const cp=await page.evaluate(()=>{const b=document.querySelector("#RecurrentEventsModal.show .recurring-close");if(!b||window.previewRecurringTrace.some(e=>e.type==="shown.bs.modal"))return null;const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:null;});
+    if(cp)await physical(cp);
+    await manager.waitFor({state:"hidden"});await page.waitForTimeout(500);
+    const trace=await page.evaluate(()=>window.previewRecurringTrace.slice()),r=trace.find(x=>x.type==="remove"),c=trace.find(x=>x.type==="close"),shown=trace.find(x=>x.id==="manager"&&x.type==="shown.bs.modal");
+    if(r?.trusted&&c?.trusted&&shown&&r.t<c.t&&c.t<shown.t){
+      early++;assert.ok(!await confirm.isVisible());assert.equal(trace.filter(x=>x.id==="confirm"&&x.type==="show.bs.modal").length,0);
+    }else if(await confirm.isVisible()){await confirm.getByRole("button",{name:"Cancel",exact:true}).click();await confirm.waitFor({state:"hidden"});await manager.waitFor();await manager.locator(".recurring-close").click();await manager.waitFor({state:"hidden"});}
+    await opener.click();await remove.waitFor();await remove.click();await confirm.getByRole("button",{name:"Cancel",exact:true}).click();await confirm.waitFor({state:"hidden"});await manager.waitFor();await remove.waitFor();await manager.locator(".recurring-close").click();await manager.waitFor({state:"hidden"});
+    assert.equal(await page.locator(".modal-backdrop").count(),0);
+  }
+  assert.ok(early>0,"actual preview recurring handoff before shown");
+  if(isPhone)await click(mobile.locator(".phone-dock-destinations button").nth(0));
+  await page.emulateMedia({reducedMotion:"reduce"});console.log("PREVIEW RECURRING CANCEL PASS",engine,isPhone?"mobile":"desktop",early);
+}
 async function assertTask(page,name,child) {
   await card(page,name).waitFor();
   const modal=await openTask(page,name);
@@ -181,7 +227,7 @@ async function assertTask(page,name,child) {
     console.log("PREVIEW CROSS-TAB WRITES",engine,taskCounts);
     assert.deepEqual(taskCounts,[1,1,1],"Both tabs must retain saved tasks across preview update");
     console.log("PREVIEW UPGRADE PASS",engine,newVer);
-    await checkPreviewReorder(next,false,engine);
+    await checkPreviewReorder(next,false,engine);await checkPreviewRecurring(next,false,engine);
     // Use actual offline navigation after activation, not a synthetic cache lookup.
     const rootUrl=new URL(prefix,site.url).href;
     // Firefox may open an unclaimed network document while the new worker activates.
@@ -255,7 +301,7 @@ async function assertTask(page,name,child) {
       const fit=await mobile.evaluate(el=>[...el.querySelectorAll(".phone-toolbar button,.phone-dock-destinations button,.phone-add")].filter(n=>n.getClientRects().length).every(n=>{const r=n.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>=43&&r.width>=43;}));
       assert.ok(fit,"mobile toolbar/dock hit targets fit "+width);console.log("MOBILE THEME PASS",engine,width);
     }
-    await checkPreviewReorder(phone,true,engine);await mobileRow.waitFor();
+    await checkPreviewReorder(phone,true,engine);await checkPreviewRecurring(phone,true,engine);await mobileRow.waitFor();
     await phone.waitForFunction(()=>!!navigator.serviceWorker.controller);
     await mobileCtx.setOffline(true);
     try{

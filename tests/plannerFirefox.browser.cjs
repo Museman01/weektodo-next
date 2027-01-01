@@ -197,6 +197,7 @@ const {firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await require("./plannerModalFirstClose.browser.cjs").reviewModalFirstClose(browser,"firefox");
   await require("./plannerSettingsHandoff.browser.cjs").reviewSettingsHandoff(browser,"firefox");
   await require("./plannerListReorderClose.browser.cjs").reviewListReorderClose(browser,"firefox");
+  await require("./plannerRecurringHandoff.browser.cjs").reviewRecurringHandoff(browser,"firefox");
   await require("./plannerCalendarZoom.browser.cjs").reviewCalendarZoom(browser,"firefox");
   await require("./plannerSelectZoom.browser.cjs").reviewSelectZoom(browser,"firefox");
  } finally {await browser.close()}
