@@ -1,0 +1,51 @@
+name: Negative control for missing color fade
+on:
+  push:
+    branches: [qa/color-mode-real-paint-negative]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+      - name: Intentionally remove interpolation in disposable checkout only
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("src/helpers/themeReveal.mjs")
+          s=p.read_text()
+          old="el.animate([from,to], {duration:280"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,"el.animate([from,from], {duration:280"))
+          PY
+          NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+      - run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - if: matrix.engine == 'firefox'
+        run: node /tmp/planner-qa/node_modules/playwright/cli.js install --with-deps firefox
+      - name: Reject actual missing intermediate color even when animation exists
+        env:
+          BROWSER_ENGINE: ${{ matrix.engine }}
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/tmp/planner-http.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          set +e
+          node tests/plannerColorModeAndIcons.browser.cjs >/tmp/negative.log 2>&1
+          code=$?
+          set -e
+          cat /tmp/negative.log
+          test "$code" -ne 0
+          grep -F 'plannerColorModeAndIcons.browser.cjs:83:' /tmp/negative.log
+          ! grep -F 'COLOR MODE REAL PAINT PASS' /tmp/negative.log
+          echo 'NEGATIVE COLOR CONTROL REJECTED AS EXPECTED'
