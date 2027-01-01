@@ -928,6 +928,10 @@ export default {
               this.$store.commit("updateConfig", { val: moment().format("YYYYMMDD"), key: "lastDayOpened" });
               configRepository.update(this.$store.getters.config);
               if (isElectron()) this.showInitialNotification();
+            }).catch(() => {
+              this.refreshTodayNotifications();
+              const error = document.getElementById("taskCompletionSaveError");
+              if (error) Toast.getOrCreateInstance(error).show();
             });
           } else {
             this.refreshTodayNotifications();
@@ -995,30 +999,21 @@ export default {
       this.plannerDayTimer = setTimeout(this.refreshPlannerDay, Math.max(1, untilMidnight + 50));
     },
     moveOldTasksToToday: async function () {
-      var promise = new Promise((resolve) => {
-        var todayListId = moment().format("YYYYMMDD");
-        let daysBefore = moment().diff(moment(this.$store.getters.config.lastDayOpened), "days");
-        if (daysBefore == 0) daysBefore = 7;
-        for (let i = 1; i <= daysBefore; i++) {
-          let listId = moment().subtract(i, "d").format("YYYYMMDD");
-          this.$store.dispatch("loadTodoLists", listId).then(() => {
-            this.$store.commit("moveUndoneItems", { origenId: listId, destinyId: todayListId });
-            toDoListRepository.update(listId, this.$store.getters.todoLists[listId]);
-            if (this.$store.getters.config.autoReorderTasks) {
-              toDoListRepository.update(
-                todayListId,
-                tasksHelper.reorderTasksList(this.$store.getters.todoLists[todayListId])
-              );
-            } else {
-              toDoListRepository.update(todayListId, this.$store.getters.todoLists[todayListId]);
-            }
-            if (i == daysBefore) {
-              resolve("done!");
-            }
-          });
-        }
-      });
-      return promise;
+      const today = moment().startOf("day"), todayListId = today.format("YYYYMMDD");
+      const last = moment(this.$store.getters.config.lastDayOpened, ["YYYYMMDD", "YYYY-MM-DD"], true);
+      const elapsed = last.isValid() ? today.diff(last.startOf("day"), "days") : 0;
+      const oldest = today.clone().subtract(elapsed > 0 ? elapsed : 7, "days").format("YYYYMMDD");
+      const store = this.$store;
+      await waitForTaskMutations(store, Object.keys(store.getters.todoLists));
+      const before = Object.fromEntries(Object.entries(store.getters.todoLists).map(([id, rows]) => [id, JSON.stringify(rows)]));
+      const saved = await toDoListRepository.postponeOld(oldest, todayListId,
+        store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined);
+      if (!saved.changed) return;
+      for (const {id, list} of [...saved.sources, {id: todayListId, list: saved.destination}]) {
+        const current = store.getters.todoLists[id];
+        if (JSON.stringify(current) !== before[id]) continue;
+        store.commit("loadTodoLists", {todoListId:id, todoList:reuseUnchangedTaskRows(current, list)});
+      }
     },
     setDividerPosition: function (position) {
       this.$nextTick(function () {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { indexedDB } from "fake-indexeddb";
 import { appendTask } from "../src/repositories/appendTask.mjs";
-import { postponeTasks } from "../src/repositories/postponeTasks.mjs";
+import { postponeTasks, postponeOldTasks } from "../src/repositories/postponeTasks.mjs";
 
 let seq = 0;
 const open = () => new Promise((resolve, reject) => {
@@ -42,5 +42,26 @@ test("if the destination write fails, neither list changes", async () => {
     await assert.rejects(postponeTasks(db, "today", "tomorrow", list => { list[0].testFailure = () => {}; }));
     assert.deepEqual(await read(db, "today"), before);
     assert.deepEqual((await read(db, "tomorrow")).map(t => t.text), ["B"]);
+  } finally { db.close(); }
+});
+
+test("startup transfer moves only recent unfinished dated tasks as one transaction", async () => {
+  const db = await open();
+  try {
+    for (const [id,text,checked] of [["20261231","Old",false],["20270101","First",false],["20270101","Finished",true],["20270102","Second",false],["20270103","Today",false],["inbox","Custom",false]]) {
+      await appendTask(db,id,{text,checked,listId:id,repeatingEvent:"rule"});
+    }
+    await assert.rejects(postponeOldTasks(db,"20270101","20270103",rows=>{rows[0].invalid=()=>{}}));
+    assert.equal((await read(db,"20270101")).length,2);
+    assert.equal((await read(db,"20270102")).length,1);
+    assert.equal((await read(db,"20270103")).length,1);
+    const result=await postponeOldTasks(db,"20270101","20270103");
+    assert.equal(result.changed,2);
+    assert.deepEqual((await read(db,"20270103")).map(t=>t.text),["First","Second","Today"]);
+    assert.ok(result.destination.slice(0,2).every(t=>t.repeatingEvent===null));
+    assert.equal((await read(db,"20270101"))[0].text,"Finished");
+    assert.equal((await read(db,"20261231"))[0].text,"Old");
+    assert.equal((await read(db,"inbox"))[0].text,"Custom");
+    assert.equal((await postponeOldTasks(db,"20270101","20270103")).changed,0);
   } finally { db.close(); }
 });
