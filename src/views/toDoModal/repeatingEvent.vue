@@ -137,6 +137,7 @@ export default {
     this.repeatMenuElement = this.$refs.form.parentElement;
     this.repeatDrawerElement = trigger.closest("#toDoModal");
     this.repeatMenuElement.addEventListener("animationend", this.onRepeatMotionEnd);
+    this.repeatMenuElement.addEventListener("transitionend", this.onRepeatMotionEnd);
     this.repeatDrawerElement?.addEventListener("animationend", this.onRepeatMotionEnd);
     window.addEventListener("resize", this.fitDropdown);
     window.visualViewport?.addEventListener("resize", this.fitDropdown);
@@ -149,6 +150,7 @@ export default {
     const trigger = this.$refs.trigger;
     trigger?.removeEventListener("shown.bs.dropdown", this.fitDropdown);
     this.repeatMenuElement?.removeEventListener("animationend", this.onRepeatMotionEnd);
+    this.repeatMenuElement?.removeEventListener("transitionend", this.onRepeatMotionEnd);
     this.repeatDrawerElement?.removeEventListener("animationend", this.onRepeatMotionEnd);
     window.removeEventListener("resize", this.fitDropdown);
     window.visualViewport?.removeEventListener("resize", this.fitDropdown);
@@ -160,6 +162,7 @@ export default {
     onRepeatMotionEnd(event) {
       // The user can open recurrence while the task drawer is still
       // arriving. Its final screen position changes without a resize.
+      if (event.type === "transitionend" && !["scale", "translate"].includes(event.propertyName)) return;
       if (event.target === this.repeatMenuElement || event.target === this.repeatDrawerElement)
         this.clampRepeatMenu(this.repeatMenuElement);
     },
@@ -195,24 +198,24 @@ export default {
       style.setProperty("--repeat-layout-zoom", zoom);
       const top = viewport?.offsetTop || 0, bottom = Math.min(innerHeight, top + (viewport?.height || innerHeight));
       const left = viewport?.offsetLeft || 0, right = Math.min(innerWidth, left + (viewport?.width || innerWidth));
-      // Measure the final placement rather than the entrance keyframe's
-      // scaled/translating box. Restore these inline properties before
-      // painting; the actual animation and Popper transform are untouched.
-      const saved = ["scale", "translate"].map(key => [key, style.getPropertyValue(key), style.getPropertyPriority(key)]);
-      let r;
-      try {
-        style.setProperty("scale", "1", "important");
-        style.setProperty("translate", "none", "important");
-        style.removeProperty("--repeat-fit-x");
-        style.removeProperty("--repeat-fit-y");
-        r = menu.getBoundingClientRect();
-        style.setProperty("--repeat-fit-x", (Math.max(left + 8, Math.min(r.left, right - 8 - r.width)) - r.left) / zoom + "px");
-        style.setProperty("--repeat-fit-y", (Math.max(top + 8, Math.min(r.top, bottom - 8 - r.height)) - r.top) / zoom + "px");
-      } finally {
-        for (const [key, value, priority] of saved) {
-          if (value) style.setProperty(key, value, priority); else style.removeProperty(key);
-        }
-      }
+      // The menu motion uses individual CSS scale/translate transitions.
+      // Work backwards from its current DOMRect to the unanimated Popper
+      // box; overriding these properties mid-transition would itself
+      // launch a transition and destabilize the measurement.
+      const css = getComputedStyle(menu), r = menu.getBoundingClientRect();
+      const scale = css.scale.split(" ").map(Number.parseFloat);
+      const sx = scale[0] || 1, sy = scale[1] || sx;
+      const [ox = 0, oy = 0] = css.transformOrigin.split(" ").map(Number.parseFloat);
+      const translate = css.translate.split(" ").map(Number.parseFloat);
+      const tx = translate[0] || 0, ty = translate[1] || 0;
+      const popper = css.transform === "none" ? null : new DOMMatrixReadOnly(css.transform);
+      const oldX = parseFloat(style.getPropertyValue("--repeat-fit-x")) || 0;
+      const oldY = parseFloat(style.getPropertyValue("--repeat-fit-y")) || 0;
+      const x = r.left - (oldX + tx + (1 - sx) * (ox - (popper?.m41 || 0))) * zoom;
+      const y = r.top - (oldY + ty + (1 - sy) * (oy - (popper?.m42 || 0))) * zoom;
+      const width = r.width / sx, height = r.height / sy;
+      style.setProperty("--repeat-fit-x", (Math.max(left + 8, Math.min(x, right - 8 - width)) - x) / zoom + "px");
+      style.setProperty("--repeat-fit-y", (Math.max(top + 8, Math.min(y, bottom - 8 - height)) - y) / zoom + "px");
     },
     captureLayoutDraft() {
       if (!this.inline && this.$refs.trigger?.getAttribute("aria-expanded") !== "true") return null;
