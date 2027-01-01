@@ -125,8 +125,15 @@ export default {
   mounted() {
     const trigger = this.$refs.trigger;
     if (!trigger) return;
+    // Keep this correction attached to Popper's own placement updates,
+    // including scroll/resize while the menu is expanding or entering.
+    Dropdown.getOrCreateInstance(trigger, { popperConfig: config => ({
+      ...config, modifiers: [...config.modifiers, {
+        name: "fitRecurringZoom", enabled: true, phase: "afterWrite",
+        fn: ({ state }) => this.clampRepeatMenu(state.elements.popper),
+      }],
+    }) });
     trigger.addEventListener("shown.bs.dropdown", this.fitDropdown);
-    this.$refs.form.parentElement.addEventListener("animationend", this.onRepeatMenuArrival);
     window.addEventListener("resize", this.fitDropdown);
     window.visualViewport?.addEventListener("resize", this.fitDropdown);
     if (typeof ResizeObserver !== "undefined") {
@@ -137,8 +144,6 @@ export default {
   beforeUnmount() {
     const trigger = this.$refs.trigger;
     trigger?.removeEventListener("shown.bs.dropdown", this.fitDropdown);
-    this.$refs.form?.parentElement?.removeEventListener("animationend", this.onRepeatMenuArrival);
-    if (this.repeatFitFrame != null) cancelAnimationFrame(this.repeatFitFrame);
     window.removeEventListener("resize", this.fitDropdown);
     window.visualViewport?.removeEventListener("resize", this.fitDropdown);
     this.repeatObserver?.disconnect();
@@ -146,16 +151,12 @@ export default {
     if (instance) { instance.hide(); instance.dispose(); }
   },
   methods: {
-    onRepeatMenuArrival(event) {
-      const menu = this.$refs.form?.parentElement;
-      if (event.target === menu && menu.style.getPropertyValue("--repeat-layout-zoom")) this.fitDropdown();
-    },
     fitDropdown() {
       const trigger = this.$refs.trigger, form = this.$refs.form, menu = form?.parentElement;
       if (!trigger || !menu?.classList.contains("show")) return;
       const rect = trigger.getBoundingClientRect(), viewport = window.visualViewport;
       const top = viewport?.offsetTop || 0, bottom = Math.min(innerHeight, top + (viewport?.height || innerHeight));
-      const zoom = Number(menu.currentCSSZoom) || parseFloat(getComputedStyle(menu.closest(".app-body") || menu).zoom) || 1;
+      const zoom = parseFloat(getComputedStyle(menu.closest(".app-body") || menu).zoom) || Number(menu.currentCSSZoom) || 1;
       const capacity = Math.max(70, Math.floor((Math.max(rect.top - top, bottom - rect.bottom) - 12) / zoom));
       if (zoom > 1.01) menu.style.setProperty("--repeat-layout-zoom", zoom);
       else {
@@ -173,25 +174,33 @@ export default {
       // The menu may grow substantially when a frequency or end rule
       // reveals fields. Recalculate Popper after the new height is painted.
       Dropdown.getInstance(trigger)?.update();
-      if (this.repeatFitFrame != null) cancelAnimationFrame(this.repeatFitFrame);
+    },
+    clampRepeatMenu(menu) {
+      if (!menu?.classList.contains("show")) return;
+      const zoom = parseFloat(getComputedStyle(menu.closest(".app-body") || menu).zoom) || Number(menu.currentCSSZoom) || 1;
       if (zoom <= 1.01) return;
-      this.repeatFitFrame = requestAnimationFrame(() => {
-        this.repeatFitFrame = null;
-        if (!menu.classList.contains("show")) return;
-        const r = menu.getBoundingClientRect();
-        const oldX = parseFloat(menu.style.getPropertyValue("--repeat-fit-x")) || 0;
-        const oldY = parseFloat(menu.style.getPropertyValue("--repeat-fit-y")) || 0;
-        // Popper can leave an enlarged menu beyond the viewport edge.
-        // Correct its measured box with local margins, not its transform,
-        // so the existing menu entrance and exit motion remain intact.
-        const x = r.left - oldX * zoom, y = r.top - oldY * zoom;
-        const left = viewport?.offsetLeft || 0;
-        const right = Math.min(innerWidth, left + (viewport?.width || innerWidth));
-        const nextX = (Math.max(left + 8, Math.min(x, right - 8 - r.width)) - x) / zoom;
-        const nextY = (Math.max(top + 8, Math.min(y, bottom - 8 - r.height)) - y) / zoom;
-        menu.style.setProperty("--repeat-fit-x", nextX + "px");
-        menu.style.setProperty("--repeat-fit-y", nextY + "px");
-      });
+      const style = menu.style, viewport = window.visualViewport;
+      style.setProperty("--repeat-layout-zoom", zoom);
+      const top = viewport?.offsetTop || 0, bottom = Math.min(innerHeight, top + (viewport?.height || innerHeight));
+      const left = viewport?.offsetLeft || 0, right = Math.min(innerWidth, left + (viewport?.width || innerWidth));
+      // Measure the final placement rather than the entrance keyframe's
+      // scaled/translating box. Restore these inline properties before
+      // painting; the actual animation and Popper transform are untouched.
+      const saved = ["scale", "translate"].map(key => [key, style.getPropertyValue(key), style.getPropertyPriority(key)]);
+      let r;
+      try {
+        style.setProperty("scale", "1", "important");
+        style.setProperty("translate", "none", "important");
+        style.removeProperty("--repeat-fit-x");
+        style.removeProperty("--repeat-fit-y");
+        r = menu.getBoundingClientRect();
+        style.setProperty("--repeat-fit-x", (Math.max(left + 8, Math.min(r.left, right - 8 - r.width)) - r.left) / zoom + "px");
+        style.setProperty("--repeat-fit-y", (Math.max(top + 8, Math.min(r.top, bottom - 8 - r.height)) - r.top) / zoom + "px");
+      } finally {
+        for (const [key, value, priority] of saved) {
+          if (value) style.setProperty(key, value, priority); else style.removeProperty(key);
+        }
+      }
     },
     captureLayoutDraft() {
       if (!this.inline && this.$refs.trigger?.getAttribute("aria-expanded") !== "true") return null;
