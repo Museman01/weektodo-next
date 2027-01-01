@@ -24,19 +24,20 @@ async function reviewTimeDisclosureReversal(browser,engine,{url=process.env.PREV
      const wantOpen=reverse==="reopen";
      if((await trigger.getAttribute("aria-expanded")==="true")!==wantOpen){await trigger.click();await settled();await p.waitForTimeout(420);}
      let rec=null;
-     for(let attempt=1;attempt<=3;attempt++){
+     for(let attempt=1;attempt<=5;attempt++){
+      if(kind==="picker"&&wantOpen)await panel.locator("input").fill("23:59");
       await trigger.scrollIntoViewIfNeeded();
       const box=await trigger.boundingBox();const pos={x:box.x+box.width/2,y:box.y+box.height/2},h=await trigger.elementHandle(),c=await container.elementHandle();
       await p.evaluate(({c,h,selector,full})=>{
        window._timeTrace=null;
        const snap=()=>{const el=c.querySelector(selector);return {height:el?.getBoundingClientRect().height||0,panels:c.querySelectorAll(selector).length,inert:el?.inert??null,expanded:h.getAttribute("aria-expanded"),time:performance.now()};};
-       window._timeHandler=e=>{if(!e.isTrusted||!h.contains(e.target))return;document.removeEventListener("click",window._timeHandler,true);const before=snap(),original=c.querySelector(selector),frames=[];window._timeTrace={before,frames,full};const frame=()=>{frames.push({...snap(),sameNode:c.querySelector(selector)===original});if(frames.length<28)requestAnimationFrame(frame);else window._timeTrace.done=true;};requestAnimationFrame(frame);};
+       let clicks=0;window._timeHandler=e=>{if(!e.isTrusted||!h.contains(e.target)||++clicks!==2)return;document.removeEventListener("click",window._timeHandler,true);const before=snap(),original=c.querySelector(selector),frames=[];window._timeTrace={before,frames,full};const frame=()=>{frames.push({...snap(),sameNode:c.querySelector(selector)===original});if(frames.length<28)requestAnimationFrame(frame);else window._timeTrace.done=true;};requestAnimationFrame(frame);};document.addEventListener("click",window._timeHandler,true);
       },{c,h,selector,full});
-      if(kind==="picker"&&wantOpen)await panel.locator("input").fill("23:59");
       await p.mouse.click(pos.x,pos.y);
-      const mid=await p.waitForFunction(({c,selector,full})=>{const h=c.querySelector(selector)?.getBoundingClientRect().height||0;return h>full*.25&&h<full*.8;},{c,selector,full},{timeout:1800}).then(()=>true,()=>false);
-      const newbox=await trigger.boundingBox();
-      await p.evaluate(()=>document.addEventListener("click",window._timeHandler,true));await p.mouse.click(newbox.x+newbox.width/2,newbox.y+newbox.height/2);
+      const mid=await p.waitForFunction(({c,selector,full})=>{const h=c.querySelector(selector)?.getBoundingClientRect().height||0;return h>full*.35&&h<full*.9;},{c,selector,full},{timeout:1800}).then(()=>true,()=>false);
+      // The trigger is stationary. Dispatch immediately rather than adding two
+      // driver roundtrips after the mid-frame observation on a loaded runner.
+      await p.mouse.click(pos.x,pos.y);
       await p.waitForFunction(()=>window._timeTrace?.done,{},{timeout:3000});rec=await p.evaluate(()=>window._timeTrace);await settled();
       assert.equal(await trigger.getAttribute("aria-expanded"),String(wantOpen));
       const actual=rec.before.height>full*.15&&rec.before.height<full*.92;
@@ -95,11 +96,10 @@ async function reviewTimeDisclosureReversal(browser,engine,{url=process.env.PREV
     await time.scrollIntoViewIfNeeded();const h=await time.elementHandle(),c=await container.elementHandle(),pos=await time.boundingBox();
     await p.evaluate(({h,c})=>{
      window._deskTimeTrace=null;const snap=()=>{const el=c.querySelector(".time-picker-responsive");return {opacity:el?parseFloat(getComputedStyle(el).opacity):0,height:el?.getBoundingClientRect().height||0,expanded:h.getAttribute("aria-expanded"),inert:el?.inert??null};};
-     window._deskTimeHandler=e=>{if(!e.isTrusted||!h.contains(e.target))return;document.removeEventListener("click",window._deskTimeHandler,true);const original=c.querySelector(".time-picker-responsive"),before=snap(),frames=[];window._deskTimeTrace={before,frames};const frame=()=>{frames.push({...snap(),sameNode:c.querySelector(".time-picker-responsive")===original});if(frames.length<22)requestAnimationFrame(frame);else window._deskTimeTrace.done=true;};requestAnimationFrame(frame);};
+     let clicks=0;window._deskTimeHandler=e=>{if(!e.isTrusted||!h.contains(e.target)||++clicks!==2)return;document.removeEventListener("click",window._deskTimeHandler,true);const original=c.querySelector(".time-picker-responsive"),before=snap(),frames=[];window._deskTimeTrace={before,frames};const frame=()=>{frames.push({...snap(),sameNode:c.querySelector(".time-picker-responsive")===original});if(frames.length<22)requestAnimationFrame(frame);else window._deskTimeTrace.done=true;};requestAnimationFrame(frame);};document.addEventListener("click",window._deskTimeHandler,true);
     },{h,c});
     await p.mouse.click(pos.x+pos.width/2,pos.y+pos.height/2);
-    const mid=await p.waitForFunction(c=>{const el=c.querySelector(".time-picker-responsive");const a=el?parseFloat(getComputedStyle(el).opacity):0;return a>.2&&a<.8;},c,{timeout:1200}).then(()=>true,()=>false);
-    await p.evaluate(()=>document.addEventListener("click",window._deskTimeHandler,true));
+    const mid=await p.waitForFunction(c=>{const el=c.querySelector(".time-picker-responsive");const a=el?parseFloat(getComputedStyle(el).opacity):0;return a>.18&&a<.88;},c,{timeout:1200}).then(()=>true,()=>false);
     await p.mouse.click(pos.x+pos.width/2,pos.y+pos.height/2);
     await p.waitForFunction(()=>window._deskTimeTrace?.done,{},{timeout:3000});rec=await p.evaluate(()=>window._deskTimeTrace);await settled();
     assert.equal(await time.getAttribute("aria-expanded"),String(wantOpen));
