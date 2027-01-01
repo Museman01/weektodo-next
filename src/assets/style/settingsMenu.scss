@@ -130,6 +130,25 @@
     padding: 0; border-radius: var(--settings-radius); border: 1px solid var(--settings-stroke); background: var(--settings-sheet); color: var(--settings-ink);
   }
 
+  // CSS zoom multiplies viewport lengths inside the desktop settings
+  // window. Cap the actual surface in local units, not the viewport
+  // pixels again; retain its separate scroll areas and native entrance.
+  &.settings-layout-zoomed {
+    // Keep the entrance scale and fade without translating a viewport-sized
+    // surface beyond its bottom edge at large zoom factors.
+    --dialog-offset: 0px;
+    .modal-dialog {
+      max-width: min(942px, calc(100vw / var(--settings-layout-zoom) - 24px));
+      min-height: calc(100dvh / var(--settings-layout-zoom) - 24px);
+      margin: 12px auto;
+    }
+    .week-settings-surface {
+      height: min(664px, calc(100dvh / var(--settings-layout-zoom) - 24px));
+      max-height: calc(100dvh / var(--settings-layout-zoom) - 24px);
+      min-height: 0;
+    }
+  }
+
   .week-settings-header {
     min-height: 73px; flex: 0 0 auto; padding: 12px var(--settings-gutter) 12px 21px; gap: 10px;
     border-bottom: 1px solid var(--settings-stroke);
