@@ -24,7 +24,7 @@ async function reviewListReorderClose(browser,engine){
    for(const theme of ["classic","glassClear"]){
     await page.setViewportSize({width:1440,height:900});
     if(theme==="glassClear"){
-     await rail.locator('[data-bs-target="#configModal"]').click();await settings.locator("#config-display-tab").click();await settings.locator('.choice-card[data-week-background="glassClear"]').click();
+     await rail.locator('[data-bs-target="#configModal"]').click();await settings.locator("#config-display-tab").click();const modern=settings.locator(".theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();await settings.locator('.choice-card[data-week-background="glassClear"]').click();
      await page.locator('#app-container[data-week-background="glassClear"]').waitFor();await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
     }
     for(const width of [1440,390]){
