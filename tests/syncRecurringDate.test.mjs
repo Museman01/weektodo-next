@@ -114,3 +114,49 @@ test("rule end dates keep the existing serialized representation rather than clo
     assert.deepEqual(await read(db,"repeating_events","rule"),JSON.parse(JSON.stringify(rule)));
   } finally { db.close(); }
 });
+
+test("creating a recurring rule updates the exact source and fresh independent rows atomically", async () => {
+  const db=await open("recurring-date-" + ++seq);
+  try{
+    const source={text:"Source",checked:false,listId:today,repeatingEvent:null};
+    const options={expected:{before:source,index:0},sourceSignature:JSON.stringify([source])};
+    await write(db,"todo_lists",today,[source,independent]);
+    const result=await saveRecurringDefinition(db,event,today,options);
+    assert.equal(result.index,0);
+    assert.deepEqual(await read(db,"todo_lists",today),[{...source,repeatingEvent:"rule"},independent]);
+    assert.deepEqual((await read(db,"repeating_events","rule")).data,{...source,repeatingEvent:"rule"});
+    assert.deepEqual(await read(db,"repeating_events_by_date",today),{rule:true});
+  }finally{db.close()}
+});
+test("source write abort rolls back the rule, marker and source together, permitting retry", async () => {
+  const db=await open("recurring-date-" + ++seq);
+  try{
+    const source={text:"Source",checked:false,listId:today,repeatingEvent:null};
+    const options={expected:{before:source,index:0},sourceSignature:JSON.stringify([source])};
+    await write(db,"todo_lists",today,[source]);
+    const adapter={transaction(...args){
+      const tx=db.transaction(...args),objectStore=tx.objectStore.bind(tx),tasks=objectStore("todo_lists"),put=tasks.put.bind(tasks);
+      tasks.put=(...args)=>{const request=put(...args);request.addEventListener("success",()=>tx.abort(),{once:true});return request;};
+      tx.objectStore=name=>name==="todo_lists"?tasks:objectStore(name);return tx;
+    }};
+    await assert.rejects(saveRecurringDefinition(adapter,event,today,options));
+    assert.deepEqual(await read(db,"todo_lists",today),[source]);
+    assert.equal(await read(db,"repeating_events","rule"),undefined);
+    assert.equal(await read(db,"repeating_events_by_date",today),undefined);
+    await saveRecurringDefinition(db,event,today,options);
+    assert.equal((await read(db,"todo_lists",today))[0].repeatingEvent,"rule");
+  }finally{db.close()}
+});
+test("a concurrently edited source cannot create a ghost recurrence", async () => {
+  const db=await open("recurring-date-" + ++seq);
+  try{
+    const source={text:"Source",checked:false,listId:today,repeatingEvent:null};
+    const options={expected:{before:source,index:0},sourceSignature:JSON.stringify([source])};
+    const changed={...source,text:"Changed from another tab"};
+    await write(db,"todo_lists",today,[changed]);
+    await assert.rejects(saveRecurringDefinition(db,event,today,options));
+    assert.deepEqual(await read(db,"todo_lists",today),[changed]);
+    assert.equal(await read(db,"repeating_events","rule"),undefined);
+    assert.equal(await read(db,"repeating_events_by_date",today),undefined);
+  }finally{db.close()}
+});

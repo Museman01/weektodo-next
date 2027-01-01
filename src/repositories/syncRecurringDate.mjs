@@ -1,4 +1,5 @@
 import { isSearchDay } from "../helpers/globalSearch.mjs";
+import { resolveStoredTaskIndex } from "../helpers/storedTaskIdentity.mjs";
 
 const validId = id => typeof id === "string" && id.length && id !== "prototype" &&
   !Object.prototype.hasOwnProperty.call(Object.prototype, id);
@@ -71,28 +72,46 @@ export function syncRecurringDate(db, date, requestedIds, today, reorder) {
   });
 }
 
-// Reserve the first occurrence together with the new rule. Merge the latest
-// date flags rather than replacing a stale tab's copy of the entire map.
-export function saveRecurringDefinition(db, definition, date) {
+// Store the definition, first occurrence marker and source task together.
+// The source form can be retried after failure without leaving a ghost rule.
+export function saveRecurringDefinition(db, definition, date, source = null) {
   const id = String(definition?.id ?? "");
-  if (!validId(id) || !isSearchDay(date)) return Promise.reject(new Error("Invalid recurrence definition"));
+  if (!validId(id) || !isSearchDay(date) || (source && !source.expected?.before))
+    return Promise.reject(new Error("Invalid recurrence definition"));
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(["repeating_events","repeating_events_by_date"], "readwrite");
+    const stores = ["repeating_events","repeating_events_by_date"];
+    if (source) stores.push("todo_lists");
+    const tx = db.transaction(stores, "readwrite");
     const rules = tx.objectStore("repeating_events"), dates = tx.objectStore("repeating_events_by_date");
-    let result, failure;
+    let result, failure, pending = source ? 2 : 1;
     tx.oncomplete = () => resolve(result);
     tx.onabort = () => reject(failure || tx.error || new Error("Recurrence definition aborted"));
     const request = dates.get(date);
-    request.onsuccess = () => {
+    const tasks = source ? tx.objectStore("todo_lists") : null;
+    const sourceRequest = tasks?.get(date);
+    const loaded = () => {
+      if (--pending) return;
       try {
         const prior = request.result ?? {};
         if (!record(prior)) throw new Error("Invalid recurrence markers");
-        result = { ...prior, [id]: true };
-        // Match the existing repository format: Moment instances may contain
-        // locale functions that cannot be cloned by IndexedDB.
-        rules.add(JSON.parse(JSON.stringify(definition)), id);
-        dates.put(result, date);
+        const markers = { ...prior, [id]: true };
+        // Keep the legacy serializable format, including Moment end dates.
+        const savedDefinition = JSON.parse(JSON.stringify(definition));
+        if (source) {
+          const list = sourceRequest.result;
+          const index = resolveStoredTaskIndex(list, source.expected.before, source.expected.index, source.sourceSignature);
+          if (index < 0 || list[index].repeatingEvent != null) throw new Error("Source task changed");
+          const saved = {...list[index], repeatingEvent: id};
+          list[index] = saved;
+          savedDefinition.data = saved;
+          tasks.put(list, date);
+          result = {markers, list, index};
+        } else result = markers;
+        rules.add(savedDefinition, id);
+        dates.put(markers, date);
       } catch (error) { failure = error; tx.abort(); }
     };
+    request.onsuccess = loaded;
+    if (sourceRequest) sourceRequest.onsuccess = loaded;
   });
 }
