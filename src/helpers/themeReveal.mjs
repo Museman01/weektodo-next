@@ -3,6 +3,7 @@ import { allowsMotion } from "./uiMotion.mjs";
 let version = 0;
 let active = null;
 let canvasPaint = null;
+let modePaints = [];
 const atomicClass = "week-colors-switching";
 const fadeClass = "week-color-mode-fading";
 const revealClass = "week-theme-revealing";
@@ -33,6 +34,8 @@ export function cancelThemeTransition() {
   transition?.skipTransition();
   canvasPaint?.cancel();
   canvasPaint = null;
+  modePaints.forEach(animation => animation.cancel());
+  modePaints = [];
   document.documentElement.classList.remove(fadeClass, revealClass);
 }
 
@@ -50,10 +53,64 @@ async function applyColors(update, request) {
   }
 }
 
+// The live settings and workspace must change mode together. Capture
+// decorative paint only: never animate geometry, transforms or opacity of
+// the controls, and never use a bitmap snapshot that can cover the dialog.
+const modePaintSelectors = [
+  "#app-container", ".side-bar", ".side-bar .sidebar-icon", ".weekly-to-do-header", ".list-progress",
+  ".task-pill", ".inline-task-check", ".inline-task-details", ".new-todo-input", ".phone-planner",
+  ".phone-top", ".phone-summary", ".phone-task", ".phone-check", ".phone-navigation", ".phone-icon", ".phone-add",
+  "#configModal .week-settings-surface", "#configModal .week-settings-header", "#configModal .settings-navigation",
+  "#configModal .settings-content", "#configModal .settings-nav-row", "#configModal .settings-nav-icon",
+  "#configModal .settings-options", "#configModal .settings-card", "#configModal .settings-row", "#configModal .settings-row-label",
+  "#configModal .settings-switch-track", "#configModal .settings-action-row", "#configModal .settings-icon-button",
+  "#configModal .choice-card", "#configModal .theme-art", "#configModal label", "#configModal select",
+];
+
+function modePaint(el) {
+  const css = getComputedStyle(el);
+  const values = {backgroundColor:css.backgroundColor, color:css.color, borderTopColor:css.borderTopColor,
+    borderRightColor:css.borderRightColor, borderBottomColor:css.borderBottomColor, borderLeftColor:css.borderLeftColor};
+  // These two color roles are already registered as interpolable CSS
+  // properties and paint the canvas gradient, not the layout.
+  if (el.id === "app-container" || el.classList.contains("theme-art")) {
+    for (const role of ["--week-bloom","--week-petal"]) {
+      const value = css.getPropertyValue(role).trim();
+      if (value) values[role] = value;
+    }
+  }
+  return values;
+}
+
+function captureModePaints() {
+  if (!allowsMotion() || document.visibilityState !== "visible") return [];
+  return [...document.querySelectorAll(modePaintSelectors.join(","))]
+    .filter(el => el.getClientRects().length && typeof el.animate === "function")
+    .map(el => ({el, before:modePaint(el)}));
+}
+
+function playModePaints(snapshot) {
+  // Read every final color before installing any animation (otherwise an
+  // inherited old color could contaminate the next element's end frame).
+  const changes = snapshot.filter(({el}) => el.isConnected && el.getClientRects().length)
+    .map(({el,before}) => ({el,before,after:modePaint(el)}));
+  for (const {el,before,after} of changes) {
+    const from = {}, to = {};
+    for (const key of Object.keys(before)) {
+      if (after[key] && before[key] !== after[key]) { from[key] = before[key]; to[key] = after[key]; }
+    }
+    if (!Object.keys(from).length) continue;
+    const animation = el.animate([from,to], {duration:280,easing:"cubic-bezier(.2,0,.2,1)",id:"week-color-mode-paint"});
+    modePaints.push(animation);
+    const finish = () => { modePaints = modePaints.filter(item => item !== animation); };
+    animation.finished.then(finish,finish);
+  }
+}
+
 // In settings, old/new planner snapshots are not coherent with the live
 // dialog and its translucent backdrop. Commit every control color and
 // family geometry once, then blend only the decorative canvas paint.
-async function switchLiveSettings(update, request, effectClass, anchor, previous) {
+async function switchLiveSettings(update, request, effectClass, anchor, previous, modeSnapshot) {
   const canvas = document.getElementById("app-container");
   const scroller = anchor?.closest(".settings-content");
   const top = anchor?.isConnected && scroller ? anchor.getBoundingClientRect().top : null;
@@ -65,6 +122,11 @@ async function switchLiveSettings(update, request, effectClass, anchor, previous
     // settings typography/spacing, without animating the scroll itself.
     const delta = anchor.getBoundingClientRect().top - top;
     if (Math.abs(delta) > 1) scroller.scrollTop += delta;
+  }
+  if (effectClass === fadeClass) {
+    if (document.querySelector("#configModal.show") && allowsMotion() && document.visibilityState === "visible")
+      playModePaints(modeSnapshot);
+    return;
   }
   if (effectClass !== revealClass || !canvas?.animate || !allowsMotion() || document.visibilityState !== "visible" ||
       wasDark !== canvas.classList.contains("dark-theme") || !document.querySelector("#configModal.show")) return;
@@ -85,10 +147,11 @@ function switchColors(update, effectClass, geometry, anchor) {
   // For a rapid second click, sample the paint actually on screen before
   // cancelling the previous blend, not its already committed end color.
   const previous = canvas && getComputedStyle(canvas).backgroundColor;
+  const modeSnapshot = settingsOpen && effectClass === fadeClass ? captureModePaints() : [];
   cancelThemeTransition();
 
   const apply = () => applyColors(update, request);
-  if (settingsOpen) return switchLiveSettings(update, request, effectClass, anchor, previous);
+  if (settingsOpen) return switchLiveSettings(update, request, effectClass, anchor, previous, modeSnapshot);
   if (!effectClass || !allowsMotion() || document.visibilityState !== "visible" ||
       typeof document.startViewTransition !== "function") return apply();
 
