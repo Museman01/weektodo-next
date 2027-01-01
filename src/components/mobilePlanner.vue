@@ -207,7 +207,7 @@
             <Transition name="phone-completed-panel" :css="completedManualMotion && taskListMotion"
               @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow"
               @after-enter="finishCompletedEnter" @after-leave="finishCompletedLeave">
-            <div v-if="completedOpen" class="phone-completed-panel"><div class="phone-completed-clip">
+            <div v-if="completedOpen || completedLeaving" v-show="completedOpen" class="phone-completed-panel"><div class="phone-completed-clip">
             <component :is="rowListComponent" :tag="taskListMotion ? 'ul' : undefined" :name="taskListMotion ? 'week-row' : undefined" :css="taskListMotion ? true : undefined" class="phone-task-list" @before-leave="retireTaskRow" @after-leave="finishTaskRowLeave" @before-enter="restoreTaskRow" @after-enter="finishTaskRowEnter" @enter-cancelled="finishTaskRowEnter" @leave-cancelled="cancelTaskRowLeave" @click.capture="guardTaskMotionClick">
               <li v-for="row in doneRows" :key="row.key" v-mobile-row-motion="taskListMotion" :data-phone-row-index="row.index" :data-phone-row-list="activeId" class="phone-task phone-task-done" :class="{ 'phone-task-actions-open': !active && quickActionTask === row.task }">
                 <label v-if="active && eligible(row.task)" class="phone-check"><input type="checkbox"

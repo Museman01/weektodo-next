@@ -327,6 +327,7 @@ async function assertTask(page,name,child) {
     if(engine==="chromium")await require("./plannerDockTouchPreview.browser.cjs").reviewDockTouch(browser,site.url);
     if(engine==="chromium")await require("./plannerRowSwipeClickPreview.browser.cjs").reviewRowSwipeClick(browser,site.url);
     await require("./plannerRowMenuReversal.browser.cjs").reviewRowMenuReversal(browser,engine,{url:site.url,isolatedPreview:true});
+    await require("./plannerArchiveReversal.browser.cjs").reviewArchiveReversal(browser,engine,{url:site.url,isolatedPreview:true});
     console.log("PREVIEW ZOOM PASS",engine,"isolated preview search, capture, recurrence, copy, short-window controls, settings, manager, help, narrow settings and backup confirmation across 100/160/200%");
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
