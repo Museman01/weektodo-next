@@ -155,10 +155,10 @@
       <config-modal @change-columns="weekResetScroll" :configProp="$store.getters.config"></config-modal>
       <clear-data-modal></clear-data-modal>
       <clear-list-modal></clear-list-modal>
-      <about-modal></about-modal>
+      <about-modal :desktop-zoom="isDesktop || !mobileViewport ? Number(zoom) / 100 : 1"></about-modal>
       <donate-modal v-if="isDesktop"></donate-modal>
       <welcome-modal></welcome-modal>
-      <tips-modal :modifier="shortcutModifier"></tips-modal>
+      <tips-modal :modifier="shortcutModifier" :desktop-zoom="isDesktop || !mobileViewport ? Number(zoom) / 100 : 1"></tips-modal>
       <to-do-modal ref="taskDetails" :selectedTodo="selectedTodo" @missing-list="discardMissingCustomList"></to-do-modal>
       <active-to-do :activeTodo="activeTodo"> </active-to-do>
       <task-undo-notice />

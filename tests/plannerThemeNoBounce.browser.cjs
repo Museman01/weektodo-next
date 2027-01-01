@@ -87,5 +87,6 @@ async function press(page,locator,check=locator){
   await require("./plannerShortWindowZoom.browser.cjs").reviewShortWindowZoom(browser,"chromium");
   await require("./plannerSettingsWindowZoom.browser.cjs").reviewSettingsWindowZoom(browser,"chromium");
   await require("./plannerManagerZoom.browser.cjs").reviewManagerZoom(browser,"chromium");
+  await require("./plannerHelpWindowZoom.browser.cjs").reviewHelpWindowZoom(browser,"chromium");
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
