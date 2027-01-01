@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict");
-async function reviewCloseIconOptical(browser,engine){
- const ctx=await browser.newContext({viewport:{width:1920,height:1080},deviceScaleFactor:1.5,locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
+async function reviewCloseIconOptical(browser,engine,forcedColors="none"){
+ const ctx=await browser.newContext({viewport:{width:1920,height:1080},deviceScaleFactor:1.5,locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce",forcedColors});
  try{
   const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
@@ -30,8 +30,8 @@ async function reviewCloseIconOptical(browser,engine){
   const day=planner.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
   await day.locator(".new-todo-input").fill("Zoom alignment task");await day.locator(".new-todo-input").press("Enter");await day.getByText("Zoom alignment task",{exact:true}).waitFor();
   const open=async()=>{await planner.locator('.side-bar [data-bs-target="#configModal"]').click();await settings.waitFor({state:"visible"});await settings.locator("#config-display-tab").click();};
-  for(const theme of ["walnut","glassAmber"]){
-   for(const zoom of [100,160,200]){
+  for(const theme of forcedColors==="active"?["walnut"]:["walnut","glassAmber"]){
+   for(const zoom of forcedColors==="active"?[100]:[100,160,200]){
     await open();
     const modern=settings.locator(".theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
     const card=settings.locator('.choice-card[data-week-background="'+theme+'"]');await card.click();
@@ -48,13 +48,13 @@ async function reviewCloseIconOptical(browser,engine){
     const manager=page.locator("#RecurrentEventsModal");await center(manager.locator(".recurring-close"),theme+" "+zoom+" manager");await manager.locator(".recurring-close").click();await manager.waitFor({state:"hidden"});
    }
   }
-  assert.deepEqual(errors,[]);console.log("CLOSE ALIGNMENT ZOOM PASS",engine);
+  assert.deepEqual(errors,[]);console.log("CLOSE ALIGNMENT ZOOM PASS",engine,forcedColors);
  }finally{await ctx.close()}
 }
 module.exports={reviewCloseIconOptical};
 if(require.main===module){
  const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";
- (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewCloseIconOptical(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+ (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewCloseIconOptical(browser,engine,process.env.FORCED_COLORS||"none")}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
 }
 
 
