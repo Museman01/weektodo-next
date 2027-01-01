@@ -71,7 +71,8 @@ export default {
       if (!item) return;
       const rect = item.getBoundingClientRect();
       const area = list.getBoundingClientRect();
-      list.scrollTop += rect.top - area.top - (area.height - rect.height) / 2;
+      const zoom = Number(list.currentCSSZoom) || parseFloat(getComputedStyle(list.closest(".app-body") || list).zoom) || 1;
+      list.scrollTop += (rect.top - area.top - (area.height - rect.height) / 2) / zoom;
     },
     select(name, value) {
       if (this.disabled) return;
