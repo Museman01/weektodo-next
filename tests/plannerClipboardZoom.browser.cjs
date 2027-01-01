@@ -75,7 +75,7 @@ async function reviewClipboardZoom(browser,engine,options={}){
       assert.ok(await details.isVisible());
       const detailClose=details.locator(".task-details-close");
       if(await hit(detailClose,label+" task editor close",height!==540))await detailClose.click();
-      else await p.keyboard.press("Escape");
+      else await detailClose.press("Enter");
       await details.waitFor({state:"hidden"});await settled();
       assert.equal(await day.getByText(title,{exact:true}).count(),1);
     }
