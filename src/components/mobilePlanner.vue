@@ -167,7 +167,7 @@
                 :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
               <label v-else-if="!active" class="phone-check"><input type="checkbox" :checked="row.task.checked"
                 :disabled="quickActionPending" :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-              <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescriptions.get(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+              <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescriptions.get(row.task)" @pointerdown="startTaskDetailPress($event, row.task, pressStart)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
                 @touchstart="startTaskSwipe($event, row.task, active)" @touchmove="moveTaskSwipe" @touchend="finishTaskSwipe($event, row.task, active)" @touchcancel="clearTaskSwipePreview(false)"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="clickTaskDetail($event, row, detailClick)" :disabled="quickActionPending || (active && (pending || !eligible(row.task)))">
@@ -214,7 +214,7 @@
                   :aria-label="$t('batch.pick', { task: row.task.text })" @change="toggle(row.task)"></label>
                 <label v-else-if="!active" class="phone-check"><input type="checkbox" checked
                   :disabled="quickActionPending" :data-completion-index="row.index" :aria-label="$t('pwa.completeTask', { task: row.task.text })" @change="toggleTask(row.index, $event)"></label>
-                <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescriptions.get(row.task)" @pointerdown="pressStart($event, row.task)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
+                <button class="phone-task-detail" type="button" :data-task-index="row.index" :aria-label="$t('pwa.taskDetails', { task: row.task.text })" :aria-description="cardDescriptions.get(row.task)" @pointerdown="startTaskDetailPress($event, row.task, pressStart)" @pointermove="pressMove" @pointerup="pressEnd" @pointercancel="pressEnd"
                 @touchstart="startTaskSwipe($event, row.task, active)" @touchmove="moveTaskSwipe" @touchend="finishTaskSwipe($event, row.task, active)" @touchcancel="clearTaskSwipePreview(false)"
                 @contextmenu="eligible(row.task) && view !== 'lists' && $event.preventDefault()"
                 @click="clickTaskDetail($event, row, detailClick)" :disabled="quickActionPending || (active && (pending || !eligible(row.task)))">
@@ -694,6 +694,12 @@ export default {
       // Suppress the synthetic tap on a day button only for a decided swipe.
       if (event.cancelable) event.preventDefault();
       this.shiftWeek(direction);
+    },
+    startTaskDetailPress(event, task, pressStart) {
+      // A new primary contact is not the compatibility click of an earlier
+      // row swipe. Retain the existing long-press/selection handler.
+      if (event.isPrimary && event.button === 0) this.swipeClick = null;
+      pressStart(event, task);
     },
     startTaskSwipe(event, task, active) {
       this.clearTaskSwipePreview(false);

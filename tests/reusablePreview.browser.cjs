@@ -325,6 +325,7 @@ async function assertTask(page,name,child) {
     await require("./plannerNarrowSettingsZoom.browser.cjs").reviewNarrowSettingsZoom(browser,engine,zoomOptions);
     await require("./plannerBackupConfirmAudit.browser.cjs").reviewBackupConfirmation(browser,engine,zoomOptions);
     if(engine==="chromium")await require("./plannerDockTouchPreview.browser.cjs").reviewDockTouch(browser,site.url);
+    if(engine==="chromium")await require("./plannerRowSwipeClickPreview.browser.cjs").reviewRowSwipeClick(browser,site.url);
     console.log("PREVIEW ZOOM PASS",engine,"isolated preview search, capture, recurrence, copy, short-window controls, settings, manager, help, narrow settings and backup confirmation across 100/160/200%");
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
