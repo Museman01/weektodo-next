@@ -1,0 +1,142 @@
+// Disposable same-path preview upgrade and rollback. Never use live data or clear browser state.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const http = require("node:http");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const prefix = "/next-preview-20270101-glass/";
+const baseline = path.resolve(process.env.BASELINE_DIST || "");
+const candidate = path.resolve(process.env.CANDIDATE_DIST || path.join(__dirname, "../dist"));
+const types = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".json": "application/json",
+  ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon" };
+function shell(root) {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  return html.match(/\bjs\/app\.[a-f0-9]+\.js\b/i)?.[0];
+}
+function revision(root) {
+  return fs.readFileSync(path.join(root,"sw.js"),"utf8").match(/const revision = "([^"]+)"/)?.[1];
+}
+async function serve(root) {
+  const server = http.createServer((req,res) => {
+    let file;
+    try {
+      const raw = decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname);
+      if(raw==="/sentinel"){res.writeHead(200,{"Content-Type":"text/html"});return res.end("<h1>Non-preview sentinel</h1>");}
+      if(!raw.startsWith(prefix))throw Error("Outside preview");
+      const pathname=raw.slice(prefix.length-1);
+      file=path.resolve(root,"."+ (["/","/review"].includes(pathname) ? "/index.html" : pathname));
+      if (!file.startsWith(root+path.sep) || !fs.statSync(file).isFile()) throw Error("Missing file");
+    } catch { res.writeHead(404);return res.end("Not found"); }
+    res.writeHead(200,{"Content-Type":types[path.extname(file)]||"application/octet-stream","Cache-Control":"no-store"});
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  return { url:"http://127.0.0.1:"+server.address().port+prefix+"review", swap(next){root=next;}, close(){return new Promise(resolve=>server.close(resolve));} };
+}
+const card = (page,name) => page.locator(".desktop-planner .inline-todo-item").filter({has:page.getByText(name,{exact:true})});
+const day = page => page.locator(".desktop-planner .to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
+const bundle = page => page.evaluate(prefix=>[...document.scripts].map(s=>s.src).filter(s=>/\/js\/app\.[a-f0-9]+\.js$/i.test(s)).map(s=>new URL(s).pathname.slice(prefix.length))[0],prefix);
+const readConfig = page=>page.evaluate(()=>JSON.parse(localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config")||"{}"));
+const version = async page=>(await readConfig(page)).version;
+async function waitVersion(page,expected) {
+  await page.waitForFunction(v=>JSON.parse(localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config")||"{}").version===v,expected);
+}
+function shellAssets(root){
+  const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
+  return [...new Set([...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map(m=>m[1]).filter(p=>p.startsWith(prefix)))].sort();
+}
+async function assertAssets(page,root){
+  const loaded=await page.evaluate(prefix=>[...document.querySelectorAll("script[src],link[rel=stylesheet]")].map(n=>new URL(n.src||n.href).pathname).filter(p=>p.startsWith(prefix)).sort(),prefix);
+  assert.deepEqual(loaded,shellAssets(root),"document must reference a coherent set of hashed assets");
+}
+async function openSettings(page) {
+  const settings=page.locator("#configModal");await page.locator('.desktop-planner [data-bs-target="#configModal"]').click();
+  await settings.locator("#config-display-tab").click();return settings;
+}
+async function welcome(page) {
+  const modal=page.locator("#welcomeModal");
+  await page.locator(".desktop-planner").waitFor();
+  if(await modal.isVisible()) {
+    for(let i=0;i<3;i++) await modal.getByRole("button",{name:/Next/}).click();
+    await modal.getByRole("button",{name:"Start planning"}).click();
+    await modal.waitFor({state:"hidden"});
+  }
+  await day(page).locator(".new-todo-input").waitFor();
+}
+async function add(page,name) {
+  const entry=day(page).locator(".new-todo-input");
+  await entry.fill(name);await entry.press("Enter");await card(page,name).waitFor();
+}
+async function openTask(page,name) {
+  await card(page,name).locator(".inline-task-details").focus();
+  await page.keyboard.press("Enter");
+  const modal=page.locator("#toDoModal");await modal.waitFor({state:"visible"});
+  return modal;
+}
+async function closeTask(modal) {
+  await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+}
+async function openData(page) {
+  const settings=page.locator("#configModal");
+  await page.locator('.desktop-planner [data-bs-target="#configModal"]').click();
+  await settings.locator("#config-data-tab").click();return settings;
+}
+async function assertTask(page,name,child) {
+  await card(page,name).waitFor();
+  const modal=await openTask(page,name);
+  await modal.getByText(child,{exact:true}).waitFor();
+  await closeTask(modal);
+}
+
+(async()=>{
+  const oldBundle=shell(baseline),newBundle=shell(candidate);
+  const oldVer=JSON.parse(fs.readFileSync(path.join(baseline,"version.json"))).version;
+  const newVer=JSON.parse(fs.readFileSync(path.join(candidate,"version.json"))).version;
+  assert.notEqual(oldVer,newVer);assert.notEqual(oldBundle,newBundle);
+  const site=await serve(baseline);
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+  try {
+    const ctx=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",serviceWorkers:"allow",reducedMotion:"reduce"});
+    const errors=[],bad=[];
+    const attach=async()=>{const p=await ctx.newPage();p.on("pageerror",e=>errors.push(e.message));p.on("response",r=>{if(r.url().startsWith(new URL(site.url).origin+prefix)&&r.status()>=400)bad.push([r.status(),r.url()]);});return p;};
+    const sentinel=await ctx.newPage();await sentinel.goto(new URL("/sentinel",site.url).href);
+    await sentinel.evaluate(async()=>{localStorage.setItem("config","non-preview-sentinel");await new Promise((resolve,reject)=>{const req=indexedDB.open("weekToDo",4);req.onupgradeneeded=()=>{for(const name of ["todo_lists","repeating_events","repeating_events_by_date"])req.result.createObjectStore(name);};req.onerror=reject;req.onsuccess=()=>{let db=req.result;const tx=db.transaction("todo_lists","readwrite");tx.objectStore("todo_lists").put([{text:"Non-preview data"}],"sentinel");tx.oncomplete=()=>{db.close();resolve();};tx.onerror=reject;};});});
+    const checkSentinel=async()=>{assert.equal(await sentinel.evaluate(()=>localStorage.getItem("config")),"non-preview-sentinel");assert.equal(await sentinel.evaluate(()=>new Promise((resolve,reject)=>{const req=indexedDB.open("weekToDo",4);req.onsuccess=()=>{const db=req.result,r=db.transaction("todo_lists").objectStore("todo_lists").get("sentinel");r.onsuccess=()=>{db.close();resolve(r.result[0].text);};r.onerror=reject;};req.onerror=reject;})),"Non-preview data");};
+    const page=await attach();await page.goto(site.url);await welcome(page);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    assert.equal(await bundle(page),oldBundle);await waitVersion(page,oldVer);await assertAssets(page,baseline);
+    await add(page,"Preview retained task");
+    const modal=await openTask(page,"Preview retained task");await modal.locator("#new-sub-task").fill("Preview retained child");await modal.locator("#new-sub-task").press("Enter");await modal.getByText("Preview retained child",{exact:true}).waitFor();await closeTask(modal);
+    const pref=await openSettings(page);
+    const density=await readConfig(page);
+    const chosenDensity=density.taskDensity==="compact"?"comfortable":"compact";
+    const densityButton=pref.locator(".task-density-options button").nth(chosenDensity==="compact"?2:0);
+    await densityButton.click();
+    await page.waitForFunction(v=>JSON.parse(localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config")||"{}").taskDensity===v,chosenDensity);
+    assert.equal(await densityButton.getAttribute("aria-pressed"),"true");
+    await pref.locator(".settings-close").click();await pref.waitFor({state:"hidden"});
+    assert.match(await page.locator(".desktop-demo-label").innerText(),/Next test build|新版测试/);
+    assert.equal(await page.evaluate(()=>localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config")!==null),true);
+    await checkSentinel();console.log("PREVIEW BASELINE PASS",oldVer);
+    async function verify(p,expectedBundle,expectedVersion){
+      await card(p,"Preview retained task").waitFor();assert.equal(await bundle(p),expectedBundle);await waitVersion(p,expectedVersion);await assertAssets(p,expectedBundle===oldBundle?baseline:candidate);await assertTask(p,"Preview retained task","Preview retained child");
+      assert.equal((await readConfig(p)).taskDensity,chosenDensity);
+      assert.match(await p.locator(".desktop-demo-label").innerText(),/Next test build|新版测试/);
+      const appearance=await openSettings(p);
+      assert.equal(await appearance.locator(".task-density-options button").nth(chosenDensity==="compact"?2:0).getAttribute("aria-pressed"),"true");
+      await appearance.locator(".settings-close").click();await appearance.waitFor({state:"hidden"});
+      const settings=await openData(p);assert.equal(await settings.locator(".settings-sync-card").count(),0);await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await checkSentinel();
+    }
+    const oldTab=await attach();await oldTab.goto(site.url);await card(oldTab,"Preview retained task").waitFor();
+    site.swap(candidate);await page.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});
+    await page.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting),null,{timeout:60000});
+    await oldTab.reload();await card(oldTab,"Preview retained task").waitFor();
+    const interim=await bundle(oldTab);console.log("WAITING ALIAS",interim,await version(oldTab));
+    assert.ok([oldBundle,newBundle].includes(interim));await waitVersion(oldTab,interim===oldBundle?oldVer:newVer);await assertAssets(oldTab,interim===oldBundle?baseline:candidate);
+    await add(oldTab,"Written during preview transition");await oldTab.close();await page.close();
+    async function reopen(expectedBundle){for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,250));let p=await attach();await p.goto(site.url);await card(p,"Preview retained task").waitFor();if(await bundle(p)===expectedBundle)return p;await p.close();}throw Error("Expected bundle never activated");}
+    const next=await reopen(newBundle);await verify(next,newBundle,newVer);await card(next,"Written during preview transition").waitFor();console.log("PREVIEW UPGRADE PASS",newVer);
+    site.swap(baseline);await next.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});await next.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting),null,{timeout:60000});await next.close();
+    const back=await reopen(oldBundle);await verify(back,oldBundle,oldVer);await card(back,"Written during preview transition").waitFor();assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);console.log("PREVIEW ROLLBACK PASS",oldVer,"isolated data unchanged; zero missing assets/errors");
+    await ctx.close();
+  }finally{await browser.close();await site.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

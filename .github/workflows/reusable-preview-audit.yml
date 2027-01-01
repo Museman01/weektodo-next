@@ -1,0 +1,46 @@
+name: Reusable preview acceptance check
+on:
+  push:
+    branches: [qa/reusable-preview-audit]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+      - run: npm ci --prefix tests --ignore-scripts
+      - run: npm test
+      - name: Build isolated prospective preview
+        env:
+          WEEKTODO_PUBLIC_PATH: /next-preview-20270101-glass/
+          VUE_APP_NEXT_REVIEW_PREVIEW: '1'
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: npm run build:web
+      - uses: actions/checkout@v4
+        with:
+          ref: 222e4132a2870066d36dd5fb8ba063ddf019bd32
+          path: old-preview
+      - name: Build exact current preview source
+        working-directory: old-preview
+        env:
+          WEEKTODO_PUBLIC_PATH: /next-preview-20270101-glass/
+          VUE_APP_NEXT_REVIEW_PREVIEW: '1'
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: |
+          npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+          npm run build:web
+      - name: Install browser test dependency
+        run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - name: Test upgrade and rollback at unchanged preview URL
+        env:
+          BASELINE_DIST: old-preview/dist
+          CANDIDATE_DIST: dist
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
+        run: node tests/reusablePreview.browser.cjs
