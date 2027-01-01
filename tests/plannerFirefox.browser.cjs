@@ -206,6 +206,7 @@ const {firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await require("./plannerSettingsWindowZoom.browser.cjs").reviewSettingsWindowZoom(browser,"firefox");
   await require("./plannerManagerZoom.browser.cjs").reviewManagerZoom(browser,"firefox");
   await require("./plannerHelpWindowZoom.browser.cjs").reviewHelpWindowZoom(browser,"firefox");
+  await require("./plannerNarrowSettingsZoom.browser.cjs").reviewNarrowSettingsZoom(browser,"firefox");
   await require("./plannerCalendarZoom.browser.cjs").reviewCalendarZoom(browser,"firefox");
   await require("./plannerSelectZoom.browser.cjs").reviewSelectZoom(browser,"firefox");
  } finally {await browser.close()}

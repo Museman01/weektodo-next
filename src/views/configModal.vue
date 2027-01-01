@@ -1,6 +1,7 @@
 <template>
   <div class="modal fade week-settings" id="configModal" ref="settingsModal" tabindex="-1"
-    :data-settings-layout-zoomed="desktopSettingsZoom > 1.01 ? 'true' : undefined" :style="{ '--settings-layout-zoom': desktopSettingsZoom }"
+    :data-settings-layout-zoomed="desktopSettingsZoom > 1.01 ? 'true' : undefined"
+    :data-settings-compact-zoom="desktopSettingsCompact ? 'true' : undefined" :style="{ '--settings-layout-zoom': desktopSettingsZoom }"
     :data-settings-page="activePage" :data-settings-mode="narrow && !mobileDetail ? 'index' : 'detail'"
     aria-labelledby="settings-modal-title" aria-hidden="true" @keydown.esc.capture="handleEscape" @focusin="rememberEntryFocus">
     <div class="modal-dialog modal-dialog-centered">
@@ -240,6 +241,7 @@ export default {
     return {
       interfaceLanguages, demoMode, desktop: isElectron(),
       activePage: "general", mobileDetail: false, narrow: window.matchMedia(mobilePlannerQuery).matches,
+      settingsViewportWidth: window.innerWidth,
       sounds: ["none", "pop", "bell", "soft-bell", "soft", "tiny", "piano", "loud-bell", "metal"],
       groups: [
         { key: "workspaceGroup", entries: [
@@ -259,6 +261,9 @@ export default {
   computed: {
     desktopSettingsZoom() {
       return this.narrow ? 1 : (Number(this.$store.getters.config.zoom) || 100) / 100;
+    },
+    desktopSettingsCompact() {
+      return !this.narrow && this.desktopSettingsZoom > 1.01 && this.settingsViewportWidth / this.desktopSettingsZoom <= 500;
     },
     interfaceFontChoice() { return normalizeUiFont(this.configData.uiFont); },
     taskFontChoice() { return normalizeTaskFont(this.configData.taskFont); },
@@ -283,6 +288,7 @@ export default {
   mounted() {
     this.viewport = window.matchMedia(mobilePlannerQuery);
     this.viewport.addEventListener?.("change", this.updateViewport);
+    window.addEventListener("resize", this.updateSettingsWidth);
     this.$refs.settingsModal.addEventListener("show.bs.modal", this.onShow);
     this.$refs.settingsModal.addEventListener("shown.bs.modal", this.onShown);
     this.$refs.settingsModal.addEventListener("hide.bs.modal", this.onSettingsHide);
@@ -290,11 +296,13 @@ export default {
   beforeUnmount() {
     this.cancelSettingsHandoff();
     this.viewport?.removeEventListener?.("change", this.updateViewport);
+    window.removeEventListener("resize", this.updateSettingsWidth);
     this.$refs.settingsModal.removeEventListener("show.bs.modal", this.onShow);
     this.$refs.settingsModal.removeEventListener("shown.bs.modal", this.onShown);
     this.$refs.settingsModal.removeEventListener("hide.bs.modal", this.onSettingsHide);
   },
   methods: {
+    updateSettingsWidth() { this.settingsViewportWidth = window.innerWidth; },
     updateViewport() {
       if (this.$refs.settingsModal?.classList.contains("show")) cancelThemeTransition();
       const editingDetail = this.$refs.settingsContent?.contains(document.activeElement);
