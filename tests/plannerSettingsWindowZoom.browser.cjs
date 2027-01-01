@@ -18,6 +18,9 @@ async function reviewSettingsWindowZoom(browser,engine,options={}){
    await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    const g=await settings.evaluate(el=>{function r(n){const x=n.getBoundingClientRect(),s=getComputedStyle(n);return {left:x.left,right:x.right,top:x.top,bottom:x.bottom,width:x.width,height:x.height,client:n.clientHeight,scroll:n.scrollHeight,overflow:s.overflowY};}return {zoom:el.currentCSSZoom,viewport:[innerWidth,innerHeight],surface:r(el.querySelector(".week-settings-surface")),header:r(el.querySelector(".week-settings-header")),nav:r(el.querySelector(".settings-navigation")),content:r(el.querySelector(".settings-content")),outer:r(el)}});
    const fit=g.surface.left>=-1&&g.surface.right<=g.viewport[0]+1&&g.surface.top>=-1&&g.surface.bottom<=g.viewport[1]+1;
+   const presentation=await settings.evaluate(el=>({shown:el.classList.contains("show"),opacity:Number(getComputedStyle(el).opacity)}));
+   console.log("SETTINGS WINDOW PAINT",engine,label,JSON.stringify(presentation));
+   if(!presentation.shown||(label.includes("reopen")||label.includes("reduce"))&&presentation.opacity<.95)failures.push({label,presentation});
    console.log("SETTINGS WINDOW GEOMETRY",engine,label,JSON.stringify({fit,...g}));if(!fit)failures.push({label,g});
   };
   await settle();await open();await display.click();
