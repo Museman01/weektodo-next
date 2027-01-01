@@ -506,7 +506,7 @@
     "weekdays": "Mon-Fri",
     "monthly": "Monthly",
     "yearly": "Yearly",
-    "split": "Split",
+    "split": "Stop repeating, keep this task",
     "recurrentTaskRemoved": "Recurrent Task Removed",
     "time": "Time",
     "alarm": "Alarm",

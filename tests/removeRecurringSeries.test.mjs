@@ -93,3 +93,33 @@ test("transaction abort rolls back the rule and all occurrence removals", async 
     assert.deepEqual(await read(db, "todo_lists", "20270107"), [series, other]);
   } finally { db.close(); }
 });
+
+test("stop repeating retains the exact selected future row and preserves all independent tasks", async () => {
+  const db=await open();
+  try{
+    const selected={...series,text:"Selected occurrence",listId:"20270107"};
+    await write(db,"repeating_events","rule",{id:"rule"});
+    await write(db,"todo_lists",today,[series,independent]);
+    await write(db,"todo_lists","20270107",[series,selected,independent]);
+    const retain={listId:"20270107",expected:{before:selected,index:1},sourceSignature:JSON.stringify([series,selected])};
+    const changed=await removeRecurringSeries(db,"rule",today,[],retain);
+    assert.equal(changed.find(v=>v.id==="20270107").retainedIndex,0);
+    assert.deepEqual(await read(db,"todo_lists","20270107"),[{...selected,repeatingEvent:null},independent]);
+    assert.deepEqual(await read(db,"todo_lists",today),[independent]);
+    assert.equal(await read(db,"repeating_events","rule"),undefined);
+  }finally{db.close()}
+});
+test("a stale selected occurrence rolls the entire stop operation back", async () => {
+  const db=await open();
+  try{
+    const changed={...series,text:"Edited from another tab"};
+    await write(db,"repeating_events","rule",{id:"rule"});
+    await write(db,"todo_lists",today,[changed,independent]);
+    await write(db,"todo_lists","20270107",[series,other]);
+    const retain={listId:today,expected:{before:series,index:0},sourceSignature:JSON.stringify([series,independent])};
+    await assert.rejects(removeRecurringSeries(db,"rule",today,[],retain));
+    assert.deepEqual(await read(db,"repeating_events","rule"),{id:"rule"});
+    assert.deepEqual(await read(db,"todo_lists",today),[changed,independent]);
+    assert.deepEqual(await read(db,"todo_lists","20270107"),[series,other]);
+  }finally{db.close()}
+});
