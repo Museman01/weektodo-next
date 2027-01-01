@@ -1,7 +1,7 @@
 name: Planner UI browser verification
 on:
   push:
-    branches: [qa/settings-integrated]
+    branches: [qa/recurring-manager-integrated]
 permissions:
   contents: read
 jobs:
