@@ -1,5 +1,5 @@
 <template>
-  <div class="modal fade" :class="{ show: bootstrapShown, fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
+  <div class="modal fade" :class="{ show: bootstrapShown, fullscreen: fullscreenToDoModal && !panelOpen, 'narrow-task': narrowTask, 'task-details-panel': panelOpen || panelLeaving, 'task-details-leaving': panelLeaving, 'task-layout-zoomed': desktopTaskZoom > 1.01 }" :style="{ '--task-layout-zoom': desktopTaskZoom }" @keydown.capture="guardComposingKey" @keydown.esc="pressEsc"
     @focusin="onTaskFocusIn" @compositionstart.capture="beginComposition" @compositionend.capture="endComposition" @focusout.capture="endComposition" id="toDoModal"
     ref="taskDialog" :inert="panelLeaving" :aria-busy="actionPending || movingTask || closePending" tabindex="-1" aria-labelledby="task-title-label" :role="panelOpen ? 'complementary' : undefined" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -698,7 +698,8 @@ export default {
       if (!rect?.width || !parent) return 0;
       // The panel rests against its parent's right edge. Percentage remains
       // accurate even when the planner is zoomed or resized.
-      return Math.max(0, Math.min(100, (rect.right - parent.right) / rect.width * 100));
+      const right = this.desktopTaskZoom > 1.01 ? window.innerWidth : parent.right;
+      return Math.max(0, Math.min(100, (rect.right - right) / rect.width * 100));
     },
     openWideDetails(event) {
       const dialog = event.currentTarget;
@@ -2038,6 +2039,9 @@ export default {
     showCal: function () {
       return this.$store.getters.config.calendar;
     },
+    desktopTaskZoom() {
+      return this.narrowTask ? 1 : (Number(this.$store.getters.config.zoom) || 100) / 100;
+    },
     fullscreenToDoModal: function () {
       return this.$store.getters.config.fullscreenToDoModal;
     },
@@ -2067,6 +2071,29 @@ export default {
       ;
       margin: 16px 0px 16px 0px;
       padding: 0px 16px 0px 16px;
+    }
+  }
+}
+
+// In the centered desktop fallback, CSS zoom enlarges body lengths
+// even though the Bootstrap modal's viewport dimensions are already
+// correct. Bound the content to a local viewport-height flex column.
+#toDoModal.task-layout-zoomed:not(.task-details-panel):not(.fullscreen) {
+  .modal-dialog {
+    width: min(650px, calc(100vw / var(--task-layout-zoom) - 24px));
+    height: calc(100dvh / var(--task-layout-zoom) - 24px);
+    min-height: 0;
+    max-height: none;
+    margin: 12px auto;
+    .modal-content {
+      height: 100%;
+      min-height: 0;
+      max-height: 100%;
+      .modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+      }
     }
   }
 }
@@ -2538,6 +2565,9 @@ export default {
     z-index: 50;
     animation: task-overlay-arrive var(--task-overlay-arrive-duration, 285ms) cubic-bezier(.22,.8,.25,1);
     &.task-details-leaving { pointer-events: none; animation: task-overlay-depart var(--task-overlay-depart-duration, 245ms) cubic-bezier(.45,0,.65,1) both; }
+    // At large zoom the planner may scroll vertically; the overlay is
+    // still a viewport-side editor, not a panel attached to that scroll.
+    &.task-layout-zoomed { position: fixed; }
 
     .modal-dialog {
       height: 100%;

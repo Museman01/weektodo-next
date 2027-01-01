@@ -317,6 +317,8 @@ async function assertTask(page,name,child) {
     await require("./plannerSearchZoom.browser.cjs").reviewSearchZoom(browser,engine,zoomOptions);
     await require("./plannerQuickAddZoom.browser.cjs").reviewQuickAddZoom(browser,engine,zoomOptions);
     await require("./plannerRepeatZoom.browser.cjs").reviewRepeatZoom(browser,engine,zoomOptions);
-    console.log("PREVIEW ZOOM PASS",engine,"isolated preview search, capture and recurrence across 100/160/200%");
+    await require("./plannerClipboardZoom.browser.cjs").reviewClipboardZoom(browser,engine,zoomOptions);
+    await require("./plannerShortWindowZoom.browser.cjs").reviewShortWindowZoom(browser,engine,zoomOptions);
+    console.log("PREVIEW ZOOM PASS",engine,"isolated preview search, capture, recurrence, copy and short-window controls across 100/160/200%");
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
