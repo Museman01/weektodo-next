@@ -1,6 +1,6 @@
 <template>
   <div class="modal fade week-settings" id="configModal" ref="settingsModal" tabindex="-1"
-    :class="{ 'settings-layout-zoomed': desktopSettingsZoom > 1.01 }" :style="{ '--settings-layout-zoom': desktopSettingsZoom }"
+    :data-settings-layout-zoomed="desktopSettingsZoom > 1.01 ? 'true' : undefined" :style="{ '--settings-layout-zoom': desktopSettingsZoom }"
     :data-settings-page="activePage" :data-settings-mode="narrow && !mobileDetail ? 'index' : 'detail'"
     aria-labelledby="settings-modal-title" aria-hidden="true" @keydown.esc.capture="handleEscape" @focusin="rememberEntryFocus">
     <div class="modal-dialog modal-dialog-centered">
