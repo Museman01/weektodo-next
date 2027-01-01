@@ -203,6 +203,7 @@ const {firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await require("./plannerRepeatZoom.browser.cjs").reviewRepeatZoom(browser,"firefox");
   await require("./plannerClipboardZoom.browser.cjs").reviewClipboardZoom(browser,"firefox");
   await require("./plannerShortWindowZoom.browser.cjs").reviewShortWindowZoom(browser,"firefox");
+  await require("./plannerSettingsWindowZoom.browser.cjs").reviewSettingsWindowZoom(browser,"firefox");
   await require("./plannerCalendarZoom.browser.cjs").reviewCalendarZoom(browser,"firefox");
   await require("./plannerSelectZoom.browser.cjs").reviewSelectZoom(browser,"firefox");
  } finally {await browser.close()}

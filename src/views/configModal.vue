@@ -1,5 +1,6 @@
 <template>
   <div class="modal fade week-settings" id="configModal" ref="settingsModal" tabindex="-1"
+    :class="{ 'settings-layout-zoomed': desktopSettingsZoom > 1.01 }" :style="{ '--settings-layout-zoom': desktopSettingsZoom }"
     :data-settings-page="activePage" :data-settings-mode="narrow && !mobileDetail ? 'index' : 'detail'"
     aria-labelledby="settings-modal-title" aria-hidden="true" @keydown.esc.capture="handleEscape" @focusin="rememberEntryFocus">
     <div class="modal-dialog modal-dialog-centered">
@@ -256,6 +257,9 @@ export default {
     };
   },
   computed: {
+    desktopSettingsZoom() {
+      return this.narrow ? 1 : (Number(this.$store.getters.config.zoom) || 100) / 100;
+    },
     interfaceFontChoice() { return normalizeUiFont(this.configData.uiFont); },
     taskFontChoice() { return normalizeTaskFont(this.configData.taskFont); },
     startupKey() { return this.narrow && !this.desktop ? "mobileStartupView" : "desktopStartupView"; },
