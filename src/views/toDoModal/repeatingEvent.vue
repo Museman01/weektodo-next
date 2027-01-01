@@ -126,6 +126,7 @@ export default {
     const trigger = this.$refs.trigger;
     if (!trigger) return;
     trigger.addEventListener("shown.bs.dropdown", this.fitDropdown);
+    this.$refs.form.parentElement.addEventListener("animationend", this.onRepeatMenuArrival);
     window.addEventListener("resize", this.fitDropdown);
     window.visualViewport?.addEventListener("resize", this.fitDropdown);
     if (typeof ResizeObserver !== "undefined") {
@@ -136,6 +137,8 @@ export default {
   beforeUnmount() {
     const trigger = this.$refs.trigger;
     trigger?.removeEventListener("shown.bs.dropdown", this.fitDropdown);
+    this.$refs.form?.parentElement?.removeEventListener("animationend", this.onRepeatMenuArrival);
+    if (this.repeatFitFrame != null) cancelAnimationFrame(this.repeatFitFrame);
     window.removeEventListener("resize", this.fitDropdown);
     window.visualViewport?.removeEventListener("resize", this.fitDropdown);
     this.repeatObserver?.disconnect();
@@ -143,12 +146,21 @@ export default {
     if (instance) { instance.hide(); instance.dispose(); }
   },
   methods: {
+    onRepeatMenuArrival(event) {
+      const menu = this.$refs.form?.parentElement;
+      if (event.target === menu && menu.style.getPropertyValue("--repeat-layout-zoom")) this.fitDropdown();
+    },
     fitDropdown() {
       const trigger = this.$refs.trigger, form = this.$refs.form, menu = form?.parentElement;
       if (!trigger || !menu?.classList.contains("show")) return;
       const rect = trigger.getBoundingClientRect(), viewport = window.visualViewport;
       const top = viewport?.offsetTop || 0, bottom = Math.min(innerHeight, top + (viewport?.height || innerHeight));
-      const capacity = Math.max(70, Math.floor(Math.max(rect.top - top, bottom - rect.bottom) - 12));
+      const zoom = Number(menu.currentCSSZoom) || parseFloat(getComputedStyle(menu.closest(".app-body") || menu).zoom) || 1;
+      const capacity = Math.max(70, Math.floor((Math.max(rect.top - top, bottom - rect.bottom) - 12) / zoom));
+      if (zoom > 1.01) menu.style.setProperty("--repeat-layout-zoom", zoom);
+      else {
+        for (const key of ["--repeat-layout-zoom", "--repeat-fit-x", "--repeat-fit-y"]) menu.style.removeProperty(key);
+      }
       const style = getComputedStyle(menu);
       const natural = form.offsetHeight + ["paddingTop","paddingBottom","borderTopWidth","borderBottomWidth"].reduce((a,k)=>a+(parseFloat(style[k])||0),0);
       if (natural > capacity) {
@@ -161,6 +173,25 @@ export default {
       // The menu may grow substantially when a frequency or end rule
       // reveals fields. Recalculate Popper after the new height is painted.
       Dropdown.getInstance(trigger)?.update();
+      if (this.repeatFitFrame != null) cancelAnimationFrame(this.repeatFitFrame);
+      if (zoom <= 1.01) return;
+      this.repeatFitFrame = requestAnimationFrame(() => {
+        this.repeatFitFrame = null;
+        if (!menu.classList.contains("show")) return;
+        const r = menu.getBoundingClientRect();
+        const oldX = parseFloat(menu.style.getPropertyValue("--repeat-fit-x")) || 0;
+        const oldY = parseFloat(menu.style.getPropertyValue("--repeat-fit-y")) || 0;
+        // Popper can leave an enlarged menu beyond the viewport edge.
+        // Correct its measured box with local margins, not its transform,
+        // so the existing menu entrance and exit motion remain intact.
+        const x = r.left - oldX * zoom, y = r.top - oldY * zoom;
+        const left = viewport?.offsetLeft || 0;
+        const right = Math.min(innerWidth, left + (viewport?.width || innerWidth));
+        const nextX = (Math.max(left + 8, Math.min(x, right - 8 - r.width)) - x) / zoom;
+        const nextY = (Math.max(top + 8, Math.min(y, bottom - 8 - r.height)) - y) / zoom;
+        menu.style.setProperty("--repeat-fit-x", nextX + "px");
+        menu.style.setProperty("--repeat-fit-y", nextY + "px");
+      });
     },
     captureLayoutDraft() {
       if (!this.inline && this.$refs.trigger?.getAttribute("aria-expanded") !== "true") return null;
@@ -392,11 +423,14 @@ export default {
 }
 
 .repeating-event-dropdown {
-  margin-left: -80px !important;
-  width: min(330px, calc(100vw - 32px));
+  margin-left: calc(-80px + var(--repeat-fit-x, 0px)) !important;
+  width: min(330px, calc(100vw / var(--repeat-layout-zoom, 1) - 32px));
   max-block-size: var(--repeat-fit-height, none);
   overflow-y: var(--repeat-fit-overflow, visible);
   overscroll-behavior: contain;
+}
+.repeating-event-dropdown[style*="--repeat-layout-zoom"] {
+  margin-top: var(--repeat-fit-y, 0px) !important;
 }
 
 .re-input {
