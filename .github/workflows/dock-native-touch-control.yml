@@ -1,0 +1,21 @@
+name: Native touch click control
+on:
+  push:
+    branches: [qa/dock-native-control]
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - name: Compare plain stationary and moving button
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
+        run: node tests/dockNativeTouchControl.browser.cjs
