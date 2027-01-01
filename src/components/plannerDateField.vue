@@ -90,17 +90,31 @@ export default {
     },
     clearViewport() {
       const style = this.$refs.dialog?.style;
-      for (const key of ["--field-viewport-height", "--field-viewport-top", "--field-viewport-bottom"]) style?.removeProperty(key);
+      for (const key of ["--field-viewport-height", "--field-viewport-top", "--field-viewport-bottom", "--field-layout-zoom"]) style?.removeProperty(key);
+    },
+    fieldZoom(dialog) {
+      // A newly opened native dialog can report currentCSSZoom=1 before
+      // its first top-layer layout in Chromium. The planner's own zoom is
+      // already applied before the dialog appears.
+      const root = dialog?.closest(".app-body");
+      return (root ? parseFloat(getComputedStyle(root).zoom) : Number(dialog?.currentCSSZoom)) || 1;
     },
     updateViewport() {
       const dialog = this.$refs.dialog, viewport = window.visualViewport;
       if (!dialog?.open) return;
+      this.applyViewport(dialog, viewport);
+    },
+    applyViewport(dialog, viewport = window.visualViewport) {
       // Pinch zoom is a deliberate visual magnification, not a keyboard.
       if (viewport?.scale > 1.01) { this.clearViewport(); return; }
       const usable = captureViewport(innerHeight, viewport?.height, viewport?.offsetTop);
-      dialog.style.setProperty("--field-viewport-height", usable.height + "px");
-      dialog.style.setProperty("--field-viewport-top", (innerHeight - usable.height - usable.bottom) + "px");
-      dialog.style.setProperty("--field-viewport-bottom", usable.bottom + "px");
+      // Visual viewport bounds are physical pixels; native dialog CSS
+      // lengths and scroll offsets are local to the zoomed planner.
+      const zoom = this.fieldZoom(dialog);
+      dialog.style.setProperty("--field-layout-zoom", zoom);
+      dialog.style.setProperty("--field-viewport-height", usable.height / zoom + "px");
+      dialog.style.setProperty("--field-viewport-top", (innerHeight - usable.height - usable.bottom) / zoom + "px");
+      dialog.style.setProperty("--field-viewport-bottom", usable.bottom / zoom + "px");
       this.queueVisibleFocus();
     },
     startViewportTracking() {
@@ -128,9 +142,11 @@ export default {
         const dialog = this.$refs.dialog, field = document.activeElement;
         if (!dialog?.open || !dialog.contains(field) || field === dialog || window.visualViewport?.scale > 1.01) return;
         const box = dialog.getBoundingClientRect(), rect = field.getBoundingClientRect();
-        const top = box.top + dialog.clientTop + 4, bottom = top + dialog.clientHeight - 8;
-        if (rect.top < top) dialog.scrollTop += rect.top - top;
-        else if (rect.bottom > bottom) dialog.scrollTop += rect.bottom - bottom;
+        const zoom = this.fieldZoom(dialog);
+        const top = box.top + (dialog.clientTop + 4) * zoom;
+        const bottom = top + (dialog.clientHeight - 8) * zoom;
+        if (rect.top < top) dialog.scrollTop += (rect.top - top) / zoom;
+        else if (rect.bottom > bottom) dialog.scrollTop += (rect.bottom - bottom) / zoom;
       });
     },
     captureLayoutDraft() {
@@ -166,6 +182,8 @@ export default {
       this.composing = false;
       this.draft = this.modelValue || "";
       this.open = true;
+      // Install the local viewport cap before the first visible frame.
+      this.applyViewport(this.$refs.dialog);
       this.$refs.dialog.showModal();
       this.startViewportTracking();
     },
@@ -192,7 +210,7 @@ export default {
 .date-field-trigger span { min-width: 0; overflow-wrap: anywhere; }
 .date-field-trigger:disabled { opacity:.56; cursor:default; }
 .app-date-dialog { position: fixed; inset: var(--field-viewport-top, 0px) 0 var(--field-viewport-bottom, 0px);
-  width: min(340px,calc(100vw - 24px)); max-height: calc(var(--field-viewport-height, 100dvh) - 24px); padding: 12px;
+  width: min(340px,calc(100vw / var(--field-layout-zoom, 1) - 24px)); max-height: calc(var(--field-viewport-height, 100dvh) - 24px); padding: 12px;
   margin: auto; color: var(--week-ink,#253446); background: var(--week-floor,#fff);
   border: 1px solid var(--week-line,#c6d1da); border-radius: 24px; overflow: auto; overscroll-behavior: contain; }
 .app-date-header, .date-field-header, .date-field-entry { display:flex; align-items:center; gap:8px; margin-bottom:8px; }

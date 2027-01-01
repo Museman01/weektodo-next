@@ -316,6 +316,7 @@ async function assertTask(page,name,child) {
     const zoomOptions={url:site.url,isolatedPreview:true};
     await require("./plannerSearchZoom.browser.cjs").reviewSearchZoom(browser,engine,zoomOptions);
     await require("./plannerQuickAddZoom.browser.cjs").reviewQuickAddZoom(browser,engine,zoomOptions);
-    console.log("PREVIEW ZOOM PASS",engine,"isolated preview search and capture across 100/160/200%");
+    await require("./plannerRepeatZoom.browser.cjs").reviewRepeatZoom(browser,engine,zoomOptions);
+    console.log("PREVIEW ZOOM PASS",engine,"isolated preview search, capture and recurrence across 100/160/200%");
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
