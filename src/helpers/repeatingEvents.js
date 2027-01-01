@@ -1,5 +1,5 @@
 import repeatingEventRepository from "../repositories/repeatingEventRepository";
-import { waitForTaskMutations, enqueueTaskMutation } from "./taskMutationQueue.mjs";
+import { waitForTaskMutations, enqueueTaskMutation, pendingTaskMutation } from "./taskMutationQueue.mjs";
 import { isSearchDay } from "./globalSearch.mjs";
 import notifications from "./notifications";
 import { reuseUnchangedTaskRows } from "./taskUndoPlan.mjs";
@@ -43,14 +43,23 @@ export default {
   syncRecurringDate(listId, vue) {
     if (!isSearchDay(listId)) return Promise.resolve();
     const store = vue.$store;
-    return enqueueTaskMutation(store, listId, async () => {
+    let queued;
+    queued = enqueueTaskMutation(store, listId, async () => {
+      const before = JSON.stringify(store.getters.todoLists[listId]);
       const ids = [...(store.getters.repeatingEventDateCache[listId] || [])];
       const saved = await repeatingEventRepository.syncDate(
         listId, ids, moment().format("YYYYMMDD"),
         store.getters.config.autoReorderTasks ? tasksHelper.reorderTasksList : undefined,
       );
-      commitRecurringRows(store, listId, saved.list);
+      // An optimistic task action can arrive while generation is settling.
+      // Its queued write will merge the latest persisted list, including the
+      // new occurrence. Do not replace the visible row with an older clone.
+      if (pendingTaskMutation(store, listId) === queued &&
+          JSON.stringify(store.getters.todoLists[listId]) === before) {
+        commitRecurringRows(store, listId, saved.list);
+      }
       store.commit("loadRepeatingEventGeneratedByDate", { key: listId, val: saved.markers });
     });
+    return queued;
   },
 };
