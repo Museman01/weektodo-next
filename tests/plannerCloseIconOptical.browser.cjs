@@ -10,12 +10,19 @@ async function reviewCloseIconOptical(browser,engine,forcedColors="none"){
   const planner=page.locator(".desktop-planner"),settings=page.locator("#configModal");
   async function center(button,label){
    await button.waitFor({state:"visible"});
+   // Wait for reactive zoom/layout and actual paint to finish before sampling.
+   await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+   const scene=await button.evaluate(el=>{const r=el.getBoundingClientRect(),i=el.querySelector("i"),p=getComputedStyle(i,"::before");return {box:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},viewport:[innerWidth,innerHeight],zoom:el.currentCSSZoom,color:getComputedStyle(i).color,pseudo:{background:p.backgroundColor,mask:p.maskImage,visibility:p.visibility,opacity:p.opacity},surface:el.closest(".modal-content")?.getBoundingClientRect().toJSON()}});
+   console.log("OPTICAL SCENE",engine,label,JSON.stringify(scene));
    const actual=await button.evaluate(el=>{const r=el.getBoundingClientRect(),i=el.querySelector("i"),g=i.getBoundingClientRect();const x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
     return {dx:(g.left+g.right-r.left-r.right)/2,dy:(g.top+g.bottom-r.top-r.bottom)/2,hit:el.contains(document.elementFromPoint(x,y)),width:r.width,height:r.height}});
    console.log("CENTER",engine,label,JSON.stringify(actual));
    assert.ok(Math.abs(actual.dx)<=1.75&&Math.abs(actual.dy)<=1.75&&actual.hit,label+" "+JSON.stringify(actual));
+   const viewportFull=await page.screenshot({type:"png"});
    const full=await button.screenshot({type:"png"});
    const icon=button.locator("i");await icon.evaluate(el=>{el.style.visibility="hidden";});
+   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   const viewportBlank=await page.screenshot({type:"png"});
    const blank=await button.screenshot({type:"png"});await icon.evaluate(el=>{el.style.visibility="";});
    const ink=await page.evaluate(async({a,b,actual})=>{
      async function decode(base64){const image=new Image();image.src="data:image/png;base64,"+base64;await image.decode();const c=document.createElement("canvas");c.width=image.width;c.height=image.height;const ctx=c.getContext("2d");ctx.drawImage(image,0,0);return {w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};}
@@ -25,7 +32,18 @@ async function reviewCloseIconOptical(browser,engine,forcedColors="none"){
      return {count,dx:((x0+x1-(p.w-1))/2)*actual.width/p.w,dy:((y0+y1-(p.h-1))/2)*actual.height/p.h};
    },{a:full.toString("base64"),b:blank.toString("base64"),actual});
    console.log("INK CENTER",engine,label,JSON.stringify(ink));
-   assert.ok(ink.count>5&&Math.abs(ink.dx)<=1.5&&Math.abs(ink.dy)<=1.5,label+" raster "+JSON.stringify(ink));
+   const physical=await page.evaluate(async({a,b,scene})=>{
+     async function decode(base64){const image=new Image();image.src="data:image/png;base64,"+base64;await image.decode();const c=document.createElement("canvas");c.width=image.width;c.height=image.height;const ctx=c.getContext("2d");ctx.drawImage(image,0,0);return {w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};}
+     const [p,q]=await Promise.all([decode(a),decode(b)]);const sx=p.w/scene.viewport[0],sy=p.h/scene.viewport[1],r=scene.box;
+     const left=Math.round(r.left*sx),right=Math.round(r.right*sx),top=Math.round(r.top*sy),bottom=Math.round(r.bottom*sy);
+     let x0=right,y0=bottom,x1=-1,y1=-1,count=0;
+     for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){const i=(y*p.w+x)*4,d=Math.max(Math.abs(p.data[i]-q.data[i]),Math.abs(p.data[i+1]-q.data[i+1]),Math.abs(p.data[i+2]-q.data[i+2]));if(d>25){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);count++;}}
+     return {count,dx:count?((x0+x1+1)/2-(r.left+r.right)*sx/2)/sx:0,dy:count?((y0+y1+1)/2-(r.top+r.bottom)*sy/2)/sy:0,viewport:[p.w,p.h],crop:[left,top,right,bottom]};
+   },{a:viewportFull.toString("base64"),b:viewportBlank.toString("base64"),scene});
+   console.log("PHYSICAL INK CENTER",engine,label,JSON.stringify(physical));
+   // Diagnostic: the actual full-viewport paint must still meet the original
+   // pixel count and optical offset limits, regardless of locator clipping.
+   assert.ok(physical.count>5&&Math.abs(physical.dx)<=1.5&&Math.abs(physical.dy)<=1.5,label+" physical raster "+JSON.stringify(physical));
   }
   const day=planner.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
   await day.locator(".new-todo-input").fill("Zoom alignment task");await day.locator(".new-todo-input").press("Enter");await day.getByText("Zoom alignment task",{exact:true}).waitFor();
