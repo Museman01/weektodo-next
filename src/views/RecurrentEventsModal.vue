@@ -1,5 +1,5 @@
 <template>
-  <div class="modal fade" id="RecurrentEventsModal" tabindex="-1" aria-labelledby="recurring-title" aria-hidden="true">
+  <div class="modal fade" id="RecurrentEventsModal" ref="managerDialog" tabindex="-1" aria-labelledby="recurring-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
@@ -55,6 +55,7 @@
 
 <script>
 import { Toast, Modal } from "bootstrap";
+import { requestModalClose, cancelPendingModalClose } from "../helpers/modalClose.js";
 import repeatingEventHelper from "../helpers/repeatingEvents.js";
 import comfirmModal from "../components/comfirmModal.vue";
 import moment from "moment";
@@ -71,18 +72,37 @@ export default {
       index: 0,
       idToRemove: null,
       removePending: false,
+      pendingConfirmation: null,
+      managerCloseRequested: false,
       repeatingType: "all",
     };
   },
+  mounted() {
+    this.$refs.managerDialog.addEventListener("show.bs.modal", this.resetManagerArrival);
+  },
+  beforeUnmount() {
+    const dialog = this.$refs.managerDialog;
+    this.cancelPendingConfirmation();
+    cancelPendingModalClose(dialog);
+    dialog.removeEventListener("show.bs.modal", this.resetManagerArrival);
+  },
   methods: {
+    resetManagerArrival() {
+      this.cancelPendingConfirmation();
+      this.managerCloseRequested = false;
+    },
+    cancelPendingConfirmation() {
+      if (!this.pendingConfirmation) return;
+      this.$refs.managerDialog.removeEventListener("hidden.bs.modal", this.pendingConfirmation);
+      this.pendingConfirmation = null;
+      this.removePending = false;
+      this.idToRemove = null;
+    },
     closeRecurringManager() {
-      const dialog = document.getElementById("RecurrentEventsModal");
-      const close = () => Modal.getInstance(dialog)?.hide();
-      // Bootstrap ignores hide during its opening transition. Queue the
-      // first close request rather than requiring another click.
-      dialog.addEventListener("shown.bs.modal", close, {once:true});
-      dialog.addEventListener("hide.bs.modal", () => dialog.removeEventListener("shown.bs.modal", close), {once:true});
-      close();
+      // A separate explicit dismissal supersedes a queued confirmation.
+      this.managerCloseRequested = true;
+      this.cancelPendingConfirmation();
+      requestModalClose(this.$refs.managerDialog);
     },
     frecuency: function (task) {
       switch (task.type) {
@@ -103,20 +123,19 @@ export default {
       }
     },
     removeRecurringTask: function (id) {
-      if (this.removePending) return;
+      const current = this.$refs.managerDialog;
+      if (this.removePending || this.managerCloseRequested || !current?.classList.contains("show")) return;
       this.removePending = true;
       this.idToRemove = id;
-      const current = document.getElementById("RecurrentEventsModal");
       const confirmation = document.getElementById("removeReModal");
-      const close = () => Modal.getInstance(current)?.hide();
-      // A confirmation opened while the previous modal is leaving loses
-      // Bootstrap's body scroll lock when that old backdrop finishes hiding.
-      current.addEventListener("hidden.bs.modal", () => {
+      // Open only after the previous backdrop finishes leaving, unless
+      // the user explicitly dismisses the manager before that handoff.
+      this.pendingConfirmation = () => {
+        this.pendingConfirmation = null;
         Modal.getOrCreateInstance(confirmation, { backdrop: "static" }).show();
-      }, { once: true });
-      current.addEventListener("shown.bs.modal", close, { once: true });
-      current.addEventListener("hide.bs.modal", () => current.removeEventListener("shown.bs.modal", close), { once: true });
-      close();
+      };
+      current.addEventListener("hidden.bs.modal", this.pendingConfirmation, { once: true });
+      requestModalClose(current);
     },
     async removeRepeatingTaskComfirmed() {
       const id = this.idToRemove;
