@@ -13,9 +13,9 @@
     </div>
     <!-- Keep the live, unapplied time draft and its focused input across
          responsive changes; only the presentation of the same panel varies. -->
-    <Transition name="time-picker-responsive" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor">
-      <div v-if="showPicker" class="time-picker-disclosure time-picker-responsive"><div class="time-picker-clip">
-        <quick-time-picker :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
+    <Transition name="time-picker-responsive" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor" @after-leave="finishPickerLeave">
+      <div v-if="showPicker || pickerLeaving" v-show="showPicker" class="time-picker-disclosure time-picker-responsive"><div class="time-picker-clip">
+        <quick-time-picker :key="pickerSession" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
       </div></div>
     </Transition>
     <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor">
@@ -39,9 +39,18 @@ export default {
   components: { quickTimePicker },
   emits: ["timeSelected"],
   props: { id: { type: String, required: true }, time: { type: String, default: null }, compact: { type: Boolean, default: false } },
-  data() { return { showPresets: false, showPicker: false, revealRequest: null, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
+  data() { return { showPresets: false, showPicker: false, pickerLeaving: false, pickerSession: 0, revealRequest: null, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
+  watch: {
+    showPicker(open) {
+      // Reverse the same shell if reopened during its leave; each reopening
+      // still starts a fresh draft, just as after a completed cancellation.
+      this.pickerLeaving = !open;
+      if (open) this.pickerSession++;
+    },
+  },
   methods: {
     restore(el) { el.inert = false; el.removeAttribute("aria-hidden"); },
+    finishPickerLeave() { if (!this.showPicker) this.pickerLeaving = false; },
     retire(el) { el.inert = true; el.setAttribute("aria-hidden", "true"); },
     focusTrigger(kind = "time") {
       this.$nextTick(() => this.$refs[kind === "time" ? "timeTrigger" : "presetsTrigger"]?.focus({ preventScroll: true }));
