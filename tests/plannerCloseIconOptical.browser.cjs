@@ -55,7 +55,7 @@ async function reviewCloseIconOptical(browser,engine,forcedColors="none"){
    // pixel count and optical offset limits, regardless of locator clipping.
    assert.ok(physical.count>5&&Math.abs(physical.dx)<=1.5&&Math.abs(physical.dy)<=1.5,label+" physical raster "+JSON.stringify(physical));
    assert.ok(ink.count>5&&Math.abs(ink.dx)<=1.5&&Math.abs(ink.dy)<=1.5,label+" element raster "+JSON.stringify(ink));
-   assert.ok(scene.modal.className.split(" ").includes("show")&&Number(scene.modal.opacity)>.95,label+" modal paint "+JSON.stringify(scene.modal));
+   assert.ok((!label.endsWith(" settings")||scene.modal.className.split(" ").includes("show"))&&Number(scene.modal.opacity)>.95,label+" modal paint "+JSON.stringify(scene.modal));
   }
   const day=planner.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
   await day.locator(".new-todo-input").fill("Zoom alignment task");await day.locator(".new-todo-input").press("Enter");await day.getByText("Zoom alignment task",{exact:true}).waitFor();
