@@ -93,11 +93,18 @@ export default {
       for (const key of ["--field-viewport-height", "--field-viewport-top", "--field-viewport-bottom", "--field-layout-zoom"]) style?.removeProperty(key);
     },
     fieldZoom(dialog) {
-      return Number(dialog?.currentCSSZoom) || parseFloat(getComputedStyle(dialog.closest(".app-body") || dialog).zoom) || 1;
+      // A newly opened native dialog can report currentCSSZoom=1 before
+      // its first top-layer layout in Chromium. The planner's own zoom is
+      // already applied before the dialog appears.
+      const root = dialog?.closest(".app-body");
+      return (root ? parseFloat(getComputedStyle(root).zoom) : Number(dialog?.currentCSSZoom)) || 1;
     },
     updateViewport() {
       const dialog = this.$refs.dialog, viewport = window.visualViewport;
       if (!dialog?.open) return;
+      this.applyViewport(dialog, viewport);
+    },
+    applyViewport(dialog, viewport = window.visualViewport) {
       // Pinch zoom is a deliberate visual magnification, not a keyboard.
       if (viewport?.scale > 1.01) { this.clearViewport(); return; }
       const usable = captureViewport(innerHeight, viewport?.height, viewport?.offsetTop);
@@ -175,6 +182,8 @@ export default {
       this.composing = false;
       this.draft = this.modelValue || "";
       this.open = true;
+      // Install the local viewport cap before the first visible frame.
+      this.applyViewport(this.$refs.dialog);
       this.$refs.dialog.showModal();
       this.startViewportTracking();
     },
