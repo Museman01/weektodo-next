@@ -70,6 +70,7 @@ export default {
     return {
       index: 0,
       idToRemove: null,
+      removePending: false,
       repeatingType: "all",
     };
   },
@@ -128,7 +129,7 @@ export default {
           Modal.getOrCreateInstance(document.getElementById("RecurrentEventsModal")).show();
         }
       };
-      if (confirm.getAttribute("aria-modal") === "true" || confirm.classList.contains("show")) {
+      if (confirm.dataset.confirmActive === "true") {
         confirm.addEventListener("hidden.bs.modal", reopen, { once: true });
       } else reopen();
     },

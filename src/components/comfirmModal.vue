@@ -56,6 +56,8 @@ export default {
   methods: {
     onShow(event) {
       if (event.target !== this.$refs.dialog) return;
+      // Stay active until Bootstrap has released the backdrop and body lock.
+      this.$refs.dialog.dataset.confirmActive = "true";
       const trigger = event.relatedTarget || document.activeElement;
       const menu = trigger?.closest?.(".dropdown-menu");
       this.returnTarget = menu ? document.getElementById(menu.getAttribute("aria-labelledby")) : trigger;
@@ -86,6 +88,7 @@ export default {
     },
     onHidden(event) {
       if (event.target !== this.$refs.dialog) return;
+      delete this.$refs.dialog.dataset.confirmActive;
       const target = this.returnTarget;
       this.returnTarget = null;
       this.arrivalPending = false;

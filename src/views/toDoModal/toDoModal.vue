@@ -1851,7 +1851,7 @@ export default {
       const reopen = () => {
         if (!document.querySelector(".modal.show, dialog[open]")) Modal.getOrCreateInstance(this.$refs.taskDialog, { keyboard: false }).show();
       };
-      if (confirmDialog.getAttribute("aria-modal") === "true" || confirmDialog.classList.contains("show")) {
+      if (confirmDialog.dataset.confirmActive === "true") {
         confirmDialog.addEventListener("hidden.bs.modal", reopen, { once: true });
       } else reopen();
     },

@@ -127,7 +127,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await stale.locator(".list-menu-button").click();
   await stale.locator(".dropdown-menu.show .dropdown-item").filter({hasText:"Rename list"}).click();
   await otherEditor.fill("Stale renamed");await otherEditor.press("Enter");
-  await stale.getByText("This list changed elsewhere. Refresh before renaming it.",{exact:true}).waitFor();
+  await stale.getByText("This list changed elsewhere. Refresh and try again.",{exact:true}).waitFor();
   assert.equal(await otherEditor.inputValue(),"Stale renamed");
   await otherEditor.press("Escape");await otherEditor.waitFor({state:"hidden"});
   await other.reload();
