@@ -32,7 +32,15 @@ async function reviewQuickAddZoom(browser,engine){
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await page.setViewportSize({width:1920,height});
    await page.keyboard.press("Control+Shift+Enter");await quick.waitFor();await title.fill("Quick zoom "+zoom+" "+height);
    await audit("collapsed",zoom,height);
-   await quick.locator(".quick-add-chip button").first().click();await quick.locator("#quick-add-date-editor").waitFor();await audit("date",zoom,height);
+   if(zoom===160||zoom===200){
+     await page.emulateMedia({reducedMotion:"no-preference"});
+     await quick.locator(".quick-add-chip button").first().click();await quick.locator("#quick-add-date-editor").waitFor();
+     const anim=await page.waitForFunction(()=>{const slot=document.querySelector(".quick-add-editor-slot");const a=slot.getAnimations().find(x=>x.effect?.getKeyframes().some(f=>f.height));if(!a)return false;const child=slot.querySelector(".quick-add-editor-content");const z=Number(slot.currentCSSZoom)||1;return {end:parseFloat(a.effect.getKeyframes().at(-1).height),natural:child.getBoundingClientRect().height/z,zoom:z,duration:a.effect.getTiming().duration};}).then(x=>x.jsonValue());
+     console.log("QUICK EDITOR HEIGHT",engine,zoom,height,JSON.stringify(anim));if(Math.abs(anim.end-anim.natural)>2)fail.push({kind:"animation units",zoom,height,anim});
+     await page.waitForFunction(()=>!document.querySelector(".quick-add-editor-slot").getAnimations().some(a=>a.effect?.getKeyframes().some(f=>f.height)));
+     await page.emulateMedia({reducedMotion:"reduce"});
+   }else{await quick.locator(".quick-add-chip button").first().click();await quick.locator("#quick-add-date-editor").waitFor();}
+   await audit("date",zoom,height);
    // Keep the test's actual date selection through the normal calendar footer.
    const today=quick.locator("#quick-add-date-editor").getByRole("button",{name:"Today",exact:true});
    await today.scrollIntoViewIfNeeded();
