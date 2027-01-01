@@ -475,7 +475,13 @@ export default {
       const next = document.getElementById(nextId);
       const showNext = () => {
         if (whenShown) next.addEventListener("shown.bs.modal", whenShown, { once: true });
-        Modal.getOrCreateInstance(next, { backdrop: "static", keyboard: nextId === "tipsModal" }).show();
+        // Progress dialogs must keep their static behavior. A destructive
+        // confirmation, however, may be dismissed without granting consent.
+        const cancellableConfirmation = nextId === "restoreBackupModal" || nextId === "clearDataModal";
+        Modal.getOrCreateInstance(next, {
+          backdrop: cancellableConfirmation ? true : "static",
+          keyboard: cancellableConfirmation || nextId === "tipsModal",
+        }).show();
       };
       if (current === this.$refs.settingsModal) {
         // Use the existing arrival-aware settings close path. Bootstrap

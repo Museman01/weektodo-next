@@ -323,6 +323,7 @@ async function assertTask(page,name,child) {
     await require("./plannerManagerZoom.browser.cjs").reviewManagerZoom(browser,engine,zoomOptions);
     await require("./plannerHelpWindowZoom.browser.cjs").reviewHelpWindowZoom(browser,engine,zoomOptions);
     await require("./plannerNarrowSettingsZoom.browser.cjs").reviewNarrowSettingsZoom(browser,engine,zoomOptions);
-    console.log("PREVIEW ZOOM PASS",engine,"isolated preview search, capture, recurrence, copy, short-window controls, settings, manager, help and narrow settings across 100/160/200%");
+    await require("./plannerBackupConfirmAudit.browser.cjs").reviewBackupConfirmation(browser,engine,zoomOptions);
+    console.log("PREVIEW ZOOM PASS",engine,"isolated preview search, capture, recurrence, copy, short-window controls, settings, manager, help, narrow settings and backup confirmation across 100/160/200%");
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
