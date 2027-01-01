@@ -40,19 +40,17 @@
         </div>
       </div>
       <div ref="editorSlot" class="quick-add-editor-slot" :class="{ 'quick-add-editor-slot--empty': !activeEditor }">
-        <Transition name="quick-editor" @before-enter="restoreEditor" @before-leave="retireEditor" @after-leave="finishEditorLeave('date')">
-          <div v-if="activeEditor === 'date' || retiringEditors.date" v-show="activeEditor === 'date'" class="quick-add-editor-content">
-            <planner-calendar ref="dateEditor" id="quick-add-date-editor" inline
-              :model-value="calendarDate" :week-starts-on="$store.getters.config.weekStartOnMonday ? 1 : 0"
-              @update:model-value="chooseCalendarDate" @dismiss="dismissDateEditor" />
-          </div>
-        </Transition>
-        <Transition name="quick-editor" @before-enter="restoreEditor" @before-leave="retireEditor" @after-leave="finishEditorLeave('time')">
-          <div v-if="activeEditor === 'time' || retiringEditors.time" v-show="activeEditor === 'time'" class="quick-add-editor-content">
-            <quick-time-picker :key="timeSession" :time="time || ''" :disabled="busy"
-              @choose="choose('time', $event)" />
-          </div>
-        </Transition>
+        <div v-if="activeEditor === 'date' || retiringEditors.date" ref="dateShell" class="quick-add-editor-content"
+          :class="{ 'quick-editor-leave-active': activeEditor !== 'date' }" :inert="activeEditor !== 'date'" :aria-hidden="activeEditor !== 'date' ? 'true' : undefined">
+          <planner-calendar ref="dateEditor" id="quick-add-date-editor" inline
+            :model-value="calendarDate" :week-starts-on="$store.getters.config.weekStartOnMonday ? 1 : 0"
+            @update:model-value="chooseCalendarDate" @dismiss="dismissDateEditor" />
+        </div>
+        <div v-if="activeEditor === 'time' || retiringEditors.time" ref="timeShell" class="quick-add-editor-content"
+          :class="{ 'quick-editor-leave-active': activeEditor !== 'time' }" :inert="activeEditor !== 'time'" :aria-hidden="activeEditor !== 'time' ? 'true' : undefined">
+          <quick-time-picker :key="timeSession" :time="time || ''" :disabled="busy"
+            @choose="choose('time', $event)" />
+        </div>
       </div>
       <p v-if="destinationUnavailable" class="quick-add-error" role="alert">{{ $t("quickAdd.destinationUnavailable") }}</p>
       <p v-else-if="error" class="quick-add-error" role="alert">{{ $t("quickAdd.error") }}</p>
@@ -144,22 +142,10 @@ export default {
   beforeUnmount() {
     cancelNativeDialogExit(this.$refs.dialog);
     this.editorMotion?.cancel();
+    this.resetEditorPaints();
     this.stopViewportTracking();
   },
   watch: {
-    activeEditor(kind, previous) {
-      // Keep the fading shell alive for a real reversal while resetting the
-      // nested calendar/time draft exactly as on a normal fresh opening.
-      if (previous) this.retiringEditors[previous] = true;
-      if (kind) {
-        const reversing = this.retiringEditors[kind];
-        this.retiringEditors[kind] = false;
-        if (kind === "time") this.timeSession++;
-        else if (reversing) this.$nextTick(() => {
-          if (this.activeEditor === "date") this.$refs.dateEditor?.resetInlineDraft();
-        });
-      }
-    },
     raw() { this.protectedDismiss = false; },
     destinationValue() { if (this.visible) this.$emit("destination-change"); },
     visible() { this.syncDialog(); },
@@ -221,6 +207,7 @@ export default {
         this.editorRequest = (this.editorRequest || 0) + 1;
         this.editorMotion?.cancel();
         this.editorMotion = null;
+        this.resetEditorPaints();
         this.$refs.destinationPicker?.close(false);
         if (dialog.open) await closeNativeDialog(dialog);
         return;
@@ -243,6 +230,7 @@ export default {
       this.editorRequest = (this.editorRequest || 0) + 1;
       this.editorMotion?.cancel();
       this.editorMotion = null;
+      this.resetEditorPaints();
       this.literalEntry = useInlineDraft && !!this.context.inlineDraft;
       this.raw = this.literalEntry ? this.context.inlineDraft.text : "";
       this.destinationOverride = this.timeOverride = null;
@@ -259,9 +247,22 @@ export default {
       const zoom = Number(slot?.currentCSSZoom) || (slot ? parseFloat(getComputedStyle(slot.closest(".app-body") || slot).zoom) : 1) || 1;
       const start = slot?.getBoundingClientRect().height / zoom;
       const request = this.editorRequest = (this.editorRequest || 0) + 1;
+      const snapshot = this.freezeEditorPaints();
+      const previous = this.activeEditor;
       update();
+      const kind = this.activeEditor;
+      const reversing = kind && this.retiringEditors[kind];
+      if (kind !== previous) {
+        if (previous) this.retiringEditors[previous] = true;
+        if (kind) {
+          this.retiringEditors[kind] = false;
+          if (kind === "time") this.timeSession++;
+        }
+      }
       await nextTick();
       if (request !== this.editorRequest || !slot?.isConnected) return;
+      if (kind === "date" && reversing) this.$refs.dateEditor?.resetInlineDraft();
+      this.paintEditorShells(snapshot);
       this.editorMotion?.cancel();
       this.editorMotion = null;
       const end = slot.getBoundingClientRect().height / zoom;
@@ -272,14 +273,82 @@ export default {
       const finish = () => { if (this.editorMotion === animation) this.editorMotion = null; };
       animation.finished.then(finish, finish);
     },
-    finishEditorLeave(kind) { if (this.activeEditor !== kind) this.retiringEditors[kind] = false; },
-    restoreEditor(element) {
-      element.inert = false;
-      element.removeAttribute("aria-hidden");
+    resetEditorPaints() {
+      if (!this.editorPaints) this.editorPaints = new Map();
+      for (const [kind,record] of this.editorPaints) {
+        this.editorPaints.delete(kind);
+        record.animations.forEach(a => a.cancel());
+      }
+      for (const kind of ["date","time"]) {
+        const el = this.$refs[kind + "Shell"];
+        el?.style.removeProperty("opacity");
+        el?.style.removeProperty("translate");
+        this.retiringEditors[kind] = false;
+      }
     },
-    retireEditor(element) {
-      element.inert = true;
-      element.setAttribute("aria-hidden", "true");
+    freezeEditorPaints() {
+      if (!this.editorPaints) this.editorPaints = new Map();
+      const snapshot = {};
+      // Read the current composited paint synchronously, before Vue updates
+      // or cancels a prior animation. A slow frame cannot restart at zero.
+      for (const kind of ["date","time"]) {
+        const el = this.$refs[kind + "Shell"];
+        if (!el) continue;
+        const css = getComputedStyle(el);
+        const opacity = Number(css.opacity), y = parseFloat(css.translate.split(" ")[1]) || 0;
+        snapshot[kind] = { opacity, y };
+        el.style.opacity = String(opacity);
+        el.style.translate = "0px " + y + "px";
+        const record = this.editorPaints.get(kind);
+        if (record) {
+          this.editorPaints.delete(kind);
+          record.animations.forEach(a => a.cancel());
+        }
+      }
+      return snapshot;
+    },
+    paintEditorShells(snapshot) {
+      for (const kind of ["date","time"]) {
+        const el = this.$refs[kind + "Shell"];
+        if (!el) continue;
+        const open = this.activeEditor === kind;
+        if (!open && !snapshot[kind]) {
+          this.retiringEditors[kind] = false;
+          continue;
+        }
+        const from = snapshot[kind] || { opacity: 0, y: -6 };
+        const to = open ? { opacity: 1, y: 0 } : { opacity: 0, y: -6 };
+        const finish = () => {
+          if (open) {
+            el.style.removeProperty("opacity");
+            el.style.removeProperty("translate");
+          } else {
+            el.style.opacity = "0";
+            this.retiringEditors[kind] = false;
+          }
+        };
+        if (!allowsMotion() || typeof el.animate !== "function" || !this.$refs.dialog?.open) { finish(); continue; }
+        // Independently keep the existing opacity/travel timings; shorten an
+        // actual reversal according to how far the live paint has travelled.
+        el.style.opacity = String(from.opacity);
+        el.style.translate = "0px " + from.y + "px";
+        const animations = [
+          el.animate([{opacity: from.opacity}, {opacity: to.opacity}],
+            {duration: Math.max(40,190*Math.abs(to.opacity-from.opacity)), easing: "ease", fill: "both"}),
+          el.animate([{translate:"0px "+from.y+"px"},{translate:"0px "+to.y+"px"}],
+            {duration: Math.max(40,235*Math.abs(to.y-from.y)/6), easing: "cubic-bezier(.22,.68,.32,1)", fill: "both"})
+        ];
+        const record = {animations};
+        this.editorPaints.set(kind,record);
+        Promise.allSettled(animations.map(a=>a.finished)).then(() => {
+          if (this.editorPaints.get(kind) !== record) return;
+          this.editorPaints.delete(kind);
+          el.style.opacity = String(to.opacity);
+          el.style.translate = "0px " + to.y + "px";
+          animations.forEach(a=>a.cancel());
+          finish();
+        });
+      }
     },
     escapeEditor(event) {
       const kind = this.activeEditor;
@@ -422,11 +491,7 @@ export default {
 .quick-add-editor-slot { position: relative; margin-block-start: -11px; overflow: clip; }
 .quick-add-editor-slot--empty { height: 0; }
 .quick-add-editor-content { padding-block-start: 11px; }
-.quick-editor-enter-active, .quick-editor-leave-active {
-  transition: opacity 190ms ease, translate 235ms cubic-bezier(.22,.68,.32,1);
-}
 .quick-editor-leave-active { position: absolute; inset: 0 0 auto; pointer-events: none; }
-.quick-editor-enter-from, .quick-editor-leave-to { opacity: 0; translate: 0 -6px; }
 .quick-add-chip button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 11px; background: none; color: inherit; font-size: 13px; border-radius: 999px; }
 .quick-add-chip button.quick-add-chip-clear { justify-content: center; min-width: 44px; padding: 0; }
 #app-container .quick-add :deep(.planner-date-popover--inline) {
@@ -489,6 +554,6 @@ export default {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .quick-add-chip, .quick-editor-enter-active, .quick-editor-leave-active { transition: none; }
+  .quick-add-chip { transition: none; }
 }
 </style>
