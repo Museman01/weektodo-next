@@ -1,6 +1,8 @@
 <template>
   <div ref="dialog" class="modal fade" :id="id" tabindex="-1" :aria-labelledby="id + '-title'"
-    :aria-describedby="id + '-description'" aria-hidden="true" @focusin="rememberArrivalFocus">
+    :aria-describedby="id + '-description'" aria-hidden="true"
+    :data-settings-confirm-zoomed="settingsConfirmZoom > 1.01 ? 'true' : undefined"
+    :style="{ '--settings-confirm-zoom': settingsConfirmZoom }" @focusin="rememberArrivalFocus">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-body">
@@ -28,6 +30,7 @@
 
 <script>
 import { Modal } from "bootstrap";
+import { mobilePlannerQuery } from "../helpers/plannerLayout.mjs";
 
 export default {
   name: "comfirmModal",
@@ -38,7 +41,19 @@ export default {
     okText: { required: true },
     ico: { required: true },
   },
+  data() { return { settingsConfirmNarrow: window.matchMedia(mobilePlannerQuery).matches }; },
+  computed: {
+    isSettingsConfirmation() { return this.id === "restoreBackupModal" || this.id === "clearDataModal"; },
+    settingsConfirmZoom() {
+      return this.isSettingsConfirmation && !this.settingsConfirmNarrow
+        ? (Number(this.$store.getters.config.zoom) || 100) / 100 : 1;
+    },
+  },
   mounted() {
+    if (this.isSettingsConfirmation) {
+      this.confirmViewport = window.matchMedia(mobilePlannerQuery);
+      this.confirmViewport.addEventListener?.("change", this.updateConfirmationViewport);
+    }
     const dialog = this.$refs.dialog;
     this.settled = true;
     dialog.addEventListener("show.bs.modal", this.onShow);
@@ -47,6 +62,7 @@ export default {
     dialog.addEventListener("hidden.bs.modal", this.onHidden);
   },
   beforeUnmount() {
+    this.confirmViewport?.removeEventListener?.("change", this.updateConfirmationViewport);
     const dialog = this.$refs.dialog;
     dialog.removeEventListener("show.bs.modal", this.onShow);
     dialog.removeEventListener("shown.bs.modal", this.onShown);
@@ -54,6 +70,7 @@ export default {
     dialog.removeEventListener("hidden.bs.modal", this.onHidden);
   },
   methods: {
+    updateConfirmationViewport() { this.settingsConfirmNarrow = this.confirmViewport.matches; },
     onShow(event) {
       if (event.target !== this.$refs.dialog) return;
       // Stay active until Bootstrap has released the backdrop and body lock.
@@ -113,6 +130,21 @@ export default {
 </script>
 
 <style scoped>
+/* Long data replacement warnings must fit the physical viewport at desktop
+   zoom, with their action row always visible and the warning scrollable. */
+[data-settings-confirm-zoomed="true"] { --dialog-offset: 0px; }
+[data-settings-confirm-zoomed="true"] .modal-dialog {
+  max-width: min(500px, calc(100vw / var(--settings-confirm-zoom) - 24px));
+  min-height: calc(100dvh / var(--settings-confirm-zoom) - 24px);
+  margin: 12px auto;
+}
+[data-settings-confirm-zoomed="true"] .modal-content {
+  max-height: calc(100dvh / var(--settings-confirm-zoom) - 24px);
+  min-height: 0; overflow: hidden;
+}
+[data-settings-confirm-zoomed="true"] .modal-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
+[data-settings-confirm-zoomed="true"] .modal-footer,
+[data-settings-confirm-zoomed="true"] .horizontal-divider { flex-shrink: 0; }
 .modal-content {
   border: none;
   border-radius: 0.4rem;
