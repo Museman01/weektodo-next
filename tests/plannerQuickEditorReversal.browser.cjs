@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW_URL||"http://127.0.0.1:8765/",isolatedPreview=false}={}){
+async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW_URL||"http://127.0.0.1:8765/",isolatedPreview=false,stressFrames=false}={}){
  const results=[];
  for(const width of [320,390,1440]){
   const mobile=width<700,ctx=await browser.newContext({viewport:{width,height:mobile?820:900},locale:"en-US",...(engine==="chromium"?{isMobile:mobile}:{}),hasTouch:mobile,serviceWorkers:"block",reducedMotion:"no-preference"});
@@ -22,12 +22,12 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
       if(wantOpen){if(kind==="date"){await slot.locator(".planner-date-header button").last().click();await p.waitForTimeout(260);assert.notEqual(await slot.locator(".planner-date-heading").innerText(),initialHeading);}else await slot.locator("#quick-add-time-editor-manual").fill("23:59");}
       await trigger.focus();
       const h=await trigger.elementHandle(),s=await slot.elementHandle();
-      await p.evaluate(({h,s,full})=>{
+      await p.evaluate(({h,s,full,stressFrames})=>{
        window._qeTrace=null;let count=0;const pre=[];
        const snap=()=>{const rect=s.getBoundingClientRect(),children=[...s.querySelectorAll(":scope > .quick-add-editor-content")];return {height:rect.height,total:children.length,visibleOpacity:Math.max(0,...children.map(el=>Number(getComputedStyle(el).opacity))),surfaceOpacity:Math.max(0,...children.map(el=>{const surface=el.querySelector(".planner-date-popover--inline,.quick-time");return surface&&surface.getClientRects().length?Number(getComputedStyle(el).opacity)*Number(getComputedStyle(surface).opacity):0;})),live:children.filter(el=>!el.inert).length,expanded:h.getAttribute("aria-expanded"),time:performance.now()};};
-       const listen=e=>{if(!e.isTrusted||!h.contains(e.target))return;if(++count===1){const frame=()=>{if(count!==1)return;pre.push(snap());requestAnimationFrame(frame);};requestAnimationFrame(frame);return;}document.removeEventListener("click",listen,true);const before=snap(),original=s.querySelector(".quick-add-editor-content"),frames=[];window._qeTrace={before,frames,pre,full};const frame=()=>{frames.push({...snap(),sameNode:s.querySelector(".quick-add-editor-content")===original});if(frames.length<28)requestAnimationFrame(frame);else window._qeTrace.done=true;};requestAnimationFrame(frame);};
+       const listen=e=>{if(!e.isTrusted||!h.contains(e.target))return;if(++count===1){const frame=()=>{if(count!==1)return;pre.push(snap());requestAnimationFrame(frame);};requestAnimationFrame(frame);return;}document.removeEventListener("click",listen,true);const before=snap(),original=s.querySelector(".quick-add-editor-content"),frames=[];window._qeTrace={before,frames,pre,full};const frame=()=>{if(stressFrames&&frames.length===1){const until=performance.now()+85;while(performance.now()<until){}}frames.push({...snap(),sameNode:s.querySelector(".quick-add-editor-content")===original});if(frames.length<28)requestAnimationFrame(frame);else window._qeTrace.done=true;};requestAnimationFrame(frame);};
        document.addEventListener("click",listen,true);
-      },{h,s,full});
+      },{h,s,full,stressFrames});
       await trigger.press("Enter");
       const delay=[45,20,65,85,105,125,145,0][attempt-1];if(delay)await p.waitForTimeout(delay);
       await trigger.press("Enter");
@@ -44,7 +44,8 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
      // reversed while the previous content was still clearly visible.
      const blank=wantOpen&&frames.slice(0,3).some(f=>f.height>full*.12&&f.surfaceOpacity<.03);
      const jump=wantOpen&&first.height===0;
-     results.push({width,kind,reverse,before:before.height,first:first.height,beforeOpacity:before.visibleOpacity,firstOpacity:first.visibleOpacity,firstSurface:first.surfaceOpacity,beforeSurface:before.surfaceOpacity,firstElapsed:first.time-before.time,sameNode:first.sameNode,stateOK,blank,jump});
+     const dip=wantOpen&&frames.slice(1,5).some((f,i)=>f.surfaceOpacity+.05<frames[i].surfaceOpacity&&f.height>full*.12);
+     results.push({width,kind,reverse,before:before.height,first:first.height,beforeOpacity:before.visibleOpacity,firstOpacity:first.visibleOpacity,firstSurface:first.surfaceOpacity,beforeSurface:before.surfaceOpacity,firstElapsed:first.time-before.time,sameNode:first.sameNode,stateOK,blank,jump,dip});
      assert.ok(stateOK);assert.equal(await title.inputValue(),"Quick editor draft continuity");
      if(wantOpen){if(kind==="date")assert.equal(await slot.locator(".planner-date-heading").innerText(),initialHeading);else assert.equal(await slot.locator("#quick-add-time-editor-manual").inputValue(),"");}
      else await slot.locator(".quick-add-editor-content").waitFor({state:"detached"});
@@ -95,7 +96,7 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
    console.log("QUICK EDITOR DRAFT FOCUS PASS",engine,width);
   }finally{await ctx.close();}
  }
- console.log("QUICK EDITOR REVERSAL RESULT",engine,JSON.stringify(results));assert.deepEqual(results.filter(x=>x.blank||x.jump||(x.reverse==='reopen'&&!x.sameNode)),[],"reversal must not flash blank or jump to zero");
+ console.log("QUICK EDITOR REVERSAL RESULT",engine,JSON.stringify(results));assert.deepEqual(results.filter(x=>x.blank||x.jump||x.dip||(x.reverse==='reopen'&&!x.sameNode)),[],"reversal must not flash blank or jump to zero");
 }
 module.exports={reviewQuickEditorReversal};
-if(require.main===module){const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";(async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewQuickEditorReversal(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});}
+if(require.main===module){const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";(async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewQuickEditorReversal(browser,engine,{stressFrames:process.env.STRESS_FRAMES==="1"})}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});}
