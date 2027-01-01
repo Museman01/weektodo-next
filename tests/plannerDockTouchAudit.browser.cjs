@@ -10,6 +10,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
     const mobile=p.locator(".phone-planner"),nav=mobile.locator(".phone-navigation"),toggle=nav.locator(".phone-dock-toggle"),pages=nav.locator(".phone-dock-destinations"),quick=p.locator(".quick-add");
     await toggle.waitFor();
+    await toggle.tap();await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="false");
+    await nav.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));
+    await toggle.tap();await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="true");
+    console.log("DOCK TOUCH ORDINARY TAPS PASS",width);
     const cdp=await ctx.newCDPSession(p);
     const expanded=()=>toggle.getAttribute("aria-expanded").then(x=>x==="true");
     const settle=()=>nav.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));
@@ -51,8 +55,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await swipe(true);await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="false");
     const cancelled=await toggle.evaluate(el=>!el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,detail:1})));
     assert.ok(cancelled);assert.equal(await expanded(),false);assert.equal(await tab(),initialTab);
-    await p.waitForTimeout(750);await settle();const touchPos=await center();await p.touchscreen.tap(touchPos.x,touchPos.y);await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="true");
-    console.log("DOCK TOUCH SAME GESTURE AND LATER TAP PASS",width);
+    await p.waitForTimeout(100);await directTap(true);await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="true");
+    console.log("DOCK TOUCH SAME GESTURE AND NEW CLICK PASS",width);
     console.log("DOCK TOUCH CASES",width);
    }finally{await ctx.close()}
   }
