@@ -236,6 +236,18 @@ i {
   text-align: center;
 }
 
+// The font glyph has asymmetric raster side bearings. Use a symmetric
+// vector on close buttons so the painted X, not just its box, is centered.
+#app-container :is(button.close-modal, button.settings-close, button.quick-add-close, button.search-close,
+  button.date-field-close, button.list-order-control:not([data-direction]), button.tips-close) > i.bi-x-lg:only-child::before {
+  content: "";
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 5L19 19M19 5L5 19' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 5L19 19M19 5L5 19' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
 .close-modal:hover {
   color: black;
 }
