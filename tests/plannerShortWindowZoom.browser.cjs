@@ -22,8 +22,9 @@ async function reviewShortWindowZoom(browser,engine,options={}){
     const m=await loc.evaluate(el=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,top:r.top,bottom:r.bottom,left:r.left,right:r.right,hit:el.contains(document.elementFromPoint(x,y)),vw:innerWidth,vh:innerHeight}});
     console.log("SHORT WINDOW HIT",engine,label,JSON.stringify(m));if(!m.hit||m.left< -1||m.right>m.vw+1||m.top< -1||m.bottom>m.vh+1)failures.push({label,m});return m.hit;
   };
-  for(const [zoom,height] of [[100,540],[160,540],[200,700],[200,540],[200,420]]){
-   const label=zoom+"% "+height;
+  for(const [zoom,height,motion] of [[100,540,"reduce"],[160,540,"reduce"],[200,700,"reduce"],[200,540,"reduce"],[200,420,"reduce"],[200,700,"no-preference"],[200,540,"no-preference"],[200,420,"no-preference"]]){
+   const label=zoom+"% "+height+" "+motion;
+   await p.emulateMedia({reducedMotion:motion});
    await p.setViewportSize({width:1920,height:840});
    await rail.locator('[data-bs-target="#configModal"]').click();await settings.locator("#config-display-tab").click();
    const modern=settings.locator(".theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();await settings.locator('.choice-card[data-week-background="glassClear"]').click();await p.locator('#app-container[data-week-background="glassClear"]').waitFor();
@@ -31,12 +32,15 @@ async function reviewShortWindowZoom(browser,engine,options={}){
    await p.waitForFunction(v=>Math.abs(parseFloat(document.querySelector(".app-body").style.zoom)/(document.querySelector(".app-body").style.zoom.endsWith("%")?100:1)-v/100)<.01,zoom);
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await settle();await p.setViewportSize({width:1920,height});
    await listButton.click();await menu.locator(":scope.show").waitFor();
+   if(motion==="no-preference")await menu.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
+   await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    const mg=await menu.evaluate(el=>{const b=el.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,vw:innerWidth,vh:innerHeight,zoom:el.currentCSSZoom,client:el.clientHeight,scroll:el.scrollHeight,style:getComputedStyle(el).overflowY}});
    const fit=mg.left>=-1&&mg.right<=mg.vw+1&&mg.top>=-1&&mg.bottom<=mg.vh+1;
    console.log("SHORT WINDOW LIST MENU",engine,label,JSON.stringify({fit,...mg}));if(!fit)failures.push({label,kind:"list menu",mg});
    await hit(menu.getByRole("button",{name:"Copy Tasks",exact:true}),label+" list copy");
    await listButton.click();await menu.waitFor({state:"hidden"});
    const dots=day.locator(".inline-todo-item").filter({hasText:title}).locator(".inline-task-details");await dots.focus();await p.keyboard.press("Enter");await details.waitFor();
+   if(motion==="no-preference")await details.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));
    await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    const g=await details.evaluate(el=>{
     function r(n){const q=n.getBoundingClientRect(),s=getComputedStyle(n);return {left:q.left,right:q.right,top:q.top,bottom:q.bottom,width:q.width,height:q.height,client:n.clientHeight,scroll:n.scrollHeight,position:s.position,maxHeight:s.maxHeight,minHeight:s.minHeight,overflow:s.overflowY};}
