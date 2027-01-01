@@ -1,0 +1,35 @@
+name: Recurring editor zoom diagnostic
+on:
+  push:
+    branches: [qa/repeat-zoom-diagnostic]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+      - name: Build web for diagnostic only
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: npm run build:web
+      - run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - if: matrix.engine == 'firefox'
+        run: node /tmp/planner-qa/node_modules/playwright/cli.js install --with-deps firefox
+      - name: Exercise recurring date editor at desktop zoom
+        env:
+          BROWSER_ENGINE: ${{ matrix.engine }}
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/tmp/planner-http.log 2>&1 &
+          node tests/plannerRepeatZoom.browser.cjs
