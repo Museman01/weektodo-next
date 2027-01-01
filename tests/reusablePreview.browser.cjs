@@ -3,7 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { chromium, firefox } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const engine=process.env.BROWSER_ENGINE||"chromium";
 const prefix = "/next-preview-20270101-glass/";
 const baseline = path.resolve(process.env.BASELINE_DIST || "");
 const candidate = path.resolve(process.env.CANDIDATE_DIST || path.join(__dirname, "../dist"));
@@ -94,7 +95,7 @@ async function assertTask(page,name,child) {
   const newVer=JSON.parse(fs.readFileSync(path.join(candidate,"version.json"))).version;
   assert.notEqual(oldVer,newVer);assert.notEqual(oldBundle,newBundle);
   const site=await serve(baseline);
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+  const browser=engine==="firefox"?await firefox.launch():await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
   try {
     const ctx=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",serviceWorkers:"allow",reducedMotion:"reduce"});
     const errors=[],bad=[];
@@ -129,14 +130,27 @@ async function assertTask(page,name,child) {
     const oldTab=await attach();await oldTab.goto(site.url);await card(oldTab,"Preview retained task").waitFor();
     site.swap(candidate);await page.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});
     await page.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting),null,{timeout:60000});
+    // Keep one genuine previous-version shell open and write after the swap.
+    assert.equal(await bundle(page),oldBundle);
+    await add(page,"Written in old shell after preview swap");
     await oldTab.reload();await card(oldTab,"Preview retained task").waitFor();
+    await card(oldTab,"Written in old shell after preview swap").waitFor();
     const interim=await bundle(oldTab);console.log("WAITING ALIAS",interim,await version(oldTab));
     assert.ok([oldBundle,newBundle].includes(interim));await waitVersion(oldTab,interim===oldBundle?oldVer:newVer);await assertAssets(oldTab,interim===oldBundle?baseline:candidate);
-    await add(oldTab,"Written during preview transition");await oldTab.close();await page.close();
+    await add(oldTab,"Written during preview transition");
+    // Two visible shells must not silently replace the other tab's saved list.
+    // This is intentionally a separate assertion for stale-tab data loss.
+    assert.equal(await bundle(page),oldBundle);
+    await page.bringToFront();
+    await add(page,"Written from still-open old shell");
+    await oldTab.close();await page.close();
     async function reopen(expectedBundle){for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,250));let p=await attach();await p.goto(site.url);await card(p,"Preview retained task").waitFor();if(await bundle(p)===expectedBundle)return p;await p.close();}throw Error("Expected bundle never activated");}
-    const next=await reopen(newBundle);await verify(next,newBundle,newVer);await card(next,"Written during preview transition").waitFor();console.log("PREVIEW UPGRADE PASS",newVer);
+    const next=await reopen(newBundle);await verify(next,newBundle,newVer);const taskCounts=await Promise.all(["Written in old shell after preview swap","Written during preview transition","Written from still-open old shell"].map(t=>card(next,t).count()));
+    console.log("PREVIEW CROSS-TAB WRITES",engine,taskCounts);
+    assert.deepEqual(taskCounts,[1,1,1],"Both tabs must retain saved tasks across preview update");
+    console.log("PREVIEW UPGRADE PASS",engine,newVer);
     site.swap(baseline);await next.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});await next.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting),null,{timeout:60000});await next.close();
-    const back=await reopen(oldBundle);await verify(back,oldBundle,oldVer);await card(back,"Written during preview transition").waitFor();assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);console.log("PREVIEW ROLLBACK PASS",oldVer,"isolated data unchanged; zero missing assets/errors");
+    const back=await reopen(oldBundle);await verify(back,oldBundle,oldVer);await card(back,"Written in old shell after preview swap").waitFor();await card(back,"Written during preview transition").waitFor();await card(back,"Written from still-open old shell").waitFor();assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);console.log("PREVIEW ROLLBACK PASS",engine,oldVer,"isolated data unchanged; zero missing assets/errors");
     await ctx.close();
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
