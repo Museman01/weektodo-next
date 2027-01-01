@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="dialog" class="quick-add app-native-dialog" :class="{ 'quick-add-mobile': mobile }" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancelBackdrop">
+  <dialog ref="dialog" class="quick-add app-native-dialog" :class="{ 'quick-add-mobile': mobile, 'quick-add-zoomed': desktopZoom > 1.01 }" :style="{ '--quick-layout-zoom': desktopZoom }" aria-labelledby="quick-add-heading" @cancel.prevent="cancelFromKeyboard" @click.self="cancelBackdrop">
     <form class="quick-add-panel" :aria-busy="busy" @submit.prevent="save(false)" @keydown.capture="guardComposingKey" @keydown.esc="escapeEditor"
       @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
       <header class="quick-add-header">
@@ -97,7 +97,7 @@ export default {
   },
   emits: ["submit", "cancel", "destination-change"],
   data: () => ({
-    raw: "", literalEntry: false, inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, protectedDismiss: false, now: new Date(),
+    desktopZoom: 1, raw: "", literalEntry: false, inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", composing: false, submitted: false, protectedDismiss: false, now: new Date(),
   }),
   computed: {
     parsed() {
@@ -146,6 +146,7 @@ export default {
     raw() { this.protectedDismiss = false; },
     destinationValue() { if (this.visible) this.$emit("destination-change"); },
     visible() { this.syncDialog(); },
+    mobile() { if (this.visible) this.updateDesktopZoom(); },
     async error(value) {
       if (!value) return;
       await nextTick();
@@ -168,6 +169,10 @@ export default {
     },
   },
   methods: {
+    updateDesktopZoom() {
+      const root = this.$refs.dialog?.closest(".app-body");
+      this.desktopZoom = !this.mobile && root ? Number(root.currentCSSZoom) || parseFloat(getComputedStyle(root).zoom) || 1 : 1;
+    },
     updateCaptureViewport() {
       const dialog = this.$refs.dialog;
       if (!dialog) return;
@@ -206,6 +211,7 @@ export default {
       cancelNativeDialogExit(dialog);
       if (dialog.open) return;
       this.resetDraft(true);
+      this.updateDesktopZoom();
       await nextTick();
       if (this.visible && dialog.isConnected && !dialog.open) {
         this.startViewportTracking();
@@ -233,14 +239,15 @@ export default {
     },
     async resizeEditor(update) {
       const slot = this.$refs.editorSlot;
-      const start = slot?.getBoundingClientRect().height;
+      const zoom = Number(slot?.currentCSSZoom) || (slot ? parseFloat(getComputedStyle(slot.closest(".app-body") || slot).zoom) : 1) || 1;
+      const start = slot?.getBoundingClientRect().height / zoom;
       const request = this.editorRequest = (this.editorRequest || 0) + 1;
       update();
       await nextTick();
       if (request !== this.editorRequest || !slot?.isConnected) return;
       this.editorMotion?.cancel();
       this.editorMotion = null;
-      const end = slot.getBoundingClientRect().height;
+      const end = slot.getBoundingClientRect().height / zoom;
       if (!allowsMotion() || !slot.animate || !this.$refs.dialog?.open || Math.abs(end - start) < 1) return;
       const animation = slot.animate([{ height: start + "px" }, { height: end + "px" }],
         { duration: 255, easing: "cubic-bezier(.22,.68,.32,1)" });
@@ -366,6 +373,13 @@ export default {
   background: var(--quick-bg); color: var(--quick-ink); box-shadow: 0 20px 64px #16273535;
 }
 .quick-add::backdrop { background: #18222b59; }
+/* User zoom scales viewport units too. Cap only the enlarged desktop
+   capture dialog in its local units and let expanded date/time scroll. */
+.quick-add.quick-add-zoomed {
+  width: min(510px, calc(100vw / var(--quick-layout-zoom) - 24px));
+  max-height: calc(100dvh / var(--quick-layout-zoom) - 12px);
+  overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 12px;
+}
 .quick-add-destination { display: flex; align-items: center; gap: 10px; font-size: .875rem; }
 .quick-add-destination label { flex: 0 0 auto; }
 .quick-add-destination .planner-select { min-width: 0; flex: 1; --planner-select-radius: 12px; }
