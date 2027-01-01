@@ -7,7 +7,7 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
    const p=await ctx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(url);
    if(isolatedPreview){await p.locator(mobile?".phone-demo-note":".desktop-demo-label").waitFor();}
    if(!isolatedPreview){const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});}
-   if(mobile)await p.locator(".phone-planner .phone-add").click();else await p.keyboard.press("Control+Shift+Enter");
+   if(mobile)await p.locator(".phone-planner .phone-add").click();else await p.locator(".desktop-quick-add").click();
    const form=p.locator(".quick-add"),title=form.locator("#quick-add-title"),slot=form.locator(".quick-add-editor-slot");await form.waitFor();await title.fill("Quick editor draft continuity");await p.waitForTimeout(400);
    const date=form.locator(".quick-add-chip").nth(0).locator("button").first(),time=form.locator(".quick-add-chip").nth(1).locator("button").first();
    const settled=()=>p.waitForFunction(()=>{const slot=document.querySelector(".quick-add[open] .quick-add-editor-slot");return slot&&!slot.getAnimations().some(a=>a.playState==="running")&&!slot.querySelector(".quick-editor-enter-active,.quick-editor-leave-active");});
