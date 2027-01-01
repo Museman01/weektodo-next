@@ -34,6 +34,7 @@ async function reviewColorModeAndIcons(browser,engine){
       const record={target:this.id||this.className,frames,options,mid:false};window.colorModePaints.push(record);
       if(record.target==="app-container"||String(record.target).includes("week-settings-surface")){
        const start=frames[0],end=frames[1],el=this;
+       record.diagnosticSamples=[];
        // The first genuine painted frame can arrive at 17 ms on Firefox.
        // Compare numerical colors, not CSS serialization or a time-window guess.
        const channels=value=>{
@@ -54,6 +55,7 @@ async function reviewColorModeAndIcons(browser,engine){
         if(t>0&&t<options.duration){
          const css=getComputedStyle(el);
          const colors={backgroundColor:css.backgroundColor,color:css.color};
+         record.diagnosticSamples.push({t,colors,parsed:Object.fromEntries(Object.keys(colors).map(k=>[k,[channels(start[k]),channels(colors[k]),channels(end[k])]]))});
          if(Object.keys(colors).every(k=>distinct(start[k],end[k])&&distinct(colors[k],start[k])&&distinct(colors[k],end[k]))){
           record.mid={t,colors};return;
          }
@@ -80,8 +82,13 @@ async function reviewColorModeAndIcons(browser,engine){
      await toggle.click();await page.waitForFunction(v=>document.querySelector("#app-container").classList.contains("dark-theme")===v,!old);
      if(motion==="no-preference"){
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.target==="app-container")&&window.colorModePaints.some(p=>String(p.target).includes("week-settings-surface")));
-      await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&p.target==="app-container"));
-      await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&String(p.target).includes("week-settings-surface")));
+      try{
+       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&p.target==="app-container"));
+       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&String(p.target).includes("week-settings-surface")));
+      }catch(error){
+       console.log("COLOR MODE NUMERIC DIAGNOSTIC",engine,width,theme,n,JSON.stringify(await page.evaluate(()=>window.colorModePaints.filter(p=>p.diagnosticSamples))));
+       throw error;
+      }
       console.log("COLOR MODE REAL PAINT PASS",engine,width,theme,n,JSON.stringify(await page.evaluate(()=>window.colorModePaints.filter(p=>p.mid).map(p=>({target:p.target,...p.mid})))));
       assert.ok(await page.evaluate(()=>window.colorModePaints.every(p=>p.frames.every(f=>Object.keys(f).every(k=>/^(backgroundColor|color|border(?:Top|Right|Bottom|Left)Color|--week-bloom|--week-petal)$/.test(k))))));
      }else{

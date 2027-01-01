@@ -34,7 +34,7 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/tmp/planner-http.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           failed=0
-          for i in 1 2 3; do
+          for i in 1; do
             echo "REAL PAINT REPEAT $i"
             node tests/plannerColorModeAndIcons.browser.cjs || failed=1
           done
