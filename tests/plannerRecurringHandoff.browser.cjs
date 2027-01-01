@@ -39,24 +39,25 @@ async function reviewRecurringHandoff(browser,engine){
        let opener;
        if(width===390){await mobile.locator(".phone-dock-destinations button").nth(1).click();opener=mobile.locator('[data-bs-target="#RecurrentEventsModal"]');}else opener=rail.locator('[data-bs-target="#RecurrentEventsModal"]');
        const click=async p=>width===390?page.touchscreen.tap(p.x,p.y):page.mouse.click(p.x,p.y);
-       let early=0;
-       for(let attempt=0;attempt<3;attempt++){
+       let early=0,reverseEarly=0;
+       for(let attempt=0;attempt<5;attempt++){
+         const reverse=attempt>=3;
          await page.evaluate(()=>window.recurringTrace=[]);await opener.click();
-         const point=await page.waitForFunction(()=>{const b=document.querySelector("#RecurrentEventsModal.show .recurring-remove");if(!b)return false;const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:false;});
+         const point=await page.waitForFunction(reverse=>{const b=document.querySelector("#RecurrentEventsModal.show "+(reverse?".recurring-close":".recurring-remove"));if(!b)return false;const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:false;},reverse);
          await click(await point.jsonValue());
-         const cp=await page.evaluate(()=>{const b=document.querySelector("#RecurrentEventsModal.show .recurring-close");if(!b||window.recurringTrace.some(e=>e.type==="shown.bs.modal"))return null;const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:null;});
+         const cp=await page.evaluate(reverse=>{const b=document.querySelector("#RecurrentEventsModal.show "+(reverse?".recurring-remove":".recurring-close"));if(!b||window.recurringTrace.some(e=>e.type==="shown.bs.modal"))return null;const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:null;},reverse);
          if(cp)await click(cp);
          await manager.waitFor({state:"hidden"});await page.waitForTimeout(500);
          const trace=await page.evaluate(()=>window.recurringTrace.slice()),rm=trace.find(e=>e.type==="remove"),cn=trace.find(e=>e.type==="close"),shown=trace.find(e=>e.id==="RecurrentEventsModal"&&e.type==="shown.bs.modal");
-         const bothEarly=!!rm?.trusted&&!!cn?.trusted&&!!shown&&rm.t<cn.t&&cn.t<shown.t,unexpected=await confirm.isVisible();
-         if(bothEarly){early++;if(unexpected)failures.push({theme,width,attempt,trace});}
-         console.log("RECURRING CANCEL AUDIT",engine,JSON.stringify({theme,width,attempt,bothEarly,unexpected,trace}));
+         const bothEarly=!!rm?.trusted&&!!cn?.trusted&&!!shown&&(reverse?cn.t<rm.t&&rm.t<shown.t:rm.t<cn.t&&cn.t<shown.t),unexpected=await confirm.isVisible();
+         if(bothEarly){if(reverse)reverseEarly++;else early++;if(unexpected)failures.push({theme,width,attempt,reverse,trace});}
+         console.log("RECURRING CANCEL AUDIT",engine,JSON.stringify({theme,width,attempt,reverse,bothEarly,unexpected,trace}));
          if(unexpected){await cancelConfirm();await manager.locator(".recurring-close").click();await manager.waitFor({state:"hidden"});}
          assert.equal(await page.locator(".modal-backdrop").count(),0);assert.ok(!await page.evaluate(()=>document.body.classList.contains("modal-open")));
          // A future ordinary remove must remain functional and never auto-delete.
          await opener.click();await settledManager();await manager.locator(".recurring-remove").click();await confirm.waitFor({state:"visible"});await cancelConfirm();await manager.locator(".recurring-close").click();await manager.waitFor({state:"hidden"});
        }
-       assert.ok(early>0,"need actual remove then close before arrival "+theme+" "+width);
+       assert.ok(early>0&&reverseEarly>0,"need both actual action orders before arrival "+theme+" "+width);
      }
    }
    assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"explicit close must cancel pending recurring confirmation");console.log("RECURRING CANCEL PASS",engine);
