@@ -1,5 +1,6 @@
 <template>
-  <div ref="modal" class="modal fade week-tips" id="tipsModal" tabindex="-1" aria-labelledby="tips-title" aria-hidden="true">
+  <div ref="modal" class="modal fade week-tips" id="tipsModal" tabindex="-1" aria-labelledby="tips-title" aria-hidden="true"
+    :data-tips-layout-zoomed="desktopZoom > 1.01 ? 'true' : undefined" :style="{ '--tips-layout-zoom': desktopZoom }">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content">
         <header class="modal-header">
@@ -77,7 +78,7 @@ import { mobilePlannerQuery } from "../helpers/plannerLayout.mjs";
 
 export default {
   name: "tipsModal",
-  props: { modifier: { type: String, default: "Ctrl" } },
+  props: { modifier: { type: String, default: "Ctrl" }, desktopZoom: { type: Number, default: 1 } },
   data: () => ({ current: "tasks", index: 0, mobile: false, reference: false, step: 0 }),
   computed: {
     steps() {
@@ -140,6 +141,26 @@ export default {
 
 <style scoped>
 .modal-dialog { max-width: min(540px, calc(100vw - 24px)); margin-inline: auto; }
+/* Preserve the full header/footer and independent reading area at high zoom. */
+[data-tips-layout-zoomed="true"] { --dialog-offset: 0px; }
+[data-tips-layout-zoomed="true"] .modal-dialog {
+  max-width: min(540px, calc(100vw / var(--tips-layout-zoom) - 24px));
+  height: calc(100dvh / var(--tips-layout-zoom) - 24px);
+  min-height: calc(100dvh / var(--tips-layout-zoom) - 24px);
+  margin: 12px auto;
+}
+[data-tips-layout-zoomed="true"] .modal-content {
+  max-height: calc(100dvh / var(--tips-layout-zoom) - 24px); min-height: 0; overflow: hidden;
+}
+[data-tips-layout-zoomed="true"] .modal-header,
+[data-tips-layout-zoomed="true"] .modal-footer { flex-shrink: 0; }
+[data-tips-layout-zoomed="true"] .modal-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
+@media (max-height: 560px) {
+  [data-tips-layout-zoomed="true"] .modal-content { padding-bottom: 4px; }
+  [data-tips-layout-zoomed="true"] .modal-header { padding-block: 5px; }
+  [data-tips-layout-zoomed="true"] .modal-footer { padding-block: 3px; }
+  [data-tips-layout-zoomed="true"] .modal-body { padding-block: 8px; }
+}
 .modal-header, .modal-footer { border-color: var(--week-line, #aeb9c1); }
 .modal-title { font-size: 1.25rem; font-weight: 700; }
 .tips-summary { margin: 3px 0 0; color: var(--week-muted, inherit); font-size: .85rem; }
