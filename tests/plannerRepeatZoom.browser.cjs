@@ -13,6 +13,7 @@ async function reviewRepeatZoom(browser,engine){
     await settle();
     const report=async(locator,label)=>{
       await locator.waitFor({state:"visible"});
+      if(label.includes("no-preference"))await locator.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
       await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
       const state=await locator.evaluate(el=>{
         const r=el.getBoundingClientRect(),css=getComputedStyle(el),focus=document.activeElement;
@@ -39,8 +40,9 @@ async function reviewRepeatZoom(browser,engine){
        else {await option.focus();await option.press("Enter");}
        await option.waitFor({state:"hidden"});
     };
-    for(const [zoom,height] of [[100,840],[160,840],[200,840],[200,700]]){
-      const label=zoom+"% "+height;
+    for(const [zoom,height,motion] of [[100,840,"reduce"],[160,840,"reduce"],[200,840,"reduce"],[200,700,"reduce"],[200,840,"no-preference"],[200,700,"no-preference"]]){
+      const label=zoom+"% "+height+" "+motion;
+      await p.emulateMedia({reducedMotion:motion});
       await p.setViewportSize({width:1920,height:840});
       await rail.locator('[data-bs-target="#configModal"]').click();await settings.locator("#config-display-tab").click();
       const modern=settings.locator(".theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
@@ -81,6 +83,7 @@ async function reviewRepeatZoom(browser,engine){
       if(await hit(footer,label+" footer")){
         const tomorrow=await p.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+1);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")});
         await footer.click();await date.waitFor({state:"hidden"});
+        await p.waitForFunction(()=>!document.querySelector("#repeat-until-date-dialog")?.open);
         assert.equal(await trigger.getAttribute("data-selected-value"),tomorrow);
         await trigger.click();await date.waitFor();await input.fill("2032-03-15");
       }
