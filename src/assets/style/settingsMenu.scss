@@ -134,6 +134,9 @@
   // window. Cap the actual surface in local units, not the viewport
   // pixels again; retain its separate scroll areas and native entrance.
   &.settings-layout-zoomed {
+    // Keep the entrance scale and fade without translating a viewport-sized
+    // surface beyond its bottom edge at large zoom factors.
+    --dialog-offset: 0px;
     .modal-dialog {
       max-width: min(942px, calc(100vw / var(--settings-layout-zoom) - 24px));
       min-height: calc(100dvh / var(--settings-layout-zoom) - 24px);
