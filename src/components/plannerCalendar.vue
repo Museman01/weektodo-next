@@ -294,6 +294,22 @@ export default {
     },
     dateLabel(date) { return this.format.format(date); },
     setPage(date) { this.year = date.getFullYear(); this.month = date.getMonth(); },
+    resetInlineDraft() {
+      // A parent may reverse its own leave animation without remounting
+      // this inline panel. Restore the same initial page and focus as a
+      // fresh opening, but do not restart the nested enter animation.
+      if (!this.inline || !this.open) return;
+      this.stopPageMotion();
+      const today = this.now();
+      this.todayKey = keyOf(today);
+      const preferred = this.selectedKey ? this.modelValue : today;
+      const initial = this.allowed(preferred) ? preferred : this.minDate;
+      this.setPage(initial);
+      this.mode = "days";
+      this.focusedDayKey = keyOf(initial);
+      this.focusedPeriod = null;
+      this.$nextTick(() => { if (this.open) this.focusDay(keyOf(initial)); });
+    },
     toggle(event) {
       if (this.open) { this.close(true); return; }
       const today = this.now();
