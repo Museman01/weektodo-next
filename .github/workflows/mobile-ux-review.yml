@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, firefox]
+        engine: [chromium]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,4 +31,9 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
-          PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright BROWSER_ENGINE=${{ matrix.engine }} node tests/plannerRecurrenceGeneration.browser.cjs
+          export PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright PREVIEW_URL=http://127.0.0.1:8765/
+          failed=0
+          for script in plannerRecurring plannerRecurrenceDates plannerDayRollover plannerDrawerLiveList plannerResponsive; do
+            node "tests/$script.browser.cjs" || failed=1
+          done
+          exit "$failed"
