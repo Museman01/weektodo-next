@@ -40,8 +40,8 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
         const handler=e=>{
          if(!e.isTrusted||!b.contains(e.target))return;
          document.removeEventListener("click",handler,true);
-         const before=snap();const frames=[];window._reverseTrace={before,frames,full};
-         const frame=()=>{frames.push(snap());if(frames.length<20)requestAnimationFrame(frame);else window._reverseTrace.done=true;};requestAnimationFrame(frame);
+         const before=snap(),original=r.querySelector(".phone-row-actions");const frames=[];window._reverseTrace={before,frames,full};
+         const frame=()=>{frames.push({...snap(),sameNode:r.querySelector(".phone-row-actions")===original});if(frames.length<20)requestAnimationFrame(frame);else window._reverseTrace.done=true;};requestAnimationFrame(frame);
         };
         window._reverseHandler=handler;window._reverseSnap=snap;
        },{r:rowHandle,n:neighborHandle,b:toggleHandle,full});
@@ -60,14 +60,24 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
       assert.ok(rec,"could not obtain a trusted click inside actual animation");
       const before=rec.before,first=rec.frames[0],gap=first.height-before.height,neighborJump=first.neighborY-before.neighborY;
       const final=rec.frames.at(-1),stateOK=final.expanded===String(startOpen)&&final.activeMenus===(startOpen?1:0);
-      const noJump=Math.abs(gap)<=20&&Math.abs(neighborJump)<=20;
+      const noJump=Math.abs(gap)<=20&&Math.abs(neighborJump)<=20&&rec.frames.every(f=>f.menus<=1&&f.activeMenus<=1)&&(!startOpen||rec.frames.every(f=>f.sameNode));
       findings.push({width,kind,reverse,stateOK,noJump,gap,neighborJump,before:before.height,first:first.height,final:final.height});
       assert.ok(stateOK,"reversal must finish with one correct interactive menu");
       if(startOpen)assert.equal(await actions.evaluate(el=>el.inert),false);
       // The menu's reversal cannot activate deletion or mutate completion.
       assert.equal(await row.locator(".phone-check input").isChecked(),kind==="completed");
      }
-     if(await toggle.getAttribute("aria-expanded")==="true"){await toggle.click();await waitSettled();}
+     // Switch to a different task while the first row is open. The old
+     // controls must become inert, the new controls must be the only active
+     // group, and closing with Escape returns to the correct three dots.
+     if(await toggle.getAttribute("aria-expanded")==="false"){await toggle.click();await waitSettled();}
+     const nextToggle=neighbor.locator(".phone-row-action-toggle");
+     await nextToggle.scrollIntoViewIfNeeded();await nextToggle.click();
+     await p.waitForFunction(({r,n})=>{const a=r.querySelector(".phone-row-actions"),b=n.querySelector(".phone-row-actions");return (!a||a.inert)&&b&&!b.inert;},{r:rowHandle,n:neighborHandle});
+     await waitSettled();await actions.waitFor({state:"detached"});
+     const nextActions=neighbor.locator(".phone-row-actions");await nextActions.locator(".phone-row-action-danger").focus();await p.keyboard.press("Escape");
+     await waitSettled();await nextActions.waitFor({state:"detached"});assert.ok(await nextToggle.evaluate(el=>document.activeElement===el));
+     console.log("ROW MENU SWITCH FOCUS PASS",engine,width,kind);
     }
     for(const title of ["Reversal target","Adjacent witness","Completed target","Completed witness"])assert.equal(await mobile.getByText(title,{exact:true}).count(),1);
     assert.equal(await p.locator("#toDoModal.show").count(),0);assert.deepEqual(errors,[]);
