@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="dialog" class="global-search app-native-dialog" :class="{ 'search-visual-limited': viewportLimited, 'search-compact': viewportCompact, 'search-tiny': viewportTiny, 'search-mobile': mobile }" aria-labelledby="workspace-search-title" @cancel.prevent="cancelFromKeyboard" @click.self="$emit('close')">
+  <dialog ref="dialog" class="global-search app-native-dialog" :class="{ 'search-visual-limited': viewportLimited, 'search-compact': viewportCompact, 'search-tiny': viewportTiny, 'search-mobile': mobile, 'search-zoomed': desktopZoom > 1.01 }"  :style="{ '--search-layout-zoom': desktopZoom }" aria-labelledby="workspace-search-title" @cancel.prevent="cancelFromKeyboard" @click.self="$emit('close')">
     <div class="global-search-panel">
       <div class="search-top">
       <header class="search-heading">
@@ -81,7 +81,7 @@ export default {
   name: "globalSearch",
   props: { visible: Boolean, mobile: Boolean, lists: { type: Array, default: () => [] }, modifier: { type: String, default: "Ctrl" }, scope: { type: Object, default: null } },
   emits: ["close", "navigate"],
-  data: () => ({ ranker: markRaw(createWorkspaceRanker()), composing: false, query: "", lastSearch: null, filter: "all", scoped: false, page: 0, index: [], active: 0, generation: 0, failed: false, loading: false, viewportLimited: false, viewportCompact: false, viewportTiny: false }),
+  data: () => ({ ranker: markRaw(createWorkspaceRanker()), composing: false, query: "", lastSearch: null, filter: "all", scoped: false, page: 0, index: [], active: 0, generation: 0, failed: false, loading: false, viewportLimited: false, viewportCompact: false, viewportTiny: false, desktopZoom: 1 }),
   computed: {
     // Scope is captured when search opens. A responsive layout change
     // must not broaden a live query or discard its selected scope. Desktop
@@ -118,6 +118,7 @@ export default {
     scopeId() { this.resetResults(); },
     hasScope(value) { if (!value) this.scoped = false; },
     mobile(value) {
+      if (this.visible) this.updateDesktopZoom();
       if (value && this.visible) this.startViewportTracking();
       else this.stopViewportTracking();
     },
@@ -125,6 +126,10 @@ export default {
   mounted() { this.syncDialog(); },
   beforeUnmount() { cancelNativeDialogExit(this.$refs.dialog); this.generation++; this.ranker.clear(); this.stopViewportTracking(); },
   methods: {
+    updateDesktopZoom() {
+      const root = this.$refs.dialog?.closest(".app-body");
+      this.desktopZoom = !this.mobile && root ? Number(root.currentCSSZoom) || parseFloat(getComputedStyle(root).zoom) || 1 : 1;
+    },
     clearSearchViewport() {
       const style = this.$refs.dialog?.style;
       for (const property of ["--search-viewport-height", "--search-viewport-top", "--search-viewport-bottom"]) style?.removeProperty(property);
@@ -194,6 +199,7 @@ export default {
       this.active = 0;
       this.failed = false;
       this.loading = true;
+      this.updateDesktopZoom();
       if (!dialog.open) dialog.showModal();
       this.startViewportTracking();
       this.$refs.input.focus();
@@ -280,8 +286,9 @@ export default {
       // Only the result list scrolls. The search box, filters and page
       // controls stay where the user put them, including on short screens.
       const bounds = list.getBoundingClientRect(), row = option.getBoundingClientRect();
-      if (row.top < bounds.top || row.height > bounds.height && row.bottom > bounds.bottom) list.scrollTop += row.top - bounds.top;
-      else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
+      const zoom = Number(list.currentCSSZoom) || parseFloat(getComputedStyle(list.closest(".app-body") || list).zoom) || 1;
+      if (row.top < bounds.top || row.height > bounds.height && row.bottom > bounds.bottom) list.scrollTop += (row.top - bounds.top) / zoom;
+      else if (row.bottom > bounds.bottom) list.scrollTop += (row.bottom - bounds.bottom) / zoom;
     },
     cancelFromKeyboard() {
       if (!this.composing) this.$emit("close");
@@ -332,6 +339,20 @@ export default {
 }
 .global-search::backdrop { background: #18222b59; }
 .global-search-panel { display: grid; gap: 10px; padding: 14px; }
+/* CSS zoom enlarges viewport units as well as content. Bound only the
+   enlarged desktop dialog in its own local units; preserve mobile and
+   ordinary desktop geometry. Keep the heading/footer outside result scroll. */
+.global-search.search-zoomed {
+  --search-local-height: calc(100dvh / var(--search-layout-zoom) - 16px);
+  width: min(650px, calc(100vw / var(--search-layout-zoom) - 24px));
+  max-height: min(650px, var(--search-local-height));
+}
+.global-search.search-zoomed .global-search-panel {
+  display: flex; flex-direction: column; box-sizing: border-box;
+  max-height: min(648px, calc(var(--search-local-height) - 2px));
+}
+.global-search.search-zoomed :is(.search-top, .search-filters, .search-footer, .search-message) { flex: 0 0 auto; }
+.global-search.search-zoomed .search-results { flex: 1 1 auto; min-height: 53px; max-height: min(48dvh, 420px); }
 .search-top { display: grid; gap: inherit; min-width: 0; }
 .search-heading, .search-field, .search-result { display: flex; align-items: center; gap: 9px; }
 .search-heading { justify-content: space-between; }

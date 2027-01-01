@@ -24,7 +24,7 @@ async function reviewSearchZoom(browser,engine){
      await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await page.setViewportSize({width:1920,height});
      await page.keyboard.press("Control+k");await search.waitFor();await input.fill("SearchZoom");
      await search.getByRole("button",{name:"All: 75",exact:true}).waitFor();
-     let wrong=0,overscroll=0,unreachable=0,records=[];
+     let wrong=0,overscroll=0,unreachable=0,overflow=0,records=[];
      async function audit(key,i){
        if(key)await input.press(key);
        // Ensure the keyboard action and Vue DOM updates have settled.
@@ -32,12 +32,14 @@ async function reviewSearchZoom(browser,engine){
        const m=await search.evaluate(d=>{
          const list=d.querySelector(".search-results"),row=d.querySelector('.search-result[aria-selected="true"]'),r=row.getBoundingClientRect(),lr=list.getBoundingClientRect(),dr=d.getBoundingClientRect();
          const x=r.left+r.width/2,y=r.top+r.height/2;
-         return {title:row.querySelector("strong").textContent,zoom:row.currentCSSZoom,list:{top:lr.top,bottom:lr.bottom,height:lr.height,scroll:list.scrollTop},row:{top:r.top,bottom:r.bottom,height:r.height},dialog:{top:dr.top,bottom:dr.bottom,height:dr.height},viewport:innerHeight,hit:row.contains(document.elementFromPoint(x,y)),withinList:r.top>=lr.top-1&&r.bottom<=lr.bottom+1,focus:d.querySelector("input")===document.activeElement};
+         const controls=[d.querySelector(".search-close"),d.querySelector(".search-field"),...d.querySelectorAll(".search-page-controls button")];
+         const controlsFit=controls.every(b=>{const q=b.getBoundingClientRect();return q.top>=0&&q.bottom<=innerHeight+1&&q.left>=0&&q.right<=innerWidth+1;});
+         return {title:row.querySelector("strong").textContent,zoom:row.currentCSSZoom,list:{top:lr.top,bottom:lr.bottom,height:lr.height,scroll:list.scrollTop},row:{top:r.top,bottom:r.bottom,height:r.height},dialog:{top:dr.top,bottom:dr.bottom,height:dr.height},viewport:innerHeight,controlsFit,hit:row.contains(document.elementFromPoint(x,y)),withinList:r.top>=lr.top-1&&r.bottom<=lr.bottom+1,focus:d.querySelector("input")===document.activeElement};
        });
        const expected="SearchZoom "+String(i).padStart(3,"0");if(m.title!==expected||!m.focus)wrong++;
        if(!m.withinList&&m.row.height<=m.list.height+1)overscroll++;
-       if(!m.hit)unreachable++;
-       if(!m.hit||!m.withinList||m.title!==expected||!m.focus||records.length===0)records.push({key,i,m});
+       if(!m.hit)unreachable++;if(m.dialog.top<-1||m.dialog.bottom>height+1||!m.controlsFit)overflow++;
+       if(!m.hit||!m.withinList||!m.controlsFit||m.title!==expected||!m.focus||records.length===0)records.push({key,i,m});
      }
      await audit(null,0);
      for(let i=1;i<=18;i++)await audit("ArrowDown",i);
@@ -45,9 +47,9 @@ async function reviewSearchZoom(browser,engine){
      await audit("ArrowUp",74);await audit("ArrowDown",0);
      await audit("PageDown",60);await audit("ArrowDown",61);
      await audit("PageUp",1);await audit("ArrowUp",0);
-     const result={zoom,height,wrong,overscroll,unreachable,sample:records.slice(0,6)};
+     const result={zoom,height,wrong,overscroll,unreachable,overflow,sample:records.slice(0,6)};
      console.log("SEARCH ZOOM AUDIT",engine,JSON.stringify(result));
-     if(wrong||overscroll||unreachable)fail.push(result);
+     if(wrong||overscroll||unreachable||overflow)fail.push(result);
      await input.press("Escape");await search.waitFor({state:"hidden"});
    }
    assert.deepEqual(errors,[]);assert.deepEqual(fail,[],"keyboard-selected search result must remain visible and correctly selected at user zoom");console.log("SEARCH ZOOM PASS",engine);
