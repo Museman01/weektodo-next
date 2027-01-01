@@ -187,6 +187,11 @@ export default {
         };
       });
     },
+    calendarZoom(el) {
+      // DOMRects use viewport pixels; scroll sizes and CSS lengths use the
+      // element's unzoomed layout units. The planner only zooms .app-body.
+      return Number(el?.currentCSSZoom) || parseFloat(getComputedStyle(el.closest(".app-body") || el).zoom) || 1;
+    },
     // The desktop popover is anchored to its trigger, but must remain
     // within the real visible calendar area when the window is short.
     // Do not change the in-flow phone / quick-capture calendars.
@@ -201,13 +206,14 @@ export default {
       const viewport = window.visualViewport;
       let top = viewport?.scale > 1.01 ? 0 : viewport?.offsetTop || 0;
       let bottom = viewport?.scale > 1.01 ? innerHeight : Math.min(innerHeight, top + (viewport?.height || innerHeight));
+      const zoom = this.calendarZoom(menu);
       const body = menu.closest("#toDoModal .modal-body");
       if (body) {
-        const rect = body.getBoundingClientRect();
-        top = Math.max(top, rect.top + body.clientTop);
-        bottom = Math.min(bottom, rect.top + body.clientTop + body.clientHeight);
+        const rect = body.getBoundingClientRect(), bodyZoom = this.calendarZoom(body);
+        top = Math.max(top, rect.top + body.clientTop * bodyZoom);
+        bottom = Math.min(bottom, rect.top + (body.clientTop + body.clientHeight) * bodyZoom);
       }
-      const cap = Math.max(80, Math.floor(bottom - top - 16));
+      const cap = Math.max(1, Math.floor((bottom - top - 16) / zoom));
       const border = menu.offsetHeight - menu.clientHeight;
       const clipped = menu.scrollHeight + border > cap;
       if (clipped) {
@@ -218,8 +224,8 @@ export default {
         menu.style.removeProperty("--cal-fit-overflow");
       }
       const previous = parseFloat(menu.style.getPropertyValue("--cal-fit-offset")) || 0;
-      const rect = menu.getBoundingClientRect(), base = rect.top - previous;
-      const next = Math.round(Math.max(top + 8, Math.min(base, bottom - 8 - rect.height)) - base);
+      const rect = menu.getBoundingClientRect(), base = rect.top - previous * zoom;
+      const next = Math.round((Math.max(top + 8, Math.min(base, bottom - 8 - rect.height)) - base) / zoom * 100) / 100;
       if (next) menu.style.setProperty("--cal-fit-offset", next + "px");
       else menu.style.removeProperty("--cal-fit-offset");
     },
@@ -263,9 +269,9 @@ export default {
     revealFocusedButton(button) {
       const menu = this.$refs.menu;
       if (!menu || menu.scrollHeight <= menu.clientHeight) return;
-      const outer = menu.getBoundingClientRect(), inner = button.getBoundingClientRect();
-      if (inner.top < outer.top + 4) menu.scrollTop += inner.top - outer.top - 4;
-      else if (inner.bottom > outer.bottom - 4) menu.scrollTop += inner.bottom - outer.bottom + 4;
+      const outer = menu.getBoundingClientRect(), inner = button.getBoundingClientRect(), zoom = this.calendarZoom(menu);
+      if (inner.top < outer.top + 4) menu.scrollTop += (inner.top - outer.top - 4) / zoom;
+      else if (inner.bottom > outer.bottom - 4) menu.scrollTop += (inner.bottom - outer.bottom + 4) / zoom;
     },
     prepareMenu(menu) {
       menu.inert = false;
