@@ -1,6 +1,6 @@
 <template>
   <div class="modal fade" id="RecurrentEventsModal" ref="managerDialog" tabindex="-1" aria-labelledby="recurring-title" aria-hidden="true"
-    :class="{ 'recurring-layout-zoomed': desktopZoom > 1.01 }" :style="{ '--recurring-layout-zoom': desktopZoom }">
+    :data-recurring-layout-zoomed="desktopZoom > 1.01 ? 'true' : undefined" :style="{ '--recurring-layout-zoom': desktopZoom }">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
@@ -195,7 +195,8 @@ export default {
 
 // Fit the manager to the physical viewport under desktop application zoom.
 // Its header and picker remain outside the independently scrolling task table.
-.recurring-layout-zoomed {
+// Keep Bootstrap's live modal classes across responsive zoom changes.
+[data-recurring-layout-zoomed="true"] {
   --dialog-offset: 0px;
   .modal-dialog {
     max-width: min(800px, calc(100vw / var(--recurring-layout-zoom) - 24px));
