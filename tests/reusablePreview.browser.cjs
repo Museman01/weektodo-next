@@ -184,5 +184,53 @@ async function assertTask(page,name,child) {
     site.swap(baseline);await next.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});await next.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting),null,{timeout:60000});await next.close();
     const back=await reopen(oldBundle);await verify(back,oldBundle,oldVer);await card(back,"Written in old shell after preview swap").waitFor();await card(back,"Written during preview transition").waitFor();await card(back,"Written from still-open old shell").waitFor();assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);console.log("PREVIEW ROLLBACK PASS",engine,oldVer,"isolated data unchanged; zero missing assets/errors");assert.equal(aliasOffline,true,"preview alias must preserve actual offline experience");
     await ctx.close();
+    // The preview-only compact flag and sample namespace must work on phones
+    // as well as desktop. Fresh isolated context, real mobile viewport.
+    site.swap(candidate);
+    const mobileCtx=await browser.newContext({viewport:{width:390,height:800},locale:"en-US",hasTouch:true,...(engine==="chromium"?{isMobile:true}:{}),serviceWorkers:"allow",reducedMotion:"reduce"});
+    const phone=await mobileCtx.newPage(),mobileErrors=[];
+    phone.on("pageerror",e=>mobileErrors.push(e.message));
+    phone.on("response",r=>{if(r.url().startsWith(new URL(site.url).origin+prefix)&&r.status()>=400)mobileErrors.push(r.status()+" "+r.url());});
+    await phone.goto(site.url);
+    const mobile=phone.locator(".phone-planner"),settings=phone.locator("#configModal"),quick=phone.locator(".quick-add");
+    const click=async loc=>engine==="chromium"?loc.tap():loc.click();
+    const gear=mobile.locator(".phone-toolbar button").filter({has:phone.locator(".bi-gear")});
+    const mobileRow=mobile.locator(".phone-task").filter({has:phone.getByText("Preview phone acceptance",{exact:true})});
+    await mobile.locator(".phone-add").waitFor();
+    assert.match(await mobile.locator(".phone-demo-note").innerText(),/Next test build|新版测试/);
+    assert.equal((await readConfig(phone)).backgroundTheme,"glassPrism");
+    assert.equal(await phone.locator(".desktop-planner .inline-todo-item").count(),0);
+    await click(mobile.locator(".phone-dock-destinations button").nth(0));
+    await click(mobile.locator(".phone-add"));await quick.locator("#quick-add-title").fill("Preview phone acceptance");
+    await click(quick.locator(".quick-add-submit"));await quick.waitFor({state:"hidden"});await mobileRow.waitFor();
+    await click(mobileRow.locator(".phone-task-detail"));const md=phone.locator("#toDoModal");await md.waitFor({state:"visible"});
+    await md.locator("#new-sub-task").fill("Mobile preview child");await md.locator("#new-sub-task").press("Enter");await md.getByText("Mobile preview child",{exact:true}).waitFor();
+    await click(md.locator(".task-details-close"));await md.waitFor({state:"hidden"});
+    await click(mobileRow.locator(".phone-check input"));const undo=phone.locator(".task-undo-notice .task-undo-apply");await undo.waitFor();await click(undo);await mobileRow.waitFor();
+    for(const width of [390,320]){
+      await phone.setViewportSize({width,height:800});
+      await click(gear);await click(settings.locator("#config-display-tab"));
+      await click(settings.locator(".background-picker .theme-categories button").nth(1));
+      await click(settings.locator('.choice-card[data-week-background="classic"]'));
+      await phone.locator('#app-container[data-week-background="classic"]').waitFor();
+      await click(settings.locator(".background-picker .theme-categories button").nth(0));
+      await click(settings.locator('.choice-card[data-week-background="glassPrism"]'));
+      await phone.locator('#app-container[data-week-background="glassPrism"]').waitFor();
+      assert.equal(await settings.locator(".settings-sync-card").count(),0);
+      await click(settings.locator(".settings-close"));await settings.waitFor({state:"hidden"});
+      await mobileRow.waitFor();
+      const fit=await mobile.evaluate(el=>[...el.querySelectorAll(".phone-toolbar button,.phone-dock-destinations button,.phone-add")].filter(n=>n.getClientRects().length).every(n=>{const r=n.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>=43&&r.width>=43;}));
+      assert.ok(fit,"mobile toolbar/dock hit targets fit "+width);
+    }
+    await phone.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    await mobileCtx.setOffline(true);
+    try{
+      const response=await phone.reload({waitUntil:"domcontentloaded",timeout:15000});assert.ok(response.fromServiceWorker());
+      await mobileRow.waitFor();await click(mobileRow.locator(".phone-task-detail"));await md.getByText("Mobile preview child",{exact:true}).waitFor();await click(md.locator(".task-details-close"));await md.waitFor({state:"hidden"});
+    }finally{await mobileCtx.setOffline(false);}
+    assert.equal(await phone.evaluate(()=>localStorage.getItem("config")),null,"normal config must not be created by mobile preview");
+    assert.deepEqual(mobileErrors,[]);
+    console.log("MOBILE PREVIEW PASS",engine,"390/320px theme changes, task/subtask, completion Undo, no WebDAV, isolated offline alias");
+    await mobileCtx.close();
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
