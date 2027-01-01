@@ -32,14 +32,35 @@ async function reviewColorModeAndIcons(browser,engine){
      const effect=original.call(this,frames,options);
      if(options?.id==="week-color-mode-paint"){
       const record={target:this.id||this.className,frames,options,mid:false};window.colorModePaints.push(record);
-      const start=frames[0],end=frames[1],el=this;
-      const sample=()=>{if(effect.playState==="finished"||effect.playState==="idle")return;
-       const t=effect.currentTime;if(t>30&&t<options.duration-30){
-        const css=getComputedStyle(el);
-        if(Object.keys(start).some(k=>{const v=k.startsWith("--")?css.getPropertyValue(k).trim():css[k];return v!==start[k]&&v!==end[k]}))record.mid=true;
-       }
-       requestAnimationFrame(sample);
-      };requestAnimationFrame(sample);
+      if(record.target==="app-container"||String(record.target).includes("week-settings-surface")){
+       const start=frames[0],end=frames[1],el=this;
+       // The first genuine painted frame can arrive at 17 ms on Firefox.
+       // Compare numerical colors, not CSS serialization or a time-window guess.
+       const channels=value=>{
+        const match=/^(rgba?|color)\((?:srgb\s+)?(.+)\)$/.exec(value||"");
+        if(!match)return null;
+        const vals=match[2].match(/-?(?:\d*\.)?\d+%?/g)||[];
+        if(vals.length<3||vals.length>4)return null;
+        return vals.map((v,i)=>parseFloat(v)/(v.endsWith("%")?100:i===3||match[1]==="color"?1:255));
+       };
+       const distinct=(a,b)=>{
+        const x=channels(a),y=channels(b);
+        if(!x||!y)return false;
+        return [0,1,2,3].some(i=>Math.abs((x[i]??1)-(y[i]??1))>0.0005);
+       };
+       const sample=()=>{
+        if(effect.playState==="finished"||effect.playState==="idle")return;
+        const t=effect.currentTime;
+        if(t>0&&t<options.duration){
+         const css=getComputedStyle(el);
+         const colors={backgroundColor:css.backgroundColor,color:css.color};
+         if(Object.keys(colors).every(k=>distinct(start[k],end[k])&&distinct(colors[k],start[k])&&distinct(colors[k],end[k]))){
+          record.mid={t,colors};return;
+         }
+        }
+        requestAnimationFrame(sample);
+       };requestAnimationFrame(sample);
+      }
      }
      return effect;
     };
@@ -61,6 +82,7 @@ async function reviewColorModeAndIcons(browser,engine){
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.target==="app-container")&&window.colorModePaints.some(p=>String(p.target).includes("week-settings-surface")));
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&p.target==="app-container"));
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&String(p.target).includes("week-settings-surface")));
+      console.log("COLOR MODE REAL PAINT PASS",engine,width,theme,n,JSON.stringify(await page.evaluate(()=>window.colorModePaints.filter(p=>p.mid).map(p=>({target:p.target,...p.mid})))));
       assert.ok(await page.evaluate(()=>window.colorModePaints.every(p=>p.frames.every(f=>Object.keys(f).every(k=>/^(backgroundColor|color|border(?:Top|Right|Bottom|Left)Color|--week-bloom|--week-petal)$/.test(k))))));
      }else{
       assert.deepEqual(await page.evaluate(()=>window.colorModePaints),[]);
