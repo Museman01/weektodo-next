@@ -34,7 +34,11 @@ async function reviewRecurrenceSplit(browser,engine) {
       const later=page.locator("#list"+tomorrow),title="Stop repeating but keep this task",unseen="Independent tomorrow item";
       await later.waitFor();await later.locator(".loading-spinner").waitFor({state:"hidden"});
       async function add(list,text){const input=list.locator(".new-todo-input");await input.fill(text);await input.press("Enter");await list.getByText(text,{exact:true}).waitFor();}
-      await add(day,title);await add(later,unseen);
+      await add(day,title);
+      const other=await ctx.newPage();other.on("pageerror",e=>errors.push(e.message));await other.goto(page.url());
+      const otherLater=other.locator("#list"+tomorrow);await otherLater.locator(".loading-spinner").waitFor({state:"hidden"});
+      await add(otherLater,unseen);await expectDate(other,tomorrow,r=>r.rows.some(t=>t.text===unseen));await other.close();await page.bringToFront();
+      assert.equal(await later.getByText(unseen,{exact:true}).count(),0);
       await expectDate(page,today,r=>r.rows.some(t=>t.text===title));
       await expectDate(page,tomorrow,r=>r.rows.some(t=>t.text===unseen));
       const trigger=day.locator(".inline-todo-item").filter({hasText:title}).locator(".inline-task-details");
@@ -50,9 +54,9 @@ async function reviewRecurrenceSplit(browser,engine) {
           const fail=v=>Array.isArray(v)&&v.some(t=>t.text===title&&!t.repeatingEvent);
           const abort=(req,tx)=>req.addEventListener("success",()=>queueMicrotask(()=>{try{tx.abort()}catch{}}),{once:true});
           const put=IDBObjectStore.prototype.put;
-          IDBObjectStore.prototype.put=function(v,k){const req=put.call(this,v,k);if(this.name==="todo_lists"&&k===today&&fail(v))abort(req,this.transaction);return req;};
+          IDBObjectStore.prototype.put=function(v,k){const req=put.call(this,v,k);if(!window.allowSplitRetry&&this.name==="todo_lists"&&k===today&&fail(v))abort(req,this.transaction);return req;};
           const update=IDBCursor.prototype.update;
-          IDBCursor.prototype.update=function(v){const req=update.call(this,v);if(this.source.name==="todo_lists"&&this.key===today&&fail(v))abort(req,this.source.transaction);return req;};
+          IDBCursor.prototype.update=function(v){const req=update.call(this,v);if(!window.allowSplitRetry&&this.source.name==="todo_lists"&&this.key===today&&fail(v))abort(req,this.source.transaction);return req;};
         },{today,title});
       }
       await repeat.getByRole("button",{name:/^Split$|Stop repeating/i}).click();
@@ -64,14 +68,18 @@ async function reviewRecurrenceSplit(browser,engine) {
         assert.equal(persisted.rows.find(t=>t.text===title).repeatingEvent,created.rules[0]);
         const following=await readDate(page,tomorrow);
         assert.ok(following.rows.some(t=>t.text===title&&t.repeatingEvent===created.rules[0]));
-      }else{
+        await repeat.waitFor({state:"visible"});
+        await page.evaluate(()=>{window.allowSplitRetry=true});
+        await repeat.getByRole("button",{name:/^Split$|Stop repeating/i}).click();
+      }
+      {
         await repeat.waitFor({state:"hidden"});
         await expectDate(page,today,r=>r.rules.length===0&&r.rows.some(t=>t.text===title&&!t.repeatingEvent));
         await expectDate(page,tomorrow,r=>r.rows.length===1&&r.rows[0].text===unseen);
-        assert.equal(await later.getByText(title,{exact:true}).count(),0);
+        await later.getByText(title,{exact:true}).waitFor({state:"hidden"});
         await detail.locator(".task-details-close").click();await detail.waitFor({state:"hidden"});
         await page.reload();await day.getByText(title,{exact:true}).waitFor();await later.getByText(unseen,{exact:true}).waitFor();
-        assert.equal(await later.getByText(title,{exact:true}).count(),0);
+        await later.getByText(title,{exact:true}).waitFor({state:"hidden"});
       }
       assert.deepEqual(errors,[]);console.log("RECURRENCE SPLIT SAFETY PASS",engine,scenario);
     }catch(error){failures.push(scenario);console.error("SPLIT CASE FAIL",engine,scenario,error.message);}finally{await ctx.close();}
