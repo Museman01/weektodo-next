@@ -43,7 +43,7 @@ async function reviewBackupConfirmation(browser,engine){
    console.log("BACKUP ARRIVAL FIRST DISMISS",engine,kind,method,JSON.stringify({early,dismissed}));
    if(!dismissed){failures.push({kind,method,record});await button.click();await dialog.waitFor({state:"hidden"});}
    await settle(p);assert.deepEqual(await snapshot(p),original);
-   console.log("BACKUP ARRIVAL CANCEL SAFETY",engine,kind,method,await p.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,settingsTrigger:document.activeElement?.getAttribute("data-bs-target")})));
+   const focus=await p.evaluate(()=>({focus:document.activeElement?.id||document.activeElement?.tagName,settingsTrigger:document.activeElement?.getAttribute("data-bs-target")}));assert.equal(focus.settingsTrigger,"#configModal");console.log("BACKUP ARRIVAL CANCEL SAFETY",engine,kind,method,focus);
   }
   // Explicit approval in this disposable profile must import the new B file,
   // never a stale cancelled A file. Real user data is never involved.

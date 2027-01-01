@@ -53,6 +53,9 @@ export default {
     if (this.isSettingsConfirmation) {
       this.confirmViewport = window.matchMedia(mobilePlannerQuery);
       this.confirmViewport.addEventListener?.("change", this.updateConfirmationViewport);
+      document.addEventListener("keydown", this.onArrivalEscape, true);
+      this.$refs.dialog.addEventListener("mousedown", this.onArrivalMouseDown, true);
+      this.$refs.dialog.addEventListener("click", this.onArrivalBackdrop, true);
     }
     const dialog = this.$refs.dialog;
     this.settled = true;
@@ -64,6 +67,11 @@ export default {
   beforeUnmount() {
     this.confirmViewport?.removeEventListener?.("change", this.updateConfirmationViewport);
     const dialog = this.$refs.dialog;
+    if (this.isSettingsConfirmation) {
+      document.removeEventListener("keydown", this.onArrivalEscape, true);
+      dialog.removeEventListener("mousedown", this.onArrivalMouseDown, true);
+      dialog.removeEventListener("click", this.onArrivalBackdrop, true);
+    }
     dialog.removeEventListener("show.bs.modal", this.onShow);
     dialog.removeEventListener("shown.bs.modal", this.onShown);
     dialog.removeEventListener("hide.bs.modal", this.onHide);
@@ -71,6 +79,29 @@ export default {
   },
   methods: {
     updateConfirmationViewport() { this.settingsConfirmNarrow = this.confirmViewport.matches; },
+    isVisibleArrival() {
+      return this.arrivalPending && this.$refs.dialog?.classList.contains("show");
+    },
+    onArrivalEscape(event) {
+      // Bootstrap's focus trap and hide() become ready only after entrance.
+      // Honor a real first cancellation even while focus is on the opener.
+      if (event.key !== "Escape" || !this.isVisibleArrival()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.onCancel();
+    },
+    onArrivalMouseDown(event) {
+      this.arrivalBackdropDown = this.isVisibleArrival() && event.target === this.$refs.dialog;
+    },
+    onArrivalBackdrop(event) {
+      // Preserve Bootstrap's no-dismiss behavior for a drag from the content.
+      const fromBackdrop = this.arrivalBackdropDown;
+      this.arrivalBackdropDown = false;
+      if (!fromBackdrop || !this.isVisibleArrival() || event.target !== this.$refs.dialog) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.onCancel();
+    },
     onShow(event) {
       if (event.target !== this.$refs.dialog) return;
       // Stay active until Bootstrap has released the backdrop and body lock.
@@ -82,6 +113,7 @@ export default {
       this.arrivalPending = true;
       this.arrivalFocus = null;
       this.closeAfterArrival = false;
+      this.arrivalBackdropDown = false;
     },
     rememberArrivalFocus(event) {
       const target = event.target;
