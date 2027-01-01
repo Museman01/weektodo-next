@@ -76,5 +76,6 @@ async function press(page,locator,check=locator){
    await ctx.close();
   }
   await require("./plannerColorModeAndIcons.browser.cjs").reviewColorModeAndIcons(browser,"chromium");
+  await require("./plannerModalFirstClose.browser.cjs").reviewModalFirstClose(browser,"chromium");
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -4,7 +4,7 @@
       <div class="modal-content">
         <div class="modal-header about-header">
           <h5 class="modal-title" id="about-modal-title">{{ $t("about.about") }}</h5>
-          <button type="button" class="close-modal about-close" data-bs-dismiss="modal" :aria-label="$t('phone.close')">
+          <button type="button" class="close-modal about-close" @click="closeAbout" :aria-label="$t('phone.close')">
             <i class="bi-x-lg" aria-hidden="true"></i>
           </button>
         </div>
@@ -49,6 +49,7 @@
 
 <script>
 import versionJson from "../../public/version.json";
+import { requestModalClose, cancelPendingModalClose } from "../helpers/modalClose.js";
 
 export default {
   name: "aboutModal",
@@ -56,8 +57,12 @@ export default {
     return { version: versionJson.version, licenseUrl: process.env.BASE_URL + "LICENSE.txt", fontLicenseUrl: process.env.BASE_URL + "fonts/Planner-Font-Credits.txt" };
   },
   mounted() { this.$refs.aboutDialog.addEventListener("hidden.bs.modal", this.collapseCredits); },
-  beforeUnmount() { this.$refs.aboutDialog.removeEventListener("hidden.bs.modal", this.collapseCredits); },
+  beforeUnmount() {
+    cancelPendingModalClose(this.$refs.aboutDialog);
+    this.$refs.aboutDialog.removeEventListener("hidden.bs.modal", this.collapseCredits);
+  },
   methods: {
+    closeAbout() { requestModalClose(this.$refs.aboutDialog); },
     collapseCredits() { this.$refs.acknowledgments.open = false; },
   },
 };
