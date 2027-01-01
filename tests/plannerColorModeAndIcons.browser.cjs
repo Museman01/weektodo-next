@@ -31,10 +31,14 @@ async function reviewColorModeAndIcons(browser,engine){
     Element.prototype.animate=function(frames,options){
      const effect=original.call(this,frames,options);
      if(options?.id==="week-color-mode-paint"){
-      const record={target:this.id||this.className,frames,options,mid:false};window.colorModePaints.push(record);
+      const record={target:this.id||this.className,frames,options,mid:false};
+      const watched=record.target==="app-container"||String(record.target).includes("week-settings-surface");
+      if(watched){record.samples=[];record.created=performance.now();}window.colorModePaints.push(record);
       const start=frames[0],end=frames[1],el=this;
-      const sample=()=>{if(effect.playState==="finished"||effect.playState==="idle")return;
-       const t=effect.currentTime;if(t>30&&t<options.duration-30){
+      const sample=()=>{
+       const t=effect.currentTime;
+       if(watched){const css=getComputedStyle(el);record.samples.push({wall:Math.round(performance.now()-record.created),t,play:effect.playState,values:Object.fromEntries(Object.keys(start).map(k=>[k,k.startsWith("--")?css.getPropertyValue(k).trim():css[k]]))});}
+       if(effect.playState==="finished"||effect.playState==="idle")return;if(t>30&&t<options.duration-30){
         const css=getComputedStyle(el);
         if(Object.keys(start).some(k=>{const v=k.startsWith("--")?css.getPropertyValue(k).trim():css[k];return v!==start[k]&&v!==end[k]}))record.mid=true;
        }
@@ -59,8 +63,12 @@ async function reviewColorModeAndIcons(browser,engine){
      await toggle.click();await page.waitForFunction(v=>document.querySelector("#app-container").classList.contains("dark-theme")===v,!old);
      if(motion==="no-preference"){
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.target==="app-container")&&window.colorModePaints.some(p=>String(p.target).includes("week-settings-surface")));
-      await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&p.target==="app-container"));
-      await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&String(p.target).includes("week-settings-surface")));
+      try{
+       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&p.target==="app-container"));
+       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&String(p.target).includes("week-settings-surface")));
+      }finally{
+       console.log("COLOR MODE FRAME SAMPLE",engine,width,motion,theme,n,JSON.stringify(await page.evaluate(()=>window.colorModePaints.filter(p=>p.samples))));
+      }
       assert.ok(await page.evaluate(()=>window.colorModePaints.every(p=>p.frames.every(f=>Object.keys(f).every(k=>/^(backgroundColor|color|border(?:Top|Right|Bottom|Left)Color|--week-bloom|--week-petal)$/.test(k))))));
      }else{
       assert.deepEqual(await page.evaluate(()=>window.colorModePaints),[]);

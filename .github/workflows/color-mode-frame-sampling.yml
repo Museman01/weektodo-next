@@ -1,0 +1,35 @@
+name: Color mode frame sampling audit
+on:
+  push:
+    branches: [qa/color-mode-frame-sampling]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+      - name: Build web for diagnostic only
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: npm run build:web
+      - run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - run: node /tmp/planner-qa/node_modules/playwright/cli.js install --with-deps firefox
+      - name: Observe actual Firefox color animation samples
+        env:
+          BROWSER_ENGINE: firefox
+          PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/tmp/planner-http.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          failed=0
+          for i in 1 2 3; do
+            echo "COLOR MODE REPEAT $i"
+            node tests/plannerColorModeAndIcons.browser.cjs || failed=1
+          done
+          exit "$failed"
