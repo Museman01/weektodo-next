@@ -122,8 +122,8 @@
               <i class="bi-chevron-down task-disclosure-chevron" aria-hidden="true"></i>
             </button>
           </div>
-          <Transition name="task-disclosure" :css="narrowTask" @after-leave="finishScheduleLeave">
-          <div id="task-schedule-content" v-if="!narrowTask || scheduleOpen || scheduleLeaving" v-show="!narrowTask || scheduleOpen"
+          <Transition v-if="!narrowTask || scheduleOpen || scheduleLeaving" name="task-disclosure" :css="narrowTask" @after-leave="finishScheduleLeave" appear>
+          <div id="task-schedule-content" v-show="!narrowTask || scheduleOpen"
             :inert="narrowTask && !scheduleOpen" :aria-hidden="narrowTask && !scheduleOpen ? 'true' : undefined" class="task-disclosure">
           <div>
           <div class="task-schedule-content">
