@@ -132,5 +132,5 @@ async function reviewColorModeAndIcons(browser,engine){
 module.exports={reviewColorModeAndIcons};
 if(require.main===module){
  const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";
- (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewColorModeAndIcons(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+ (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewColorModeAndIcons(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
 }
