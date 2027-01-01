@@ -52,6 +52,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      assert.equal(await r.locator(".phone-check input").isChecked(),title.includes("complete"));
      await r.waitFor();
     }
+    for(const title of ["Swipe pending task","Swipe complete task"]){
+     const r=row(title),detail=r.locator(".phone-task-detail"),more=r.locator(".phone-row-action-toggle");
+     if(await more.getAttribute("aria-expanded")==="true"){await more.click();await settle(r);}
+     await swipe(detail,-65);await p.waitForFunction(el=>el.getAttribute("aria-expanded")==="true",await more.elementHandle());await settle(r);
+     // Compatibility click with no new pointer contact must not open.
+     await detail.evaluate(el=>el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,detail:1})));
+     assert.ok(await modal.isHidden());assert.equal(await more.getAttribute("aria-expanded"),"true");
+     await detail.click();await modal.waitFor({state:"visible"});assert.equal(await modal.locator(".task-title-display").textContent(),title);
+     await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
+     console.log("ROW SWIPE SAME GESTURE AND NEW CLICK PASS",width,title);
+    }
     assert.equal(await mobile.getByText("Swipe pending task",{exact:true}).count(),1);assert.equal(await mobile.getByText("Swipe complete task",{exact:true}).count(),1);
     console.log("ROW SWIPE CASES",width);
    }finally{await ctx.close()}
