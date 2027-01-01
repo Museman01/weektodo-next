@@ -134,6 +134,10 @@ export default {
       }],
     }) });
     trigger.addEventListener("shown.bs.dropdown", this.fitDropdown);
+    this.repeatMenuElement = this.$refs.form.parentElement;
+    this.repeatDrawerElement = trigger.closest("#toDoModal");
+    this.repeatMenuElement.addEventListener("animationend", this.onRepeatMotionEnd);
+    this.repeatDrawerElement?.addEventListener("animationend", this.onRepeatMotionEnd);
     window.addEventListener("resize", this.fitDropdown);
     window.visualViewport?.addEventListener("resize", this.fitDropdown);
     if (typeof ResizeObserver !== "undefined") {
@@ -144,6 +148,8 @@ export default {
   beforeUnmount() {
     const trigger = this.$refs.trigger;
     trigger?.removeEventListener("shown.bs.dropdown", this.fitDropdown);
+    this.repeatMenuElement?.removeEventListener("animationend", this.onRepeatMotionEnd);
+    this.repeatDrawerElement?.removeEventListener("animationend", this.onRepeatMotionEnd);
     window.removeEventListener("resize", this.fitDropdown);
     window.visualViewport?.removeEventListener("resize", this.fitDropdown);
     this.repeatObserver?.disconnect();
@@ -151,6 +157,12 @@ export default {
     if (instance) { instance.hide(); instance.dispose(); }
   },
   methods: {
+    onRepeatMotionEnd(event) {
+      // The user can open recurrence while the task drawer is still
+      // arriving. Its final screen position changes without a resize.
+      if (event.target === this.repeatMenuElement || event.target === this.repeatDrawerElement)
+        this.clampRepeatMenu(this.repeatMenuElement);
+    },
     fitDropdown() {
       const trigger = this.$refs.trigger, form = this.$refs.form, menu = form?.parentElement;
       if (!trigger || !menu?.classList.contains("show")) return;
