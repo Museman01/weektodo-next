@@ -28,7 +28,7 @@ async function reviewBackupConfirmation(browser,engine){
      const state=window.__dragCheck={shown:false,events:[],hidden:false};
      el.addEventListener("shown.bs.modal",()=>state.shown=true,{once:true});
      el.addEventListener("hidden.bs.modal",()=>state.hidden=true,{once:true});
-     const record=e=>{if(e.isTrusted)state.events.push({type:e.type,shown:state.shown,visible:el.classList.contains("show"),body:!!e.target.closest?.(".modal-body"),root:e.target===el,x:e.clientX,y:e.clientY});};
+     const record=e=>{if(e.isTrusted)state.events.push({type:e.type,shown:state.shown,visible:el.classList.contains("show"),body:el.classList.contains("show")&&el.contains(e.target)&&!!e.target.closest?.(".modal-body"),root:e.target===el,x:e.clientX,y:e.clientY});};
      for(const type of ["mousedown","mouseup","click"])document.addEventListener(type,record,true);
      window.__dragCleanup=()=>{for(const type of ["mousedown","mouseup","click"])document.removeEventListener(type,record,true)};
    },id);
