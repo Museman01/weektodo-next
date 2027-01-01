@@ -1,4 +1,4 @@
-name: Backup arrival sampling audit
+name: Backup arrival negative control
 on:
   push:
     branches: [qa/backup-arrival-sampling-audit]
@@ -18,19 +18,41 @@ jobs:
         with:
           node-version: 22
       - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
-      - name: Build web for diagnostic only
+      - name: Disable arrival-only cancellation in disposable checkout
+        run: |
+          python3 - <<'PYCONTROL'
+          from pathlib import Path
+          p=Path("src/components/comfirmModal.vue")
+          s=p.read_text()
+          for line in [
+            '      document.addEventListener("keydown", this.onArrivalEscape, true);',
+            '      this.$refs.dialog.addEventListener("mousedown", this.onArrivalMouseDown, true);',
+            '      this.$refs.dialog.addEventListener("click", this.onArrivalBackdrop, true);',
+          ]:
+            assert s.count(line)==1
+            s=s.replace(line,"      // Negative-control only: handler deliberately omitted")
+          p.write_text(s)
+          PYCONTROL
+      - name: Build intentionally regressed disposable web
         env:
           NODE_OPTIONS: --openssl-legacy-provider
         run: npm run build:web
       - run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
       - if: matrix.engine == 'firefox'
         run: node /tmp/planner-qa/node_modules/playwright/cli.js install --with-deps firefox
-      - name: Verify a deliberately late sample cannot count as entrance evidence
+      - name: The real early dismissal regression must be rejected
         env:
           BROWSER_ENGINE: ${{ matrix.engine }}
           CHROMIUM_PATH: /usr/bin/google-chrome
           PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/tmp/planner-http.log 2>&1 &
-          BACKUP_FORCE_LATE_SAMPLE=1 node tests/plannerBackupConfirmAudit.browser.cjs
-          node tests/plannerBackupConfirmAudit.browser.cjs
+          set +e
+          BACKUP_FORCE_LATE_SAMPLE=1 node tests/plannerBackupConfirmAudit.browser.cjs >/tmp/negative-control.log 2>&1
+          result=$?
+          set -e
+          cat /tmp/negative-control.log
+          test "$result" -ne 0
+          grep -E 'BACKUP ARRIVAL FIRST DISMISS.*"shown":false.*"dismissed":false' /tmp/negative-control.log
+          grep 'no successful actual entrance sample' /tmp/negative-control.log
+          echo "NEGATIVE CONTROL REJECTED AS EXPECTED"
