@@ -46,6 +46,6 @@ jobs:
           set -e
           cat /tmp/negative.log
           test "$code" -ne 0
-          grep -F 'plannerColorModeAndIcons.browser.cjs:83:' /tmp/negative.log
+          grep -F 'plannerColorModeAndIcons.browser.cjs:90:' /tmp/negative.log
           ! grep -F 'COLOR MODE REAL PAINT PASS' /tmp/negative.log
           echo 'NEGATIVE COLOR CONTROL REJECTED AS EXPECTED'
