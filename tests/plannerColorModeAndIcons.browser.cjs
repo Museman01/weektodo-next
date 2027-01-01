@@ -1,7 +1,7 @@
 const assert=require("node:assert/strict");
 async function reviewColorModeAndIcons(browser,engine){
  for(const width of [390,1440])for(const motion of ["no-preference","reduce"]){
-  const mobile=width===390,ctx=await browser.newContext({viewport:{width,height:840},isMobile:mobile,hasTouch:mobile,locale:"en-US",serviceWorkers:"block",reducedMotion:motion});
+  const mobile=width===390,ctx=await browser.newContext({viewport:{width,height:840},...(engine==="chromium"?{isMobile:mobile}:{}),hasTouch:mobile,locale:"en-US",serviceWorkers:"block",reducedMotion:motion});
   try{
    const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
    await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
@@ -77,6 +77,9 @@ async function reviewColorModeAndIcons(browser,engine){
     await planner.locator('.side-bar [data-bs-target="#RecurrentEventsModal"]').click();
     const manager=page.locator("#RecurrentEventsModal");await center(manager.locator(".recurring-close"),"recurrence manager");
     await manager.locator(".recurring-close").click();await manager.waitFor({state:"hidden"});
+    await page.keyboard.press("Control+k");const search=page.locator(".global-search");await center(search.locator(".search-close"),"global search");await search.locator(".search-close").click();await search.waitFor({state:"hidden"});
+    await planner.locator('.side-bar [data-bs-target="#tipsModal"]').click();
+    const tips=page.locator("#tipsModal");await center(tips.locator(".tips-close"),"tips");await tips.locator(".tips-close").click();await tips.waitFor({state:"hidden"});
    }
    assert.deepEqual(errors,[]);console.log("COLOR MODE AND ICONS PASS",engine,width,motion);
   }finally{await ctx.close()}
