@@ -193,5 +193,6 @@ const {firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     console.log("Firefox native capture/search/clipboard/composer/date exits and focus-safe navigation verified.");
   } finally {await motionContext.close();}
   await require("./plannerConfirmations.browser.cjs").reviewConfirmations(browser, "firefox");
+  await require("./plannerColorModeAndIcons.browser.cjs").reviewColorModeAndIcons(browser, "firefox");
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

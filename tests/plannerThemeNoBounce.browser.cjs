@@ -75,5 +75,6 @@ async function press(page,locator,check=locator){
    console.log(width+"px theme cards/category/dark-mode thumb remain stationary when pressed and selected; no split snapshot, canvas paint only.");
    await ctx.close();
   }
+  await require("./plannerColorModeAndIcons.browser.cjs").reviewColorModeAndIcons(browser,"chromium");
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -230,6 +230,7 @@ async function reviewConfirmations(browser, engine) {
   await require("./plannerRecurrenceGeneration.browser.cjs").reviewRecurrenceGeneration(browser, engine);
   await require("./plannerAutoPostpone.browser.cjs").reviewAutoPostpone(browser, engine);
   await require("./plannerRecurrenceSplit.browser.cjs").reviewRecurrenceSplit(browser, engine);
+  await require("./plannerRecurrenceQueue.browser.cjs").reviewRecurrenceQueue(browser, engine);
 }
 module.exports = { reviewConfirmations };
 if (require.main === module) {
