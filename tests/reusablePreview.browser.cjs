@@ -82,6 +82,38 @@ async function openData(page) {
   await page.locator('.desktop-planner [data-bs-target="#configModal"]').click();
   await settings.locator("#config-data-tab").click();return settings;
 }
+async function checkPreviewReorder(page,isPhone,engine){
+  const dialog=page.locator("#ReorderCustomListsModal"),close=dialog.locator(".modal-header .list-order-control");
+  const prefixKey="weektodo-demo:next-preview-20270101-glass:customTodoListIds";
+  const listOrder=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).map(x=>[x.listId,x.listName]),prefixKey);
+  const before=await listOrder();assert.ok(before.length>=2);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  const opener=isPhone?page.locator(".phone-planner .phone-reorder-lists").filter({has:page.locator(".bi-arrow-down-up")}):page.locator('.desktop-planner .side-bar [data-bs-target="#ReorderCustomListsModal"]');
+  if(isPhone)await page.locator(".phone-planner .phone-dock-destinations button").nth(2).click();
+  await page.evaluate(()=>{
+    window.previewReorderTrace=[];const d=document.getElementById("ReorderCustomListsModal");
+    for(const type of ["show.bs.modal","shown.bs.modal","hide.bs.modal","hidden.bs.modal"])d.addEventListener(type,()=>window.previewReorderTrace.push({type,t:performance.now()}));
+    d.addEventListener("click",e=>{if(e.target.closest(".modal-header .list-order-control"))window.previewReorderTrace.push({type:"click",t:performance.now(),trusted:e.isTrusted});},true);
+  });
+  let early=0;
+  for(let attempt=0;attempt<2;attempt++){
+    await page.evaluate(()=>window.previewReorderTrace=[]);await opener.click();
+    const coord=await page.waitForFunction(()=>{const b=document.querySelector("#ReorderCustomListsModal.show .modal-header .list-order-control");if(!b)return false;const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:false;});
+    const {x,y}=await coord.jsonValue();if(isPhone)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
+    await dialog.waitFor({state:"hidden",timeout:2000});
+    const trace=await page.evaluate(()=>window.previewReorderTrace.slice()),hit=trace.find(e=>e.type==="click"),shown=trace.find(e=>e.type==="shown.bs.modal");
+    if(hit?.trusted&&shown&&hit.t<shown.t)early++;
+    assert.ok(hit?.trusted);assert.equal(trace.filter(e=>e.type==="hide.bs.modal").length,1);assert.deepEqual(await listOrder(),before);
+  }
+  assert.ok(early>0,"actual preview reorder close during entrance");
+  await opener.click();await dialog.waitFor({state:"visible"});await dialog.locator(".custom-list").nth(1).locator('[data-direction="-1"]').click();
+  assert.deepEqual(await dialog.locator(".list-order-name").allTextContents(),[before[1][1],before[0][1],...before.slice(2).map(l=>l[1])]);
+  await dialog.locator(".custom-list").first().locator('[data-direction="1"]').click();await close.click();await dialog.waitFor({state:"hidden"});
+  assert.deepEqual(await listOrder(),before);assert.equal(await page.locator(".modal-backdrop").count(),0);
+  if(isPhone)await page.locator(".phone-planner .phone-dock-destinations button").nth(0).click();
+  await page.emulateMedia({reducedMotion:"reduce"});
+  console.log("PREVIEW REORDER CLOSE PASS",engine,isPhone?"mobile":"desktop",early);
+}
 async function assertTask(page,name,child) {
   await card(page,name).waitFor();
   const modal=await openTask(page,name);
@@ -149,6 +181,7 @@ async function assertTask(page,name,child) {
     console.log("PREVIEW CROSS-TAB WRITES",engine,taskCounts);
     assert.deepEqual(taskCounts,[1,1,1],"Both tabs must retain saved tasks across preview update");
     console.log("PREVIEW UPGRADE PASS",engine,newVer);
+    await checkPreviewReorder(next,false,engine);
     // Use actual offline navigation after activation, not a synthetic cache lookup.
     const rootUrl=new URL(prefix,site.url).href;
     // Firefox may open an unclaimed network document while the new worker activates.
@@ -222,6 +255,7 @@ async function assertTask(page,name,child) {
       const fit=await mobile.evaluate(el=>[...el.querySelectorAll(".phone-toolbar button,.phone-dock-destinations button,.phone-add")].filter(n=>n.getClientRects().length).every(n=>{const r=n.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>=43&&r.width>=43;}));
       assert.ok(fit,"mobile toolbar/dock hit targets fit "+width);console.log("MOBILE THEME PASS",engine,width);
     }
+    await checkPreviewReorder(phone,true,engine);await mobileRow.waitFor();
     await phone.waitForFunction(()=>!!navigator.serviceWorker.controller);
     await mobileCtx.setOffline(true);
     try{
