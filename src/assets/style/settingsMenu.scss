@@ -503,3 +503,24 @@
     .settings-nav-row:hover, .settings-nav-row[aria-current="page"] { background: var(--week-petal); border-color: var(--week-line); box-shadow: none; }
   }
 }
+
+
+// The viewport can remain desktop-sized while application zoom leaves too
+// little local width for a full two-column settings rail. Keep navigation
+// labels and real controls, but give the content most of the available width.
+// This marker is separate from mobile mode and does not change stored options.
+#app-container #configModal[data-settings-compact-zoom="true"] {
+  --settings-gutter: 10px;
+  .week-settings-layout { grid-template-columns: 108px minmax(0, 1fr); }
+  .settings-navigation { margin: 5px; padding: 8px 4px; }
+  .settings-nav-group h2 { padding: 3px 2px; text-align: center; overflow-wrap: anywhere; }
+  .settings-nav-row {
+    flex-direction: column; justify-content: center; gap: 4px; padding: 6px 3px;
+    text-align: center; min-width: 0; min-height: 62px;
+  }
+  .settings-nav-copy { flex: none; width: 100%; overflow-wrap: anywhere; }
+  .settings-nav-copy strong { font-size: 12px; }
+  .settings-nav-copy small, .settings-nav-chevron { display: none; }
+  .settings-content { padding: 12px var(--settings-gutter) 18px; }
+  .settings-row-label { overflow-wrap: anywhere; }
+}
