@@ -312,5 +312,10 @@ async function assertTask(page,name,child) {
     assert.deepEqual(mobileErrors,[]);
     console.log("MOBILE PREVIEW PASS",engine,"390/320px theme changes, task/subtask, completion Undo, no WebDAV, isolated offline alias");
     await mobileCtx.close();
+    // Re-run the actual desktop zoom interaction tests at the exact isolated preview path.
+    const zoomOptions={url:site.url,isolatedPreview:true};
+    await require("./plannerSearchZoom.browser.cjs").reviewSearchZoom(browser,engine,zoomOptions);
+    await require("./plannerQuickAddZoom.browser.cjs").reviewQuickAddZoom(browser,engine,zoomOptions);
+    console.log("PREVIEW ZOOM PASS",engine,"isolated preview search and capture across 100/160/200%");
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
