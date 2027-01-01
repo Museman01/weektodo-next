@@ -44,6 +44,42 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
      if(open)assert.ok(await section.locator(".task-schedule-content").isVisible());
     }
     if(await trigger.getAttribute("aria-expanded")==="true"){await trigger.press("Enter");await settled();}
+    // A schedule section is a disclosure, not a second editor. Reversing a
+    // still-running collapse must keep its existing unsubmitted time draft;
+    // completing the collapse must dispose the nested editor as before.
+    await trigger.press("Enter");await settled();
+    const time=section.locator("#task-time-field"),manual=section.locator("#task-time-field-chooser-manual");
+    await time.press("Enter");await manual.waitFor();await manual.fill("23:59");await p.waitForTimeout(350);
+    let nested=null;
+    for(const delay of [45,25,65,85,105]){
+     await trigger.focus();const h=await trigger.elementHandle();
+     await p.evaluate(h=>{
+      let clicks=0;window._nestedSchedule=null;
+      const listener=e=>{if(!e.isTrusted||!h.contains(e.target)||++clicks!==2)return;document.removeEventListener("click",listener,true);
+       const n=document.querySelector("#task-schedule-content"),m=n?.querySelector("#task-time-field-chooser-manual");
+       const before={height:n?.getBoundingClientRect().height||0,opacity:n?Number(getComputedStyle(n).opacity):0,inert:n?.inert,value:m?.value};
+       const frames=[];window._nestedSchedule={before,frames};const frame=()=>{const el=document.querySelector("#task-schedule-content");frames.push({height:el?.getBoundingClientRect().height||0,opacity:el?Number(getComputedStyle(el).opacity):0,same:el===n,sameDraft:el?.querySelector("#task-time-field-chooser-manual")===m,inert:el?.inert});if(frames.length<24)requestAnimationFrame(frame);else window._nestedSchedule.done=true;};requestAnimationFrame(frame);};document.addEventListener("click",listener,true);
+     },h);
+     await trigger.press("Enter");await p.waitForTimeout(delay);await trigger.press("Enter");await p.waitForFunction(()=>window._nestedSchedule?.done);await settled();
+     const rec=await p.evaluate(()=>window._nestedSchedule);
+     if(rec.before.inert&&rec.before.height>30&&rec.before.opacity>.1&&rec.before.opacity<.95){nested=rec;break;}
+     await manual.waitFor();await manual.fill("23:59");await p.waitForTimeout(300);
+    }
+    assert.ok(nested,"need actual nested schedule reversal");assert.equal(nested.before.value,"23:59");
+    assert.ok(nested.frames.every(f=>f.same&&f.sameDraft&&!f.inert)&&nested.frames[0].height>0&&nested.frames[0].opacity>0);
+    assert.equal(await manual.inputValue(),"23:59");assert.match(await time.innerText(),/--:--/);
+    await trigger.press("Enter");await settled();await section.waitFor({state:"detached"});
+    await trigger.press("Enter");await settled();await time.press("Enter");await manual.waitFor();assert.equal(await manual.inputValue(),"");
+    await manual.fill("12:34");await manual.press("Enter");await p.waitForFunction(()=>document.querySelector("#task-time-field")?.textContent.includes("12:34"));
+    await trigger.press("Enter");await settled();await section.waitFor({state:"detached"});
+    // Responsive conversion while collapsed: desktop keeps Schedule visible;
+    // it stays collapsed again on mobile without resurrecting the old draft.
+    await p.setViewportSize({width:1440,height:900});await p.waitForFunction(()=>!document.querySelector("#toDoModal")?.classList.contains("narrow-task"));
+    await section.waitFor({state:"visible"});assert.match(await time.innerText(),/12:34/);
+    await p.setViewportSize({width,height:820});await trigger.waitFor();assert.equal(await trigger.getAttribute("aria-expanded"),"false");await section.waitFor({state:"detached"});
+    await trigger.press("Enter");await settled();assert.match(await time.innerText(),/12:34/);
+    await trigger.press("Enter");await settled();await section.waitFor({state:"detached"});
+    console.log("SCHEDULE NESTED DRAFT, COMMIT, RESIZE PASS",engine,width,JSON.stringify({before:nested.before,first:nested.frames[0]}));
     await p.emulateMedia({reducedMotion:"reduce"});await trigger.press("Enter");await settled();assert.equal(await section.count(),1);assert.equal(await section.evaluate(el=>el.inert),false);
     await trigger.press("Enter");await settled();assert.equal(await section.count(),0);assert.ok(await trigger.evaluate(el=>el===document.activeElement));
     assert.deepEqual(errors,[]);console.log("SCHEDULE REDUCED PASS",engine,width);
