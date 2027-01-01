@@ -43,11 +43,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      const shown=await modal.waitFor({state:"visible",timeout:1400}).then(()=>true,()=>false);
      const trace=await p.evaluate(()=>{for(const t of ["pointerdown","pointerup","click"])document.removeEventListener(t,window.__rowTraceLog,true);return window.__rowTrace;});
      assert.ok(trace.some(e=>e.type==="click"&&e.ptr==="mouse"&&e.task.includes(title)),JSON.stringify(trace));
-     const current=shown?await modal.locator("#task-title-field").inputValue():null;
+     const current=shown?await modal.locator(".task-title-display").textContent():null;
      const pass=shown&&current===title;
      const rec={width,title,open,pass,shown,current,trace};console.log("ROW SWIPE FIRST CLICK",JSON.stringify(rec));if(!pass)failures.push(rec);
      if(!shown){await p.mouse.click(pos.x,pos.y);await modal.waitFor({state:"visible"});}
-     assert.equal(await modal.locator("#task-title-field").inputValue(),title);
+     assert.equal(await modal.locator(".task-title-display").textContent(),title);
      await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});
      assert.equal(await r.locator(".phone-check input").isChecked(),title.includes("complete"));
      await r.waitFor();
