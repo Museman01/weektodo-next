@@ -195,5 +195,6 @@ const {firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
   await require("./plannerConfirmations.browser.cjs").reviewConfirmations(browser, "firefox");
   await require("./plannerColorModeAndIcons.browser.cjs").reviewColorModeAndIcons(browser, "firefox");
   await require("./plannerCalendarZoom.browser.cjs").reviewCalendarZoom(browser,"firefox");
+  await require("./plannerSelectZoom.browser.cjs").reviewSelectZoom(browser,"firefox");
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -100,8 +100,12 @@ export default {
       // Once the anchor scrolls away, no floating glass layer should remain
       // clipped against an unrelated part of the settings or task panel.
       if (r.height === 0 || r.bottom <= top || r.top >= bottom) { this.close(false); return; }
-      const above = r.top - top - 9;
-      const below = bottom - r.bottom - 9;
+      // Viewport rectangles are in zoomed pixels; the menu's CSS height,
+      // gap, and option sizes are in local layout units.
+      const root = this.$refs.root;
+      const zoom = Number(root.currentCSSZoom) || parseFloat(getComputedStyle(root.closest(".app-body") || root).zoom) || 1;
+      const above = (r.top - top) / zoom - 9;
+      const below = (bottom - r.bottom) / zoom - 9;
       this.above = below < Math.min(220, this.options.length * 42) && above > below;
       this.maxHeight = Math.max(0, Math.min(300, this.above ? above : below));
       if (this.maxHeight < 32) this.close(true);

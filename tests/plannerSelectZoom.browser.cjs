@@ -1,10 +1,7 @@
 const assert=require("node:assert/strict");
-const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
-const engine=process.env.BROWSER_ENGINE||"chromium";
-(async()=>{
- const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));
+async function reviewSelectZoom(browser,engine){
+ const ctx=await browser.newContext({viewport:{width:1920,height:840},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
  try{
-  const ctx=await browser.newContext({viewport:{width:1920,height:840},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
   const page=await ctx.newPage(),errors=[],fail=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
@@ -49,6 +46,10 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
    await day.getByText("Select zoom audit task",{exact:true}).waitFor();
   }
   assert.deepEqual(errors,[]);assert.deepEqual(fail,[],"dropdowns must fit and preserve pointer and keyboard access");console.log("SELECT ZOOM PASS",engine);
-  await ctx.close();
- }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+ }finally{await ctx.close()}
+}
+module.exports={reviewSelectZoom};
+if(require.main===module){
+ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";
+ (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewSelectZoom(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+}

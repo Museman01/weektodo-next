@@ -319,5 +319,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     console.log("Desktop-first time and calendar input survive modal conversion, retain focus and page; only Apply saves the chosen time.");
   } finally {await wide.close();}
   await require("./plannerCalendarZoom.browser.cjs").reviewCalendarZoom(browser,"chromium");
+  await require("./plannerSelectZoom.browser.cjs").reviewSelectZoom(browser,"chromium");
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
