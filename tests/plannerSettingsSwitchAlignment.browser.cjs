@@ -40,8 +40,10 @@ async function reviewSettingsSwitchAlignment(browser,engine,{url,mode="candidate
   try{
    await page.goto(url||process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
    const planner=page.locator(mobile?".phone-planner":".desktop-planner"),s=page.locator("#configModal");
-   await planner.locator(mobile?".phone-add":".desktop-quick-add").waitFor();
-   const w=page.locator("#welcomeModal");if(await w.isVisible()){
+   const w=page.locator("#welcomeModal");
+   if(isolatedPreview)await planner.locator(mobile?".phone-add":".desktop-quick-add").waitFor();
+   else await w.getByRole("button",{name:/Next/}).waitFor();
+   if(await w.isVisible()){
     for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
    }
    if(mobile)await planner.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).click();
@@ -60,7 +62,7 @@ async function reviewSettingsSwitchAlignment(browser,engine,{url,mode="candidate
     const record={mode,engine,width,forcedColors,theme,zoom:z,id,...normalized,cropDx:i.cropDx/(a.width/20),cropDy:i.cropDy/(a.height/20),paintedCircle:i.circle,ink:i.count,mask:!!r.box.mask&&r.box.mask!=="none"};
     cases.push(record);console.log("SWITCH INK",JSON.stringify(record));
     if(saveDir){fs.mkdirSync(saveDir,{recursive:true});fs.writeFileSync(path.join(saveDir,[mode,engine,width,forcedColors,theme,z,id].join("-")+".png"),r.full);}
-    if(mode==="candidate")assert.ok(i.count>4&&Math.abs(normalized.dx)<=.85&&Math.abs(normalized.dy)<=.85&&Math.abs(record.cropDx)<=1.25&&Math.abs(record.cropDy)<=1.25,JSON.stringify(record));
+    if(mode==="candidate")assert.ok(i.count>4&&Math.abs(normalized.dx)<=.85&&Math.abs(normalized.dy)<=.85&&Math.abs(record.cropDx)<=1.25&&Math.abs(record.cropDy)<=1.25&&(forcedColors!=="active"||i.circle),JSON.stringify(record));
     const trackCenter=await track.evaluate(el=>{const tr=el.getBoundingClientRect(),rr=el.querySelector(".settings-switch-thumb").getBoundingClientRect();return {dy:(rr.top+rr.bottom-tr.top-tr.bottom)/2,w:tr.width};});assert.ok(Math.abs(trackCenter.dy)<=1.5,JSON.stringify(trackCenter));
    }
    async function auditRelated(name,selector,iconSelector="i"){
@@ -105,6 +107,9 @@ async function reviewSettingsSwitchAlignment(browser,engine,{url,mode="candidate
 module.exports={reviewSettingsSwitchAlignment};
 if(require.main===module){const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}));try{
+ if(!process.env.BASELINE_DIST&&!process.env.CANDIDATE_DIST){
+ const url=process.env.PREVIEW_URL;await reviewSettingsSwitchAlignment(browser,engine,{url,isolatedPreview:false});await reviewSettingsSwitchAlignment(browser,engine,{url,isolatedPreview:false,forcedColors:"active"});return;
+ }
  const results={};for(const [mode,root] of [["baseline",process.env.BASELINE_DIST],["candidate",process.env.CANDIDATE_DIST]]){
  if(!root)continue;const site=await serve(root);try{results[mode]=await reviewSettingsSwitchAlignment(browser,engine,{url:site.url,mode});const hc=await reviewSettingsSwitchAlignment(browser,engine,{url:site.url,mode,forcedColors:"active"});for(const key of ["cases","related","classic"])results[mode][key].push(...hc[key]);}finally{await site.close();}}
  if(results.baseline&&results.candidate){
