@@ -145,13 +145,27 @@ async function assertTask(page,name,child) {
     await add(page,"Written from still-open old shell");
     await oldTab.close();await page.close();
     async function reopen(expectedBundle){for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,250));let p=await attach();await p.goto(site.url);await card(p,"Preview retained task").waitFor();if(await bundle(p)===expectedBundle)return p;await p.close();}throw Error("Expected bundle never activated");}
-    const next=await reopen(newBundle);await verify(next,newBundle,newVer);const taskCounts=await Promise.all(["Written in old shell after preview swap","Written during preview transition","Written from still-open old shell"].map(t=>card(next,t).count()));
+    let next=await reopen(newBundle);await verify(next,newBundle,newVer);const taskCounts=await Promise.all(["Written in old shell after preview swap","Written during preview transition","Written from still-open old shell"].map(t=>card(next,t).count()));
     console.log("PREVIEW CROSS-TAB WRITES",engine,taskCounts);
     assert.deepEqual(taskCounts,[1,1,1],"Both tabs must retain saved tasks across preview update");
     console.log("PREVIEW UPGRADE PASS",engine,newVer);
     // Use actual offline navigation after activation, not a synthetic cache lookup.
-    await next.waitForFunction(()=>!!navigator.serviceWorker.controller);
     const rootUrl=new URL(prefix,site.url).href;
+    // Firefox may open an unclaimed network document while the new worker activates.
+    // Close all scoped clients before retrying and require the exact new cache,
+    // not just a document served by the network with the new bundle.
+    let active=false;
+    const wanted=revision(candidate),old=revision(baseline);
+    for(let i=0;i<6;i++){
+      await next.close();await new Promise(r=>setTimeout(r,500));
+      next=await attach();await next.goto(rootUrl);
+      await card(next,"Written from still-open old shell").waitFor({timeout:15000});
+      try{
+        await next.waitForFunction(({wanted,old})=>navigator.serviceWorker.controller&&caches.keys().then(keys=>keys.some(k=>k.endsWith(":"+wanted))&&!keys.some(k=>k.endsWith(":"+old))),{wanted,old},{timeout:4000});
+        if(await bundle(next)===newBundle){active=true;break;}
+      }catch(e){console.log("PREVIEW SW ACTIVATION RETRY",engine,i+1);}
+    }
+    assert.ok(active,"new worker did not control canonical preview shell");
     await ctx.setOffline(true);
     let aliasOffline=false,aliasError="";
     try{
