@@ -2,7 +2,7 @@ import { allowsMotion } from "./uiMotion.mjs";
 
 let version = 0;
 let active = null;
-let canvasPaint = null;
+let revealPaints = [];
 let modePaints = [];
 const atomicClass = "week-colors-switching";
 const fadeClass = "week-color-mode-fading";
@@ -32,8 +32,7 @@ export function cancelThemeTransition() {
   const transition = active;
   active = null;
   transition?.skipTransition();
-  canvasPaint?.cancel();
-  canvasPaint = null;
+  revealPaints.slice().forEach(record => finishLiveFill(record));
   modePaints.forEach(animation => animation.cancel());
   modePaints = [];
   document.documentElement.classList.remove(fadeClass, revealClass);
@@ -113,10 +112,86 @@ function playModePaints(snapshot) {
   }
 }
 
-// In settings, old/new planner snapshots are not coherent with the live
-// dialog and its translucent backdrop. Commit every control color and
-// family geometry once, then blend only the decorative canvas paint.
-async function switchLiveSettings(update, request, effectClass, anchor, previous, modeSnapshot) {
+// Preserve the original click-origin circular fill as live background
+// paint. No duplicated or captured settings/planner DOM; text, hit targets,
+// scroll, layout and backdrop filters remain in their current live state.
+const fillSelectors = [
+  "#app-container", ".side-bar", ".weekly-to-do-header",
+  ".phone-top", ".phone-summary", ".phone-navigation",
+  "#configModal .week-settings-surface", "#configModal .week-settings-header",
+  "#configModal .settings-navigation", "#configModal .settings-card",
+  "#configModal .settings-options"
+];
+const fillProperties = ["background-color", "background-image", "background-size", "background-position",
+  "background-repeat", "background-origin", "background-clip", "background-attachment"];
+
+function captureLiveFill(geometry) {
+  if (!geometry || !allowsMotion() || document.visibilityState !== "visible") return [];
+  return [...document.querySelectorAll(fillSelectors.join(","))]
+    .filter(el => modePaintVisible(el) && typeof el.animate === "function")
+    .map(el => {
+      const running = revealPaints.find(record => record.el === el);
+      // A second click samples the previous fill at its actual origin,
+      // rather than treating the temporary transparent base as the palette.
+      const radius = running && parseFloat(getComputedStyle(el).getPropertyValue("--week-live-fill-radius"));
+      const before = running && Number.isFinite(radius)
+        ? (Math.hypot(geometry.x - running.geometry.x, geometry.y - running.geometry.y) <= radius / running.scale
+          ? running.after : running.before)
+        : getComputedStyle(el).backgroundColor;
+      return {el,before};
+    });
+}
+
+function finishLiveFill(record) {
+  if (!revealPaints.includes(record)) return;
+  revealPaints = revealPaints.filter(item => item !== record);
+  record.animation.cancel();
+  for (const [name,value,priority] of record.saved) {
+    if (value) record.el.style.setProperty(name,value,priority);
+    else record.el.style.removeProperty(name);
+  }
+}
+
+function playLiveFill(snapshot, geometry) {
+  // Every surface uses a common viewport origin and circle radius, adjusted
+  // for its own CSS zoom. Even off-origin cards fill only as the wave arrives.
+  const changes = snapshot.filter(({el}) => el.isConnected && modePaintVisible(el))
+    .map(({el,before}) => {
+      const css = getComputedStyle(el);
+      return {el,before,after:css.backgroundColor,
+        image:css.backgroundImage,size:css.backgroundSize,position:css.backgroundPosition,
+        repeat:css.backgroundRepeat,origin:css.backgroundOrigin,clip:css.backgroundClip,attachment:css.backgroundAttachment};
+    });
+  for (const paint of changes) {
+    const {el,before,after} = paint;
+    if (before === after) continue;
+    const rect = el.getBoundingClientRect(), scale = el.offsetWidth / rect.width;
+    if (!(scale > 0) || !Number.isFinite(scale)) continue;
+    const x = (geometry.x - rect.left) * scale, y = (geometry.y - rect.top) * scale;
+    const fill = `radial-gradient(circle at ${x}px ${y}px, ${after} 0px, ${after} var(--week-live-fill-radius), ${before} calc(var(--week-live-fill-radius) + 1px))`;
+    const saved = fillProperties.map(name => [name,el.style.getPropertyValue(name),el.style.getPropertyPriority(name)]);
+    const existing = paint.image !== "none";
+    const layer = (value,next) => existing ? value + ", " + next : next;
+    // Replace the base color, not the glass material or its opacity. The
+    // existing paint layers remain above the moving old/new color boundary.
+    const style = el.style;
+    style.setProperty("background-color","transparent","important");
+    style.setProperty("background-image",layer(paint.image,fill),"important");
+    style.setProperty("background-size",layer(paint.size,"100% 100%"),"important");
+    style.setProperty("background-position",layer(paint.position,"0% 0%"),"important");
+    style.setProperty("background-repeat",layer(paint.repeat,"no-repeat"),"important");
+    style.setProperty("background-origin",layer(paint.origin,"border-box"),"important");
+    style.setProperty("background-clip",layer(paint.clip,"border-box"),"important");
+    style.setProperty("background-attachment",layer(paint.attachment,"scroll"),"important");
+    const animation = el.animate([{"--week-live-fill-radius":"0px"},{"--week-live-fill-radius":geometry.radius*scale+"px"}],
+      {duration:600,easing:"cubic-bezier(.25,.1,.25,1)",id:"week-theme-live-fill",fill:"both"});
+    const record = {el,before,after,geometry,scale,saved,animation};
+    revealPaints.push(record);
+    animation.finished.then(() => finishLiveFill(record), () => finishLiveFill(record));
+  }
+}
+
+async function switchLiveSettings(update, request, effectClass, anchor, geometry, fillSnapshot, modeSnapshot) {
   const canvas = document.getElementById("app-container");
   const scroller = anchor?.closest(".settings-content");
   const top = anchor?.isConnected && scroller ? anchor.getBoundingClientRect().top : null;
@@ -124,8 +199,6 @@ async function switchLiveSettings(update, request, effectClass, anchor, previous
   await applyColors(update, request);
   if (request !== version) return;
   if (top !== null && anchor?.isConnected && scroller?.getClientRects().length && document.querySelector("#configModal.show")) {
-    // Preserve the selected tile's reading position when a theme changes
-    // settings typography/spacing, without animating the scroll itself.
     const delta = anchor.getBoundingClientRect().top - top;
     if (Math.abs(delta) > 1) scroller.scrollTop += delta;
   }
@@ -134,30 +207,21 @@ async function switchLiveSettings(update, request, effectClass, anchor, previous
       playModePaints(modeSnapshot);
     return;
   }
-  if (effectClass !== revealClass || !canvas?.animate || !allowsMotion() || document.visibilityState !== "visible" ||
-      wasDark !== canvas.classList.contains("dark-theme") || !document.querySelector("#configModal.show")) return;
-  const next = getComputedStyle(canvas).backgroundColor;
-  if (!previous || previous === next) return;
-  const animation = canvas.animate([{ backgroundColor: previous }, { backgroundColor: next }],
-    { duration: 180, easing: "ease-out", id: "week-theme-canvas-paint" });
-  canvasPaint = animation;
-  const finish = () => { if (canvasPaint === animation) canvasPaint = null; };
-  animation.finished.then(finish, finish);
+  if (effectClass !== revealClass || !geometry || !allowsMotion() || document.visibilityState !== "visible" ||
+      wasDark !== canvas?.classList.contains("dark-theme") || !document.querySelector("#configModal.show")) return;
+  playLiveFill(fillSnapshot, geometry);
 }
 
 function switchColors(update, effectClass, geometry, anchor) {
   const request = ++version;
   const root = document.documentElement;
   const settingsOpen = !!anchor?.closest("#configModal") || !!document.querySelector('#configModal.show,#configModal[aria-modal="true"]');
-  const canvas = settingsOpen && document.getElementById("app-container");
-  // For a rapid second click, sample the paint actually on screen before
-  // cancelling the previous blend, not its already committed end color.
-  const previous = canvas && getComputedStyle(canvas).backgroundColor;
+  const fillSnapshot = settingsOpen && effectClass === revealClass ? captureLiveFill(geometry) : [];
   const modeSnapshot = settingsOpen && effectClass === fadeClass ? captureModePaints() : [];
   cancelThemeTransition();
 
   const apply = () => applyColors(update, request);
-  if (settingsOpen) return switchLiveSettings(update, request, effectClass, anchor, previous, modeSnapshot);
+  if (settingsOpen) return switchLiveSettings(update, request, effectClass, anchor, geometry, fillSnapshot, modeSnapshot);
   if (!effectClass || !allowsMotion() || document.visibilityState !== "visible" ||
       typeof document.startViewTransition !== "function") return apply();
 

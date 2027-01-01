@@ -334,6 +334,11 @@ html.week-colors-switching #app-container *::before,
 html.week-colors-switching #app-container *::after {
   transition: none !important;
 }
+@property --week-live-fill-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 html.week-theme-revealing { --week-palette-transition-duration: 600ms; }
 html.week-color-mode-fading { --week-palette-transition-duration: 350ms; }
 
