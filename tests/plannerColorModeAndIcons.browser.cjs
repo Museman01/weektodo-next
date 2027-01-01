@@ -28,18 +28,46 @@ async function reviewColorModeAndIcons(browser,engine){
    await page.evaluate(()=>{
     window.colorModePaints=[];
     const original=Element.prototype.animate;
+    const sampler=document.createElement("canvas");sampler.width=sampler.height=1;
+    const paintContext=sampler.getContext("2d",{willReadFrequently:true});const colorCache=new Map();
     Element.prototype.animate=function(frames,options){
      const effect=original.call(this,frames,options);
      if(options?.id==="week-color-mode-paint"){
       const record={target:this.id||this.className,frames,options,mid:false};window.colorModePaints.push(record);
-      const start=frames[0],end=frames[1],el=this;
-      const sample=()=>{if(effect.playState==="finished"||effect.playState==="idle")return;
-       const t=effect.currentTime;if(t>30&&t<options.duration-30){
-        const css=getComputedStyle(el);
-        if(Object.keys(start).some(k=>{const v=k.startsWith("--")?css.getPropertyValue(k).trim():css[k];return v!==start[k]&&v!==end[k]}))record.mid=true;
-       }
-       requestAnimationFrame(sample);
-      };requestAnimationFrame(sample);
+      if(record.target==="app-container"||String(record.target).includes("week-settings-surface")){
+       const start=frames[0],end=frames[1],el=this;
+       // The first genuine painted frame can arrive at 17 ms on Firefox.
+       // Compare numerical colors, not CSS serialization or a time-window guess.
+       const channels=value=>{
+        if(!value||!CSS.supports("color",value))return null;
+        if(colorCache.has(value))return colorCache.get(value);
+        // Normalize all computed color spaces (including Chromium's Oklab
+        // interpolation) to actual sRGB pixels, avoiding serialization-only differences.
+        paintContext.clearRect(0,0,1,1);
+        paintContext.fillStyle="transparent";paintContext.fillStyle=value;
+        paintContext.fillRect(0,0,1,1);
+        const rgba=Array.from(paintContext.getImageData(0,0,1,1).data);
+        colorCache.set(value,rgba);return rgba;
+       };
+       const distinct=(a,b)=>{
+        const x=channels(a),y=channels(b);
+        if(!x||!y)return false;
+        // Two 8-bit steps allow for canvas premultiplied-alpha rounding.
+        return x.some((v,i)=>Math.abs(v-y[i])>2);
+       };
+       const sample=()=>{
+        if(effect.playState==="finished"||effect.playState==="idle")return;
+        const t=effect.currentTime;
+        if(t>0&&t<options.duration){
+         const css=getComputedStyle(el);
+         const colors={backgroundColor:css.backgroundColor,color:css.color};
+         if(Object.keys(colors).every(k=>distinct(start[k],end[k])&&distinct(colors[k],start[k])&&distinct(colors[k],end[k]))){
+          record.mid={t,colors,rgba:Object.fromEntries(Object.keys(colors).map(k=>[k,[channels(start[k]),channels(colors[k]),channels(end[k])]]))};return;
+         }
+        }
+        requestAnimationFrame(sample);
+       };requestAnimationFrame(sample);
+      }
      }
      return effect;
     };
@@ -61,6 +89,7 @@ async function reviewColorModeAndIcons(browser,engine){
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.target==="app-container")&&window.colorModePaints.some(p=>String(p.target).includes("week-settings-surface")));
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&p.target==="app-container"));
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&String(p.target).includes("week-settings-surface")));
+      console.log("COLOR MODE REAL PAINT PASS",engine,width,theme,n,JSON.stringify(await page.evaluate(()=>window.colorModePaints.filter(p=>p.mid).map(p=>({target:p.target,...p.mid})))));
       assert.ok(await page.evaluate(()=>window.colorModePaints.every(p=>p.frames.every(f=>Object.keys(f).every(k=>/^(backgroundColor|color|border(?:Top|Right|Bottom|Left)Color|--week-bloom|--week-petal)$/.test(k))))));
      }else{
       assert.deepEqual(await page.evaluate(()=>window.colorModePaints),[]);
@@ -110,5 +139,5 @@ async function reviewColorModeAndIcons(browser,engine){
 module.exports={reviewColorModeAndIcons};
 if(require.main===module){
  const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";
- (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewColorModeAndIcons(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+ (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewColorModeAndIcons(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
 }
