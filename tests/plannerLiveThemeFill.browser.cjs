@@ -65,7 +65,36 @@ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),en
    await p.emulateMedia({reducedMotion:"reduce"});if(mobile)await p.locator(".phone-toolbar button",{has:p.locator(".bi-gear")}).click();else await p.locator('[data-bs-target="#configModal"]').filter({visible:true}).first().click();
    await settings.locator("#config-display-tab").click();if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
    await p.evaluate(()=>{window.__fillTargets=[];window.__freezeFill=false;});await card("glassJade").click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassJade");
-   assert.deepEqual(await p.evaluate(()=>window.__fillTargets),[]);assert.deepEqual(errors,[]);
+   assert.deepEqual(await p.evaluate(()=>window.__fillTargets),[]);
+   // Test actual dark-mode selection, same-family switches and a rapid
+   // second click while the old palette is still visibly filling.
+   await p.emulateMedia({reducedMotion:"no-preference"});
+   const mode=settings.locator("#setting-darkTheme"),was=await mode.isChecked();await mode.click();
+   await p.waitForFunction(v=>document.querySelector("#app-container").classList.contains("dark-theme")===v,!was);await settled();
+   await card("glassRose").scrollIntoViewIfNeeded();
+   await p.evaluate(()=>{window.__fillTargets=[];window.__freezeFill=false;});
+   await card("glassRose").click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassRose");
+   await p.waitForFunction(()=>window.__fillTargets.some(t=>t.id==="app-container"));
+   // The two glass cards are already visible together. Do not wait on
+   // locator actionability during the animation: click the actual second tile.
+   const j=card("glassJade"),jr=await j.boundingBox();
+   const hit=await j.evaluate((el,r)=>el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),jr);
+   assert.ok(hit,"same-family tile must remain clickable during the fill");
+   await p.mouse.click(jr.x+jr.width/2,jr.y+jr.height/2);
+   await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassJade");await settled();await p.waitForFunction(()=>!document.querySelector("[data-week-live-fill]"));
+   assert.equal(await p.evaluate(()=>document.querySelector("#app-container").style.getPropertyValue("background-image")),"");
+   assert.equal(await p.locator("#app-container").getAttribute("data-week-background"),"glassJade");
+   await p.screenshot({path:path.join(out,engine+"-"+width+"-dark-glass.png")});
+   // An actual resized dialog must cancel any lingering decorative fill
+   // without reverting the selected palette or leaving inline paint behind.
+   await p.evaluate(()=>{window.__freezeFill=true;window.__fillTargets=[];});
+   await card("glassFrost").click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassFrost"&&document.getAnimations().some(a=>a.id==="week-theme-live-fill"&&a.playState==="paused"));
+   await p.setViewportSize({width,height:width===390?760:780});
+   await p.waitForFunction(()=>!document.getAnimations().some(a=>a.id==="week-theme-live-fill")&&!document.querySelector("[data-week-live-fill]"));
+   assert.equal(await p.locator("#app-container").getAttribute("data-week-background"),"glassFrost");
+   assert.equal(await p.evaluate(()=>document.querySelector("#app-container").style.getPropertyValue("background-image")),"");
+   await p.evaluate(()=>{window.__freezeFill=false;});assert.deepEqual(errors,[]);
+   console.log("LIVE FILL RAPID DARK RESIZE PASS",engine,width);
    console.log("LIVE FILL PASS",engine,width,JSON.stringify({actualRadii:radii.slice(0,5),last:radii.at(-1),origin:trace.click,root:root.frames,surfaces:trace.targets.length,frozenRadius:frozen.radius}));
   }finally{await ctx.close();}
  }
