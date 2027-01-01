@@ -1,5 +1,6 @@
 <template>
-  <div class="modal fade" id="RecurrentEventsModal" ref="managerDialog" tabindex="-1" aria-labelledby="recurring-title" aria-hidden="true">
+  <div class="modal fade" id="RecurrentEventsModal" ref="managerDialog" tabindex="-1" aria-labelledby="recurring-title" aria-hidden="true"
+    :data-recurring-layout-zoomed="desktopZoom > 1.01 ? 'true' : undefined" :style="{ '--recurring-layout-zoom': desktopZoom }">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
@@ -64,6 +65,7 @@ import { recurringOptions } from "../helpers/recurringOptions.mjs";
 
 export default {
   name: "RecurrentEventsModal",
+  props: { desktopZoom: { type: Number, default: 1 } },
   components: {
     comfirmModal, plannerSelect,
   },
@@ -191,6 +193,23 @@ export default {
   margin-bottom: 0;
 }
 
+// Fit the manager to the physical viewport under desktop application zoom.
+// Its header and picker remain outside the independently scrolling task table.
+// Keep Bootstrap's live modal classes across responsive zoom changes.
+[data-recurring-layout-zoomed="true"] {
+  --dialog-offset: 0px;
+  .modal-dialog {
+    max-width: min(800px, calc(100vw / var(--recurring-layout-zoom) - 24px));
+    min-height: calc(100dvh / var(--recurring-layout-zoom) - 24px);
+    margin: 12px auto;
+  }
+  .modal-content {
+    max-height: calc(100dvh / var(--recurring-layout-zoom) - 24px);
+    min-height: 0;
+  }
+  .modal-header { flex-shrink: 0; }
+  .modal-body { min-height: 0; flex: 1 1 auto; }
+}
  .recurring-toolbar { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-width: 0; }
 .recurring-filter { width: clamp(130px,27vw,208px); max-width: 100%; }
 .recurring-close { border: 0; border-radius: 14px; min-width: 44px; min-height: 44px; color: inherit; background: var(--week-petal, #e6ecf4); flex-shrink: 0; }

@@ -173,7 +173,7 @@
           {{ $t("quickCapture.openTask") }}
         </button>
       </div>
-      <recurrent-events-modal></recurrent-events-modal>
+      <recurrent-events-modal :desktop-zoom="isDesktop || !mobileViewport ? Number(zoom) / 100 : 1"></recurrent-events-modal>
       <importing-modal :id="'importingModal'" :text="$t('settings.importing')"></importing-modal>
       <importing-modal :id="'exportingModal'" :text="$t('settings.exporting')"></importing-modal>
 
