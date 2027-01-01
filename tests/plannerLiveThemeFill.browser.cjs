@@ -48,21 +48,21 @@ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),en
    await p.screenshot({path:path.join(out,engine+"-"+width+"-after.png")});
    // Freeze only a second genuine transition at an actual intermediate
    // animation time to save its painted frame for visual inspection.
-   const next=card("glassJade");await next.scrollIntoViewIfNeeded();await p.evaluate(()=>{window.__freezeFill=true;window.__fillTargets=[];});
-   await next.click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassJade"&&document.getAnimations().some(a=>a.id==="week-theme-live-fill"&&a.playState==="paused"));
+   const next=card("graphite");await next.scrollIntoViewIfNeeded();await p.evaluate(()=>{window.__freezeFill=true;window.__fillTargets=[];});
+   await next.click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="graphite"&&document.getAnimations().some(a=>a.id==="week-theme-live-fill"&&a.playState==="paused"));
    const frozen=await p.evaluate(()=>{const root=document.querySelector("#app-container"),surface=document.querySelector(".week-settings-surface");return {radius:getComputedStyle(root).getPropertyValue("--week-live-fill-radius"),root:getComputedStyle(root).backgroundImage,surface:getComputedStyle(surface).backgroundImage,animations:document.getAnimations().filter(a=>a.id==="week-theme-live-fill").length};});
-   assert.ok(parseFloat(frozen.radius)>0&&frozen.animations>1&&frozen.surface.includes("radial-gradient(circle"));
+   console.log("LIVE FILL FROZEN",engine,width,JSON.stringify(frozen));assert.ok(parseFloat(frozen.radius)>0&&frozen.animations>1&&frozen.surface.includes("radial-gradient(circle"),JSON.stringify(frozen));
    await p.screenshot({path:path.join(out,engine+"-"+width+"-fill-at-240ms.png")});
    // Closing during the real in-flight fill must retain the new palette,
    // restore all original CSS declarations and allow the very next click.
    const close=settings.locator(".settings-close");const b=await close.boundingBox();assert.ok(await close.evaluate((e,b)=>e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),b));
    await close.click();await settings.waitFor({state:"hidden"});await p.waitForFunction(()=>!document.querySelector(".modal-backdrop")&&!document.getAnimations().some(a=>a.id==="week-theme-live-fill"));
    assert.equal(await p.evaluate(()=>document.querySelector("#app-container").style.getPropertyValue("background-image")),"");
-   assert.equal(await p.locator("#app-container").getAttribute("data-week-background"),"glassJade");
+   assert.equal(await p.locator("#app-container").getAttribute("data-week-background"),"graphite");
    await p.locator(mobile?".phone-add":".desktop-quick-add").click();await p.locator(".quick-add").waitFor();await p.locator(".quick-add-close").click();await p.locator(".quick-add").waitFor({state:"hidden"});
    await p.emulateMedia({reducedMotion:"reduce"});if(mobile)await p.locator(".phone-toolbar button",{has:p.locator(".bi-gear")}).click();else await p.locator('[data-bs-target="#configModal"]').filter({visible:true}).first().click();
    await settings.locator("#config-display-tab").click();if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
-   await p.evaluate(()=>{window.__fillTargets=[];window.__freezeFill=false;});await card("graphite").click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="graphite");
+   await p.evaluate(()=>{window.__fillTargets=[];window.__freezeFill=false;});await card("glassJade").click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassJade");
    assert.deepEqual(await p.evaluate(()=>window.__fillTargets),[]);assert.deepEqual(errors,[]);
    console.log("LIVE FILL PASS",engine,width,JSON.stringify({actualRadii:radii.slice(0,5),last:radii.at(-1),origin:trace.click,root:root.frames,surfaces:trace.targets.length,frozenRadius:frozen.radius}));
   }finally{await ctx.close();}
