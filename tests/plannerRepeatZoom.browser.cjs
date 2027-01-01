@@ -18,7 +18,10 @@ async function reviewRepeatZoom(browser,engine){
       const state=await locator.evaluate(el=>{
         const r=el.getBoundingClientRect(),css=getComputedStyle(el),focus=document.activeElement;
         const item=n=>{const b=n.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;return {text:n.id||n.textContent.trim().slice(0,30),top:b.top,bottom:b.bottom,left:b.left,right:b.right,visible:x>=0&&x<=innerWidth&&y>=0&&y<=innerHeight&&n.contains(document.elementFromPoint(x,y))}};
-        return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,zoom:el.currentCSSZoom,viewport:[innerWidth,innerHeight],scroll:el.scrollTop,client:el.clientHeight,height:el.scrollHeight,max:css.maxHeight,position:css.position,focus:el.contains(focus)?item(focus):null};
+        return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,zoom:el.currentCSSZoom,viewport:[innerWidth,innerHeight],scroll:el.scrollTop,client:el.clientHeight,height:el.scrollHeight,max:css.maxHeight,position:css.position,focus:el.contains(focus)?item(focus):null,
+          margin:[css.marginLeft,css.marginTop],scale:css.scale,translate:css.translate,
+          fitOffset:[el.style.getPropertyValue("--repeat-fit-x"),el.style.getPropertyValue("--repeat-fit-y")],
+          drawer:el.closest("#toDoModal")?{translate:getComputedStyle(el.closest("#toDoModal")).translate,animations:el.closest("#toDoModal").getAnimations().map(a=>({state:a.playState,time:a.currentTime}))}:null};
       });
       const fit=state.left>=-1&&state.right<=state.viewport[0]+1&&state.top>=-1&&state.bottom<=state.viewport[1]+1;
       console.log("REPEAT ZOOM GEOMETRY",engine,label,JSON.stringify({fit,...state}));
