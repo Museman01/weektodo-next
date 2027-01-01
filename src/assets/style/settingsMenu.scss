@@ -133,7 +133,8 @@
   // CSS zoom multiplies viewport lengths inside the desktop settings
   // window. Cap the actual surface in local units, not the viewport
   // pixels again; retain its separate scroll areas and native entrance.
-  &.settings-layout-zoomed {
+  // A data attribute avoids Vue replacing Bootstrap's live .show class.
+  &[data-settings-layout-zoomed="true"] {
     // Keep the entrance scale and fade without translating a viewport-sized
     // surface beyond its bottom edge at large zoom factors.
     --dialog-offset: 0px;

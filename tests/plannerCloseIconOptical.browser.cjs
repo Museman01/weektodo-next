@@ -12,7 +12,7 @@ async function reviewCloseIconOptical(browser,engine,forcedColors="none"){
    await button.waitFor({state:"visible"});
    // Wait for reactive zoom/layout and actual paint to finish before sampling.
    await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
-   const scene=await button.evaluate(el=>{const r=el.getBoundingClientRect(),i=el.querySelector("i"),p=getComputedStyle(i,"::before");return {box:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},viewport:[innerWidth,innerHeight],zoom:el.currentCSSZoom,color:getComputedStyle(i).color,pseudo:{background:p.backgroundColor,mask:p.maskImage,visibility:p.visibility,opacity:p.opacity},surface:el.closest(".modal-content")?.getBoundingClientRect().toJSON()}});
+   const scene=await button.evaluate(el=>{const r=el.getBoundingClientRect(),i=el.querySelector("i"),p=getComputedStyle(i,"::before");return {box:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},viewport:[innerWidth,innerHeight],zoom:el.currentCSSZoom,color:getComputedStyle(i).color,pseudo:{background:p.backgroundColor,mask:p.maskImage,visibility:p.visibility,opacity:p.opacity},modal:{className:el.closest(".modal").className,opacity:getComputedStyle(el.closest(".modal")).opacity},surface:el.closest(".modal-content")?.getBoundingClientRect().toJSON()}});
    console.log("OPTICAL SCENE",engine,label,JSON.stringify(scene));
    const actual=await button.evaluate(el=>{const r=el.getBoundingClientRect(),i=el.querySelector("i"),g=i.getBoundingClientRect();const x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
     return {dx:(g.left+g.right-r.left-r.right)/2,dy:(g.top+g.bottom-r.top-r.bottom)/2,hit:el.contains(document.elementFromPoint(x,y)),width:r.width,height:r.height}});
@@ -54,6 +54,8 @@ async function reviewCloseIconOptical(browser,engine,forcedColors="none"){
    // Diagnostic: the actual full-viewport paint must still meet the original
    // pixel count and optical offset limits, regardless of locator clipping.
    assert.ok(physical.count>5&&Math.abs(physical.dx)<=1.5&&Math.abs(physical.dy)<=1.5,label+" physical raster "+JSON.stringify(physical));
+   assert.ok(ink.count>5&&Math.abs(ink.dx)<=1.5&&Math.abs(ink.dy)<=1.5,label+" element raster "+JSON.stringify(ink));
+   assert.ok(scene.modal.className.split(" ").includes("show")&&Number(scene.modal.opacity)>.95,label+" modal paint "+JSON.stringify(scene.modal));
   }
   const day=planner.locator(".to-do-list-container").filter({has:page.locator(".day-header[aria-current=date]")});
   await day.locator(".new-todo-input").fill("Zoom alignment task");await day.locator(".new-todo-input").press("Enter");await day.getByText("Zoom alignment task",{exact:true}).waitFor();
