@@ -204,9 +204,9 @@ async function assertTask(page,name,child) {
     await click(mobile.locator(".phone-add"));await quick.locator("#quick-add-title").fill("Preview phone acceptance");
     await click(quick.locator(".quick-add-submit"));await quick.waitFor({state:"hidden"});await mobileRow.waitFor();
     await click(mobileRow.locator(".phone-task-detail"));const md=phone.locator("#toDoModal");await md.waitFor({state:"visible"});
-    await md.locator("#new-sub-task").fill("Mobile preview child");await md.locator("#new-sub-task").press("Enter");await md.getByText("Mobile preview child",{exact:true}).waitFor();
+    await click(md.locator(".task-add-subtask"));await md.locator("#new-sub-task").fill("Mobile preview child");await md.locator("#new-sub-task").press("Enter");await md.getByText("Mobile preview child",{exact:true}).waitFor();console.log("MOBILE SUBTASK PASS",engine);
     await click(md.locator(".task-details-close"));await md.waitFor({state:"hidden"});
-    await click(mobileRow.locator(".phone-check input"));const undo=phone.locator(".task-undo-notice .task-undo-apply");await undo.waitFor();await click(undo);await mobileRow.waitFor();
+    await click(mobileRow.locator(".phone-check input"));const undo=phone.locator(".task-undo-notice .task-undo-apply");await undo.waitFor();await click(undo);await mobileRow.waitFor();console.log("MOBILE UNDO PASS",engine);
     for(const width of [390,320]){
       await phone.setViewportSize({width,height:800});
       await click(gear);await click(settings.locator("#config-display-tab"));
@@ -220,7 +220,7 @@ async function assertTask(page,name,child) {
       await click(settings.locator(".settings-close"));await settings.waitFor({state:"hidden"});
       await mobileRow.waitFor();
       const fit=await mobile.evaluate(el=>[...el.querySelectorAll(".phone-toolbar button,.phone-dock-destinations button,.phone-add")].filter(n=>n.getClientRects().length).every(n=>{const r=n.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>=43&&r.width>=43;}));
-      assert.ok(fit,"mobile toolbar/dock hit targets fit "+width);
+      assert.ok(fit,"mobile toolbar/dock hit targets fit "+width);console.log("MOBILE THEME PASS",engine,width);
     }
     await phone.waitForFunction(()=>!!navigator.serviceWorker.controller);
     await mobileCtx.setOffline(true);
