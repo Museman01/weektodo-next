@@ -27,6 +27,7 @@ async function reviewModalFirstClose(browser,engine){
     await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
    }
    for(const [id,buttonClass] of [["aboutModal",".about-close"],["tipsModal",".tips-close"],["RecurrentEventsModal",".recurring-close"]]){
+    let earlyCount=0;
     for(let attempt=0;attempt<2;attempt++){
      await page.evaluate(()=>window.modalCloseEvents=[]);
      await open(id);
@@ -39,7 +40,8 @@ async function reviewModalFirstClose(browser,engine){
      const trace=await page.evaluate(()=>window.modalCloseEvents.slice());
      const event=trace.find(e=>e.type==="click"),shown=trace.find(e=>e.type==="shown.bs.modal"),evidence={theme,id,attempt,hidden,wasEarly:!!event&&!!shown&&event.t<shown.t,trace};
      console.log("FIRST CLOSE AUDIT",engine,JSON.stringify(evidence));
-     if(!hidden||!event?.trusted)failures.push(evidence);
+     if(evidence.wasEarly&&event?.trusted)earlyCount++;
+     if(!hidden||!event?.trusted||trace.filter(e=>e.type==="hide.bs.modal").length!==1)failures.push(evidence);
      if(!hidden){await button.click();await dialog.waitFor({state:"hidden"});}
      // Reopening must not auto-close from stale queued handlers.
      await page.evaluate(()=>window.modalCloseEvents=[]);
@@ -49,7 +51,15 @@ async function reviewModalFirstClose(browser,engine){
      assert.equal(await page.locator(".modal-backdrop").count(),0);
      assert.ok(!await page.evaluate(()=>document.body.classList.contains("modal-open")));
     }
+    assert.ok(earlyCount>0, "at least one trusted input before shown: "+theme+" "+id);
    }
+   await open("tipsModal");
+   const guide=page.locator("#tipsModal");
+   await guide.waitFor({state:"visible"});
+   for(let i=0;i<4;i++)await guide.locator(".guide-next").click();
+   await guide.waitFor({state:"hidden"});
+   assert.equal(await page.locator(".modal-backdrop").count(),0);
+   console.log("GUIDE DONE PASS",engine,theme);
   }
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"first trusted click must close the window");console.log("FIRST CLOSE PASS",engine);
  }finally{await ctx.close()}

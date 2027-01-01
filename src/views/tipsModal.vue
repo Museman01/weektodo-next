@@ -5,7 +5,7 @@
         <header class="modal-header">
           <div><h2 class="modal-title" id="tips-title">{{ $t('tips.tips') }}</h2>
             <p v-if="reference" class="tips-summary">{{ $t('tips.total', { count: total }) }}</p></div>
-          <button class="tips-close" type="button" data-bs-dismiss="modal" :aria-label="$t('phone.close')">
+          <button class="tips-close" type="button" @click="closeTips" :aria-label="$t('phone.close')">
             <i class="bi-x-lg" aria-hidden="true"></i>
           </button>
         </header>
@@ -55,7 +55,7 @@
           <button v-if="step < steps.length - 1" class="tips-nav guide-next" type="button" @click="move(1)">
             {{ $t('welcome.next') }} <i class="bi-chevron-right" aria-hidden="true"></i>
           </button>
-          <button v-else class="tips-nav guide-next" type="button" data-bs-dismiss="modal">{{ $t('helpGuide.done') }}</button>
+          <button v-else class="tips-nav guide-next" type="button" @click="closeTips">{{ $t('helpGuide.done') }}</button>
         </footer>
         <footer v-else class="modal-footer">
           <button class="tips-nav" type="button" :disabled="safeIndex === 0" @click="index = safeIndex - 1">
@@ -72,6 +72,7 @@
 
 <script>
 import isElectron from "is-electron";
+import { requestModalClose, cancelPendingModalClose } from "../helpers/modalClose.js";
 import { mobilePlannerQuery } from "../helpers/plannerLayout.mjs";
 
 export default {
@@ -111,10 +112,12 @@ export default {
     this.viewport.addEventListener?.("change", this.updateViewport);
   },
   beforeUnmount() {
+    cancelPendingModalClose(this.$refs.modal);
     this.viewport?.removeEventListener?.("change", this.updateViewport);
     this.$refs.modal?.removeEventListener("hidden.bs.modal", this.reset);
   },
   methods: {
+    closeTips() { requestModalClose(this.$refs.modal); },
     choose(key) { this.current = key; this.index = 0; },
     async move(offset) {
       this.step = Math.max(0, Math.min(this.steps.length - 1, this.step + offset));
