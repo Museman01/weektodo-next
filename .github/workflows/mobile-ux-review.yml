@@ -1,0 +1,34 @@
+name: Recurring manager handoff diagnostic
+on:
+  push:
+    branches: ["qa/recurring-handoff-diagnostic"]
+permissions:
+  contents: read
+jobs:
+  visual:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build exact experiment
+        run: |
+          npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+          NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+      - name: Install browser
+        run: |
+          npm install --prefix /tmp/mobile-ux playwright@1.62.1 --no-audit --no-fund
+          /tmp/mobile-ux/node_modules/.bin/playwright install --with-deps ${{ matrix.engine }}
+      - name: Physical remove then close handoff
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/tmp/mobile-ux-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright BROWSER_ENGINE=${{ matrix.engine }} node tests/plannerRecurringHandoff.browser.cjs
