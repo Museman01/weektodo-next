@@ -25,9 +25,9 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
        const listen=e=>{if(!e.isTrusted||!h.contains(e.target))return;if(++count===1){const frame=()=>{if(count!==1)return;pre.push(snap());requestAnimationFrame(frame);};requestAnimationFrame(frame);return;}document.removeEventListener("click",listen,true);const before=snap(),original=s.querySelector(".quick-add-editor-content"),frames=[];window._qeTrace={before,frames,pre,full};const frame=()=>{frames.push({...snap(),sameNode:s.querySelector(".quick-add-editor-content")===original});if(frames.length<28)requestAnimationFrame(frame);else window._qeTrace.done=true;};requestAnimationFrame(frame);};
        document.addEventListener("click",listen,true);
       },{h,s,full});
-      await p.keyboard.press("Enter");
+      await trigger.press("Enter");
       const delay=[45,20,65,85,105,125,145,0][attempt-1];if(delay)await p.waitForTimeout(delay);
-      await p.keyboard.press("Enter");
+      await trigger.press("Enter");
       await p.waitForFunction(()=>window._qeTrace?.done,{},{timeout:4000});rec=await p.evaluate(()=>window._qeTrace);await settled();
       assert.equal(await trigger.getAttribute("aria-expanded"),String(wantOpen));const b=rec.before;
       const actual=b.height>full*.12&&b.height<full*.93&&b.visibleOpacity>.15;
