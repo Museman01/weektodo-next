@@ -22,10 +22,17 @@ async function raster(page,container,icon){
  if(d>25){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);count++;}}
  // A screenshot clips to device-pixel boundaries; locate the actually
  // painted circle in the blank image (not the potentially half-pixel crop).
- const ci=(Math.floor(q.h/2)*q.w+Math.floor(q.w/2))*4;let cx0=q.w,cy0=q.h,cx1=-1,cy1=-1,fillCount=0;
- for(let y=0;y<q.h;y++)for(let x=0;x<q.w;x++){const j=(y*q.w+x)*4;
+ const center=Math.floor(q.h/2)*q.w+Math.floor(q.w/2),ci=center*4;
+ let cx0=q.w,cy0=q.h,cx1=-1,cy1=-1,fillCount=0;
+ // Follow the connected thumb interior; in high-contrast mode the
+ // separate highlight-colored track border can share the thumb hue.
+ const queue=[center],seen=new Uint8Array(q.w*q.h);seen[center]=1;
+ for(let k=0;k<queue.length;k++){const index=queue[k],x=index%q.w,y=Math.floor(index/q.w),j=index*4;
  const d=Math.max(Math.abs(q.data[j]-q.data[ci]),Math.abs(q.data[j+1]-q.data[ci+1]),Math.abs(q.data[j+2]-q.data[ci+2]));
- if(d<=16){cx0=Math.min(cx0,x);cx1=Math.max(cx1,x);cy0=Math.min(cy0,y);cy1=Math.max(cy1,y);fillCount++;}}
+ if(d>16)continue;
+ cx0=Math.min(cx0,x);cx1=Math.max(cx1,x);cy0=Math.min(cy0,y);cy1=Math.max(cy1,y);fillCount++;
+ for(const n of [x>0?index-1:-1,x+1<q.w?index+1:-1,y>0?index-q.w:-1,y+1<q.h?index+q.w:-1])
+ if(n>=0&&!seen[n]){seen[n]=1;queue.push(n);}}
  const circle=fillCount>q.w*q.h*.45&&fillCount<q.w*q.h*.92;
  const centerX=circle?(cx0+cx1)/2:(p.w-1)/2,centerY=circle?(cy0+cy1)/2:(p.h-1)/2;
  return{count,dx:((x0+x1)/2-centerX)*actual.width/p.w,dy:((y0+y1)/2-centerY)*actual.height/p.h,
