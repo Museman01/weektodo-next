@@ -42,14 +42,14 @@
       <div ref="editorSlot" class="quick-add-editor-slot" :class="{ 'quick-add-editor-slot--empty': !activeEditor }">
         <Transition name="quick-editor" @before-enter="restoreEditor" @before-leave="retireEditor" @after-leave="finishEditorLeave('date')">
           <div v-if="activeEditor === 'date' || retiringEditors.date" v-show="activeEditor === 'date'" class="quick-add-editor-content">
-            <planner-calendar :key="editorSession.date" id="quick-add-date-editor" inline
+            <planner-calendar ref="dateEditor" id="quick-add-date-editor" inline
               :model-value="calendarDate" :week-starts-on="$store.getters.config.weekStartOnMonday ? 1 : 0"
               @update:model-value="chooseCalendarDate" @dismiss="dismissDateEditor" />
           </div>
         </Transition>
         <Transition name="quick-editor" @before-enter="restoreEditor" @before-leave="retireEditor" @after-leave="finishEditorLeave('time')">
           <div v-if="activeEditor === 'time' || retiringEditors.time" v-show="activeEditor === 'time'" class="quick-add-editor-content">
-            <quick-time-picker :key="editorSession.time" :time="time || ''" :disabled="busy"
+            <quick-time-picker :key="timeSession" :time="time || ''" :disabled="busy"
               @choose="choose('time', $event)" />
           </div>
         </Transition>
@@ -101,7 +101,7 @@ export default {
   },
   emits: ["submit", "cancel", "destination-change"],
   data: () => ({
-    desktopZoom: 1, raw: "", literalEntry: false, inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", retiringEditors: { date: false, time: false }, editorSession: { date: 0, time: 0 }, composing: false, submitted: false, protectedDismiss: false, now: new Date(),
+    desktopZoom: 1, raw: "", literalEntry: false, inboxId, undatedListId: inboxId, destinationOverride: null, timeOverride: null, activeEditor: "", retiringEditors: { date: false, time: false }, timeSession: 0, composing: false, submitted: false, protectedDismiss: false, now: new Date(),
   }),
   computed: {
     parsed() {
@@ -152,8 +152,12 @@ export default {
       // nested calendar/time draft exactly as on a normal fresh opening.
       if (previous) this.retiringEditors[previous] = true;
       if (kind) {
+        const reversing = this.retiringEditors[kind];
         this.retiringEditors[kind] = false;
-        this.editorSession[kind]++;
+        if (kind === "time") this.timeSession++;
+        else if (reversing) this.$nextTick(() => {
+          if (this.activeEditor === "date") this.$refs.dateEditor?.resetInlineDraft();
+        });
       }
     },
     raw() { this.protectedDismiss = false; },
