@@ -39,10 +39,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      console.log("DOCK TOUCH RAW",JSON.stringify({width,collapse,mouse,after,trace}));assert.equal(downs.length,2,"two trusted physical contacts");assert.equal(ups.length,2);assert.equal(downs[0].pointer,"touch");assert.equal(downs[1].pointer,mouse?"mouse":"touch");const click=clicks.some(x=>x.target==="toggle"&&x.time>=ups[1].time);
      const delay=downs[1].time-ups[0].time;assert.ok(delay<360,"tap within stale swipe guard interval");
      const pass=after===needExpanded&&await tab()===initialTab&&await quick.isHidden();
-     const record={width,collapse,mouse,click,pass,after,delay,trace};console.log("DOCK TOUCH SWIPE TAP",JSON.stringify(record));if(mouse||click){if(!pass)failures.push(record);}else console.log("DOCK TOUCH NO BROWSER CLICK",width,collapse);
+     const record={width,collapse,mouse,click,pass,after,delay,trace};console.log("DOCK TOUCH SWIPE TAP",JSON.stringify(record));if(mouse||click){if(mouse&&!click)failures.push({...record,reason:"mouse click did not reach toggle"});if(!pass)failures.push(record);}else console.log("DOCK TOUCH NO BROWSER CLICK",width,collapse);
      // Restore expected initial state for next independent case if first tap failed.
      if(after!==needExpanded){await p.waitForTimeout(400);await directTap();await settle();}
     }
+    // A synthetic click with no new pointerdown stands in for browsers
+    // that emit a compatibility click for the SAME swipe. It must still
+    // be suppressed, while a subsequent physical press is accepted.
+    await settle();await p.waitForTimeout(400);
+    if(!await expanded()){await directTap(true);await settle();}
+    await swipe(true);await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="false");
+    const cancelled=await toggle.evaluate(el=>!el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,detail:1})));
+    assert.ok(cancelled);assert.equal(await expanded(),false);assert.equal(await tab(),initialTab);
+    await p.waitForTimeout(400);await settle();await directTap(false);await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="true");
+    console.log("DOCK TOUCH SAME GESTURE AND LATER TAP PASS",width);
     console.log("DOCK TOUCH CASES",width);
    }finally{await ctx.close()}
   }

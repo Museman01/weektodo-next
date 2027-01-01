@@ -995,7 +995,11 @@ export default {
       this.updateDockState(next.collapsed);
     },
     startDockGesture(event) {
-      if (!event.isPrimary || event.pointerType === "mouse" || event.button !== 0) return;
+      if (!event.isPrimary || event.button !== 0) return;
+      // Only suppress a click synthesized by the preceding swipe. A new
+      // primary contact is a separate action, even before the morph settles.
+      this.dockClickUntil = 0;
+      if (event.pointerType === "mouse") return;
       this.dockPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
     },
     finishDockGesture(event) {
