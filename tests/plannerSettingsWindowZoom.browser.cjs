@@ -14,6 +14,7 @@ async function reviewSettingsWindowZoom(browser,engine,options={}){
   const hit=async(loc,label)=>{await loc.scrollIntoViewIfNeeded();const m=await loc.evaluate(el=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,top:r.top,bottom:r.bottom,left:r.left,right:r.right,hit:el.contains(document.elementFromPoint(x,y)),vw:innerWidth,vh:innerHeight}});console.log("SETTINGS WINDOW HIT",engine,label,JSON.stringify(m));if(!m.hit||m.left<-1||m.right>m.vw+1||m.top<-1||m.bottom>m.vh+1)failures.push({label,m});return m.hit;};
   const click=async(loc,label)=>{if(await hit(loc,label))await loc.click();else await loc.press("Enter");};
   const inspect=async(label)=>{
+   if(label.includes("no-preference"))await settings.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));
    await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    const g=await settings.evaluate(el=>{function r(n){const x=n.getBoundingClientRect(),s=getComputedStyle(n);return {left:x.left,right:x.right,top:x.top,bottom:x.bottom,width:x.width,height:x.height,client:n.clientHeight,scroll:n.scrollHeight,overflow:s.overflowY};}return {zoom:el.currentCSSZoom,viewport:[innerWidth,innerHeight],surface:r(el.querySelector(".week-settings-surface")),header:r(el.querySelector(".week-settings-header")),nav:r(el.querySelector(".settings-navigation")),content:r(el.querySelector(".settings-content")),outer:r(el)}});
    const fit=g.surface.left>=-1&&g.surface.right<=g.viewport[0]+1&&g.surface.top>=-1&&g.surface.bottom<=g.viewport[1]+1;
@@ -21,8 +22,9 @@ async function reviewSettingsWindowZoom(browser,engine,options={}){
   };
   await settle();await open();await display.click();
   const modern=settings.locator(".theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();await settings.locator('.choice-card[data-week-background="glassClear"]').click();await p.locator('#app-container[data-week-background="glassClear"]').waitFor();await close.click();await settings.waitFor({state:"hidden"});await settle();
-  for(const [zoom,height] of [[100,840],[160,840],[200,840],[200,700],[200,540],[200,420]]){
-   const label=zoom+"% "+height;
+  for(const [zoom,height,motion] of [[100,840,"reduce"],[160,840,"reduce"],[200,840,"reduce"],[200,700,"reduce"],[200,540,"reduce"],[200,420,"reduce"],[200,540,"no-preference"],[200,420,"no-preference"]]){
+   const label=zoom+"% "+height+" "+motion;
+   await p.emulateMedia({reducedMotion:motion});
    await p.setViewportSize({width:1920,height:840});await open();await display.press("Enter");await setZoom(zoom);
    await inspect(label+" immediate");await click(close,label+" initial close");await settings.waitFor({state:"hidden"});await settle();
    await p.setViewportSize({width:1920,height});await open();await inspect(label+" reopen");
