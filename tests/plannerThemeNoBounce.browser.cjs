@@ -81,5 +81,6 @@ async function press(page,locator,check=locator){
   await require("./plannerListReorderClose.browser.cjs").reviewListReorderClose(browser,"chromium");
   await require("./plannerRecurringHandoff.browser.cjs").reviewRecurringHandoff(browser,"chromium");
   await require("./plannerSearchZoom.browser.cjs").reviewSearchZoom(browser,"chromium");
+  await require("./plannerQuickAddZoom.browser.cjs").reviewQuickAddZoom(browser,"chromium");
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
