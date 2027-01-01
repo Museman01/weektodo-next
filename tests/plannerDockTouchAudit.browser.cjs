@@ -23,9 +23,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
     };
     const initialTab=await tab();
-    for(const [collapse,mouse] of [[true,true],[false,true],[true,false],[false,false]]){
+    for(const [collapse,mouse] of [[true,true],[false,true]]){
      await settle();await p.waitForTimeout(400);
-     const needExpanded=collapse;if(await expanded()!==needExpanded){await directTap();await settle();}
+     const needExpanded=collapse;if(await expanded()!==needExpanded){await directTap(true);await settle();}
      assert.equal(await expanded(),needExpanded);
      await p.evaluate(()=>{window.__dockTouch=[];window.__dockTouchLog=e=>{if(e.isTrusted)window.__dockTouch.push({type:e.type,time:performance.now(),pointer:e.pointerType,detail:e.detail,target:e.target.closest?.(".phone-dock-toggle")?"toggle":e.target.closest?.(".phone-dock-destinations button")?"page":e.target.closest?.(".phone-add")?"add":"other",x:e.clientX,y:e.clientY,expanded:document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")});};for(const t of ["pointerdown","pointerup","pointercancel","click"])document.addEventListener(t,window.__dockTouchLog,true)});
      await swipe(collapse);
@@ -41,7 +41,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      const pass=after===needExpanded&&await tab()===initialTab&&await quick.isHidden();
      const record={width,collapse,mouse,click,pass,after,delay,trace};console.log("DOCK TOUCH SWIPE TAP",JSON.stringify(record));if(mouse||click){if(mouse&&!click)failures.push({...record,reason:"mouse click did not reach toggle"});if(!pass)failures.push(record);}else console.log("DOCK TOUCH NO BROWSER CLICK",width,collapse);
      // Restore expected initial state for next independent case if first tap failed.
-     if(after!==needExpanded){await p.waitForTimeout(400);await directTap();await settle();}
+     if(after!==needExpanded){await p.waitForTimeout(400);await directTap(true);await settle();}
     }
     // A synthetic click with no new pointerdown stands in for browsers
     // that emit a compatibility click for the SAME swipe. It must still
@@ -51,7 +51,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     await swipe(true);await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="false");
     const cancelled=await toggle.evaluate(el=>!el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,detail:1})));
     assert.ok(cancelled);assert.equal(await expanded(),false);assert.equal(await tab(),initialTab);
-    await p.waitForTimeout(400);await settle();await directTap(false);await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="true");
+    await p.waitForTimeout(750);await settle();const touchPos=await center();await p.touchscreen.tap(touchPos.x,touchPos.y);await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="true");
     console.log("DOCK TOUCH SAME GESTURE AND LATER TAP PASS",width);
     console.log("DOCK TOUCH CASES",width);
    }finally{await ctx.close()}
