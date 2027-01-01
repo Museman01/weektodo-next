@@ -19,7 +19,7 @@ async function reviewNarrowSettingsZoom(browser,engine){
     const {surface:s,content,nav,viewport:v}=m,fit=m.shown&&m.opacity>.95&&s.x>=-1&&s.right<=v[0]+1&&s.y>=-1&&s.bottom<=v[1]+1&&content.sw<=content.cw+1&&nav.sw<=nav.cw+1;console.log("NARROW SETTINGS GEOMETRY",engine,label,JSON.stringify({fit,...m}));if(!fit)failures.push({label,m});
   };
   await open();await display.click();const modern=settings.locator(".background-picker .theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();await settings.locator('.choice-card[data-week-background="glassClear"]').click();await close.click();await settings.waitFor({state:"hidden"});await settle();
-  for(const [width,zoom,motion] of [[1100,100,"reduce"],[1100,160,"reduce"],[1100,200,"reduce"],[900,160,"reduce"],[900,200,"reduce"],[800,200,"no-preference"]]){
+  for(const [width,zoom,motion] of [[1100,100,"reduce"],[1100,160,"reduce"],[1100,200,"reduce"],[900,160,"reduce"],[900,200,"reduce"],[800,200,"no-preference"],[720,200,"reduce"]]){
     const label=width+"px/"+zoom+"%/"+motion;
     await p.setViewportSize({width:1920,height:840});await p.emulateMedia({reducedMotion:motion});await open();await display.click();await setZoom(zoom);await close.click();await settings.waitFor({state:"hidden"});await settle();
     await p.setViewportSize({width,height:720});await open();await click(display,label+" display");await inspect(label+" display");
@@ -29,6 +29,15 @@ async function reviewNarrowSettingsZoom(browser,engine){
     await click(settings.locator("#startup-view"),label+" open startup picker");const popup=settings.locator("#startup-view-options");await popup.waitFor();await hit(popup.getByRole("option").first(),label+" startup option");await p.keyboard.press("Escape");await popup.waitFor({state:"hidden"});
     await click(close,label+" close");await settings.waitFor({state:"hidden"});await settle();
   }
+  // Resize and change the actual range while the settings window stays open.
+  await p.setViewportSize({width:800,height:720});await open();await click(display,"responsive initial display");
+  const marker=()=>settings.getAttribute("data-settings-compact-zoom");
+  assert.equal(await marker(),"true");await slider.focus();
+  await slider.press("Home");await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector(".app-body")).zoom)===.5);await inspect("responsive zoom 50");assert.equal(await marker(),null);assert.equal(await slider.evaluate(el=>document.activeElement===el),true);
+  await slider.press("End");await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector(".app-body")).zoom)===2);await inspect("responsive zoom 200");assert.equal(await marker(),"true");assert.equal(await slider.evaluate(el=>document.activeElement===el),true);
+  await p.setViewportSize({width:1920,height:840});await p.waitForFunction(()=>!document.querySelector("#configModal").dataset.settingsCompactZoom);await inspect("responsive wide");assert.equal(await slider.evaluate(el=>document.activeElement===el),true);
+  await p.setViewportSize({width:800,height:720});await p.waitForFunction(()=>document.querySelector("#configModal").dataset.settingsCompactZoom==="true");await inspect("responsive compact reopen");assert.equal(await slider.evaluate(el=>document.activeElement===el),true);
+  const dark=settings.locator("#setting-darkTheme");await dark.focus();await p.setViewportSize({width:390,height:800});await p.locator(".phone-planner").waitFor();await p.waitForFunction(()=>document.querySelector("#configModal").currentCSSZoom===1);await inspect("responsive actual phone");assert.equal(await marker(),null);assert.equal(await settings.getAttribute("data-settings-mode"),"detail");assert.equal(await dark.evaluate(el=>document.activeElement===el),true);await click(close,"responsive mobile close");await settings.waitFor({state:"hidden"});await settle();
   await p.setViewportSize({width:1920,height:840});await open();await display.click();await setZoom(100);await close.click();await settings.waitFor({state:"hidden"});
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"narrow desktop settings must keep all shown controls reachable, without horizontal overflow");console.log("NARROW SETTINGS ZOOM PASS",engine);
  }finally{await c.close();}
