@@ -1,10 +1,7 @@
 const assert=require("node:assert/strict");
-const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
-const engine=process.env.BROWSER_ENGINE||"chromium";
-(async()=>{
- const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));
+async function reviewModePaintBudget(browser,engine){
+ const ctx=await browser.newContext({viewport:{width:390,height:840},...(engine==="chromium"?{isMobile:true}:{}),hasTouch:true,locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
  try{
-  const ctx=await browser.newContext({viewport:{width:390,height:840},...(engine==="chromium"?{isMobile:true}:{}),hasTouch:true,locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
   const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
@@ -36,6 +33,11 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
   await page.waitForFunction(()=>window.paintTargets.length>0);
   const result=await page.evaluate(()=>({total:window.paintTargets.length,offscreen:window.paintTargets.filter(x=>x.offscreen).length,task:window.paintTargets.filter(x=>String(x.cls).includes("phone-task")).length}));
   console.log("MODE PAINT TARGETS",engine,JSON.stringify(result));assert.equal(result.offscreen,0,"off-screen tasks must not all animate during mode changes");assert.deepEqual(errors,[]);
-  await ctx.close();
- }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+ }finally{await ctx.close()}
+}
+module.exports={reviewModePaintBudget};
+if(require.main===module){
+ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";
+ (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewModePaintBudget(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+}
+

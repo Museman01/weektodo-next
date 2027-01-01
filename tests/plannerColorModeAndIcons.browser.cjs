@@ -20,6 +20,10 @@ async function reviewColorModeAndIcons(browser,engine){
     else await planner.locator('.side-bar [data-bs-target="#configModal"]').click();
     await settings.waitFor({state:"visible"});await settings.locator("#config-display-tab").click();
    }
+   const initialAdd=planner.locator(mobile?".phone-add":".desktop-quick-add");await initialAdd.click();
+   const seed=page.locator(".quick-add");await seed.locator("#quick-add-title").fill("Retained task during palette changes");
+   await seed.locator(".quick-add-submit").click();await seed.waitFor({state:"hidden"});
+   await planner.getByText("Retained task during palette changes",{exact:true}).waitFor();
    await openSettings();
    await page.evaluate(()=>{
     window.colorModePaints=[];
@@ -56,6 +60,7 @@ async function reviewColorModeAndIcons(browser,engine){
      if(motion==="no-preference"){
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.target==="app-container")&&window.colorModePaints.some(p=>String(p.target).includes("week-settings-surface")));
       await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&p.target==="app-container"));
+      await page.waitForFunction(()=>window.colorModePaints.some(p=>p.mid&&String(p.target).includes("week-settings-surface")));
       assert.ok(await page.evaluate(()=>window.colorModePaints.every(p=>p.frames.every(f=>Object.keys(f).every(k=>/^(backgroundColor|color|border(?:Top|Right|Bottom|Left)Color|--week-bloom|--week-petal)$/.test(k))))));
      }else{
       assert.deepEqual(await page.evaluate(()=>window.colorModePaints),[]);
@@ -66,7 +71,16 @@ async function reviewColorModeAndIcons(browser,engine){
      await center(close,"settings after "+theme);
     }
    }
+   // Reverse mode while the first paint is still running, then close
+   // settings during a fresh fade and ensure the very first planner action works.
+   const mode=settings.locator("#setting-darkTheme"),initial=await mode.isChecked();
+   await mode.click();await page.waitForFunction(v=>document.querySelector("#app-container").classList.contains("dark-theme")===v,!initial);
+   await mode.click();await page.waitForFunction(v=>document.querySelector("#app-container").classList.contains("dark-theme")===v,initial);
+   await page.waitForFunction(()=>!document.getAnimations().some(a=>a.id==="week-color-mode-paint"&&a.playState==="running"));
+   await mode.click();await page.waitForFunction(v=>document.querySelector("#app-container").classList.contains("dark-theme")===v,!initial);
    await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
+   assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.id==="week-color-mode-paint"&&a.playState==="running").length),0);
+   assert.equal(await planner.getByText("Retained task during palette changes",{exact:true}).count(),1);
    const add=planner.locator(mobile?".phone-add":".desktop-quick-add");await add.click();
    const quick=page.locator(".quick-add");await center(quick.locator(".quick-add-close"),"quick add");
    await quick.locator("#quick-add-title").fill("Alignment task");await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});
@@ -81,9 +95,15 @@ async function reviewColorModeAndIcons(browser,engine){
     await planner.locator('.side-bar [data-bs-target="#tipsModal"]').click();
     const tips=page.locator("#tipsModal");await center(tips.locator(".tips-close"),"tips");await tips.locator(".tips-close").click();await tips.waitFor({state:"hidden"});
    }
+   await openSettings();if(mobile){await settings.locator(".settings-back").click();}await settings.locator("#config-general-tab").click();
+   await settings.getByRole("button",{name:"About",exact:true}).click();
+   const about=page.locator("#aboutModal");await center(about.locator(".about-close"),"about");
+   await about.locator(".about-close").click();await about.waitFor({state:"hidden"});
+   assert.equal(await planner.getByText("Retained task during palette changes",{exact:true}).count(),1);
    assert.deepEqual(errors,[]);console.log("COLOR MODE AND ICONS PASS",engine,width,motion);
   }finally{await ctx.close()}
  }
+ await require("./plannerColorModePaintBudget.browser.cjs").reviewModePaintBudget(browser,engine);
 }
 module.exports={reviewColorModeAndIcons};
 if(require.main===module){
