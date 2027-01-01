@@ -122,8 +122,9 @@
               <i class="bi-chevron-down task-disclosure-chevron" aria-hidden="true"></i>
             </button>
           </div>
-          <Transition name="task-disclosure" :css="narrowTask" @before-leave="retireSection">
-          <div id="task-schedule-content" v-if="!narrowTask || scheduleOpen" class="task-disclosure">
+          <Transition name="task-disclosure" :css="narrowTask" @after-leave="finishScheduleLeave">
+          <div id="task-schedule-content" v-if="!narrowTask || scheduleOpen || scheduleLeaving" v-show="!narrowTask || scheduleOpen"
+            :inert="narrowTask && !scheduleOpen" :aria-hidden="narrowTask && !scheduleOpen ? 'true' : undefined" class="task-disclosure">
           <div>
           <div class="task-schedule-content">
           <div v-if="narrowTask && (showCal || showingCalendar) && !todo.repeatingEvent" class="task-quick-dates" role="group" :aria-label="$t('todoDetails.quickDates')">
@@ -306,6 +307,7 @@ export default {
       editingTitle: false,
       addingSubtask: false,
       scheduleOpen: false,
+      scheduleLeaving: false,
       calendarRevealPending: false,
       extraTool: "",
       pickedDate: new Date(),
@@ -1062,6 +1064,7 @@ export default {
         // reveal that same live editor before the layout changes.
         if (active === this.$refs.newSubTask || this.newSubTask.text) this.addingSubtask = true;
       }
+      this.scheduleLeaving = false;
       this.narrowTask = nextNarrow;
       if (!this.narrowTask) this.stopTaskViewportTracking();
       else if (this.$refs.taskDialog?.classList.contains("show")) this.startTaskViewportTracking();
@@ -1122,7 +1125,7 @@ export default {
       this.endSubtaskDrag();
       this.$refs.taskClipboard?.dismiss();
       this.clearSubtaskEditor();
-      this.editingTitle = this.addingSubtask = this.scheduleOpen = this.calendarRevealPending = false;
+      this.editingTitle = this.addingSubtask = this.scheduleOpen = this.scheduleLeaving = this.calendarRevealPending = false;
       this.extraTool = "";
       this.$refs.taskDialog?.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(
         trigger => Dropdown.getInstance(trigger)?.hide()
@@ -1186,7 +1189,13 @@ export default {
     },
     toggleSchedule() {
       if (this.scheduleOpen) this.$refs.scheduleTrigger?.focus({ preventScroll: true });
+      // Keep the retiring shell until the leave finishes. A quick reversal
+      // continues from the rendered height rather than mounting at zero.
+      this.scheduleLeaving = this.scheduleOpen;
       this.scheduleOpen = !this.scheduleOpen;
+    },
+    finishScheduleLeave() {
+      if (!this.scheduleOpen) this.scheduleLeaving = false;
     },
     beginTitle() {
       this.editingTitle = true;
