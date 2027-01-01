@@ -73,7 +73,7 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
      if(await toggle.getAttribute("aria-expanded")==="false"){await toggle.click();await waitSettled();}
      const nextToggle=neighbor.locator(".phone-row-action-toggle");
      await nextToggle.scrollIntoViewIfNeeded();await nextToggle.click();
-     await p.waitForFunction(({r,n})=>{const a=r.querySelector(".phone-row-actions"),b=n.querySelector(".phone-row-actions");return (!a||a.inert)&&b&&!b.inert;},{r:rowHandle,n:neighborHandle});
+     await p.waitForFunction(({r,n})=>{const a=r.querySelector(".phone-row-actions"),b=n.querySelector(".phone-row-actions");return (!a||a.inert)&&b&&!b.inert;},{r:await row.elementHandle(),n:await neighbor.elementHandle()});
      await waitSettled();await actions.waitFor({state:"detached"});
      const nextActions=neighbor.locator(".phone-row-actions");await nextActions.locator(".phone-row-action-danger").focus();await p.keyboard.press("Escape");
      await waitSettled();await nextActions.waitFor({state:"detached"});assert.ok(await nextToggle.evaluate(el=>document.activeElement===el));
