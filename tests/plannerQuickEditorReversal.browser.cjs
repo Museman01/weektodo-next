@@ -50,6 +50,32 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
     }
     if(await trigger.getAttribute("aria-expanded")==="true"){await trigger.press("Enter");await settled();}
    }
+   // Switch twice before the outgoing panel has finished. The old one
+   // must remain inert and only the chosen editor may accept input.
+   for(const [first,other,kind] of [[date,time,"date"],[time,date,"time"]]){
+    await first.press("Enter");await settled();
+    let sample=null;
+    for(let attempt=1;attempt<=6;attempt++){
+     const h=await first.elementHandle(),o=await other.elementHandle(),s=await slot.elementHandle();
+     await p.evaluate(({h,o,s,kind})=>{
+      window._switchTrace=null;let arm=false;
+      const snap=()=>{const nodes=[...s.querySelectorAll(":scope>.quick-add-editor-content")];const kindNode=k=>nodes.find(el=>el.querySelector(k==="date"?".planner-date-popover--inline":".quick-time"));const surface=k=>{const n=kindNode(k),child=n?.querySelector(k==="date"?".planner-date-popover--inline":".quick-time");return n&&child&&child.getClientRects().length?Number(getComputedStyle(n).opacity)*Number(getComputedStyle(child).opacity):0;};return {height:s.getBoundingClientRect().height,live:nodes.filter(n=>!n.inert).length,total:nodes.length,oldOpacity:surface(kind),selected:h.getAttribute("aria-expanded"),other:o.getAttribute("aria-expanded"),otherInert:kindNode(kind==="date"?"time":"date")?.inert??null,time:performance.now()};};
+      const listen=e=>{if(!e.isTrusted)return;if(o.contains(e.target)){arm=true;return;}if(!arm||!h.contains(e.target))return;document.removeEventListener("click",listen,true);const before=snap(),frames=[];window._switchTrace={before,frames};const frame=()=>{frames.push(snap());if(frames.length<28)requestAnimationFrame(frame);else window._switchTrace.done=true;};requestAnimationFrame(frame);};document.addEventListener("click",listen,true);
+     },{h,o,s,kind});
+     await other.press("Enter");const delay=[35,20,55,75,95,115][attempt-1];await p.waitForTimeout(delay);await first.press("Enter");
+     await p.waitForFunction(()=>window._switchTrace?.done,{},{timeout:4000});sample=await p.evaluate(()=>window._switchTrace);await settled();
+     assert.equal(await first.getAttribute("aria-expanded"),"true");assert.equal(await other.getAttribute("aria-expanded"),"false");
+     const actual=sample.before.total===2&&sample.before.oldOpacity>.1&&sample.before.oldOpacity<.98;
+     console.log("QUICK SWITCH SAMPLE",engine,width,kind,attempt,JSON.stringify({actual,...sample}));
+     if(actual)break;sample=null;
+    }
+    assert.ok(sample,"need actual cross-switch during old panel leave");
+    assert.ok(sample.frames.every(f=>f.live===1&&f.height>0&&(f.otherInert===null||f.otherInert===true)));
+    assert.ok(sample.frames[0].oldOpacity>0,"returning editor must not flash blank");
+    assert.equal(await slot.locator(".quick-add-editor-content").count(),1);
+    await first.press("Enter");await settled();await slot.locator(".quick-add-editor-content").waitFor({state:"detached"});
+    console.log("QUICK SWITCH PASS",engine,width,kind);
+   }
    await date.press("Enter");await settled();await time.press("Enter");await settled();
    assert.equal(await date.getAttribute("aria-expanded"),"false");assert.equal(await time.getAttribute("aria-expanded"),"true");
    const manual=form.locator("#quick-add-time-editor-manual");await manual.fill("23:59");await manual.press("Escape");await settled();assert.equal(await time.getAttribute("aria-expanded"),"false");assert.ok(await time.evaluate(el=>document.activeElement===el));
