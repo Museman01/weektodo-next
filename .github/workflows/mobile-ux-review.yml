@@ -31,4 +31,9 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
-          if [ '${{ matrix.engine }}' = chromium ]; then\n            PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright node tests/plannerThemeNoBounce.browser.cjs\n            PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright node tests/plannerGlassChrome.browser.cjs\n          else\n            PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright BROWSER_ENGINE=firefox node tests/plannerColorModeAndIcons.browser.cjs\n          fi
+          if [ '${{ matrix.engine }}' = chromium ]; then
+            PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright node tests/plannerThemeNoBounce.browser.cjs
+            PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright node tests/plannerGlassChrome.browser.cjs
+          else
+            PLAYWRIGHT_MODULE=/tmp/mobile-ux/node_modules/playwright BROWSER_ENGINE=firefox node tests/plannerColorModeAndIcons.browser.cjs
+          fi
