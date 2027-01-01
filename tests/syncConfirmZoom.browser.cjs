@@ -226,17 +226,19 @@ async function profile(browser) {
           const bounds=await confirm.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight};});
           assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.right<=bounds.w+1&&bounds.bottom<=bounds.h+1,JSON.stringify(bounds));
           const tracePromise=confirm.evaluate(async el=>{
-            const frames=[];
-            for(let i=0;i<36;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el);frames.push({display:s.display, opacity:Number(s.opacity),open:el.open,disabled:el.querySelector(".sync-confirm-approve").disabled});}
-            return frames;
+            const frames=[],events=[],listeners=[];
+            function snapshot(type){const s=getComputedStyle(el);return {type,t:performance.now(),display:s.display,opacity:Number(s.opacity),open:el.open,disabled:el.querySelector(".sync-confirm-approve").disabled,compat:el.classList.contains("app-native-dialog-compat-exit"),animations:el.getAnimations().map(a=>({property:a.transitionProperty||a.animationName||"waapi",time:a.currentTime,duration:a.effect?.getTiming().duration,state:a.playState}))};}
+            for(const type of ["click","keydown","cancel","close","transitionrun","transitionstart","transitionend","animationstart","animationend"]){const handler=e=>{events.push({...snapshot(type),property:e.propertyName,key:e.key});queueMicrotask(()=>events.push(snapshot(type+"-microtask")));};el.addEventListener(type,handler,true);listeners.push([type,handler]);}
+            try{for(let i=0;i<36;i++){await new Promise(requestAnimationFrame);frames.push(snapshot("frame"));}return {frames,events,supportsOverlay:CSS.supports("overlay","auto"),supportsDiscrete:CSS.supports("transition-behavior","allow-discrete")};}finally{for(const [type,handler] of listeners)el.removeEventListener(type,handler,true);}
           });
           await b.page.waitForTimeout(70);
           if(method==="cancel")await confirm.locator(".sync-confirm-cancel").click();
           if(method==="escape")await b.page.keyboard.press("Escape");
           if(method==="backdrop")await b.page.mouse.click(5,5);
-          const frames=await tracePromise;
+          const trace=await tracePromise,frames=trace.frames;
           await confirm.waitFor({state:"hidden"});
           const intermediate=frames.filter(f=>f.display!=="none"&&f.opacity>.04&&f.opacity<.98);
+          console.log("SYNC MOTION TRACE",engine,viewport,reducedMotion,method,JSON.stringify({supportsOverlay:trace.supportsOverlay,supportsDiscrete:trace.supportsDiscrete,events:trace.events,frames:frames.filter((f,i)=>i===0||i===frames.length-1||f.compat||f.animations.length||f.opacity!==frames[i-1].opacity)}));
           assert.ok(reducedMotion==="reduce"?intermediate.length===0:intermediate.length>0,JSON.stringify({method,reducedMotion,intermediate:intermediate.length}));
           assert.ok(intermediate.every(f=>f.disabled),"cancel must revoke replacement consent during the fade");
           assert.ok(await b.page.locator("#configModal").isVisible(),"closing nested dialog must not dismiss settings");
