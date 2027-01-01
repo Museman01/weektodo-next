@@ -1,0 +1,36 @@
+const assert=require("node:assert/strict");
+async function reviewNarrowTaskZoom(browser,engine){
+ const c=await browser.newContext({viewport:{width:1920,height:840},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"}),failures=[],errors=[];
+ try{
+  const p=await c.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+  const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+  const planner=p.locator(".desktop-planner"),rail=planner.locator(".side-bar"),gear=rail.locator('[data-bs-target="#configModal"]'),settings=p.locator("#configModal"),quick=p.locator(".quick-add"),search=p.locator(".global-search"),detail=p.locator("#toDoModal");
+  const settle=()=>p.waitForFunction(()=>!document.body.classList.contains("modal-open")&&!document.querySelector(".modal.show,dialog[open],.modal-backdrop"));
+  const stable=async loc=>{await loc.waitFor();await loc.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
+  const bounds=async(loc,label)=>{
+   await stable(loc);const m=await loc.evaluate(el=>{const b=el.getBoundingClientRect();return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,cw:el.clientWidth,sw:el.scrollWidth,ch:el.clientHeight,sh:el.scrollHeight,zoom:el.currentCSSZoom,viewport:[innerWidth,innerHeight],opacity:Number(getComputedStyle(el).opacity)};});const fit=m.x>=-1&&m.y>=-1&&m.right<=m.viewport[0]+1&&m.bottom<=m.viewport[1]+1&&m.sw<=m.cw+2&&m.opacity>.95;console.log("NARROW TASK GEOMETRY",engine,label,JSON.stringify({fit,...m}));if(!fit)failures.push({label,m});
+  };
+  const hit=async(loc,label)=>{await loc.scrollIntoViewIfNeeded();const m=await loc.evaluate(el=>{const b=el.getBoundingClientRect();return {x:b.left,y:b.top,right:b.right,bottom:b.bottom,hit:el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)),viewport:[innerWidth,innerHeight]};});const fit=m.hit&&m.x>=-1&&m.y>=-1&&m.right<=m.viewport[0]+1&&m.bottom<=m.viewport[1]+1;console.log("NARROW TASK HIT",engine,label,JSON.stringify({fit,...m}));if(!fit)failures.push({label,m});return fit;};
+  const click=async(loc,label)=>{if(await hit(loc,label))await loc.click({timeout:3000});else await loc.press("Enter");};
+  await gear.click();await settings.locator("#config-display-tab").click();const modern=settings.locator(".background-picker .theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();await settings.locator('.choice-card[data-week-background="glassClear"]').click();await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await settle();
+  for(const [width,zoom,motion] of [[1100,100,"reduce"],[1100,160,"reduce"],[900,200,"reduce"],[800,200,"no-preference"],[720,200,"reduce"]]){
+   const label=width+"px/"+zoom+"%/"+motion,title="Narrow workspace test "+width+" "+zoom;
+   await p.setViewportSize({width:1920,height:840});await p.emulateMedia({reducedMotion:motion});await gear.click();await settings.locator("#config-display-tab").click();await settings.locator("#setting-zoom").evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));},zoom);await p.waitForFunction(v=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".app-body")).zoom)-v/100)<.01,zoom);await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await settle();
+   await p.setViewportSize({width,height:720});
+   await click(planner.locator(".desktop-quick-add"),label+" quick launcher");await bounds(quick,label+" quick");
+   await quick.locator("#quick-add-title").fill(title);await click(quick.locator(".quick-add-chip button").first(),label+" date trigger");const calendar=quick.locator("#quick-add-date-editor");await calendar.waitFor();await click(calendar.getByRole("button",{name:"Today",exact:true}),label+" date today");await calendar.waitFor({state:"hidden"});
+   await click(quick.locator(".quick-add-chip button").filter({has:p.locator(".bi-clock")}),label+" time trigger");const manual=quick.locator("#quick-add-time-editor-manual");await manual.fill("13:37");await manual.press("Enter");await quick.locator("#quick-add-time-editor").waitFor({state:"hidden"});
+   await click(quick.locator(".quick-add-submit"),label+" save");await quick.waitFor({state:"hidden"});await settle();
+   await click(rail.locator(".rail-search"),label+" search launcher");await search.locator("input").fill(title);const result=search.getByRole("option").filter({hasText:title});await result.waitFor();await bounds(search,label+" search");await click(result,label+" result");await search.waitFor({state:"hidden"});await settle();
+   const row=planner.locator(".inline-todo-item").filter({hasText:title}),dots=row.locator(".inline-task-details");await dots.waitFor();await p.waitForFunction(el=>document.activeElement===el,await dots.elementHandle());
+   await click(dots,label+" exact row after search");await detail.waitFor();await bounds(detail.locator(".modal-content"),label+" detail");assert.equal(await detail.locator("#task-title-field").inputValue(),title);
+   await click(detail.locator(".todo-list-selector .planner-date-trigger"),label+" detail date");const popup=detail.locator("#task-date-popup");await bounds(popup,label+" detail calendar");await click(popup.getByRole("button",{name:"Today",exact:true}),label+" calendar today");await popup.waitFor({state:"hidden"});await detail.waitFor();
+   const sub=detail.locator("#new-sub-task");await hit(sub,label+" subtask field");await sub.fill("Check "+width);await sub.press("Enter");await detail.getByText("Check "+width,{exact:true}).waitFor();
+   await click(detail.locator(".task-details-close"),label+" close");await detail.waitFor({state:"hidden"});await settle();
+   await dots.focus();await p.keyboard.press("Enter");await detail.waitFor();await detail.getByText("Check "+width,{exact:true}).waitFor();assert.equal(await detail.locator("#task-title-field").inputValue(),title);
+   await click(detail.locator(".task-details-close"),label+" reopen close");await detail.waitFor({state:"hidden"});await settle();
+  }
+  assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"split-window task creation/search/edit must retain usable controls and data");console.log("NARROW TASK ZOOM PASS",engine);
+ }finally{await c.close();}
+}
+if(require.main===module){const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";(async()=>{const b=engine==="firefox"?await firefox.launch():await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});try{await reviewNarrowTaskZoom(b,engine)}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});}
