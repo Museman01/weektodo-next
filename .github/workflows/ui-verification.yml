@@ -1,7 +1,7 @@
 name: Planner UI browser verification
 on:
   push:
-    branches: [qa/short-clipboard-integrated]
+    branches: [qa/settings-integrated]
 permissions:
   contents: read
 jobs:
