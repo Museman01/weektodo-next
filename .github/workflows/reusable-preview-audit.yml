@@ -1,7 +1,7 @@
-name: Reusable preview acceptance check
+name: Preview 4 exact acceptance and artifact
 on:
   push:
-    branches: [qa/reusable-preview-audit]
+    branches: [qa/preview-4-release-candidate]
 permissions:
   contents: read
 jobs:
@@ -52,3 +52,17 @@ jobs:
           CHROMIUM_PATH: /usr/bin/google-chrome
           PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
         run: node tests/reusablePreview.browser.cjs
+      - name: Fingerprint accepted preview
+        run: |
+          (cd dist && find . -type f -print0 | sort -z | xargs -0 sha256sum) > preview-sha256.txt
+          sha256sum preview-sha256.txt
+          cat dist/version.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.engine == 'chromium'
+        with:
+          name: weektodo-next-preview-4-accepted
+          path: |
+            dist/
+            preview-sha256.txt
+          retention-days: 14
+          if-no-files-found: error
