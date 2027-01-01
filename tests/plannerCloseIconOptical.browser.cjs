@@ -41,6 +41,16 @@ async function reviewCloseIconOptical(browser,engine,forcedColors="none"){
      return {count,dx:count?((x0+x1+1)/2-(r.left+r.right)*sx/2)/sx:0,dy:count?((y0+y1+1)/2-(r.top+r.bottom)*sy/2)/sy:0,viewport:[p.w,p.h],crop:[left,top,right,bottom]};
    },{a:viewportFull.toString("base64"),b:viewportBlank.toString("base64"),scene});
    console.log("PHYSICAL INK CENTER",engine,label,JSON.stringify(physical));
+   if(!physical.count){
+    const debug=await page.evaluate(async({a,b,scene})=>{
+      async function decode(base64){const image=new Image();image.src="data:image/png;base64,"+base64;await image.decode();const c=document.createElement("canvas");c.width=image.width;c.height=image.height;const ctx=c.getContext("2d");ctx.drawImage(image,0,0);return {c,w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};}
+      const [p,q]=await Promise.all([decode(a),decode(b)]);let x0=p.w,y0=p.h,x1=-1,y1=-1,count=0;for(let y=0;y<p.h;y++)for(let x=0;x<p.w;x++){const i=(y*p.w+x)*4,d=Math.max(Math.abs(p.data[i]-q.data[i]),Math.abs(p.data[i+1]-q.data[i+1]),Math.abs(p.data[i+2]-q.data[i+2]));if(d>25){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);count++;}}
+      const c=document.createElement("canvas");c.width=960;c.height=540;const ctx=c.getContext("2d");ctx.drawImage(p.c,0,0,960,540);
+      const r=scene.box,sx=p.w/scene.viewport[0],sy=p.h/scene.viewport[1],crop=document.createElement("canvas");crop.width=Math.round((r.right-r.left)*sx);crop.height=Math.round((r.bottom-r.top)*sy);crop.getContext("2d").drawImage(p.c,Math.round(r.left*sx),Math.round(r.top*sy),crop.width,crop.height,0,0,crop.width,crop.height);
+      return {wholeDiff:{count,x0,y0,x1,y1},thumbnail:c.toDataURL("image/jpeg",.6),crop:crop.toDataURL("image/png"),windowScroll:[scrollX,scrollY],modalScroll:document.querySelector("#configModal").scrollTop};
+    },{a:viewportFull.toString("base64"),b:viewportBlank.toString("base64"),scene});
+    console.log("OPTICAL WHOLE DIFF",engine,label,JSON.stringify({wholeDiff:debug.wholeDiff,windowScroll:debug.windowScroll,modalScroll:debug.modalScroll}));console.log("OPTICAL THUMB",debug.thumbnail);console.log("OPTICAL CROP",debug.crop);
+   }
    // Diagnostic: the actual full-viewport paint must still meet the original
    // pixel count and optical offset limits, regardless of locator clipping.
    assert.ok(physical.count>5&&Math.abs(physical.dx)<=1.5&&Math.abs(physical.dy)<=1.5,label+" physical raster "+JSON.stringify(physical));
@@ -72,7 +82,7 @@ async function reviewCloseIconOptical(browser,engine,forcedColors="none"){
 module.exports={reviewCloseIconOptical};
 if(require.main===module){
  const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";
- (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewCloseIconOptical(browser,engine,process.env.FORCED_COLORS||"none")}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+ (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewCloseIconOptical(browser,engine,process.env.FORCED_COLORS||"none")}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
 }
 
 
