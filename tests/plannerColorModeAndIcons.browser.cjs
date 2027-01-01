@@ -104,6 +104,7 @@ async function reviewColorModeAndIcons(browser,engine){
   }finally{await ctx.close()}
  }
  await require("./plannerColorModePaintBudget.browser.cjs").reviewModePaintBudget(browser,engine);
+ await require("./plannerCloseIconOptical.browser.cjs").reviewCloseIconOptical(browser,engine);
 }
 module.exports={reviewColorModeAndIcons};
 if(require.main===module){

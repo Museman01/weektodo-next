@@ -1,10 +1,7 @@
 const assert=require("node:assert/strict");
-const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
-const engine=process.env.BROWSER_ENGINE||"chromium";
-(async()=>{
- const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));
+async function reviewCloseIconOptical(browser,engine){
+ const ctx=await browser.newContext({viewport:{width:1920,height:1080},deviceScaleFactor:1.5,locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
  try{
-  const ctx=await browser.newContext({viewport:{width:1920,height:1080},deviceScaleFactor:1.5,locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
   const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
   const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
@@ -52,6 +49,12 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
    }
   }
   assert.deepEqual(errors,[]);console.log("CLOSE ALIGNMENT ZOOM PASS",engine);
-  await ctx.close();
- }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+ }finally{await ctx.close()}
+}
+module.exports={reviewCloseIconOptical};
+if(require.main===module){
+ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";
+ (async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewCloseIconOptical(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+}
+
+
