@@ -24,7 +24,7 @@ async function reviewTimeDisclosureReversal(browser,engine,{url=process.env.PREV
      const wantOpen=reverse==="reopen";
      if((await trigger.getAttribute("aria-expanded")==="true")!==wantOpen){await trigger.click();await settled();await p.waitForTimeout(420);}
      let rec=null;
-     for(let attempt=1;attempt<=5;attempt++){
+     for(let attempt=1;attempt<=7;attempt++){
       if(kind==="picker"&&wantOpen)await panel.locator("input").fill("23:59");
       await trigger.scrollIntoViewIfNeeded();
       const box=await trigger.boundingBox();const pos={x:box.x+box.width/2,y:box.y+box.height/2},h=await trigger.elementHandle(),c=await container.elementHandle();
@@ -34,14 +34,15 @@ async function reviewTimeDisclosureReversal(browser,engine,{url=process.env.PREV
        let clicks=0;window._timeHandler=e=>{if(!e.isTrusted||!h.contains(e.target)||++clicks!==2)return;document.removeEventListener("click",window._timeHandler,true);const before=snap(),original=c.querySelector(selector),frames=[];window._timeTrace={before,frames,full};const frame=()=>{frames.push({...snap(),sameNode:c.querySelector(selector)===original});if(frames.length<28)requestAnimationFrame(frame);else window._timeTrace.done=true;};requestAnimationFrame(frame);};document.addEventListener("click",window._timeHandler,true);
       },{c,h,selector,full});
       await p.mouse.click(pos.x,pos.y);
-      const mid=await p.waitForFunction(({c,selector,full})=>{const h=c.querySelector(selector)?.getBoundingClientRect().height||0;return h>full*.35&&h<full*.9;},{c,selector,full},{timeout:1800}).then(()=>true,()=>false);
-      // The trigger is stationary. Dispatch immediately rather than adding two
-      // driver roundtrips after the mid-frame observation on a loaded runner.
+      // Send two real clicks with a short varied spacing; only the browser's
+      // capture-time measured interior height decides whether a sample counts.
+      // Avoid polling frames and then losing the interior to driver latency.
+      const delay=[25,0,12,40,55,75,95][attempt-1];if(delay)await p.waitForTimeout(delay);
       await p.mouse.click(pos.x,pos.y);
       await p.waitForFunction(()=>window._timeTrace?.done,{},{timeout:3000});rec=await p.evaluate(()=>window._timeTrace);await settled();
       assert.equal(await trigger.getAttribute("aria-expanded"),String(wantOpen));
       const actual=rec.before.height>full*.15&&rec.before.height<full*.92;
-      console.log("TIME REVERSAL SAMPLE",engine,width,kind,reverse,attempt,JSON.stringify({mid,actual,...rec}));
+      console.log("TIME REVERSAL SAMPLE",engine,width,kind,reverse,attempt,JSON.stringify({delay,actual,...rec}));
       if(actual)break;rec=null;await p.waitForTimeout(420);
      }
      assert.ok(rec,"need trusted click during animation");
@@ -92,18 +93,18 @@ async function reviewTimeDisclosureReversal(browser,engine,{url=process.env.PREV
   for(const reverse of ["reopen","reclose"]){
    const wantOpen=reverse==="reopen";if((await time.getAttribute("aria-expanded")==="true")!==wantOpen){await time.click();await settled();}
    let rec=null;
-   for(let attempt=1;attempt<=4;attempt++){
+   for(let attempt=1;attempt<=7;attempt++){
     await time.scrollIntoViewIfNeeded();const h=await time.elementHandle(),c=await container.elementHandle(),pos=await time.boundingBox();
     await p.evaluate(({h,c})=>{
      window._deskTimeTrace=null;const snap=()=>{const el=c.querySelector(".time-picker-responsive");return {opacity:el?parseFloat(getComputedStyle(el).opacity):0,height:el?.getBoundingClientRect().height||0,expanded:h.getAttribute("aria-expanded"),inert:el?.inert??null};};
      let clicks=0;window._deskTimeHandler=e=>{if(!e.isTrusted||!h.contains(e.target)||++clicks!==2)return;document.removeEventListener("click",window._deskTimeHandler,true);const original=c.querySelector(".time-picker-responsive"),before=snap(),frames=[];window._deskTimeTrace={before,frames};const frame=()=>{frames.push({...snap(),sameNode:c.querySelector(".time-picker-responsive")===original});if(frames.length<22)requestAnimationFrame(frame);else window._deskTimeTrace.done=true;};requestAnimationFrame(frame);};document.addEventListener("click",window._deskTimeHandler,true);
     },{h,c});
     await p.mouse.click(pos.x+pos.width/2,pos.y+pos.height/2);
-    const mid=await p.waitForFunction(c=>{const el=c.querySelector(".time-picker-responsive");const a=el?parseFloat(getComputedStyle(el).opacity):0;return a>.18&&a<.88;},c,{timeout:1200}).then(()=>true,()=>false);
+    const delay=[18,0,9,30,45,65,80][attempt-1];if(delay)await p.waitForTimeout(delay);
     await p.mouse.click(pos.x+pos.width/2,pos.y+pos.height/2);
     await p.waitForFunction(()=>window._deskTimeTrace?.done,{},{timeout:3000});rec=await p.evaluate(()=>window._deskTimeTrace);await settled();
     assert.equal(await time.getAttribute("aria-expanded"),String(wantOpen));
-    const actual=rec.before.opacity>.13&&rec.before.opacity<.92;console.log("DESKTOP TIME REVERSAL SAMPLE",engine,reverse,attempt,JSON.stringify({actual,mid,...rec}));
+    const actual=rec.before.opacity>.13&&rec.before.opacity<.92;console.log("DESKTOP TIME REVERSAL SAMPLE",engine,reverse,attempt,JSON.stringify({actual,delay,...rec}));
     if(actual)break;rec=null;
    }
    assert.ok(rec,"need trusted desktop reversal during opacity animation");const first=rec.frames[0],last=rec.frames.at(-1);
