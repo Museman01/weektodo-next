@@ -1907,8 +1907,9 @@ export default {
         this.editTaskFields(["alarm"], () => { this.todo.alarm = !this.todo.alarm; });
       }
     },
-    changeRepeatingEvent(repeatingEvent) {
+    changeRepeatingEvent(repeatingEvent, persisted = false) {
       this.closeExtraTool();
+      if (persisted) return;
       this.editTaskFields(["repeatingEvent"], () => { this.todo.repeatingEvent = repeatingEvent; });
     },
     pressEsc: function () {

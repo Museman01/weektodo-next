@@ -18,7 +18,7 @@ async function expectDate(page, id, predicate) {
   throw Error("Unexpected recurring date: "+JSON.stringify(await readDate(page,id)));
 }
 async function reviewRecurrenceGeneration(browser,engine) {
-  for(const scenario of ["futureAddition","definitionAbort"]){
+  for(const scenario of ["futureAddition","definitionAbort","sourceEditAbort","markerAbort"]){
     const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:"en-US",timezoneId:"Asia/Shanghai",serviceWorkers:"block",reducedMotion:"reduce"});
     try{
       const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
@@ -46,32 +46,48 @@ async function reviewRecurrenceGeneration(browser,engine) {
         await expectDate(other,tomorrow,r=>r.rows.some(t=>t.text===unseen));await other.close();await page.bringToFront();
         assert.equal(await tomorrowOf(page).getByText(unseen,{exact:true}).count(),0);
       }else{
-        await page.evaluate(()=>{
-          const original=IDBObjectStore.prototype.add;
-          IDBObjectStore.prototype.add=function(...args){
-            const req=original.apply(this,args);
-            if(this.name==="repeating_events"){
-              const tx=this.transaction;
-              req.addEventListener("success",()=>queueMicrotask(()=>{try{tx.abort()}catch{}}),{once:true});
-            }
-            return req;
-          };
-        });
+        await page.evaluate(({scenario,today,title})=>{
+          for(const method of ["add","put"]){
+            const original=IDBObjectStore.prototype[method];
+            IDBObjectStore.prototype[method]=function(...args){
+              const req=original.apply(this,args),[value,key]=args;
+              const fail=(scenario==="definitionAbort"&&method==="add"&&this.name==="repeating_events")||
+                (scenario==="sourceEditAbort"&&method==="put"&&this.name==="todo_lists"&&key===today&&Array.isArray(value)&&value.some(t=>t.text===title&&t.repeatingEvent))||
+                (scenario==="markerAbort"&&method==="put"&&this.name==="repeating_events_by_date"&&key===today);
+              if(fail&&!window.allowRecurrenceRetry){
+                const tx=this.transaction;
+                req.addEventListener("success",()=>queueMicrotask(()=>{try{tx.abort()}catch{}}),{once:true});
+              }
+              return req;
+            };
+          }
+        },{scenario,today,title});
       }
       const trigger=day.locator(".inline-todo-item").filter({hasText:title}).locator(".inline-task-details");
       await trigger.focus();await page.keyboard.press("Enter");const detail=page.locator("#toDoModal");await detail.waitFor({state:"visible"});
       await detail.locator("#reDropDown").click();const repeat=detail.locator(".repeating-event-dropdown.show");
       await repeat.locator("#task-repeat-frequency").click();await repeat.getByRole("option",{name:"Daily",exact:true}).click();
-      await repeat.getByRole("button",{name:"Done",exact:true}).click();await repeat.waitFor({state:"hidden"});
-      if(scenario==="definitionAbort"){
+      await repeat.getByRole("button",{name:"Done",exact:true}).click();
+      if(scenario!=="futureAddition"){
         await page.locator("#taskCompletionSaveError.show").waitFor({state:"visible"});
         await expectDate(page,today,r=>r.rules.length===0&&r.rows.some(t=>t.text===title&&!t.repeatingEvent)&&Object.keys(r.markers).length===0);
-        await detail.locator(".task-details-close").click();await detail.waitFor({state:"hidden"});
         assert.equal((await readDate(page,tomorrow)).rows.length,0);
-        await page.reload();await day.getByText(title,{exact:true}).waitFor();assert.equal(await day.getByText(title,{exact:true}).count(),1);
+        await repeat.waitFor({state:"visible"});
+        const retry=repeat.getByRole("button",{name:"Done",exact:true});
+        assert.equal(await retry.isEnabled(),true);
+        await page.evaluate(()=>{window.allowRecurrenceRetry=true});
+        await retry.click();await repeat.waitFor({state:"hidden"});
+        await expectDate(page,today,r=>r.rules.length===1&&r.rows.some(t=>t.text===title&&t.repeatingEvent&&r.markers[t.repeatingEvent]));
+        await tomorrowOf(page).getByText(title,{exact:true}).waitFor();
+        await expectDate(page,tomorrow,r=>r.rows.length===1&&r.rows.some(t=>t.text===title&&t.repeatingEvent&&r.markers[t.repeatingEvent]));
+        await detail.locator(".task-details-close").click();await detail.waitFor({state:"hidden"});
+        await page.reload();await day.getByText(title,{exact:true}).waitFor();await tomorrowOf(page).getByText(title,{exact:true}).waitFor();
+        await tomorrowOf(page).locator(".loading-spinner").waitFor({state:"hidden"});
+        assert.equal(await tomorrowOf(page).getByText(title,{exact:true}).count(),1);
         assert.deepEqual(errors,[]);console.log("RECURRENCE GENERATION SAFETY PASS",engine,scenario);
         continue;
       }
+      await repeat.waitFor({state:"hidden"});
       await detail.locator(".task-details-close").click();await detail.waitFor({state:"hidden"});
       await tomorrowOf(page).getByText(title,{exact:true}).waitFor();await tomorrowOf(page).getByText(unseen,{exact:true}).waitFor();
       const result=await expectDate(page,tomorrow,r=>r.rows.length===2&&r.rows.some(t=>t.text===unseen&&!t.repeatingEvent)&&r.rows.some(t=>t.text===title&&t.repeatingEvent&&r.markers[t.repeatingEvent]));
