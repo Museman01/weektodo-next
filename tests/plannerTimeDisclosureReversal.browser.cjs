@@ -77,6 +77,45 @@ async function reviewTimeDisclosureReversal(browser,engine,{url=process.env.PREV
    assert.deepEqual(errors,[]);if(isolatedPreview){assert.equal(await p.evaluate(()=>localStorage.getItem("config")),null);assert.ok(!(await p.evaluate(async()=>(await indexedDB.databases()).map(x=>x.name))).includes("weekToDo"));}
   }finally{await ctx.close();}
  }
+ const desktop=await browser.newContext({viewport:{width:1440,height:900},locale:"en-US",serviceWorkers:"block",reducedMotion:"no-preference"});
+ try{
+  const p=await desktop.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(url);
+  if(!isolatedPreview){const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});}
+  const day=p.locator(".to-do-list-container").filter({has:p.locator(".day-header[aria-current=date]")});
+  await day.locator(".new-todo-input").fill("Desktop time reversal marker");await day.locator(".new-todo-input").press("Enter");
+  await day.locator(".inline-todo-item").filter({hasText:"Desktop time reversal marker"}).locator(".inline-task-details").click();
+  const modal=p.locator("#toDoModal"),container=modal.locator(".task-time-picker"),time=container.locator("#task-time-field"),picker=container.locator(".time-picker-responsive");
+  await time.waitFor();assert.equal(await container.evaluate(el=>el.classList.contains("task-time-compact")),false);await p.waitForTimeout(350);
+  const settled=()=>p.waitForFunction(()=>!document.querySelector(".time-picker-responsive-enter-active,.time-picker-responsive-leave-active"));
+  await time.click();await settled();await picker.locator("input").fill("23:59");
+  for(const reverse of ["reopen","reclose"]){
+   const wantOpen=reverse==="reopen";if((await time.getAttribute("aria-expanded")==="true")!==wantOpen){await time.click();await settled();}
+   let rec=null;
+   for(let attempt=1;attempt<=4;attempt++){
+    await time.scrollIntoViewIfNeeded();const h=await time.elementHandle(),c=await container.elementHandle(),pos=await time.boundingBox();
+    await p.evaluate(({h,c})=>{
+     window._deskTimeTrace=null;const snap=()=>{const el=c.querySelector(".time-picker-responsive");return {opacity:el?parseFloat(getComputedStyle(el).opacity):0,height:el?.getBoundingClientRect().height||0,expanded:h.getAttribute("aria-expanded"),inert:el?.inert??null};};
+     window._deskTimeHandler=e=>{if(!e.isTrusted||!h.contains(e.target))return;document.removeEventListener("click",window._deskTimeHandler,true);const original=c.querySelector(".time-picker-responsive"),before=snap(),frames=[];window._deskTimeTrace={before,frames};const frame=()=>{frames.push({...snap(),sameNode:c.querySelector(".time-picker-responsive")===original});if(frames.length<22)requestAnimationFrame(frame);else window._deskTimeTrace.done=true;};requestAnimationFrame(frame);};
+    },{h,c});
+    await p.mouse.click(pos.x+pos.width/2,pos.y+pos.height/2);
+    const mid=await p.waitForFunction(c=>{const el=c.querySelector(".time-picker-responsive");const a=el?parseFloat(getComputedStyle(el).opacity):0;return a>.2&&a<.8;},c,{timeout:1200}).then(()=>true,()=>false);
+    await p.evaluate(()=>document.addEventListener("click",window._deskTimeHandler,true));
+    await p.mouse.click(pos.x+pos.width/2,pos.y+pos.height/2);
+    await p.waitForFunction(()=>window._deskTimeTrace?.done,{},{timeout:3000});rec=await p.evaluate(()=>window._deskTimeTrace);await settled();
+    assert.equal(await time.getAttribute("aria-expanded"),String(wantOpen));
+    const actual=rec.before.opacity>.13&&rec.before.opacity<.92;console.log("DESKTOP TIME REVERSAL SAMPLE",engine,reverse,attempt,JSON.stringify({actual,mid,...rec}));
+    if(actual)break;rec=null;
+   }
+   assert.ok(rec,"need trusted desktop reversal during opacity animation");const first=rec.frames[0],last=rec.frames.at(-1);
+   assert.ok(wantOpen?first.sameNode&&first.opacity>0&&rec.frames.every(f=>f.sameNode)&&last.opacity===1&&!last.inert:first.sameNode&&last.opacity===0&&last.height===0);
+   if(wantOpen)assert.equal(await picker.locator("input").inputValue(),"");
+   else await picker.waitFor({state:"detached"});assert.match(await time.innerText(),/--:--/);
+  }
+  await time.click();await settled();await picker.locator("input").fill("08:15");await picker.locator("input").press("Enter");await settled();await picker.waitFor({state:"detached"});assert.match(await time.innerText(),/08:15/);
+  await time.click();await settled();assert.equal(await picker.locator("input").inputValue(),"08:15");await picker.locator("input").press("Escape");await settled();await picker.waitFor({state:"detached"});assert.match(await time.innerText(),/08:15/);
+  assert.deepEqual(errors,[]);if(isolatedPreview){assert.equal(await p.evaluate(()=>localStorage.getItem("config")),null);assert.ok(!(await p.evaluate(async()=>(await indexedDB.databases()).map(x=>x.name))).includes("weekToDo"));}
+  console.log("DESKTOP TIME REVERSAL PASS",engine);
+ }finally{await desktop.close();}
  console.log("TIME REVERSAL RESULT",engine,JSON.stringify(results));assert.deepEqual(results.filter(f=>!f.noJump),[],"time disclosure must reverse without jump");
 }
 module.exports={reviewTimeDisclosureReversal};
