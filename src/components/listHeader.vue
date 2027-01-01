@@ -129,8 +129,17 @@ export default {
   },
   mounted() {
     this.menuDropdown = Dropdown.getOrCreateInstance(this.$refs.listMenu, {
-      popperConfig: (defaults) => ({ ...defaults, strategy: "fixed" }),
+      popperConfig: (defaults) => ({
+        ...defaults, strategy: "fixed",
+        modifiers: [...defaults.modifiers, {
+          name: "fitListActionsZoom", enabled: true, phase: "afterWrite",
+          fn: ({ state }) => this.fitListMenu(state.elements.popper),
+        }],
+      }),
     });
+    this.listMenuElement = this.$refs.listMenu.nextElementSibling;
+    this.listMenuElement?.addEventListener("transitionend", this.onListMenuMotionEnd);
+    this.listMenuElement?.addEventListener("animationend", this.onListMenuMotionEnd);
     if (this.customTodoList) {
       if (this.$store.getters.actions.cListCreated) {
         this.$store.commit("actionsCListCreatedUpdate", false);
@@ -138,8 +147,46 @@ export default {
       }
     }
   },
-  beforeUnmount() { this.menuDropdown?.dispose(); },
+  beforeUnmount() {
+    this.listMenuElement?.removeEventListener("transitionend", this.onListMenuMotionEnd);
+    this.listMenuElement?.removeEventListener("animationend", this.onListMenuMotionEnd);
+    this.menuDropdown?.dispose();
+  },
   methods: {
+    onListMenuMotionEnd(event) {
+      if (event.target !== this.listMenuElement ||
+          (event.type === "transitionend" && !["scale", "translate"].includes(event.propertyName))) return;
+      this.fitListMenu(this.listMenuElement);
+    },
+    fitListMenu(menu) {
+      if (!menu?.classList.contains("show")) return;
+      const zoom = parseFloat(getComputedStyle(menu.closest(".app-body") || menu).zoom) || 1;
+      const style = menu.style;
+      if (zoom <= 1.01) {
+        for (const key of ["--list-menu-zoom", "--list-menu-x", "--list-menu-y"]) style.removeProperty(key);
+        return;
+      }
+      style.setProperty("--list-menu-zoom", zoom);
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop || 0, bottom = Math.min(innerHeight, top + (viewport?.height || innerHeight));
+      const left = viewport?.offsetLeft || 0, right = Math.min(innerWidth, left + (viewport?.width || innerWidth));
+      // Popper viewport rectangles are magnified; keep the existing menu
+      // motion by deriving the unanimated box rather than overriding it.
+      const css = getComputedStyle(menu), r = menu.getBoundingClientRect();
+      const scale = css.scale.split(" ").map(Number.parseFloat);
+      const sx = scale[0] || 1, sy = scale[1] || sx;
+      const [ox = 0, oy = 0] = css.transformOrigin.split(" ").map(Number.parseFloat);
+      const translate = css.translate.split(" ").map(Number.parseFloat);
+      const tx = translate[0] || 0, ty = translate[1] || 0;
+      const popper = css.transform === "none" ? null : new DOMMatrixReadOnly(css.transform);
+      const oldX = parseFloat(style.getPropertyValue("--list-menu-x")) || 0;
+      const oldY = parseFloat(style.getPropertyValue("--list-menu-y")) || 0;
+      const x = r.left - (oldX + tx + (1 - sx) * (ox - (popper?.m41 || 0))) * zoom;
+      const y = r.top - (oldY + ty + (1 - sy) * (oy - (popper?.m42 || 0))) * zoom;
+      const width = r.width / sx, height = r.height / sy;
+      style.setProperty("--list-menu-x", (Math.max(left + 8, Math.min(x, right - 8 - width)) - x) / zoom + "px");
+      style.setProperty("--list-menu-y", (Math.max(top + 8, Math.min(y, bottom - 8 - height)) - y) / zoom + "px");
+    },
     focusMenu() { this.$refs.listMenu?.focus(); },
     check_all_items() { return this.applyBulkAction("complete"); },
     async applyBulkAction(action) {
@@ -420,6 +467,15 @@ export default {
     margin-right: 11px;
     display: inline-block;
   }
+}
+
+.dropdown-menu[style*="--list-menu-zoom"] {
+  max-height: calc((100dvh - 16px) / var(--list-menu-zoom));
+  max-width: calc((100vw - 16px) / var(--list-menu-zoom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-left: var(--list-menu-x, 0px) !important;
+  margin-top: var(--list-menu-y, 0px) !important;
 }
 
 .dropdown-toggle-split {
