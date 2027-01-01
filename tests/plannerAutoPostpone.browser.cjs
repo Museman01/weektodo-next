@@ -1,10 +1,7 @@
 const assert=require("node:assert/strict");
-const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
-const engine=process.env.BROWSER_ENGINE||"chromium";
-(async()=>{
- const browser=await (engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));
+async function reviewAutoPostpone(browser,engine){
+ const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:"en-US",timezoneId:"Asia/Shanghai",serviceWorkers:"block",reducedMotion:"reduce"});
  try {
-  const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:"en-US",timezoneId:"Asia/Shanghai",serviceWorkers:"block",reducedMotion:"reduce"});
   const p=await ctx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.clock.install({time:new Date("2027-01-02T04:00:00Z")});
   await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
@@ -29,7 +26,7 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
     window.postponeAbortCount=0;
     IDBObjectStore.prototype.put=function(v,k){
       const req=real.call(this,v,k);
-      if(this.name==="todo_lists"&&k===today&&Array.isArray(v)&&v.some(t=>t.text===title)){
+      if(!sessionStorage.getItem("allowTransferRetry")&&this.name==="todo_lists"&&k===today&&Array.isArray(v)&&v.some(t=>t.text===title)){
         const tx=this.transaction;
         req.addEventListener("success",()=>{window.postponeAbortCount++;try{tx.abort()}catch{}},{once:true});
       }
@@ -37,15 +34,38 @@ const engine=process.env.BROWSER_ENGINE||"chromium";
     }
   },{today,title});
   await p.reload();await p.waitForFunction(()=>window.postponeAbortCount>0);
-  const data=await p.evaluate(async({today,yesterday})=>{
+  const read=()=>p.evaluate(async({today,yesterday})=>{
     const db=await new Promise((r,j)=>{const q=indexedDB.open("weekToDo",4);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
     try{return await new Promise((r,j)=>{const tx=db.transaction("todo_lists"),s=tx.objectStore("todo_lists");const a=s.get(yesterday),b=s.get(today);tx.oncomplete=()=>r({source:a.result||[],target:b.result||[]});tx.onabort=()=>j(tx.error)})}finally{db.close()}
   },{today,yesterday});
+  const data=await read();
   console.log("AUTO POSTPONE FAILURE SNAPSHOT",engine,JSON.stringify(data));
   assert.equal(data.source.filter(t=>t.text===title).length,1,"failed automatic transfer must retain source task");
   assert.equal(data.target.filter(t=>t.text===title).length,0);
   assert.equal(data.target.filter(t=>t.text===existing).length,1);
+  await p.locator("#taskCompletionSaveError.show").waitFor({state:"visible"});
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("config")).lastDayOpened),yesterday);
+  await p.evaluate(()=>sessionStorage.setItem("allowTransferRetry","yes"));
+  await p.reload();
+  await p.waitForFunction(()=>JSON.parse(localStorage.getItem("config")).lastDayOpened==="20270102");
+  const retried=await read();
+  assert.equal(retried.source.filter(t=>t.text===title).length,0);
+  assert.equal(retried.target.filter(t=>t.text===title).length,1);
+  assert.equal(retried.target.filter(t=>t.text===existing).length,1);
+  await p.locator("#list"+today).getByText(title,{exact:true}).waitFor();
+  await p.reload();await p.locator("#list"+today).getByText(title,{exact:true}).waitFor();
+  const reopened=await read();
+  assert.equal(reopened.target.filter(t=>t.text===title).length,1);
   assert.deepEqual(errors,[]);
-  await ctx.close();
- }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+  console.log("AUTO POSTPONE ROLLBACK AND RETRY PASS",engine);
+ }finally{await ctx.close();}
+}
+module.exports={reviewAutoPostpone};
+if(require.main===module){
+ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+ const engine=process.env.BROWSER_ENGINE||"chromium";
+ (async()=>{
+  const browser=await(engine==="firefox"?firefox.launch():chromium.launch({args:["--no-sandbox","--disable-dev-shm-usage"]}));
+  try{await reviewAutoPostpone(browser,engine)}finally{await browser.close()}
+ })().catch(e=>{console.error(e);process.exitCode=1;});
+}
