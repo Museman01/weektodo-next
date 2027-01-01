@@ -1,13 +1,12 @@
 const assert=require("node:assert/strict");
-const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";
-(async()=>{
- const browser=await(engine==="firefox"?firefox.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}));const findings=[];
- try{
+async function reviewArchiveReversal(browser,engine,{url=process.env.PREVIEW_URL||"http://127.0.0.1:8765/",isolatedPreview=false}={}){
+ const findings=[];
   for(const width of [320,390]){
    const ctx=await browser.newContext({viewport:{width,height:800},locale:"en-US",...(engine==="chromium"?{isMobile:true}:{}),hasTouch:true,serviceWorkers:"block",reducedMotion:"no-preference"});
    try{
-    const p=await ctx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto("http://127.0.0.1:8765/");
-    const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+    const p=await ctx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(url);
+    if(isolatedPreview){await p.locator(".phone-planner .phone-add").waitFor();assert.ok(await p.locator(".phone-demo-note").isVisible());}
+    else{const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});}
     const m=p.locator(".phone-planner"),q=p.locator(".quick-add");await m.locator(".phone-dock-destinations button").nth(0).click();
     const titles=["Archive pending marker","Archive done one","Archive done two","Archive done three"];
     for(const title of titles){await m.locator(".phone-add").click();await q.locator("#quick-add-title").fill(title);await q.locator(".quick-add-submit").click();await q.waitFor({state:"hidden"});await m.getByText(title,{exact:true}).waitFor();}
@@ -17,7 +16,7 @@ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),en
     const archive=m.locator(".phone-completed"),summary=archive.locator("summary"),panel=archive.locator(".phone-completed-panel");
     await summary.waitFor();await summary.scrollIntoViewIfNeeded();
     if(await summary.getAttribute("aria-expanded")==="false")await summary.click();
-    await settled();const full=await panel.evaluate(el=>el.getBoundingClientRect().height);assert.ok(full>100);
+    await settled();const full=await panel.evaluate(el=>el.getBoundingClientRect().height),rowCount=await panel.locator(".phone-task").count();assert.ok(full>100&&rowCount>=3);
     for(const reverse of ["reopen","reclose"]){
      const startOpen=reverse==="reopen";
      if((await summary.getAttribute("aria-expanded")==="true")!==startOpen){await summary.click();await settled();}
@@ -47,7 +46,7 @@ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),en
      }
      assert.ok(rec,"need trusted click during actual animation");
      const before=rec.before,first=rec.frames[0],final=rec.frames.at(-1),gap=first.height-before.height;
-     const stateOK=final.expanded===String(startOpen)&&final.open===startOpen&&(startOpen?final.rows===3&&final.inert===false:final.panels===0);
+     const stateOK=final.expanded===String(startOpen)&&final.open===startOpen&&(startOpen?final.rows===rowCount&&final.inert===false:final.panels===0);
      // The existing easing can move over a quarter of this tall panel in one frame.
      // Require continuity of the actual node on reopen, and no collapse to zero.
      const noJump=rec.frames.every(f=>f.panels<=1)&&Math.abs(gap)<=full*.4&&(startOpen?first.height>0&&rec.frames.every(f=>f.sameNode):first.sameNode);
@@ -57,9 +56,19 @@ const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),en
      else assert.equal(await panel.count(),0);
     }
     if(await summary.getAttribute("aria-expanded")==="false"){await summary.click();await settled();}
-    const focus=archive.locator(".phone-task-detail").filter({hasText:"Archive done two"});await focus.focus();await summary.press("Enter");await settled();assert.equal(await summary.getAttribute("aria-expanded"),"false");assert.ok(await summary.evaluate(el=>document.activeElement===el));await summary.press("Enter");await settled();assert.ok(await focus.isVisible());assert.deepEqual(errors,[]);
+    const focus=archive.locator(".phone-task-detail").filter({hasText:"Archive done two"});await focus.focus();await summary.press("Enter");await settled();assert.equal(await summary.getAttribute("aria-expanded"),"false");assert.ok(await summary.evaluate(el=>document.activeElement===el));await summary.press("Enter");await settled();assert.ok(await focus.isVisible());
+    // After changing the motion preference, the archive still has no hidden
+    // interactive controls and all completed tasks survive reopening.
+    await p.emulateMedia({reducedMotion:"reduce"});
+    await p.waitForFunction(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+    await summary.click();await settled();assert.equal(await summary.getAttribute("aria-expanded"),"false");await panel.waitFor({state:"detached"});
+    await summary.click();await settled();assert.equal(await summary.getAttribute("aria-expanded"),"true");assert.equal(await panel.locator(".phone-task").count(),rowCount);
+    assert.equal(await panel.evaluate(el=>el.inert),false);for(const title of titles.slice(1))assert.ok(await panel.locator(".phone-task").filter({has:p.getByText(title,{exact:true})}).locator(".phone-check input").isChecked());
+    console.log("ARCHIVE REDUCED MOTION PASS",engine,width);
+    assert.deepEqual(errors,[]);if(isolatedPreview){assert.equal(await p.evaluate(()=>localStorage.getItem("config")),null);assert.ok(!(await p.evaluate(async()=>(await indexedDB.databases()).map(x=>x.name))).includes("weekToDo"));}
    }finally{await ctx.close();}
   }
   console.log("ARCHIVE REVERSAL RESULT",engine,JSON.stringify(findings));assert.deepEqual(findings.filter(f=>!f.noJump),[],"archive reversal must not jump to zero during motion");
- }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1});
+}
+module.exports={reviewArchiveReversal};
+if(require.main===module){const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";(async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewArchiveReversal(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});}
