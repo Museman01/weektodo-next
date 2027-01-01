@@ -1,10 +1,10 @@
 <template>
-  <div class="modal fade" id="ReorderCustomListsModal" tabindex="-1" aria-labelledby="reorder-lists-title" aria-hidden="true">
+  <div class="modal fade" id="ReorderCustomListsModal" ref="reorderDialog" tabindex="-1" aria-labelledby="reorder-lists-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header">
           <h5 id="reorder-lists-title" class="modal-title">{{ $t('ui.reorderCustomLists') }}</h5>
-          <button type="button" class="list-order-control" data-bs-dismiss="modal" :aria-label="$t('phone.close')"><i class="bi-x-lg" aria-hidden="true"></i></button>
+          <button type="button" class="list-order-control" @click="closeReorder" :aria-label="$t('phone.close')"><i class="bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body">
           <p class="order-hint">{{ $t('ui.reorderListHint') }}</p>
@@ -32,6 +32,7 @@
 
 <script>
 import customToDoListIdsRepository from "../repositories/customToDoListIdsRepository";
+import { requestModalClose, cancelPendingModalClose } from "../helpers/modalClose.js";
 
 export default {
   name: "ReorderCustomListsModal",
@@ -42,7 +43,9 @@ export default {
   computed: {
     customTodoLists() { return this.$store.getters.cTodoListIds; },
   },
+  beforeUnmount() { cancelPendingModalClose(this.$refs.reorderDialog); },
   methods: {
+    closeReorder() { requestModalClose(this.$refs.reorderDialog); },
     startDrag(event, id) {
       this.dragId = id;
       event.dataTransfer.effectAllowed = "move";
