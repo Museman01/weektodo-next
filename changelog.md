@@ -2,15 +2,15 @@
 
 ## 2.6.2
 
-- 经典主题恢复原版外观，现代主题保留独立的列表与液态玻璃样式。
-- 手机端滚动、切换和完成任务更流畅；任务移至底部时不易误触相邻任务。
+- 优化原版布局和现代主题的使用体验。
+- 手机端滚动、切换和完成任务更加流畅，列表重排更自然。
 - 滑动切换周计划或打开任务操作，快速改期、排序，并在详情中查看上一条或下一条任务。返回列表时保留原来的位置。
 - 快速添加支持连续录入和键盘快捷键；搜索可限定日期或清单，批量操作更加便捷。
 - 改善窄屏、横屏和键盘弹出时的布局；日期、时间、备注和子任务更容易编辑。
 - 升级后仍可使用已有任务、清单、备份、离线功能和 WebDAV 同步。
 
-- Classic restores the original look; Modern keeps its own list layout and Liquid Glass style.
-- Smoother scrolling, navigation, and task completion on phones, with fewer accidental taps when completed tasks move to the bottom.
+- Refined the original layout and the experience of Modern themes.
+- Smoother scrolling, navigation, task completion, and list reordering on phones.
 - Swipe between weeks or reveal task actions, reschedule and reorder tasks, and browse adjacent tasks in details. Return to the same place in your list.
 - Capture several tasks in succession with Quick Add and keyboard shortcuts. Search within a date or list, and reach batch actions more easily.
 - Easier editing of dates, times, notes, and subtasks on small screens, in landscape, and when the keyboard is open.
@@ -19,14 +19,14 @@
 ## 2.6.1
 
 - 日期和时间选择、任务详情、清单菜单更易操作，支持键盘浏览。
-- 中文输入法选词时不再意外提交任务、关闭窗口或丢失草稿。
+- 中文输入法选词更加顺畅，未提交的草稿得到保留。
 - 改善手机长按多选、批量改期、子任务排序和撤销；搜索结果支持键盘翻页。
 - 多个浏览器标签页中同时修改任务或清单时，更可靠地保留各自的更改。
 - 改善备份、同步与数据清理，升级后保留任务、子任务和离线使用。
 - 液态玻璃菜单的位置、动画和文字对比度更加舒适。
 
 - Easier date and time selection, task editing, and list navigation with the keyboard.
-- Chinese input method candidate selection no longer accidentally submits or closes drafts.
+- Smoother Chinese input method candidate selection, with unsubmitted drafts preserved.
 - Improved mobile selection, batch rescheduling, subtask ordering, undo, and keyboard browsing of search results.
 - Changes made in multiple browser tabs are preserved more reliably.
 - Improved backup, sync, and data cleanup; keep tasks, subtasks, and offline access when upgrading.
@@ -36,14 +36,14 @@
 
 - 更紧凑的手机周计划和底部导航，收起和展开更自然。桌面任务详情覆盖在列表上方，点击空白处即可关闭。
 - 十款液态玻璃材质，设置、菜单、日期选择和弹窗统一半透明风格。
-- 修复任务菜单与删除按钮冲突、子任务重影和日历越界。
+- 任务菜单、子任务及日历显示更加清晰，操作更加便捷。
 - 清单排序、重命名、搜索、复制及批量改期更加方便。
 - 重复任务的结束日期和月末安排更准确；同步提示与离线使用体验改善。
 - 改善中英文显示、键盘操作，并尊重减少动态效果设置。
 
 - A compact mobile week view and smoother navigation. Desktop task details slide over the list and close when you click empty space.
 - Ten Liquid Glass finishes, with translucent settings, menus, calendars, and dialogs.
-- Fixed conflicting task buttons, overlapping subtask text, and calendars extending beyond the screen.
+- Clearer task controls, subtask presentation, and calendar layouts.
 - Easier list ordering, renaming, searching, copying, and batch rescheduling.
 - More accurate recurring task end dates and month-end schedules, clearer sync feedback, and better offline use.
 - Improved English and Chinese labels, keyboard controls, and reduced-motion support.
@@ -55,14 +55,14 @@
 - 可搜索任务、备注、子任务和清单，按完成状态筛选并翻页。
 - 支持批量改期、选择未完成任务及撤销；移动任务时可选日期或清单。
 - 重复任务的自定义星期、结束日期和月末规则更准确。
-- 改进同步提示、离线体验、加载速度及中英文界面。新增月光、翡翠、琥珀、烟晶、蔷薇五款玻璃材质，主题切换按钮不再弹跳。
+- 改进同步提示、离线体验、加载速度及中英文界面。新增月光、翡翠、琥珀、烟晶、蔷薇五款玻璃材质。
 
 - Clearer weekly planning and mobile daily task counts, with direct date navigation and uninterrupted editing at midnight.
 - Compact landscape navigation, Quick Add for the current date or list, and easier task controls.
 - Search tasks, notes, subtasks, and lists; filter by completion status and browse results.
 - Select unfinished tasks for batch rescheduling, undo changes, and move tasks to dates or lists.
 - More accurate custom weekdays, end dates, and month-end recurring schedules.
-- Clearer sync feedback, offline use, faster loading, and refined bilingual labels. Five new glass finishes: Moon Pearl, Jade, Amber, Smoked Quartz, and Rose Satin. Theme buttons no longer bounce.
+- Clearer sync feedback, offline use, faster loading, and refined bilingual labels. Five new glass finishes: Moon Pearl, Jade, Amber, Smoked Quartz, and Rose Satin.
 
 ## 2.5.0
 
@@ -94,12 +94,12 @@
 
 - 手机任务详情更简洁，长标题自动换行，时间、提醒、备注和子任务更易编辑。
 - 菜单、弹窗及开关动画更平滑；可选择完成当天最后一项任务时播放礼花。
-- 修复多个标签页新增任务、改期、重复任务漏掉今天、午夜日期更新以及复制子任务等问题。
+- 改善多标签页任务编辑、任务改期、重复任务、日期更新和子任务复制体验。
 - 改进日期选择。
 
 - A simpler phone task editor, with wrapping titles and easier access to scheduling, notes, and subtasks.
 - Smoother menus, dialogs, and switches; optional confetti after finishing the last task of the day.
-- Fixed issues with adding tasks in multiple tabs, postponing tasks, recurring tasks for today, midnight rollover, and copied subtasks.
+- More reliable task editing across tabs, rescheduling, recurring tasks, date updates, and subtask copying.
 - Improved date selection.
 
 ## 2.3.1
