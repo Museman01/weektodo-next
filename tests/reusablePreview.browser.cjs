@@ -149,8 +149,26 @@ async function assertTask(page,name,child) {
     console.log("PREVIEW CROSS-TAB WRITES",engine,taskCounts);
     assert.deepEqual(taskCounts,[1,1,1],"Both tabs must retain saved tasks across preview update");
     console.log("PREVIEW UPGRADE PASS",engine,newVer);
+    // Use actual offline navigation after activation, not a synthetic cache lookup.
+    await next.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    const rootUrl=new URL(prefix,site.url).href;
+    await ctx.setOffline(true);
+    let aliasOffline=false,aliasError="";
+    try{
+      const rootResponse=await next.goto(rootUrl,{waitUntil:"domcontentloaded",timeout:15000});
+      assert.ok(rootResponse.fromServiceWorker(),"root must use active offline SW");
+      await card(next,"Written from still-open old shell").waitFor({timeout:15000});
+      assert.equal(await bundle(next),newBundle);console.log("PREVIEW OFFLINE ROOT PASS",engine);
+      try{
+        const response=await next.goto(site.url,{waitUntil:"domcontentloaded",timeout:15000});
+        await card(next,"Written from still-open old shell").waitFor({timeout:15000});
+        aliasOffline=!!response?.fromServiceWorker()&&await bundle(next)===newBundle;
+      }catch(e){aliasError=e.message.split("\n")[0];}
+      console.log("PREVIEW OFFLINE ALIAS",engine,JSON.stringify({aliasOffline,aliasError}));
+    }finally{await ctx.setOffline(false);}
+    await next.goto(site.url);await card(next,"Written from still-open old shell").waitFor();
     site.swap(baseline);await next.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});await next.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting),null,{timeout:60000});await next.close();
-    const back=await reopen(oldBundle);await verify(back,oldBundle,oldVer);await card(back,"Written in old shell after preview swap").waitFor();await card(back,"Written during preview transition").waitFor();await card(back,"Written from still-open old shell").waitFor();assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);console.log("PREVIEW ROLLBACK PASS",engine,oldVer,"isolated data unchanged; zero missing assets/errors");
+    const back=await reopen(oldBundle);await verify(back,oldBundle,oldVer);await card(back,"Written in old shell after preview swap").waitFor();await card(back,"Written during preview transition").waitFor();await card(back,"Written from still-open old shell").waitFor();assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);console.log("PREVIEW ROLLBACK PASS",engine,oldVer,"isolated data unchanged; zero missing assets/errors");assert.equal(aliasOffline,true,"preview alias must preserve actual offline experience");
     await ctx.close();
   }finally{await browser.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
