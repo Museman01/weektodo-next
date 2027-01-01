@@ -1,6 +1,7 @@
 import { allowsMotion } from "./uiMotion.mjs";
 
 let version = 0;
+let visualVersion = 0;
 let active = null;
 let revealPaints = [];
 let modePaints = [];
@@ -29,6 +30,7 @@ export function localRevealGeometry(geometry, rect, width = rect.width, height =
 // Skipping a view transition does not discard its update callback. A close
 // or resize only stops the visual snapshot; the selected palette is retained.
 export function cancelThemeTransition() {
+  ++visualVersion;
   const transition = active;
   active = null;
   transition?.skipTransition();
@@ -206,13 +208,13 @@ function playLiveFill(snapshot, geometry) {
   }
 }
 
-async function switchLiveSettings(update, request, effectClass, anchor, geometry, fillSnapshot, modeSnapshot) {
+async function switchLiveSettings(update, request, visualRequest, effectClass, anchor, geometry, fillSnapshot, modeSnapshot) {
   const canvas = document.getElementById("app-container");
   const scroller = anchor?.closest(".settings-content");
   const top = anchor?.isConnected && scroller ? anchor.getBoundingClientRect().top : null;
   const wasDark = canvas?.classList.contains("dark-theme");
   await applyColors(update, request);
-  if (request !== version) return;
+  if (request !== version || visualRequest !== visualVersion) return;
   if (top !== null && anchor?.isConnected && scroller?.getClientRects().length && document.querySelector("#configModal.show")) {
     const delta = anchor.getBoundingClientRect().top - top;
     if (Math.abs(delta) > 1) scroller.scrollTop += delta;
@@ -234,9 +236,10 @@ function switchColors(update, effectClass, geometry, anchor) {
   const fillSnapshot = settingsOpen && effectClass === revealClass ? captureLiveFill(geometry) : [];
   const modeSnapshot = settingsOpen && effectClass === fadeClass ? captureModePaints() : [];
   cancelThemeTransition();
+  const visualRequest = visualVersion;
 
   const apply = () => applyColors(update, request);
-  if (settingsOpen) return switchLiveSettings(update, request, effectClass, anchor, geometry, fillSnapshot, modeSnapshot);
+  if (settingsOpen) return switchLiveSettings(update, request, visualRequest, effectClass, anchor, geometry, fillSnapshot, modeSnapshot);
   if (!effectClass || !allowsMotion() || document.visibilityState !== "visible" ||
       typeof document.startViewTransition !== "function") return apply();
 

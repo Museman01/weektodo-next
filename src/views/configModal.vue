@@ -302,7 +302,10 @@ export default {
     this.$refs.settingsModal.removeEventListener("hide.bs.modal", this.onSettingsHide);
   },
   methods: {
-    updateSettingsWidth() { this.settingsViewportWidth = window.innerWidth; },
+    updateSettingsWidth() {
+      if (this.$refs.settingsModal?.classList.contains("show")) cancelThemeTransition();
+      this.settingsViewportWidth = window.innerWidth;
+    },
     updateViewport() {
       if (this.$refs.settingsModal?.classList.contains("show")) cancelThemeTransition();
       const editingDetail = this.$refs.settingsContent?.contains(document.activeElement);
