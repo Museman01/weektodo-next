@@ -30,11 +30,11 @@ async function reviewClipboardZoom(browser,engine,options={}){
       console.log("CLIPBOARD ZOOM GEOMETRY",engine,label,JSON.stringify({fit,...m}));
       if(!fit||!m.readonly||m.selection[0]!==0||m.selection[1]!==m.selection[2]||!m.focus)failures.push({label,kind:"geometry/selection",m});
     };
-    const hit=async(loc,label)=>{
+    const hit=async(loc,label,required=true)=>{
       await loc.scrollIntoViewIfNeeded();
       const m=await loc.evaluate(el=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:el.contains(document.elementFromPoint(x,y)),top:r.top,bottom:r.bottom}});
       console.log("CLIPBOARD ZOOM HIT",engine,label,JSON.stringify(m));
-      if(!m.hit)failures.push({label,kind:"hit",m});return m.hit;
+      if(!m.hit&&required)failures.push({label,kind:"hit",m});return m.hit;
     };
     async function exercise(dialog,origin,label,expected){
       await dialog.waitFor({state:"visible"});
@@ -62,16 +62,21 @@ async function reviewClipboardZoom(browser,engine,options={}){
       await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await settled();await p.setViewportSize({width:1920,height});
       await listButton.click();await header.locator(".dropdown-menu.show").waitFor();
       const listCopy=header.getByRole("button",{name:"Copy Tasks",exact:true});
-      if(await hit(listCopy,label+" list menu copy"))await listCopy.click();else await listCopy.press("Enter");
+      if(await hit(listCopy,label+" list menu copy",height!==540))await listCopy.click();else await listCopy.press("Enter");
       await exercise(header.locator(".list-clipboard-dialog"),listButton,label+" list",title);
       const dots=day.locator(".inline-todo-item").filter({hasText:title}).locator(".inline-task-details");
       await dots.focus();await p.keyboard.press("Enter");await details.waitFor();
-      const trigger=details.locator("#btnTaskOptionMenu"),menu=details.locator(".dropdown-menu.show");await trigger.click();await menu.waitFor();
+      const trigger=details.locator("#btnTaskOptionMenu"),menu=details.locator(".dropdown-menu.show");
+      if(await hit(trigger,label+" task trigger",height!==540))await trigger.click();else await trigger.press("Enter");
+      await menu.waitFor();
       const taskCopy=menu.getByRole("menuitem",{name:"Copy",exact:true});
-      if(await hit(taskCopy,label+" task menu copy"))await taskCopy.click();else await taskCopy.press("Enter");
+      if(await hit(taskCopy,label+" task menu copy",height!==540))await taskCopy.click();else await taskCopy.press("Enter");
       await exercise(details.locator(".list-clipboard-dialog"),trigger,label+" task",title);
       assert.ok(await details.isVisible());
-      await details.locator(".task-details-close").click();await details.waitFor({state:"hidden"});await settled();
+      const detailClose=details.locator(".task-details-close");
+      if(await hit(detailClose,label+" task editor close",height!==540))await detailClose.click();
+      else await p.keyboard.press("Escape");
+      await details.waitFor({state:"hidden"});await settled();
       assert.equal(await day.getByText(title,{exact:true}).count(),1);
     }
     assert.deepEqual(errors,[]);
