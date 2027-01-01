@@ -53,6 +53,27 @@ async function reviewTimeDisclosureReversal(browser,engine,{url=process.env.PREV
      await p.waitForTimeout(420);
     }
    }
+   const picker=container.locator(".time-picker-responsive"),manual=picker.locator("input");
+   // A confirmed time survives normal cancellation, resize and reduced motion.
+   await time.click();await settled();await p.waitForTimeout(420);await manual.fill("12:34");await manual.press("Enter");await settled();await picker.waitFor({state:"detached"});
+   assert.match(await time.innerText(),/12:34/);await p.waitForFunction(el=>document.activeElement===el,await time.elementHandle());
+   await time.click();await settled();await p.waitForTimeout(420);assert.equal(await manual.inputValue(),"12:34");
+   assert.deepEqual(await picker.locator('[aria-selected="true"]').allTextContents(),["12","34"]);
+   await manual.fill("13:45");await manual.focus();
+   await p.setViewportSize({width:700,height:420});await p.waitForTimeout(220);
+   assert.equal(await manual.inputValue(),"13:45");
+   await p.setViewportSize({width,height:800});await p.waitForTimeout(220);assert.equal(await manual.inputValue(),"13:45");
+   await manual.press("Escape");await settled();await picker.waitFor({state:"detached"});assert.match(await time.innerText(),/12:34/);
+   await p.waitForFunction(el=>document.activeElement===el,await time.elementHandle());
+   await p.emulateMedia({reducedMotion:"reduce"});await p.waitForFunction(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+   await time.click();await settled();assert.equal(await manual.inputValue(),"12:34");assert.equal(await picker.evaluate(el=>el.inert),false);
+   await manual.fill("29:99");await manual.press("Enter");await picker.locator('[role="alert"]').waitFor();
+   await manual.press("Escape");await settled();await picker.waitFor({state:"detached"});assert.match(await time.innerText(),/12:34/);
+   await more.click();await settled();const presets=container.locator("#task-time-field-presets");
+   await presets.getByRole("button",{name:"15:00",exact:true}).click();await settled();await presets.waitFor({state:"hidden"});assert.match(await time.innerText(),/15:00/);
+   await time.click();await settled();assert.equal(await manual.inputValue(),"15:00");await time.click();await settled();await picker.waitFor({state:"detached"});
+   await modal.locator(".task-time-clear").click();await p.waitForFunction(el=>document.activeElement===el,await time.elementHandle());assert.match(await time.innerText(),/--:--/);
+   console.log("TIME DISCLOSURE EDIT AND REDUCED PASS",engine,width);
    assert.deepEqual(errors,[]);if(isolatedPreview){assert.equal(await p.evaluate(()=>localStorage.getItem("config")),null);assert.ok(!(await p.evaluate(async()=>(await indexedDB.databases()).map(x=>x.name))).includes("weekToDo"));}
   }finally{await ctx.close();}
  }
