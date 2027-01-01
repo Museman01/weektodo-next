@@ -1,0 +1,107 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path"),http=require("node:http");
+const engine=process.env.BROWSER_ENGINE||"chromium";
+const prefix="/next-preview-20270101-glass/";
+const types={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".png":"image/png",".svg":"image/svg+xml",".woff":"font/woff",".woff2":"font/woff2",".webmanifest":"application/manifest+json"};
+async function serve(root){root=path.resolve(root);const s=http.createServer((req,res)=>{let file;
+ try{const p=decodeURIComponent(new URL(req.url,"http://localhost").pathname);if(!p.startsWith(prefix))throw Error();file=path.resolve(root,"."+([prefix,prefix+"review"].includes(p)?"/index.html":p.slice(prefix.length-1)));if(!file.startsWith(root+path.sep)||!fs.statSync(file).isFile())throw Error();}
+ catch{res.writeHead(404);return res.end();}
+ res.writeHead(200,{"Content-Type":types[path.extname(file)]||"application/octet-stream","Cache-Control":"no-store"});fs.createReadStream(file).pipe(res);});
+ await new Promise(r=>s.listen(0,"127.0.0.1",r));return{url:"http://127.0.0.1:"+s.address().port+prefix+"review",close:()=>new Promise(r=>s.close(r))};}
+async function raster(page,container,icon){
+ await container.scrollIntoViewIfNeeded();
+ const actual=await container.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}});
+ const box=await icon.evaluate(el=>{const r=el.getBoundingClientRect();const s=getComputedStyle(el,"::before");return {x:r.x,y:r.y,width:r.width,height:r.height,pseudo:s.content,mask:s.maskImage}});
+ const full=await container.screenshot({type:"png"});
+ await icon.evaluate(el=>el.style.visibility="hidden");
+ const blank=await container.screenshot({type:"png"});
+ await icon.evaluate(el=>el.style.visibility="");
+ const ink=await page.evaluate(async({a,b,actual})=>{async function decode(base64){const image=new Image();image.src="data:image/png;base64,"+base64;await image.decode();const c=document.createElement("canvas");c.width=image.width;c.height=image.height;const ctx=c.getContext("2d");ctx.drawImage(image,0,0);return{w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};}
+ const [p,q]=await Promise.all([decode(a),decode(b)]);let x0=p.w,y0=p.h,x1=-1,y1=-1,count=0;
+ for(let y=0;y<p.h;y++)for(let x=0;x<p.w;x++){const i=(y*p.w+x)*4,d=Math.max(Math.abs(p.data[i]-q.data[i]),Math.abs(p.data[i+1]-q.data[i+1]),Math.abs(p.data[i+2]-q.data[i+2]));
+ if(d>25){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);count++;}}
+ return{count,dx:((x0+x1-(p.w-1))/2)*actual.width/p.w,dy:((y0+y1-(p.h-1))/2)*actual.height/p.h,w:p.w,h:p.h};
+ },{a:full.toString("base64"),b:blank.toString("base64"),actual});return {actual,box,ink,full};}
+async function reviewSettingsSwitchAlignment(browser,engine,{url,mode="candidate",isolatedPreview=true,saveDir=process.env.SWITCH_RASTER_DIR}={}){
+ const cases=[],related=[],classic=[];
+ for(const width of [1440,390]){
+  const mobile=width<700;
+  const ctx=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:2,locale:"en-US",hasTouch:mobile,...(engine==="chromium"?{isMobile:mobile}:{}),serviceWorkers:"block",reducedMotion:"reduce"});
+  const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+  try{
+   await page.goto(url||process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+   const planner=page.locator(mobile?".phone-planner":".desktop-planner"),s=page.locator("#configModal");
+   await planner.locator(mobile?".phone-add":".desktop-quick-add").waitFor();
+   const w=page.locator("#welcomeModal");if(await w.isVisible()){
+    for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+   }
+   if(mobile)await planner.locator(".phone-toolbar button",{has:page.locator(".bi-gear")}).click();
+   else await planner.locator('.side-bar [data-bs-target="#configModal"]').click();
+   async function tab(name){if(await s.locator(".settings-back").isVisible())await s.locator(".settings-back").click();await s.locator("#config-"+name+"-tab").click();}
+   await tab("display");
+   const theme=async(name)=>{
+    const groups=s.locator(".background-picker .theme-categories"),category=groups.getByRole("button",{name:name==="classic"?"Classic":"Modern",exact:true});
+    if(await category.getAttribute("aria-pressed")==="false")await category.click();
+    const card=s.locator('.choice-card[data-week-background="'+name+'"]');await card.click();await page.waitForFunction(v=>document.querySelector("#app-container").dataset.weekBackground===v,name);
+   };
+   const zoom=async(value)=>{if(mobile)return;const slider=s.locator("#setting-zoom");await slider.evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));},value);await page.waitForFunction(v=>Math.abs(parseFloat(document.querySelector(".app-body").style.zoom)/(document.querySelector(".app-body").style.zoom.endsWith("%")?100:1)-v/100)<.01,value);};
+   async function take(thumb,id,theme,z){
+    const track=thumb.locator("xpath=.."),icon=thumb.locator("i");const r=await raster(page,thumb,icon);
+    const a=r.actual,i=r.ink,normalized={dx:i.dx/(a.width/20),dy:i.dy/(a.height/20)};
+    const record={mode,engine,width,theme,zoom:z,id,...normalized,ink:i.count,mask:!!r.box.mask&&r.box.mask!=="none"};
+    cases.push(record);console.log("SWITCH INK",JSON.stringify(record));
+    if(saveDir){fs.mkdirSync(saveDir,{recursive:true});fs.writeFileSync(path.join(saveDir,[mode,engine,width,theme,z,id].join("-")+".png"),r.full);}
+    if(mode==="candidate")assert.ok(i.count>4&&Math.abs(normalized.dx)<=.85&&Math.abs(normalized.dy)<=.85,JSON.stringify(record));
+    const trackCenter=await track.evaluate(el=>{const tr=el.getBoundingClientRect(),rr=el.querySelector(".settings-switch-thumb").getBoundingClientRect();return {dy:(rr.top+rr.bottom-tr.top-tr.bottom)/2,w:tr.width};});assert.ok(Math.abs(trackCenter.dy)<=1.5,JSON.stringify(trackCenter));
+   }
+   async function auditRelated(name,selector,iconSelector="i"){
+    const ctrl=s.locator(selector);if(!await ctrl.isVisible())return;
+    const r=await raster(page,ctrl,ctrl.locator(iconSelector));const record={mode,engine,width,name,dx:r.ink.dx,dy:r.ink.dy,ink:r.ink.count};related.push(record);console.log("RELATED INK",JSON.stringify(record));
+    if(saveDir)fs.writeFileSync(path.join(saveDir,[mode,engine,width,name].join("-")+".png"),r.full);
+   }
+   for(const name of ["glassRose","graphite","walnut"]){
+    await theme(name);
+    const dark=s.locator("#setting-darkTheme");if(!await dark.isChecked())await dark.click();
+    await page.waitForFunction(()=>document.querySelector("#app-container").classList.contains("dark-theme"));
+    for(const z of mobile?[100]:[100,160,200]){
+     await zoom(z);await take(dark.locator("xpath=following-sibling::*").locator(".settings-switch-thumb"),"darkTheme",name,z);
+     const close=s.locator(".settings-close");if(z===100&&name==="glassRose"){
+      await auditRelated("close",".settings-close");
+      await auditRelated("back",".settings-back");
+      if(!mobile)await auditRelated("displayNav","#config-display-tab .settings-nav-icon");
+     }
+    }
+    await zoom(100);
+   }
+   // Same shared thumb across categories (actual checked switches only).
+   for(const category of ["general","display","behavior","notifications","data"]){
+    const nav=s.locator("#config-"+category+"-tab");if(await nav.count()===0)continue;
+    await tab(category);
+    const inputs=s.locator(".settings-switch .form-check-input:checked:visible");
+    for(let j=0;j<await inputs.count();j++){const inp=inputs.nth(j),id=await inp.getAttribute("id");if(!id||id==="setting-darkTheme")continue;
+     await take(inp.locator("xpath=following-sibling::*").locator(".settings-switch-thumb"),id,"walnut",100);
+    }
+   }
+   await tab("display");await theme("classic");await zoom(100);
+   const checked=s.locator("#setting-darkTheme");if(!await checked.isChecked())await checked.click();
+   const th=checked.locator("xpath=following-sibling::*").locator(".settings-switch-thumb");
+   const c=await th.evaluate(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height,glyph:getComputedStyle(el.querySelector("i")).display,background:getComputedStyle(el).backgroundColor,scale:getComputedStyle(el).scale}));
+   classic.push({mode,engine,width,...c});console.log("CLASSIC SWITCH",JSON.stringify(classic.at(-1)));assert.equal(c.glyph,"none");
+   assert.deepEqual(errors,[]);
+  }finally{await ctx.close();}
+ }
+ return {cases,related,classic};
+}
+module.exports={reviewSettingsSwitchAlignment};
+if(require.main===module){const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+(async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}));try{
+ const results={};for(const [mode,root] of [["baseline",process.env.BASELINE_DIST],["candidate",process.env.CANDIDATE_DIST]]){
+ if(!root)continue;const site=await serve(root);try{results[mode]=await reviewSettingsSwitchAlignment(browser,engine,{url:site.url,mode});}finally{await site.close();}}
+ if(results.baseline&&results.candidate){
+ const b=results.baseline.cases,c=results.candidate.cases;assert.equal(b.length,c.length);
+ const before=b.filter(x=>Math.abs(x.dx)>.85||Math.abs(x.dy)>.85);console.log("SWITCH BASELINE MISALIGNMENT",JSON.stringify(before));
+ assert.ok(before.length>0,"must reproduce actual offset in deployed baseline");
+ for(let i=0;i<results.baseline.classic.length;i++){const {mode:x,...old}=results.baseline.classic[i],{mode:y,...next}=results.candidate.classic[i];assert.deepEqual(next,old);}
+ console.log("SETTINGS SWITCH RASTER PASS",engine,c.length,"baseline displaced",before.length,"classic unchanged");
+ }
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});}

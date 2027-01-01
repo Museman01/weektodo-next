@@ -1,0 +1,55 @@
+name: Settings switch rendered alignment audit
+on:
+  push:
+    branches: [qa/settings-switch-raster-20270102]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+      - name: Build isolated candidate
+        env:
+          WEEKTODO_PUBLIC_PATH: /next-preview-20270101-glass/
+          VUE_APP_NEXT_REVIEW_PREVIEW: '1'
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: npm run build:web
+      - uses: actions/download-artifact@v4
+        with:
+          name: weektodo-next-preview-4-accepted
+          run-id: 53197016060
+          github-token: ${{ github.token }}
+          path: old-preview
+      - name: Verify exact deployed baseline
+        run: |
+          echo '86255ac6764244da27add2281f71b71946dc3b26f7e278a2cf3960b265156afc  old-preview/preview-sha256.txt' | sha256sum -c -
+          (cd old-preview/dist && sha256sum -c ../preview-sha256.txt)
+          node -e 'if(require("./old-preview/dist/version.json").version!=="2.6.3-preview.4")process.exit(1)'
+      - run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - if: matrix.engine == 'firefox'
+        run: node /tmp/planner-qa/node_modules/playwright/cli.js install --with-deps firefox
+      - name: Render and compare alignment
+        env:
+          BROWSER_ENGINE: ${{ matrix.engine }}
+          BASELINE_DIST: old-preview/dist
+          CANDIDATE_DIST: dist
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
+          SWITCH_RASTER_DIR: switch-raster
+        run: node tests/plannerSettingsSwitchAlignment.browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: settings-switch-raster-${{ matrix.engine }}
+          path: switch-raster
