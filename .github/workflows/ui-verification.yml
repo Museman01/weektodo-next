@@ -1,7 +1,7 @@
 name: Planner UI browser verification
 on:
   push:
-    branches: [qa/backup-confirm-integrated]
+    branches: [qa/dock-swipe-guard-integrated]
 permissions:
   contents: read
 jobs:
@@ -74,6 +74,7 @@ jobs:
           node tests/plannerListRename.browser.cjs || failed=1
           node tests/plannerMobileCompact.browser.cjs || failed=1
           node tests/plannerDockMorph.browser.cjs || failed=1
+          node tests/plannerDockTouchAudit.browser.cjs || failed=1
           node tests/plannerOverlayDrawer.browser.cjs || failed=1
           node tests/plannerDrawerLiveList.browser.cjs || failed=1
           BASELINE_VERSION=2.6.2 BASELINE_DIST=/tmp/weektodo-baseline/site node tests/plannerUpgrade.browser.cjs || failed=1
