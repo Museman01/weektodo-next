@@ -1,5 +1,6 @@
 <template>
-  <div class="modal fade" id="aboutModal" ref="aboutDialog" tabindex="-1" aria-labelledby="about-modal-title" aria-hidden="true">
+  <div class="modal fade" id="aboutModal" ref="aboutDialog" tabindex="-1" aria-labelledby="about-modal-title" aria-hidden="true"
+    :data-about-layout-zoomed="desktopZoom > 1.01 ? 'true' : undefined" :style="{ '--about-layout-zoom': desktopZoom }">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header about-header">
@@ -53,6 +54,7 @@ import { requestModalClose, cancelPendingModalClose } from "../helpers/modalClos
 
 export default {
   name: "aboutModal",
+  props: { desktopZoom: { type: Number, default: 1 } },
   data() {
     return { version: versionJson.version, licenseUrl: process.env.BASE_URL + "LICENSE.txt", fontLicenseUrl: process.env.BASE_URL + "fonts/Planner-Font-Credits.txt" };
   },
@@ -71,6 +73,20 @@ export default {
 <style scoped>
 .modal-dialog { max-width: min(390px, calc(100vw - 22px)); margin-inline: auto; }
 .about-header { padding: 13px 17px; }
+/* Keep the close header stationary when credits expand in a zoomed window. */
+[data-about-layout-zoomed="true"] { --dialog-offset: 0px; }
+[data-about-layout-zoomed="true"] .modal-dialog {
+  max-width: min(390px, calc(100vw / var(--about-layout-zoom) - 24px));
+  min-height: calc(100dvh / var(--about-layout-zoom) - 24px);
+  margin: 12px auto;
+}
+[data-about-layout-zoomed="true"] .modal-content {
+  max-height: calc(100dvh / var(--about-layout-zoom) - 24px);
+  min-height: 0; overflow: hidden;
+}
+[data-about-layout-zoomed="true"] .modal-header { flex-shrink: 0; }
+[data-about-layout-zoomed="true"] .modal-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
+
 .about-close {
   border: 0; border-radius: 16px; display: grid; place-items: center; width: 44px; height: 44px;
   background: var(--week-petal, #eaf0f5); color: var(--week-onPetal, #24435a);
