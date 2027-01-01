@@ -82,17 +82,23 @@ function modePaint(el) {
   return values;
 }
 
+function modePaintVisible(el) {
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 &&
+    rect.left < innerWidth && rect.top < innerHeight;
+}
+
 function captureModePaints() {
   if (!allowsMotion() || document.visibilityState !== "visible") return [];
   return [...document.querySelectorAll(modePaintSelectors.join(","))]
-    .filter(el => el.getClientRects().length && typeof el.animate === "function")
+    .filter(el => modePaintVisible(el) && typeof el.animate === "function")
     .map(el => ({el, before:modePaint(el)}));
 }
 
 function playModePaints(snapshot) {
   // Read every final color before installing any animation (otherwise an
   // inherited old color could contaminate the next element's end frame).
-  const changes = snapshot.filter(({el}) => el.isConnected && el.getClientRects().length)
+  const changes = snapshot.filter(({el}) => el.isConnected && modePaintVisible(el))
     .map(({el,before}) => ({el,before,after:modePaint(el)}));
   for (const {el,before,after} of changes) {
     const from = {}, to = {};
