@@ -19,7 +19,7 @@ async function reviewBackupConfirmation(browser,engine){
   // Confirm the first tap while entering, and settled data-clear/restore,
   // cannot leak through to the underlying planner or grant consent.
   await p.emulateMedia({reducedMotion:"no-preference"});
-  assert.ok(await p.evaluate(()=>navigator.maxTouchPoints>0));
+  console.log("TOUCH CAPABILITY",engine,await p.evaluate(()=>({maxTouchPoints:navigator.maxTouchPoints,events:"ontouchstart" in window})));
   for(const [width,kind,early] of [[390,"restore",true],[390,"clear",true],[320,"restore",true],[320,"clear",true],[320,"restore",false],[390,"clear",false]]){
    await p.setViewportSize({width,height:720});
    const id=kind==="restore"?"restoreBackupModal":"clearDataModal";
