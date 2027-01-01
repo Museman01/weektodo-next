@@ -99,6 +99,7 @@ import moment from "moment";
 import { Dropdown, Toast } from "bootstrap";
 import repeatingEventHelper from "../../helpers/repeatingEvents.js";
 import { enqueueTaskMutation } from "../../helpers/taskMutationQueue.mjs";
+import { taskPosition, reuseUnchangedTaskRows } from "../../helpers/taskUndoPlan.mjs";
 
 export default {
   name: "RepatingEvent",
@@ -188,7 +189,7 @@ export default {
     },
     hideDropdown() { if (this.$refs.trigger) Dropdown.getInstance(this.$refs.trigger)?.hide(); },
     invalidField(error) { return !this.repeatingEvent && this.formError === error; },
-    done() {
+    async done() {
       if (this.formError || this.savingRule) return;
       const rule = this.repeatingEventRule();
       if (!rule) {
@@ -196,35 +197,46 @@ export default {
         this.$emit("repeatingEventSelected", null);
         return;
       }
-      const store = this.$store, date = this.todo.listId;
+      const store = this.$store, task = this.todo, date = task.listId;
+      const current = store.getters.todoLists[date];
+      const expected = taskPosition(current, current?.indexOf(task) ?? -1);
+      const reportFailure = () => {
+        const error = document.getElementById("taskCompletionSaveError");
+        if (error) Toast.getOrCreateInstance(error).show();
+      };
+      if (!expected) { reportFailure(); return; }
+      const sourceSignature = JSON.stringify(current);
       const id = moment().format("x") + "-" + (window.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
       const event = this.generateRepeatingEvent(rule, id);
-      const reportFailure = () => Toast.getOrCreateInstance(document.getElementById("taskCompletionSaveError")).show();
       this.savingRule = true;
-      // Reserve the rule and its source-date marker atomically before any
-      // queued task edit or date generation can act on this new rule.
-      const saving = enqueueTaskMutation(store, date, async () => {
-        const markers = await repeatingEventRepository.saveDefinition(event, date);
-        store.commit("loadRepeatingEventGeneratedByDate", { key: date, val: markers });
-      });
-      store.commit("updateRepeatingEvent", { key: id, val: event });
-      store.commit("addRepeatingEventToDateCache", event);
-      this.hideDropdown();
-      this.$emit("repeatingEventSelected", id);
-      saving.then(async () => {
+      try {
+        await enqueueTaskMutation(store, date, async () => {
+          const saved = await repeatingEventRepository.saveDefinition(event, date, {expected, sourceSignature});
+          store.commit("updateRepeatingEvent", { key: id, val: event });
+          store.commit("addRepeatingEventToDateCache", event);
+          store.commit("loadRepeatingEventGeneratedByDate", { key: date, val: saved.markers });
+          const live = store.getters.todoLists[date];
+          if (JSON.stringify(live) === sourceSignature && live.includes(task)) {
+            task.repeatingEvent = id;
+            const rows = reuseUnchangedTaskRows(live, saved.list);
+            rows[saved.index] = task;
+            store.commit("loadTodoLists", {todoListId: date, todoList: rows});
+          } else if (live?.includes(task) && task.repeatingEvent == null) {
+            // Preserve any more recent optimistic edits. The committed
+            // recurrence still belongs to this exact live task.
+            task.repeatingEvent = id;
+          }
+        });
+        this.hideDropdown();
+        this.$emit("repeatingEventSelected", id, true);
         const dates = [...new Set(store.getters.selectedDates)].filter(day => day !== date);
         const results = await Promise.allSettled(dates.map(day => repeatingEventHelper.syncRecurringDate(day, { $store: store })));
         if (results.some(result => result.status === "rejected")) reportFailure();
-      }, async () => {
-        store.commit("removeRepeatingEvent", id);
-        store.commit("resetRepeatingEventDateCache");
-        store.commit("loadRepeatingEventDateCache", store.getters.repeatingEventList);
-        // The source task's normal edit may already be queued. Reconcile
-        // the unmarked orphan after it settles, preserving the task itself.
-        try { await repeatingEventHelper.syncRecurringDate(date, { $store: store }, id); }
-        catch { /* The original task remains in storage for recovery. */ }
+      } catch {
+        // The transaction rolled everything back. Keep the form and draft
+        // open so the user can retry; do not publish a rule or a phantom task.
         reportFailure();
-      }).finally(() => { this.savingRule = false; });
+      } finally { this.savingRule = false; }
     },
     split() {
       repeatingEventRepository.remove(this.repeatingEvent);

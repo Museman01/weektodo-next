@@ -4,8 +4,8 @@ import { removeRecurringSeries } from "./removeRecurringSeries.mjs";
 import { saveRecurringDefinition, syncRecurringDate } from "./syncRecurringDate.mjs";
 
 export default {
-  saveDefinition(event, date) {
-    return withDb(db => saveRecurringDefinition(db, event, date));
+  saveDefinition(event, date, source) {
+    return withDb(db => saveRecurringDefinition(db, event, date, source));
   },
   syncDate(date, requestedIds, today, reorder) {
     return withDb(db => syncRecurringDate(db, date, requestedIds, today, reorder));
