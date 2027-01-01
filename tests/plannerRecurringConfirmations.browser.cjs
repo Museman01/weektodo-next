@@ -46,7 +46,30 @@ async function reviewRecurringConfirmations(browser, engine) {
     }
     await showConfirm();await page.keyboard.press("Escape");await returned();await row.getByText(target,{exact:true}).waitFor();
     await showConfirm();await page.keyboard.press("Enter");await returned();await row.getByText(target,{exact:true}).waitFor();
-    await showConfirm();await confirm.getByRole("button",{name:"Delete",exact:true}).click();await returned();
+    await showConfirm();
+    // Hold the real series transaction's completion callback until the
+    // confirmation has lost aria-modal but its backdrop may still be hiding.
+    // This is the asynchronous storage timing that used to unlock the
+    // reopened manager in full Firefox regression runs.
+    await page.evaluate(()=>{
+      const descriptor=Object.getOwnPropertyDescriptor(IDBTransaction.prototype,"oncomplete");
+      if(!descriptor?.set)throw Error("IDB completion descriptor unavailable");
+      Object.defineProperty(IDBTransaction.prototype,"oncomplete",{
+        ...descriptor,set(handler){
+          if(typeof handler!=="function"||this.mode!=="readwrite"||!this.objectStoreNames.contains("repeating_events")||!this.objectStoreNames.contains("todo_lists"))return descriptor.set.call(this,handler);
+          return descriptor.set.call(this,function(event){
+            const dialog=document.getElementById("removeReModal");
+            const call=()=>handler.call(this,event);
+            if(!dialog?.hasAttribute("aria-modal")){call();return;}
+            const observer=new MutationObserver(()=>{
+              if(!dialog.hasAttribute("aria-modal")){observer.disconnect();window.confirmationDelayedCompletion=true;call();}
+            });
+            observer.observe(dialog,{attributes:true,attributeFilter:["aria-modal"]});
+          });
+        }
+      });
+    });
+    await confirm.getByRole("button",{name:"Delete",exact:true}).click();await returned();
     await row.waitFor({state:"detached"});await manager.getByText(survivor,{exact:true}).waitFor();
     await manager.locator(".recurring-close").click();await manager.waitFor({state:"hidden"});
     await page.reload();await managerTrigger.click();await manager.waitFor();
