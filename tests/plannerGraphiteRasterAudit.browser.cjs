@@ -35,7 +35,7 @@ async function reviewGraphiteRaster(browser,engine){
       },{a:before.toString("base64"),b:blank.toString("base64")});
       const pass=m.changed>15&&m.p99>=4.4;count++;console.log("GRAPHITE RASTER",engine,width,dark,label,JSON.stringify({pass,...desc,...m}));if(!pass)failures.push({width,dark,label,desc,m});
     };
-    await measure("settings heading",settings.locator("#settings-heading-display"));
+    await measure("settings heading",settings.locator(mobile?"#settings-modal-title":"#settings-heading-display"));
     await measure("settings description",settings.locator("#config-display .settings-category-heading p"));
     if(mobile){await settings.locator(".settings-back").click();}
     await measure("settings nav label",settings.locator("#config-data-tab strong"));await measure("settings nav secondary",settings.locator("#config-data-tab small"));
