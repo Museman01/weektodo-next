@@ -62,6 +62,7 @@ async function reviewRepeatZoom(browser,engine){
       if(await hit(trigger,label+" date trigger"))await trigger.click();else await trigger.press("Enter");
       await date.waitFor();await report(date,label+" date initial");
       const input=date.locator("#repeat-until-date-input");
+      await hit(date.locator(".date-field-close"),label+" close");
       await hit(input,label+" manual input");await input.fill("2032-03-15");
       const cal=date.locator(".planner-date-popover"),selected=cal.locator('[data-day="2032-3-15"]');
       await selected.waitFor();await selected.evaluate(el=>el.focus({preventScroll:true}));
@@ -72,7 +73,17 @@ async function reviewRepeatZoom(browser,engine){
       console.log("REPEAT ZOOM FOCUSED DAY",engine,label,JSON.stringify(focus));
       if(!focus.within||!focus.hit)failures.push({label,kind:"keyboard day",focus});
       const footer=cal.locator(".planner-date-footer button").last();
-      await hit(footer,label+" footer");
+      await footer.evaluate(el=>el.focus({preventScroll:true}));
+      await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      const footFocus=await footer.evaluate(el=>{const b=el.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;return {focused:document.activeElement===el,hit:el.contains(document.elementFromPoint(x,y)),top:b.top,bottom:b.bottom}});
+      console.log("REPEAT ZOOM FOOTER FOCUS",engine,label,JSON.stringify(footFocus));
+      if(!footFocus.focused||!footFocus.hit)failures.push({label,kind:"keyboard footer",footFocus});
+      if(await hit(footer,label+" footer")){
+        const tomorrow=await p.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+1);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")});
+        await footer.click();await date.waitFor({state:"hidden"});
+        assert.equal(await trigger.getAttribute("data-selected-value"),tomorrow);
+        await trigger.click();await date.waitFor();await input.fill("2032-03-15");
+      }
       const done=date.locator(".date-field-done");
       if(await hit(done,label+" date done"))await done.click();else {await input.focus();await input.press("Enter");}
       await date.waitFor({state:"hidden"});
