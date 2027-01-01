@@ -34,7 +34,7 @@ async function press(page,locator,check=locator){
     window.themeTransitionSeen=[];window.themeCanvasPaints=[];
     new MutationObserver(()=>{for(const value of ["week-theme-revealing","week-color-mode-fading"])if(document.documentElement.classList.contains(value))window.themeTransitionSeen.push(value)}).observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
     const animate=Element.prototype.animate;
-    Element.prototype.animate=function(frames,options){if(options?.id==="week-theme-canvas-paint")window.themeCanvasPaints.push({frames,options,target:this.id});return animate.call(this,frames,options);};
+    Element.prototype.animate=function(frames,options){if(options?.id==="week-theme-live-fill")window.themeCanvasPaints.push({frames,options,target:this.id});return animate.call(this,frames,options);};
    });
    const value=await settings.locator("input[name=week-background]:not(:checked)").first().getAttribute("value");
    const card=settings.locator('.choice-card[data-week-background="'+value+'"]'),radio=settings.locator('input[name=week-background][value="'+value+'"]');
@@ -48,9 +48,9 @@ async function press(page,locator,check=locator){
    for(let i=0;i<8;i++){await stationary(thumb);await pause(30);}
    const transitions=await page.evaluate(()=>({seen:window.themeTransitionSeen,paints:window.themeCanvasPaints}));
    assert.deepEqual(transitions.seen,[],"the live settings dialog must never be split from a planner snapshot");
-   for(const paint of transitions.paints){assert.equal(paint.target,"app-container");assert.ok(paint.options.duration<=200);assert.ok(paint.frames.every(f=>Object.keys(f).every(k=>k==="backgroundColor")));}
-   // Cross-family changes commit the controls once and optionally animate
-   // only the canvas paint. Closing must cancel this paint, not a style change.
+   for(const paint of transitions.paints){assert.equal(paint.options.duration,600);assert.ok(paint.frames.every(f=>Object.keys(f).every(k=>k==="--week-live-fill-radius")));}
+   // Cross-family changes commit the live controls once and animate the
+   // palette fill. Closing must cancel the paint, not the selected style.
    await page.waitForFunction(()=>!document.documentElement.classList.contains("week-color-mode-fading"));
    const nextValue=await settings.locator("input[name=week-background]:not(:checked)").first().getAttribute("value");
    const nextCard=settings.locator('.choice-card[data-week-background="'+nextValue+'"]');
@@ -69,10 +69,10 @@ async function press(page,locator,check=locator){
    const add=page.locator(mobile?".phone-add":".desktop-quick-add");
    await clickAtVisibleCenter(add);const quick=page.locator(".quick-add");await quick.waitFor({state:"visible"});
    await quick.locator(".quick-add-close").click();await quick.waitFor({state:"hidden"});
-   assert.equal(await page.evaluate(()=>document.getElementById("app-container").getAnimations().filter(a=>a.id==="week-theme-canvas-paint"&&a.playState==="running").length),0);
-   console.log(width+"px live settings close and first planner action work during canvas-only theme paint.");
+   assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.id==="week-theme-live-fill"&&a.playState==="running").length),0);
+   console.log(width+"px live settings close and first planner action work during live circular theme fill.");
    assert.deepEqual(errors,[]);
-   console.log(width+"px theme cards/category/dark-mode thumb remain stationary when pressed and selected; no split snapshot, canvas paint only.");
+   console.log(width+"px theme cards/category/dark-mode thumb remain stationary when pressed and selected; no split snapshot, live palette fill.");
    await ctx.close();
   }
   await require("./plannerColorModeAndIcons.browser.cjs").reviewColorModeAndIcons(browser,"chromium");

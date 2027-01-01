@@ -179,6 +179,9 @@ async function assertTask(page,name,child) {
     site.swap(candidate);
     try{
       await require("./plannerTimeDisclosureReversal.browser.cjs").reviewTimeDisclosureReversal(browser,engine,{url:site.url,isolatedPreview:true});
+      await require("./plannerLiveThemeFill.browser.cjs").reviewLiveThemeFill(browser,engine,{url:site.url,isolatedPreview:true});
+      await require("./plannerSettingsSwitchAlignment.browser.cjs").reviewSettingsSwitchAlignment(browser,engine,{url:site.url,isolatedPreview:true});
+      await require("./plannerSettingsSwitchAlignment.browser.cjs").reviewSettingsSwitchAlignment(browser,engine,{url:site.url,isolatedPreview:true,forcedColors:"active"});
     }finally{site.swap(baseline);}
     const ctx=await browser.newContext({viewport:{width:1440,height:850},locale:"en-US",serviceWorkers:"allow",reducedMotion:"reduce"});
     const errors=[],bad=[];
