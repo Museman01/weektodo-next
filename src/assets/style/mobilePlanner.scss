@@ -323,29 +323,16 @@
   // The outgoing controls remain inert while their reserved height shrinks.
   // Adjacent tasks follow that height continuously, rather than jumping
   // once the fade transition finishes.
-  .phone-actions-enter-active, .phone-actions-leave-active {
-    transition: grid-template-rows 220ms cubic-bezier(.22,.68,.32,1), opacity 190ms ease, translate 200ms cubic-bezier(.22,.68,.32,1);
-  }
-  .phone-actions-enter-from, .phone-actions-leave-to { grid-template-rows: 0fr; opacity: 0; translate: 6px 0; }
-  @media (prefers-reduced-motion: reduce) {
-    .phone-actions-enter-active, .phone-actions-leave-active { transition: none; }
-    .phone-actions-enter-from, .phone-actions-leave-to { grid-template-rows: 1fr; opacity: 1; translate: 0 0; }
-  }
+  // The active class is retained for interaction and settling checks; the
+  // transition itself starts from the live frame in the component.
   .phone-task-done .phone-task-detail > span { color: var(--phone-muted); }
   .phone-completed { margin-top: 5px; }
   .phone-completed summary { min-height: 44px; padding: 10px 5px; color: var(--phone-muted); cursor: pointer; }
   .phone-completed-panel { display: grid; grid-template-rows: 1fr; min-height: 0; }
   .phone-completed-clip { min-height: 0; }
-  .phone-completed-panel-enter-active, .phone-completed-panel-leave-active {
-    transition: grid-template-rows 220ms var(--motion-enter, cubic-bezier(.2,.7,.25,1));
-  }
   .phone-completed-panel-enter-active > .phone-completed-clip,
   .phone-completed-panel-leave-active > .phone-completed-clip { overflow: hidden; }
-  .phone-completed-panel-enter-from, .phone-completed-panel-leave-to { grid-template-rows: 0fr; }
   .phone-completed-panel[inert] { pointer-events: none; }
-  @media (prefers-reduced-motion: reduce) {
-    .phone-completed-panel-enter-active, .phone-completed-panel-leave-active { transition: none; }
-  }
 
   .phone-list-index { display: grid; gap: 4px; }
   .phone-planner[data-phone-view="lists"] .phone-content { overflow-anchor: none; }

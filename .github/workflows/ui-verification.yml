@@ -1,7 +1,7 @@
-name: Mobile disclosure reversal direction
+name: Mobile disclosure continuous reversal
 on:
   push:
-    branches: [qa/mobile-disclosure-direction-20270102]
+    branches: [qa/mobile-disclosure-continuous-20270102]
 permissions:
   contents: read
 jobs:

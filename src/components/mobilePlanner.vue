@@ -181,8 +181,8 @@
                   @keydown.esc.stop.prevent="closeQuickActions(true)">
                   <i :class="quickActionTask === row.task ? 'bi-x-lg' : 'bi-three-dots'" aria-hidden="true"></i>
                 </button>
-                <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow"
-                  @leave-cancelled="restoreTaskRow" @after-leave="finishQuickActionLeave(row.task)">
+                <Transition name="phone-actions" :css="false" @enter="enterRowDisclosure" @leave="leaveRowDisclosure"
+                  @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @after-leave="finishQuickActionLeave(row.task)">
                   <div v-if="quickActionTask === row.task || quickActionLeaving.has(row.task)" v-show="quickActionTask === row.task" class="phone-row-actions" role="group"
                     :aria-label="$t('phone.taskQuickActions', { task: row.task.text })" @keydown.esc.stop.prevent="closeQuickActions(true)">
                     <div class="phone-row-action-clip"><div class="phone-row-action-content">
@@ -204,7 +204,7 @@
           </component>
           <details v-if="doneRows.length && !sortingTasks" class="phone-completed" :open="completedOpen || completedLeaving">
             <summary ref="completedSummary" :aria-expanded="completedOpen" @click.prevent="toggleCompleted($event)">{{ $t('phone.completed', { count: doneRows.length }) }}</summary>
-            <Transition name="phone-completed-panel" :css="completedManualMotion && taskListMotion"
+            <Transition name="phone-completed-panel" :css="false" @enter="enterCompletedDisclosure" @leave="leaveCompletedDisclosure"
               @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow"
               @after-enter="finishCompletedEnter" @after-leave="finishCompletedLeave">
             <div v-if="completedOpen || completedLeaving" v-show="completedOpen" class="phone-completed-panel"><div class="phone-completed-clip">
@@ -229,8 +229,8 @@
                   @keydown.esc.stop.prevent="closeQuickActions(true)">
                   <i :class="quickActionTask === row.task ? 'bi-x-lg' : 'bi-three-dots'" aria-hidden="true"></i>
                 </button>
-                <Transition name="phone-actions" @before-leave="retireTaskRow" @before-enter="restoreTaskRow"
-                  @leave-cancelled="restoreTaskRow" @after-leave="finishQuickActionLeave(row.task)">
+                <Transition name="phone-actions" :css="false" @enter="enterRowDisclosure" @leave="leaveRowDisclosure"
+                  @before-leave="retireTaskRow" @before-enter="restoreTaskRow" @leave-cancelled="restoreTaskRow" @after-leave="finishQuickActionLeave(row.task)">
                   <div v-if="quickActionTask === row.task || quickActionLeaving.has(row.task)" v-show="quickActionTask === row.task" class="phone-row-actions" role="group"
                     :aria-label="$t('phone.taskQuickActions', { task: row.task.text })" @keydown.esc.stop.prevent="closeQuickActions(true)">
                     <div class="phone-row-action-clip"><div class="phone-row-action-content">
@@ -348,6 +348,78 @@ const taskSwipeSettles = new WeakMap();
 function stopTaskSwipeSettle(row) {
   taskSwipeSettles.get(row)?.cancel();
   taskSwipeSettles.delete(row);
+}
+
+// Keep each retiring disclosure's actual painted geometry until Vue hands it
+// back to the next transition. Separate records let two row menus crossfade
+// without changing the task list or exposing stale controls.
+const disclosurePaint = new WeakMap();
+const disclosureAnimations = new WeakMap();
+const disclosureClasses = ["phone-actions-enter-active", "phone-actions-leave-active", "phone-completed-panel-enter-active", "phone-completed-panel-leave-active"];
+function clearDisclosurePaint(el) {
+  for (const name of ["height", "opacity", "translate", "overflow"]) el.style.removeProperty(name);
+  el.classList.remove(...disclosureClasses);
+}
+function cancelDisclosureAnimation(el) {
+  const record = disclosureAnimations.get(el);
+  disclosureAnimations.delete(el);
+  record?.animations.forEach(animation => animation.cancel());
+}
+function freezeDisclosure(el) {
+  if (!el || !allowsMotion() || !el.getClientRects().length || getComputedStyle(el).display === "none") return;
+  const css = getComputedStyle(el);
+  const row = el.classList.contains("phone-row-actions");
+  const paint = {height: parseFloat(css.height) || 0, opacity: Number(css.opacity), x: parseFloat(css.translate) || 0};
+  disclosurePaint.set(el, paint);
+  el.style.height = paint.height + "px";
+  el.style.overflow = "clip";
+  if (row) {
+    el.style.opacity = String(paint.opacity);
+    el.style.translate = paint.x + "px 0px";
+  }
+  cancelDisclosureAnimation(el);
+  el.classList.remove(...disclosureClasses);
+}
+function animateDisclosure(el, open, done, enabled) {
+  const origin = disclosurePaint.get(el);
+  disclosurePaint.delete(el);
+  cancelDisclosureAnimation(el);
+  clearDisclosurePaint(el);
+  if (!enabled || !allowsMotion() || typeof el.animate !== "function" ||
+      !el.getClientRects().length || getComputedStyle(el).display === "none") { done(); return; }
+  const css = getComputedStyle(el);
+  const full = parseFloat(css.height) || 0;
+  if (!full) { done(); return; }
+  const row = el.classList.contains("phone-row-actions");
+  const from = origin || (open ? {height: 0, opacity: 0, x: 6} : {height: full, opacity: 1, x: 0});
+  const to = open ? {height: full, opacity: 1, x: 0} : {height: 0, opacity: 0, x: 6};
+  const easing = row ? "cubic-bezier(.22,.68,.32,1)" :
+    css.getPropertyValue("--motion-enter").trim() || "cubic-bezier(.2,.7,.25,1)";
+  el.classList.add((row ? "phone-actions" : "phone-completed-panel") + (open ? "-enter-active" : "-leave-active"));
+  el.style.height = from.height + "px";
+  el.style.overflow = "clip";
+  const run = (frames, duration, curve) => el.animate(frames, {duration: Math.max(40, duration), easing: curve, fill: "both"});
+  const animations = [
+    run([{height: from.height + "px"}, {height: to.height + "px"}],
+      220 * Math.min(1, Math.abs(to.height - from.height) / Math.max(full, from.height, 1)), easing),
+  ];
+  if (row) {
+    el.style.opacity = String(from.opacity);
+    el.style.translate = from.x + "px 0px";
+    animations.push(
+      run([{opacity: from.opacity}, {opacity: to.opacity}], 190 * Math.abs(to.opacity - from.opacity), "ease"),
+      run([{translate: from.x + "px 0px"}, {translate: to.x + "px 0px"}], 200 * Math.abs(to.x - from.x) / 6, easing),
+    );
+  }
+  const record = {animations, finish: () => {
+    if (disclosureAnimations.get(el) !== record) return;
+    disclosureAnimations.delete(el);
+    done();
+    animations.forEach(animation => animation.cancel());
+    clearDisclosurePaint(el);
+  }};
+  disclosureAnimations.set(el, record);
+  Promise.allSettled(animations.map(animation => animation.finished)).then(record.finish);
 }
 
 export default {
@@ -482,7 +554,7 @@ export default {
       this.updateComposerViewport();
     } },
     canSortTasks(value) { if (!value) this.sortingTasks = false; },
-    activeId() { this.listCopyGeneration++; this.cancelSortDrag(); this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.quickActionLeaving.clear(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
+    activeId() { this.listCopyGeneration++; this.cancelSortDrag(); this.clearWeekSwipePreview(false); this.clearCompletionMotionWindow(); this.closeQuickActions(); this.settleMobileDisclosures(); this.quickActionLeaving.clear(); this.clearTaskSwipePreview(false); this.swipeClick = null; this.sortingTasks = this.sortError = false; clearTimeout(this.listCopyTimer); this.listCopyFeedback = false; this.completedExpanded = null; this.completedLeaving = this.completedManualMotion = false; this.completionFocus = null; this.loadCurrent(); },
     doneRows(rows) {
       if (!rows.length) this.completedLeaving = this.completedManualMotion = false;
       this.$nextTick(this.restoreCompletionFocus);
@@ -530,6 +602,7 @@ export default {
     this.motionPreference.addEventListener?.("change", this.updateMotionPreference);
   },
   beforeUnmount() {
+    this.settleMobileDisclosures(true);
     this.rowHandoff.clear();
     this.cancelSortDrag();
     this.clearWeekSwipePreview(false);
@@ -558,6 +631,18 @@ export default {
   methods: {
     isTaskStriking,
     listProgress,
+    enterRowDisclosure(el, done) { animateDisclosure(el, true, done, this.taskListMotion); },
+    leaveRowDisclosure(el, done) { animateDisclosure(el, false, done, this.taskListMotion); },
+    enterCompletedDisclosure(el, done) { animateDisclosure(el, true, done, this.completedManualMotion && this.taskListMotion); },
+    leaveCompletedDisclosure(el, done) { animateDisclosure(el, false, done, this.completedManualMotion && this.taskListMotion); },
+    settleMobileDisclosures(discard = false) {
+      this.$el?.querySelectorAll?.(".phone-row-actions, .phone-completed-panel").forEach(el => {
+        if (!discard) disclosureAnimations.get(el)?.finish();
+        cancelDisclosureAnimation(el);
+        disclosurePaint.delete(el);
+        clearDisclosurePaint(el);
+      });
+    },
     toggleCompleted(event) {
       if (!this.activeId) return;
       // The archive header can slide under the just-activated checkbox. A
@@ -570,6 +655,7 @@ export default {
           event.clientY >= source.top && event.clientY <= source.bottom &&
           this.$el.querySelector(".phone-task.week-row-move, .phone-task.week-row-leave-active, .task-title-ink--sweeping")) return;
       const next = !this.completedOpen;
+      if (this.taskListMotion) freezeDisclosure(this.$refs.completedSummary?.parentElement?.querySelector('.phone-completed-panel'));
       this.closeQuickActions();
       // Keep native details open until the explicit close animation finishes.
       // The collapsing content is inert immediately and is unmounted afterward.
@@ -780,6 +866,10 @@ export default {
       if (this.quickActionPending || this.undoPending || this.sortingTasks || task.repeatingEvent != null ||
           !this.tasksFor(this.activeId).includes(task)) return;
       if (this.quickActionTask === task) { this.closeQuickActions(); return; }
+      if (this.taskListMotion) {
+        freezeDisclosure(this.quickActionOrigin?.closest('.phone-task')?.querySelector('.phone-row-actions'));
+        freezeDisclosure(origin?.closest('.phone-task')?.querySelector('.phone-row-actions'));
+      }
       this.keepQuickActionForLeave(this.quickActionTask);
       this.quickActionTask = task;
       this.quickActionLeaving.delete(task);
@@ -789,6 +879,7 @@ export default {
     closeQuickActions(restoreFocus = false) {
       if (restoreFocus && this.quickActionPending) return;
       const origin = this.quickActionOrigin;
+      if (this.taskListMotion) freezeDisclosure(origin?.closest('.phone-task')?.querySelector('.phone-row-actions'));
       this.keepQuickActionForLeave(this.quickActionTask);
       this.quickActionTask = this.quickActionOrigin = null;
       this.quickActionError = false;
@@ -959,6 +1050,7 @@ export default {
     updateMotionPreference() {
       const motion = allowsMotion();
       if (motion === this.taskListMotion) return;
+      this.settleMobileDisclosures();
       this.clearWeekSwipePreview(false);
       this.clearTaskSwipePreview(false);
       this.completedLeaving = this.completedManualMotion = false;
