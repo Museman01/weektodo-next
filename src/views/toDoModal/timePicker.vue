@@ -117,7 +117,9 @@ export default {
         previous.animations.forEach(animation => animation.cancel());
       }
       this.clearDisclosurePaint(el);
-      if (typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) { done(); return; }
+      // v-show has already hidden the retiring picker before its v-if shell is removed.
+      // Do not start a second, invisible leave or delay detaching the old draft.
+      if ((!open && getComputedStyle(el).display === "none") || typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) { done(); return; }
       const sizeMotion = this.compact;
       const css = getComputedStyle(el);
       const full = parseFloat(css.height) || 0;
