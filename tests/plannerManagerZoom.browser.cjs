@@ -52,6 +52,12 @@ async function reviewManagerZoom(browser,engine,options={}){
   const reopened=await manager.evaluate(el=>({shown:el.classList.contains("show"),opacity:Number(getComputedStyle(el).opacity),zoom:el.currentCSSZoom}));
   console.log("MANAGER RESPONSIVE REOPEN",engine,JSON.stringify(reopened));if(!reopened.shown||reopened.opacity<.95||Math.abs(reopened.zoom-2)>.01)failures.push({kind:"responsive reopen",reopened});
   await manager.getByText(title,{exact:true}).waitFor();await click(manager.locator(".recurring-close"),"responsive desktop close");await manager.waitFor({state:"hidden"});await settle();assert.deepEqual(await saved(),initial);
+  if(options.isolatedPreview){
+   const isolation=await p.evaluate(async()=>({normal:localStorage.getItem("config"),preview:!!localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config"),dbs:(await indexedDB.databases()).map(d=>d.name)}));
+   assert.equal(isolation.normal,null);assert.equal(isolation.preview,true);
+   assert.ok(isolation.dbs.includes("weekToDo-demo-next-preview-20270101-glass"));
+   assert.ok(!isolation.dbs.includes("weekToDo"));
+  }
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"manager and confirmation controls must stay inside the physical viewport and remain usable");console.log("MANAGER ZOOM PASS",engine);
  }finally{await ctx.close()}
 }

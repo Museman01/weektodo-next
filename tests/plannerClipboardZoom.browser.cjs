@@ -79,6 +79,12 @@ async function reviewClipboardZoom(browser,engine,options={}){
       await details.waitFor({state:"hidden"});await settled();
       assert.equal(await day.getByText(title,{exact:true}).count(),1);
     }
+    if(options.isolatedPreview){
+      const isolation=await p.evaluate(async()=>({normal:localStorage.getItem("config"),preview:!!localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config"),dbs:(await indexedDB.databases()).map(d=>d.name)}));
+      assert.equal(isolation.normal,null);assert.equal(isolation.preview,true);
+      assert.ok(isolation.dbs.includes("weekToDo-demo-next-preview-20270101-glass"));
+      assert.ok(!isolation.dbs.includes("weekToDo"));
+    }
     assert.deepEqual(errors,[]);
     assert.deepEqual(failures,[],"copy fallback must fit and retain actual controls and original clipboard selection");
     console.log("CLIPBOARD ZOOM PASS",engine);

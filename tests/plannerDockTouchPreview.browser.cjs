@@ -1,13 +1,12 @@
 const assert=require("node:assert/strict");
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
-(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+async function reviewDockTouch(browser,url){
  const failures=[],errors=[];
  try{
   for(const width of [320,390]){
    const ctx=await browser.newContext({viewport:{width,height:800},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"no-preference"});
    try{
-    const p=await ctx.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
-    const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+    const p=await ctx.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(url);
+    await p.locator(".phone-planner .phone-add").waitFor();assert.ok(await p.locator(".phone-demo-note").isVisible());
     const mobile=p.locator(".phone-planner"),nav=mobile.locator(".phone-navigation"),toggle=nav.locator(".phone-dock-toggle"),pages=nav.locator(".phone-dock-destinations"),quick=p.locator(".quick-add");
     await toggle.waitFor();
     await toggle.tap();await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="false");
@@ -57,9 +56,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
     assert.ok(cancelled);assert.equal(await expanded(),false);assert.equal(await tab(),initialTab);
     await p.waitForTimeout(100);await directTap(true);await p.waitForFunction(()=>document.querySelector(".phone-dock-toggle").getAttribute("aria-expanded")==="true");
     console.log("DOCK TOUCH SAME GESTURE AND NEW CLICK PASS",width);
+    assert.equal(await p.evaluate(()=>localStorage.getItem("config")),null);assert.ok(!(await p.evaluate(async()=>(await indexedDB.databases()).map(x=>x.name))).includes("weekToDo"));
     console.log("DOCK TOUCH CASES",width);
    }finally{await ctx.close()}
   }
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"a new physical tap must not be swallowed after swipe");console.log("DOCK TOUCH PASS");
- }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+ }finally{}
+}
+module.exports={reviewDockTouch};

@@ -37,6 +37,12 @@ async function reviewSettingsWindowZoom(browser,engine,options={}){
    await slider.press("End");await p.waitForFunction(()=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".app-body")).zoom)-2)<.01);
    await setZoom(100);await click(close,label+" recovery close");await settings.waitFor({state:"hidden"});await settle();
   }
+  if(options.isolatedPreview){
+   const isolation=await p.evaluate(async()=>({normal:localStorage.getItem("config"),preview:!!localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config"),dbs:(await indexedDB.databases()).map(d=>d.name)}));
+   assert.equal(isolation.normal,null);assert.equal(isolation.preview,true);
+   assert.ok(isolation.dbs.includes("weekToDo-demo-next-preview-20270101-glass"));
+   assert.ok(!isolation.dbs.includes("weekToDo"));
+  }
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"settings surface, category navigation, close and zoom slider must fit and remain reachable");console.log("SETTINGS WINDOW ZOOM PASS",engine);
  }finally{await ctx.close()}
 }

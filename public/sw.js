@@ -13,6 +13,8 @@ const indexPath = new URL(index).pathname;
 
 const entryAliases = ["mobile", "mobile-glass", "demo", "sync-preview", "motion", "settings-preview", "theme-preview", "about-preview", "webdav-preview", "controls-preview", "controls-demo", "tasks-preview", "tasks-demo", "planner-preview", "planner-demo", "press-demo", "press-preview", "workspace-preview", "workspace-demo", "settings-layout", "settings-layout-demo", "sidebar-preview", "sidebar-demo", "font-preview", "font-demo", "appearance-preview", "appearance-demo", "color-mode-preview", "color-mode-demo", "planner-help-preview", "planner-help-demo", "type-preview", "type-demo"];
 const entries = new Set([entryPath, indexPath, ...entryAliases.map((path) => entryPath + path)]);
+// This dedicated preview uses a stable review alias. Do not change the production scope.
+if (entryPath === "/next-preview-20270101-glass/") entries.add(entryPath + "review");
 
 self.addEventListener("message", (event) => {
   if (event.data?.type !== "verify-offline" || !event.ports?.[0]) return;
