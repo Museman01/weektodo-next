@@ -1,12 +1,17 @@
 const assert=require("node:assert/strict");
-async function reviewRepeatZoom(browser,engine){
+async function reviewRepeatZoom(browser,engine,options={}){
   const ctx=await browser.newContext({viewport:{width:1920,height:840},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
   const failures=[],errors=[];
   try{
-    const p=await ctx.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
-    const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();
-    for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();
-    await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+    const p=await ctx.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(options.url||process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+    await p.locator(".desktop-planner").waitFor();
+    const w=p.locator("#welcomeModal");
+    if(!options.isolatedPreview||await w.isVisible()){
+      await w.getByRole("button",{name:/Next/}).waitFor();
+      for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();
+      await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+    }
+    await p.locator(".desktop-planner .new-todo-input").first().waitFor();
     const planner=p.locator(".desktop-planner"),day=planner.locator(".to-do-list-container").filter({has:p.locator(".day-header[aria-current=date]")}),entry=day.locator(".new-todo-input");
     const settings=p.locator("#configModal"),rail=planner.locator(".side-bar"),modal=p.locator("#toDoModal"),form=modal.locator(".repeating-event-dropdown"),date=modal.locator("#repeat-until-date-dialog");
     const settle=()=>p.waitForFunction(()=>!document.body.classList.contains("modal-open")&&!document.querySelector(".modal.show,dialog[open],.modal-backdrop"));
@@ -98,6 +103,12 @@ async function reviewRepeatZoom(browser,engine){
       await modal.locator(".task-details-close").click();await modal.waitFor({state:"hidden"});await settle();
       // The recurrence draft has been cancelled, not committed.
       await day.getByText(title,{exact:true}).waitFor();
+    }
+    if(options.isolatedPreview){
+      const isolation=await p.evaluate(async()=>({normal:localStorage.getItem("config"),preview:!!localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config"),dbs:(await indexedDB.databases()).map(d=>d.name)}));
+      assert.equal(isolation.normal,null);assert.equal(isolation.preview,true);
+      assert.ok(isolation.dbs.includes("weekToDo-demo-next-preview-20270101-glass"));
+      assert.ok(!isolation.dbs.includes("weekToDo"));
     }
     assert.deepEqual(errors,[]);
     assert.deepEqual(failures,[],"recurring dropdown and nested date dialog must stay visible and interactive at desktop zoom");

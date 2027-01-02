@@ -1,18 +1,23 @@
 const assert=require("node:assert/strict");
-async function reviewSearchZoom(browser,engine){
+async function reviewSearchZoom(browser,engine,options={}){
  const ctx=await browser.newContext({viewport:{width:1920,height:840},locale:"en-US",reducedMotion:"reduce",serviceWorkers:"block"});
  try{
    const page=await ctx.newPage(),errors=[],fail=[];page.on("pageerror",e=>errors.push(e.message));
-   await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
-   const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
-   for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
-   await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+   await page.goto(options.url||process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+   await page.locator(".desktop-planner").waitFor();
+   const welcome=page.locator("#welcomeModal");
+   if(!options.isolatedPreview||await welcome.isVisible()){
+     await welcome.getByRole("button",{name:/Next/}).waitFor();
+     for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+     await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+   }
+   await page.locator(".desktop-planner .new-todo-input").first().waitFor();
    const rail=page.locator(".desktop-planner .side-bar"),settings=page.locator("#configModal"),search=page.locator(".global-search"),input=search.locator("input");
-   await page.evaluate(async()=>{
-     const db=await new Promise((resolve,reject)=>{const req=indexedDB.open("weekToDo",4);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+   await page.evaluate(async dbName=>{
+     const db=await new Promise((resolve,reject)=>{const req=indexedDB.open(dbName,4);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
      try{await new Promise((resolve,reject)=>{const tx=db.transaction("todo_lists","readwrite"),store=tx.objectStore("todo_lists");tx.oncomplete=resolve;tx.onabort=reject;for(let i=0;i<75;i++){const date=new Date(Date.UTC(2032,0,i+1)).toISOString().slice(0,10).replace(/-/g,"");
       store.put([{text:"SearchZoom "+String(i).padStart(3,"0"),listId:date,checked:false,desc:"",subTaskList:[],color:"none",time:null,alarm:false,repeatingEvent:null}],date);}});}finally{db.close();}
-   });
+   },options.isolatedPreview?"weekToDo-demo-next-preview-20270101-glass":"weekToDo");
    await rail.locator('[data-bs-target="#configModal"]').click();await settings.locator("#config-display-tab").click();
    const modern=settings.locator(".theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
    await settings.locator('.choice-card[data-week-background="glassClear"]').click();await page.locator('#app-container[data-week-background="glassClear"]').waitFor();await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});
@@ -57,6 +62,13 @@ async function reviewSearchZoom(browser,engine){
      console.log("SEARCH ZOOM AUDIT",engine,JSON.stringify(result));
      if(wrong||overscroll||unreachable||overflow)fail.push(result);
      await input.press("Escape");await search.waitFor({state:"hidden"});
+   }
+   if(options.isolatedPreview){
+      const isolation=await page.evaluate(async()=>({normal:localStorage.getItem("config"),preview:!!localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config"),dbs:(await indexedDB.databases()).map(d=>d.name)}));
+      assert.equal(isolation.normal,null);
+      assert.equal(isolation.preview,true);
+      assert.ok(isolation.dbs.includes("weekToDo-demo-next-preview-20270101-glass"));
+      assert.ok(!isolation.dbs.includes("weekToDo"));
    }
    assert.deepEqual(errors,[]);assert.deepEqual(fail,[],"keyboard-selected search result must remain visible and correctly selected at user zoom");console.log("SEARCH ZOOM PASS",engine);
  }finally{await ctx.close();}

@@ -55,6 +55,12 @@ async function reviewShortWindowZoom(browser,engine,options={}){
    else {await p.setViewportSize({width:1920,height:840});await close.click();}
    await details.waitFor({state:"hidden"});await settle();assert.equal(await day.getByText(title,{exact:true}).count(),1);
   }
+  if(options.isolatedPreview){
+    const isolation=await p.evaluate(async()=>({normal:localStorage.getItem("config"),preview:!!localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config"),dbs:(await indexedDB.databases()).map(d=>d.name)}));
+    assert.equal(isolation.normal,null);assert.equal(isolation.preview,true);
+    assert.ok(isolation.dbs.includes("weekToDo-demo-next-preview-20270101-glass"));
+    assert.ok(!isolation.dbs.includes("weekToDo"));
+  }
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"short desktop task editor and list menu must keep actual controls in viewport");console.log("SHORT WINDOW ZOOM PASS",engine);
  }finally{await ctx.close()}
 }

@@ -1,12 +1,17 @@
 const assert=require("node:assert/strict");
-async function reviewQuickAddZoom(browser,engine){
+async function reviewQuickAddZoom(browser,engine,options={}){
  const ctx=await browser.newContext({viewport:{width:1920,height:840},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
  try{
   const page=await ctx.newPage(),errors=[],fail=[];page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
-  const welcome=page.locator("#welcomeModal");await welcome.getByRole("button",{name:/Next/}).waitFor();
-  for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
-  await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+  await page.goto(options.url||process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+  await page.locator(".desktop-planner").waitFor();
+  const welcome=page.locator("#welcomeModal");
+  if(!options.isolatedPreview||await welcome.isVisible()){
+   await welcome.getByRole("button",{name:/Next/}).waitFor();
+   for(let i=0;i<3;i++)await welcome.getByRole("button",{name:/Next/}).click();
+   await welcome.getByRole("button",{name:"Start planning"}).click();await welcome.waitFor({state:"hidden"});
+  }
+  await page.locator(".desktop-planner .new-todo-input").first().waitFor();
   const rail=page.locator(".desktop-planner .side-bar"),settings=page.locator("#configModal"),quick=page.locator(".quick-add"),title=quick.locator("#quick-add-title");
   await rail.locator('[data-bs-target="#configModal"]').click();await settings.locator("#config-display-tab").click();
   const modern=settings.locator(".theme-categories").getByRole("button",{name:"Modern",exact:true});if(await modern.getAttribute("aria-pressed")==="false")await modern.click();
@@ -61,7 +66,14 @@ async function reviewQuickAddZoom(browser,engine){
    assert.equal(await title.inputValue(),"Quick zoom "+zoom+" "+height);
    await page.keyboard.press("Escape");await quick.waitFor({state:"hidden"});
   }
-  assert.deepEqual(errors,[]);assert.deepEqual(fail,[],"quick add and its date/time editors must fit and be usable at user zoom");console.log("QUICK ADD ZOOM PASS",engine);
+  if(options.isolatedPreview){
+      const isolation=await page.evaluate(async()=>({normal:localStorage.getItem("config"),preview:!!localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config"),dbs:(await indexedDB.databases()).map(d=>d.name)}));
+      assert.equal(isolation.normal,null);
+      assert.equal(isolation.preview,true);
+      assert.ok(isolation.dbs.includes("weekToDo-demo-next-preview-20270101-glass"));
+      assert.ok(!isolation.dbs.includes("weekToDo"));
+   }
+   assert.deepEqual(errors,[]);assert.deepEqual(fail,[],"quick add and its date/time editors must fit and be usable at user zoom");console.log("QUICK ADD ZOOM PASS",engine);
  }finally{await ctx.close();}
 }
 module.exports={reviewQuickAddZoom};

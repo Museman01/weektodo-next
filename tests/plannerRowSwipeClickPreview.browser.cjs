@@ -1,13 +1,12 @@
 const assert=require("node:assert/strict");
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
-(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
+async function reviewRowSwipeClick(browser,url){
  const failures=[],errors=[];
  try{
   for(const width of [320,390]){
    const ctx=await browser.newContext({viewport:{width,height:800},locale:"en-US",isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"no-preference"});
    try{
-    const p=await ctx.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
-    const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+    const p=await ctx.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(url);
+    await p.locator(".phone-planner .phone-add").waitFor();assert.ok(await p.locator(".phone-demo-note").isVisible());
     const mobile=p.locator(".phone-planner"),quick=p.locator(".quick-add"),modal=p.locator("#toDoModal");
     await mobile.locator(".phone-dock-destinations button").nth(0).click();
     const add=async title=>{await mobile.locator(".phone-add").click();await quick.locator("#quick-add-title").fill(title);await quick.locator(".quick-add-submit").click();await quick.waitFor({state:"hidden"});await mobile.getByText(title,{exact:true}).waitFor();};
@@ -64,9 +63,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
      console.log("ROW SWIPE SAME GESTURE AND NEW CLICK PASS",width,title);
     }
     assert.equal(await mobile.getByText("Swipe pending task",{exact:true}).count(),1);assert.equal(await mobile.getByText("Swipe complete task",{exact:true}).count(),1);
+    assert.equal(await p.evaluate(()=>localStorage.getItem("config")),null);assert.ok(!(await p.evaluate(async()=>(await indexedDB.databases()).map(x=>x.name))).includes("weekToDo"));
     console.log("ROW SWIPE CASES",width);
    }finally{await ctx.close()}
   }
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"first new mouse click on task after swipe must open exact editor");console.log("ROW SWIPE FIRST CLICK PASS");
- }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+ }finally{}
+}
+module.exports={reviewRowSwipeClick};

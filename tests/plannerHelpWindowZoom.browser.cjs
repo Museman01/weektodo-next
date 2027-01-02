@@ -1,10 +1,10 @@
 const assert=require("node:assert/strict");
-async function reviewHelpWindowZoom(browser,engine){
+async function reviewHelpWindowZoom(browser,engine,options={}){
  const context=await browser.newContext({viewport:{width:1920,height:840},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"});
  const errors=[],failures=[];
  try{
-  const p=await context.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
-  const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+  const p=await context.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(options.url||process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+  await p.locator(".desktop-planner").waitFor();const w=p.locator("#welcomeModal");if(!options.isolatedPreview||await w.isVisible()){await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});}
   const rail=p.locator(".desktop-planner .side-bar"),settings=p.locator("#configModal"),tips=p.locator("#tipsModal"),about=p.locator("#aboutModal");
   const settle=()=>p.waitForFunction(()=>!document.body.classList.contains("modal-open")&&!document.querySelector(".modal.show,dialog[open],.modal-backdrop"));
   const stable=async modal=>{await modal.waitFor();await modal.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished.catch(()=>{}))));await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
@@ -28,6 +28,7 @@ async function reviewHelpWindowZoom(browser,engine){
   }
   await p.setViewportSize({width:1920,height:840});await rail.locator('[data-bs-target="#tipsModal"]').click();await stable(tips);await p.setViewportSize({width:390,height:800});await p.locator(".phone-planner").waitFor();await inspect(tips,"responsive to phone");await click(tips.locator(".tips-close"),"responsive tips close");await tips.waitFor({state:"hidden"});await settle();
   await p.setViewportSize({width:1920,height:840});await openSettings();await settings.locator("#config-general-tab").click();await settings.getByRole("button",{name:"About",exact:true}).click();await stable(about);await p.setViewportSize({width:390,height:800});await p.locator(".phone-planner").waitFor();await inspect(about,"responsive about to phone");await click(about.locator(".about-close"),"responsive about close");await about.waitFor({state:"hidden"});await settle();
+  if(options.isolatedPreview){const isolation=await p.evaluate(async()=>({normal:localStorage.getItem("config"),preview:!!localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config"),dbs:(await indexedDB.databases()).map(d=>d.name)}));assert.equal(isolation.normal,null);assert.equal(isolation.preview,true);assert.ok(isolation.dbs.includes("weekToDo-demo-next-preview-20270101-glass"));assert.ok(!isolation.dbs.includes("weekToDo"));}
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"help and about controls must remain visible and usable within the physical viewport");console.log("HELP WINDOW ZOOM PASS",engine);
  }finally{await context.close()}
 }

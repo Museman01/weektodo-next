@@ -1,9 +1,9 @@
 const assert=require("node:assert/strict");
-async function reviewNarrowSettingsZoom(browser,engine){
+async function reviewNarrowSettingsZoom(browser,engine,options={}){
  const c=await browser.newContext({viewport:{width:1920,height:840},locale:"en-US",serviceWorkers:"block",reducedMotion:"reduce"}),failures=[],errors=[];
  try{
-  const p=await c.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
-  const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});
+  const p=await c.newPage();p.on("pageerror",e=>errors.push(e.message));await p.goto(options.url||process.env.PREVIEW_URL||"http://127.0.0.1:8765/");
+  await p.locator(".desktop-planner").waitFor();const w=p.locator("#welcomeModal");if(!options.isolatedPreview||await w.isVisible()){await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});}
   const settings=p.locator("#configModal"),gear=p.locator(".desktop-planner .side-bar [data-bs-target='#configModal']"),close=settings.locator(".settings-close"),display=settings.locator("#config-display-tab"),slider=settings.locator("#setting-zoom");
   const settle=()=>p.waitForFunction(()=>!document.body.classList.contains("modal-open")&&!document.querySelector(".modal.show,dialog[open],.modal-backdrop"));
   const open=async()=>{await gear.click();await settings.waitFor();await stable();};
@@ -39,6 +39,7 @@ async function reviewNarrowSettingsZoom(browser,engine){
   await p.setViewportSize({width:800,height:720});await p.waitForFunction(()=>document.querySelector("#configModal").dataset.settingsCompactZoom==="true");await inspect("responsive compact reopen");assert.equal(await slider.evaluate(el=>document.activeElement===el),true);
   const dark=settings.locator("#setting-darkTheme");await dark.focus();await p.setViewportSize({width:390,height:800});await p.locator(".phone-planner").waitFor();await p.waitForFunction(()=>document.querySelector("#configModal").currentCSSZoom===1);await inspect("responsive actual phone");assert.equal(await marker(),null);assert.equal(await settings.getAttribute("data-settings-mode"),"detail");assert.equal(await dark.evaluate(el=>document.activeElement===el),true);await click(close,"responsive mobile close");await settings.waitFor({state:"hidden"});await settle();
   await p.setViewportSize({width:1920,height:840});await open();await display.click();await setZoom(100);await close.click();await settings.waitFor({state:"hidden"});
+  if(options.isolatedPreview){const isolation=await p.evaluate(async()=>({normal:localStorage.getItem("config"),preview:!!localStorage.getItem("weektodo-demo:next-preview-20270101-glass:config"),dbs:(await indexedDB.databases()).map(d=>d.name)}));assert.equal(isolation.normal,null);assert.equal(isolation.preview,true);assert.ok(isolation.dbs.includes("weekToDo-demo-next-preview-20270101-glass"));assert.ok(!isolation.dbs.includes("weekToDo"));}
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[],"narrow desktop settings must keep all shown controls reachable, without horizontal overflow");console.log("NARROW SETTINGS ZOOM PASS",engine);
  }finally{await c.close();}
 }
