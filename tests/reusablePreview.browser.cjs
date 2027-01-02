@@ -179,6 +179,7 @@ async function assertTask(page,name,child) {
     site.swap(candidate);
     try{
       await require("./plannerTimeDisclosureReversal.browser.cjs").reviewTimeDisclosureReversal(browser,engine,{url:site.url,isolatedPreview:true});
+      await require("./plannerTimeDisclosureStress.browser.cjs").reviewTimeDisclosureReversal(browser,engine,{url:site.url,isolatedPreview:true});
       await require("./plannerQuickEditorReversal.browser.cjs").reviewQuickEditorReversal(browser,engine,{url:site.url,isolatedPreview:true});
       await require("./plannerQuickEditorReversal.browser.cjs").reviewQuickEditorReversal(browser,engine,{url:site.url,isolatedPreview:true,stressFrames:true});
       await require("./plannerScheduleReversal.browser.cjs").reviewScheduleReversal(browser,engine,{url:site.url,isolatedPreview:true});
