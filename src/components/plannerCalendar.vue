@@ -6,7 +6,8 @@
       <i class="bi bi-calendar-event" aria-hidden="true"></i>
       <slot v-if="!iconOnly" name="caption"><span>{{ displayDate || $t("calendarPicker.choose") }}</span></slot>
     </button>
-    <Transition name="anchored-menu" @before-enter="prepareMenu" @before-leave="retireMenu"
+    <!-- Inline calendars are revealed by their owning editor; a second opacity animation can run opposite to its reversal. -->
+    <Transition name="anchored-menu" :css="!inline" @before-enter="prepareMenu" @before-leave="retireMenu"
       @after-enter="enteredMenu" @after-leave="$emit('layout-ready')">
     <div v-if="hasOpened" v-show="open" ref="menu" :id="id" class="planner-date-popover" :class="{ 'planner-date-popover--inline': inline }" role="dialog" :aria-label="$t('calendarPicker.choose')">
       <header class="planner-date-header">
