@@ -1,7 +1,7 @@
-name: Nested mobile disclosure continuity
+name: Intrinsic archive motion continuity
 on:
   push:
-    branches: [qa/mobile-disclosure-nested-20270102]
+    branches: [qa/mobile-disclosure-intrinsic-20270102]
 permissions:
   contents: read
 jobs:

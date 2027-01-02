@@ -357,7 +357,7 @@ const disclosurePaint = new WeakMap();
 const disclosureAnimations = new WeakMap();
 const disclosureClasses = ["phone-actions-enter-active", "phone-actions-leave-active", "phone-completed-panel-enter-active", "phone-completed-panel-leave-active"];
 function clearDisclosurePaint(el) {
-  for (const name of ["height", "opacity", "translate", "overflow"]) el.style.removeProperty(name);
+  for (const name of ["height", "grid-template-rows", "opacity", "translate", "overflow"]) el.style.removeProperty(name);
   el.classList.remove(...disclosureClasses);
 }
 function cancelDisclosureAnimation(el) {
@@ -396,13 +396,21 @@ function animateDisclosure(el, open, done, enabled) {
   const easing = row ? "cubic-bezier(.22,.68,.32,1)" :
     css.getPropertyValue("--motion-enter").trim() || "cubic-bezier(.2,.7,.25,1)";
   el.classList.add((row ? "phone-actions" : "phone-completed-panel") + (open ? "-enter-active" : "-leave-active"));
-  el.style.height = from.height + "px";
   el.style.overflow = "clip";
   const run = (frames, duration, curve) => el.animate(frames, {duration: Math.max(40, duration), easing: curve, fill: "both"});
-  const animations = [
-    run([{height: from.height + "px"}, {height: to.height + "px"}],
-      220 * Math.min(1, Math.abs(to.height - from.height) / Math.max(full, from.height, 1)), easing),
-  ];
+  const duration = 220 * Math.min(1, Math.abs(to.height - from.height) / Math.max(full, from.height, 1));
+  const animations = [];
+  if (row) {
+    el.style.height = from.height + "px";
+    animations.push(run([{height: from.height + "px"}, {height: to.height + "px"}], duration, easing));
+  } else {
+    // The archive's intrinsic size can change while its nested row menu
+    // retires. Use its exact painted fraction, not a stale pixel destination.
+    const fraction = Math.max(0, Math.min(1, from.height / full));
+    const track = fraction + "fr";
+    el.style.gridTemplateRows = track;
+    animations.push(run([{gridTemplateRows: track}, {gridTemplateRows: open ? "1fr" : "0fr"}], duration, easing));
+  }
   if (row) {
     el.style.opacity = String(from.opacity);
     el.style.translate = from.x + "px 0px";
