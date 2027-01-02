@@ -55,7 +55,7 @@ async function reviewScheduleReversal(browser,engine,{url=process.env.PREVIEW_UR
       const listener=e=>{if(!e.isTrusted||!h.contains(e.target)||++clicks!==2)return;document.removeEventListener("click",listener,true);
        const n=document.querySelector("#task-schedule-content"),m=n?.querySelector("#task-time-field-chooser-manual");
        const before={height:n?.getBoundingClientRect().height||0,opacity:n?Number(getComputedStyle(n).opacity):0,inert:n?.inert,value:m?.value};
-       const frames=[];window._nestedSchedule={before,frames};const frame=()=>{const el=document.querySelector("#task-schedule-content");frames.push({height:el?.getBoundingClientRect().height||0,opacity:el?Number(getComputedStyle(el).opacity):0,same:el===n,sameDraft:el?.querySelector("#task-time-field-chooser-manual")===m,inert:el?.inert});if(frames.length<24)requestAnimationFrame(frame);else window._nestedSchedule.done=true;};requestAnimationFrame(frame);};document.addEventListener("click",listener,true);
+       const frames=[];window._nestedSchedule={before,frames};const frame=()=>{if(frames.length===1){const until=performance.now()+85;while(performance.now()<until){}}const el=document.querySelector("#task-schedule-content");frames.push({height:el?.getBoundingClientRect().height||0,opacity:el?Number(getComputedStyle(el).opacity):0,same:el===n,sameDraft:el?.querySelector("#task-time-field-chooser-manual")===m,inert:el?.inert});if(frames.length<24)requestAnimationFrame(frame);else window._nestedSchedule.done=true;};requestAnimationFrame(frame);};document.addEventListener("click",listener,true);
      },h);
      await trigger.press("Enter");await p.waitForTimeout(delay);await trigger.press("Enter");await p.waitForFunction(()=>window._nestedSchedule?.done);await settled();
      const rec=await p.evaluate(()=>window._nestedSchedule);
@@ -64,6 +64,7 @@ async function reviewScheduleReversal(browser,engine,{url=process.env.PREVIEW_UR
     }
     assert.ok(nested,"need actual nested schedule reversal");assert.equal(nested.before.value,"23:59");
     assert.ok(nested.frames.every(f=>f.same&&f.sameDraft&&!f.inert)&&nested.frames[0].height>0&&nested.frames[0].opacity>0);
+    const trace=[nested.before,...nested.frames.slice(0,5)];assert.ok(!trace.slice(1).some((f,i)=>f.height+Math.max(4,nested.before.height*.04)<trace[i].height||f.opacity+.05<trace[i].opacity),"nested schedule reveal must continue toward open");
     assert.equal(await manual.inputValue(),"23:59");assert.match(await time.innerText(),/--:--/);
     await trigger.press("Enter");await settled();await section.waitFor({state:"detached"});
     await trigger.press("Enter");await settled();await time.press("Enter");await manual.waitFor();assert.equal(await manual.inputValue(),"");

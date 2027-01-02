@@ -1,7 +1,7 @@
-name: Schedule disclosure under delayed frames
+name: Schedule disclosure continuous reversal
 on:
   push:
-    branches: [qa/schedule-disclosure-stress-baseline-20270102]
+    branches: [qa/schedule-disclosure-continuous-20270102]
 permissions:
   contents: read
 jobs:

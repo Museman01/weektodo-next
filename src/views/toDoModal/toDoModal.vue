@@ -122,8 +122,8 @@
               <i class="bi-chevron-down task-disclosure-chevron" aria-hidden="true"></i>
             </button>
           </div>
-          <Transition v-if="!narrowTask || scheduleOpen || scheduleLeaving" name="task-disclosure" :css="narrowTask" @after-leave="finishScheduleLeave" appear>
-          <div id="task-schedule-content" v-show="!narrowTask || scheduleOpen"
+          <Transition v-if="!narrowTask || scheduleOpen || scheduleLeaving" :css="false" @enter="enterSchedule" @leave="leaveSchedule" @after-leave="finishScheduleLeave" appear>
+          <div id="task-schedule-content" ref="scheduleContent" v-show="!narrowTask || scheduleOpen"
             :inert="narrowTask && !scheduleOpen" :aria-hidden="narrowTask && !scheduleOpen ? 'true' : undefined" class="task-disclosure">
           <div>
           <div class="task-schedule-content">
@@ -398,6 +398,10 @@ export default {
     this.$refs.taskDialog.addEventListener("hidden.bs.modal", this.onDetailsHidden);
   },
   beforeUnmount() {
+    const schedule = this.scheduleMotion;
+    this.scheduleMotion = null;
+    schedule?.animations.forEach(animation => animation.cancel());
+    if (schedule) this.clearSchedulePaint(schedule.el);
     this.clearSubtaskMotion();
     this.cancelSubtaskPointerDrag();
     document.removeEventListener("touchstart", this.cancelSubtaskMultiTouch, true);
@@ -1064,6 +1068,7 @@ export default {
         // reveal that same live editor before the layout changes.
         if (active === this.$refs.newSubTask || this.newSubTask.text) this.addingSubtask = true;
       }
+      this.settleScheduleMotion();
       this.scheduleLeaving = false;
       this.narrowTask = nextNarrow;
       if (!this.narrowTask) this.stopTaskViewportTracking();
@@ -1125,6 +1130,7 @@ export default {
       this.endSubtaskDrag();
       this.$refs.taskClipboard?.dismiss();
       this.clearSubtaskEditor();
+      this.settleScheduleMotion();
       this.editingTitle = this.addingSubtask = this.scheduleOpen = this.scheduleLeaving = this.calendarRevealPending = false;
       this.extraTool = "";
       this.$refs.taskDialog?.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(
@@ -1187,7 +1193,75 @@ export default {
       if (Math.abs(body.scrollTop - target) > 1)
         body.scrollTo({ top: Math.max(0, target), behavior: allowsMotion() ? "smooth" : "instant" });
     },
+    clearSchedulePaint(el) {
+      for (const name of ["height", "opacity", "translate", "overflow"]) el.style.removeProperty(name);
+    },
+    settleScheduleMotion() {
+      this.scheduleMotion?.finish();
+      this.schedulePaintOrigin = null;
+    },
+    captureScheduleMotion() {
+      const el = this.$refs.scheduleContent;
+      this.schedulePaintOrigin = null;
+      if (!el?.getClientRects().length || getComputedStyle(el).display === "none") return;
+      const css = getComputedStyle(el);
+      const height = parseFloat(css.height) || 0, opacity = Number(css.opacity);
+      const y = parseFloat(css.translate.split(" ")[1]) || 0;
+      this.schedulePaintOrigin = {el, height, opacity, y};
+      // Preserve the exact live frame before changing the disclosure state.
+      // This avoids the old CSS transition running in the wrong direction
+      // while Vue waits for another frame to apply its transition classes.
+      el.style.height = height + "px";
+      el.style.opacity = String(opacity);
+      el.style.translate = "0px " + y + "px";
+      el.style.overflow = "clip";
+      const record = this.scheduleMotion;
+      this.scheduleMotion = null;
+      record?.animations.forEach(animation => animation.cancel());
+    },
+    enterSchedule(el, done) { this.animateSchedule(el, true, done); },
+    leaveSchedule(el, done) { this.animateSchedule(el, false, done); },
+    animateSchedule(el, open, done) {
+      const origin = this.schedulePaintOrigin?.el === el ? this.schedulePaintOrigin : null;
+      this.schedulePaintOrigin = null;
+      const previous = this.scheduleMotion;
+      this.scheduleMotion = null;
+      previous?.animations.forEach(animation => animation.cancel());
+      this.clearSchedulePaint(el);
+      // Desktop remains an always-present, immediately laid-out section.
+      // A hidden v-show shell can be removed without a duplicate leave.
+      if (!this.narrowTask || !allowsMotion() || typeof el.animate !== "function" ||
+          !el.getClientRects().length || (!open && getComputedStyle(el).display === "none")) { done(); return; }
+      const css = getComputedStyle(el);
+      const full = parseFloat(css.height) || 0;
+      if (!full) { done(); return; }
+      const from = origin || (open ? {height: 0, opacity: 0, y: -4} : {height: full, opacity: 1, y: 0});
+      const to = open ? {height: full, opacity: 1, y: 0} : {height: 0, opacity: 0, y: -4};
+      const standard = css.getPropertyValue("--motion-standard").trim() || "cubic-bezier(.2,0,0,1)";
+      const fade = css.getPropertyValue("--menu-opacity").trim() || "ease";
+      el.style.height = from.height + "px";
+      el.style.opacity = String(from.opacity);
+      el.style.translate = "0px " + from.y + "px";
+      el.style.overflow = "clip";
+      const run = (frames, duration, easing) => el.animate(frames, {duration: Math.max(40, duration), easing, fill: "both"});
+      const animations = [
+        run([{height: from.height + "px"}, {height: to.height + "px"}],
+          250 * Math.min(1, Math.abs(to.height - from.height) / Math.max(full, from.height, 1)), standard),
+        run([{opacity: from.opacity}, {opacity: to.opacity}], 175 * Math.abs(to.opacity - from.opacity), fade),
+        run([{translate: "0px " + from.y + "px"}, {translate: "0px " + to.y + "px"}], 220 * Math.abs(to.y - from.y) / 4, standard),
+      ];
+      const record = {el, animations, finish: () => {
+        if (this.scheduleMotion !== record) return;
+        this.scheduleMotion = null;
+        done();
+        animations.forEach(animation => animation.cancel());
+        this.clearSchedulePaint(el);
+      }};
+      this.scheduleMotion = record;
+      Promise.allSettled(animations.map(animation => animation.finished)).then(record.finish);
+    },
     toggleSchedule() {
+      this.captureScheduleMotion();
       if (this.scheduleOpen) this.$refs.scheduleTrigger?.focus({ preventScroll: true });
       // Keep the retiring shell until the leave finishes. A quick reversal
       // continues from the rendered height rather than mounting at zero.
