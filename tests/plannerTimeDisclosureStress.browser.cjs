@@ -95,7 +95,7 @@ async function reviewTimeDisclosureReversal(browser,engine,{url=process.env.PREV
     await time.scrollIntoViewIfNeeded();const h=await time.elementHandle(),c=await container.elementHandle(),pos=await time.boundingBox();
     await p.evaluate(({h,c})=>{
      window._deskTimeTrace=null;const snap=()=>{const el=c.querySelector(".time-picker-responsive");return {opacity:el?parseFloat(getComputedStyle(el).opacity):0,height:el?.getBoundingClientRect().height||0,expanded:h.getAttribute("aria-expanded"),inert:el?.inert??null};};
-     window._deskTimeHandler=e=>{if(!e.isTrusted||!h.contains(e.target))return;document.removeEventListener("click",window._deskTimeHandler,true);const original=c.querySelector(".time-picker-responsive"),before=snap(),frames=[];window._deskTimeTrace={before,frames};const frame=()=>{frames.push({...snap(),sameNode:c.querySelector(".time-picker-responsive")===original});if(frames.length<22)requestAnimationFrame(frame);else window._deskTimeTrace.done=true;};requestAnimationFrame(frame);};
+     window._deskTimeHandler=e=>{if(!e.isTrusted||!h.contains(e.target))return;document.removeEventListener("click",window._deskTimeHandler,true);const original=c.querySelector(".time-picker-responsive"),before=snap(),frames=[];window._deskTimeTrace={before,frames};const frame=()=>{if(frames.length===1){const until=performance.now()+85;while(performance.now()<until){}}frames.push({...snap(),sameNode:c.querySelector(".time-picker-responsive")===original});if(frames.length<22)requestAnimationFrame(frame);else window._deskTimeTrace.done=true;};requestAnimationFrame(frame);};
     },{h,c});
     await p.mouse.click(pos.x+pos.width/2,pos.y+pos.height/2);
     const mid=await p.waitForFunction(c=>{const el=c.querySelector(".time-picker-responsive");const a=el?parseFloat(getComputedStyle(el).opacity):0;return a>.2&&a<.8;},c,{timeout:1200}).then(()=>true,()=>false);
@@ -107,7 +107,7 @@ async function reviewTimeDisclosureReversal(browser,engine,{url=process.env.PREV
     if(actual)break;rec=null;
    }
    assert.ok(rec,"need trusted desktop reversal during opacity animation");const first=rec.frames[0],last=rec.frames.at(-1);
-   assert.ok(wantOpen?first.sameNode&&first.opacity>0&&rec.frames.every(f=>f.sameNode)&&last.opacity===1&&!last.inert:first.sameNode&&last.opacity===0&&last.height===0);
+   assert.ok(wantOpen?first.sameNode&&first.opacity>0&&rec.frames.every(f=>f.sameNode)&&last.opacity===1&&!last.inert:first.sameNode&&last.opacity===0&&last.height===0); const trace=[rec.before,...rec.frames.slice(0,5)]; assert.ok(!trace.slice(1).some((f,i)=>wantOpen?f.opacity+.05<trace[i].opacity:f.opacity-.05>trace[i].opacity),"desktop opacity must continue toward requested state");
    if(wantOpen)assert.equal(await picker.locator("input").inputValue(),"");
    else await picker.waitFor({state:"detached"});assert.match(await time.innerText(),/--:--/);
   }

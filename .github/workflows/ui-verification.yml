@@ -1,7 +1,7 @@
-name: Time disclosure under delayed frames
+name: Time disclosure continuous reversal
 on:
   push:
-    branches: [qa/time-disclosure-stress-baseline-20270102]
+    branches: [qa/time-disclosure-continuous-20270102]
 permissions:
   contents: read
 jobs:

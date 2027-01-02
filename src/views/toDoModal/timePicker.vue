@@ -13,13 +13,13 @@
     </div>
     <!-- Keep the live, unapplied time draft and its focused input across
          responsive changes; only the presentation of the same panel varies. -->
-    <Transition name="time-picker-responsive" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor" @after-leave="finishPickerLeave">
-      <div v-if="showPicker || pickerLeaving" v-show="showPicker" class="time-picker-disclosure time-picker-responsive"><div class="time-picker-clip">
+    <Transition :css="false" @before-enter="restore" @enter="enterDisclosure" @before-leave="retire" @leave="leaveDisclosure" @after-enter="revealInEditor" @after-leave="finishPickerLeave">
+      <div v-if="showPicker || pickerLeaving" v-show="showPicker" ref="pickerPanel" class="time-picker-disclosure time-picker-responsive"><div class="time-picker-clip">
         <quick-time-picker :key="pickerSession" :id="id + '-chooser'" :time="time || ''" @choose="confirmPicker" />
       </div></div>
     </Transition>
-    <Transition v-if="compact" name="time-picker-reveal" @before-enter="restore" @before-leave="retire" @after-enter="revealInEditor">
-      <div v-show="showPresets" class="time-picker-disclosure"><div class="time-picker-clip">
+    <Transition v-if="compact" :css="false" @before-enter="restore" @enter="enterDisclosure" @before-leave="retire" @leave="leaveDisclosure" @after-enter="revealInEditor">
+      <div v-show="showPresets" ref="presetsPanel" class="time-picker-disclosure"><div class="time-picker-clip">
         <div :id="id + '-presets'" class="task-time-presets" role="group" :aria-label="$t('todoDetails.timePresets')">
           <button v-for="preset in presets" :key="preset" type="button"
             :aria-pressed="time === preset" @click="selectPreset(preset)">{{ preset }}</button>
@@ -40,15 +40,129 @@ export default {
   emits: ["timeSelected"],
   props: { id: { type: String, required: true }, time: { type: String, default: null }, compact: { type: Boolean, default: false } },
   data() { return { showPresets: false, showPicker: false, pickerLeaving: false, pickerSession: 0, revealRequest: null, presets: ["09:00", "12:00", "15:00", "18:00"] }; },
+  created() {
+    this.disclosureMotion = new Map();
+    this.disclosureOrigins = new WeakMap();
+  },
+  beforeUnmount() {
+    for (const [el, record] of this.disclosureMotion) {
+      this.disclosureMotion.delete(el);
+      record.animations.forEach(animation => animation.cancel());
+    }
+  },
   watch: {
-    showPicker(open) {
-      // Reverse the same shell if reopened during its leave; each reopening
-      // still starts a fresh draft, just as after a completed cancellation.
-      this.pickerLeaving = !open;
-      if (open) this.pickerSession++;
+    showPicker: {
+      flush: "sync",
+      handler(open) {
+        this.captureDisclosure(this.$refs.pickerPanel);
+        // Keep the shell through reversal, but cancel the uncommitted draft.
+        this.pickerLeaving = !open;
+        if (open) this.pickerSession++;
+      },
+    },
+    showPresets: {
+      flush: "sync",
+      handler() { this.captureDisclosure(this.$refs.presetsPanel); },
+    },
+    compact: {
+      flush: "sync",
+      handler() {
+        // The responsive layout changes without remounting the manual editor.
+        // Finish the prior presentation before applying the new one.
+        this.revealRequest = null;
+        for (const record of [...this.disclosureMotion.values()]) record.finish();
+        this.disclosureOrigins = new WeakMap();
+      },
     },
   },
   methods: {
+    clearDisclosurePaint(el) {
+      for (const name of ["height", "opacity", "translate"]) el.style.removeProperty(name);
+      el.classList.remove("time-disclosure-height-motion",
+        "time-picker-responsive-enter-active", "time-picker-responsive-leave-active",
+        "time-picker-reveal-enter-active", "time-picker-reveal-leave-active");
+    },
+    captureDisclosure(el) {
+      if (!el || getComputedStyle(el).display === "none") return;
+      const css = getComputedStyle(el);
+      const height = parseFloat(css.height) || 0;
+      const opacity = Number(css.opacity);
+      const y = parseFloat(css.translate.split(" ")[1]) || 0;
+      const sizeMotion = this.compact;
+      // Freeze the currently rendered frame before Vue changes v-show or
+      // cancels the old transition. No queued CSS class change can continue
+      // moving the panel in the old direction during a delayed frame.
+      this.disclosureOrigins.set(el, { height, opacity, y, sizeMotion });
+      if (sizeMotion) {
+        el.style.height = height + "px";
+        el.classList.add("time-disclosure-height-motion");
+      } else {
+        el.style.opacity = String(opacity);
+        el.style.translate = "0px " + y + "px";
+      }
+      const record = this.disclosureMotion.get(el);
+      if (record) {
+        this.disclosureMotion.delete(el);
+        record.animations.forEach(animation => animation.cancel());
+      }
+    },
+    enterDisclosure(el, done) { this.animateDisclosure(el, true, done); },
+    leaveDisclosure(el, done) { this.animateDisclosure(el, false, done); },
+    animateDisclosure(el, open, done) {
+      const origin = this.disclosureOrigins.get(el);
+      this.disclosureOrigins.delete(el);
+      const previous = this.disclosureMotion.get(el);
+      if (previous) {
+        this.disclosureMotion.delete(el);
+        previous.animations.forEach(animation => animation.cancel());
+      }
+      this.clearDisclosurePaint(el);
+      if (typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) { done(); return; }
+      const sizeMotion = this.compact;
+      const css = getComputedStyle(el);
+      const full = parseFloat(css.height) || 0;
+      const prefix = el.classList.contains("time-picker-responsive") ? "time-picker-responsive" : "time-picker-reveal";
+      const activeClass = prefix + (open ? "-enter-active" : "-leave-active");
+      const animations = [];
+      const run = (frames, duration, easing) => animations.push(el.animate(frames, {duration, easing, fill: "both"}));
+      const duration = (value, fallback) => {
+        const n = parseFloat(value);
+        return Number.isFinite(n) ? n * (value.trim().endsWith("ms") ? 1 : 1000) : fallback;
+      };
+      el.classList.add(activeClass);
+      if (sizeMotion) {
+        const from = origin?.sizeMotion ? origin.height : open ? 0 : full;
+        const to = open ? full : 0;
+        if (Math.abs(to - from) < 1) { this.clearDisclosurePaint(el); done(); return; }
+        el.classList.add("time-disclosure-height-motion");
+        el.style.height = from + "px";
+        run([{height: from + "px"}, {height: to + "px"}],
+          Math.max(40, 220 * Math.min(1, Math.abs(to - from) / Math.max(full, from, 1))),
+          css.getPropertyValue("--motion-enter").trim() || "cubic-bezier(.2,.7,.25,1)");
+      } else {
+        // Keep the desktop wheel fully laid out and its original two timings.
+        const from = origin && !origin.sizeMotion ? origin : {opacity: open ? 0 : 1, y: open ? -5 : 0};
+        const to = open ? {opacity: 1, y: 0} : {opacity: 0, y: -5};
+        el.style.opacity = String(from.opacity);
+        el.style.translate = "0px " + from.y + "px";
+        run([{opacity: from.opacity}, {opacity: to.opacity}],
+          Math.max(40, duration(css.getPropertyValue("--m3-fast-effects-time"), 150) * Math.abs(to.opacity - from.opacity)),
+          css.getPropertyValue("--m3-fast-effects").trim() || "ease");
+        run([{translate: "0px " + from.y + "px"}, {translate: "0px " + to.y + "px"}],
+          Math.max(40, duration(css.getPropertyValue("--m3-fast-spatial-time"), 200) * Math.abs(to.y - from.y) / 5),
+          css.getPropertyValue("--m3-fast-spatial").trim() || "ease");
+      }
+      const record = { animations, finish: () => {
+        if (this.disclosureMotion.get(el) !== record) return;
+        this.disclosureMotion.delete(el);
+        // Complete v-show's leave before removing the held end frame.
+        done();
+        animations.forEach(animation => animation.cancel());
+        this.clearDisclosurePaint(el);
+      }};
+      this.disclosureMotion.set(el, record);
+      Promise.allSettled(animations.map(animation => animation.finished)).then(record.finish);
+    },
     restore(el) { el.inert = false; el.removeAttribute("aria-hidden"); },
     finishPickerLeave() { if (!this.showPicker) this.pickerLeaving = false; },
     retire(el) { el.inert = true; el.setAttribute("aria-hidden", "true"); },
@@ -166,28 +280,9 @@ export default {
 .time-picker-clip { min-height: 0; }
 .time-picker-clip > :first-child { margin-top: 4px; }
 .task-time-picker:not(.task-time-compact) .time-picker-responsive .time-picker-clip > :first-child { margin-top: 0; }
-.time-picker-reveal-enter-active, .time-picker-reveal-leave-active,
-.task-time-compact :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active) {
-  /* Clip only height; fading an ancestor changes the glass backdrop root. */
-  transition: grid-template-rows 220ms var(--motion-enter, cubic-bezier(.2,.7,.25,1));
-}
-.time-picker-reveal-enter-active > .time-picker-clip, .time-picker-reveal-leave-active > .time-picker-clip,
-.task-time-compact :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active) > .time-picker-clip { overflow: hidden; }
-.time-picker-reveal-enter-from, .time-picker-reveal-leave-to,
-.task-time-compact :is(.time-picker-responsive-enter-from, .time-picker-responsive-leave-to) { grid-template-rows: 0fr; }
+.time-disclosure-height-motion > .time-picker-clip { overflow: hidden; }
 .time-picker-disclosure[inert] { pointer-events: none; }
-/* Retain the original desktop transition: the wheel must remain fully
-   laid out while a user enters time during its reveal. */
-.task-time-picker:not(.task-time-compact) :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active) {
-  transition: opacity var(--m3-fast-effects-time) var(--m3-fast-effects), translate var(--m3-fast-spatial-time) var(--m3-fast-spatial);
-}
-.task-time-picker:not(.task-time-compact) :is(.time-picker-responsive-enter-from, .time-picker-responsive-leave-to) { opacity: 0; translate: 0 -5px; }
 @media (prefers-reduced-motion: reduce) {
-  .task-time-picker button, .time-picker-reveal-enter-active, .time-picker-reveal-leave-active,
-  .task-time-compact :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active),
-  .task-time-picker:not(.task-time-compact) :is(.time-picker-responsive-enter-active, .time-picker-responsive-leave-active) { transition: none; }
-  /* Vue keeps its enter class for a frame even without CSS motion. */
-  .time-picker-reveal-enter-from, .time-picker-reveal-leave-to,
-  .task-time-compact :is(.time-picker-responsive-enter-from, .time-picker-responsive-leave-to) { grid-template-rows: 1fr; }
+  .task-time-picker button { transition: none; }
 }
 </style>
