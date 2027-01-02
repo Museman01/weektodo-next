@@ -1,7 +1,7 @@
-name: Visual active motion preference baseline
+name: Visual active motion preference continuity
 on:
   push:
-    branches: [qa/live-theme-motion-preference-unpaused-20270102]
+    branches: [qa/live-theme-motion-preference-continuous-20270102]
 permissions:
   contents: read
 jobs:
