@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 async function reviewLiveThemeFill(browser,engine,{url=process.env.PREVIEW_URL||"http://127.0.0.1:8765/",isolatedPreview=false,rasterDir=process.env.RASTER_DIR||"/tmp/theme-fill-raster"}={}){
- const out=rasterDir;fs.mkdirSync(out,{recursive:true});
+ const out=rasterDir;fs.mkdirSync(out,{recursive:true});const preferenceFindings=[];
  for(const width of [390,1440]){
   const mobile=width===390,ctx=await browser.newContext({viewport:{width,height:840},locale:"en-US",...(engine==="chromium"?{isMobile:mobile}:{}),hasTouch:mobile,serviceWorkers:"block",reducedMotion:"no-preference",deviceScaleFactor:1});
   try{
@@ -90,6 +90,34 @@ async function reviewLiveThemeFill(browser,engine,{url=process.env.PREVIEW_URL||
    await p.waitForFunction(()=>!document.getAnimations().some(a=>a.id==="week-theme-live-fill")&&!document.querySelector("[data-week-live-fill]"));
    assert.equal(await p.locator("#app-container").getAttribute("data-week-background"),"glassFrost");
    assert.equal(await p.evaluate(()=>document.querySelector("#app-container").style.getPropertyValue("background-image")),"");
+   // First use an ordinary running animation, not the paused raster probe.
+   // Take the media-change timestamp before checking for immediate cleanup.
+   let live=null;
+   for(const nextName of ["glassRose","glassJade","glassRose","glassJade"]){
+     await p.emulateMedia({reducedMotion:"no-preference"});
+     await p.evaluate(()=>{window.__freezeFill=false;window.__fillTargets=[];window.__prefChanged=null;const mq=matchMedia("(prefers-reduced-motion: reduce)");mq.addEventListener("change",()=>{window.__prefChanged=performance.now();},{once:true});});
+     await card(nextName).click();
+     const ready=await p.waitForFunction(()=>{const a=document.getAnimations().find(a=>a.id==="week-theme-live-fill");return a?.playState==="running"&&a.currentTime>10&&a.currentTime<240;},{},{timeout:1500}).then(()=>true,()=>false);
+     if(!ready){await settled();continue;}
+     const before=await p.evaluate(()=>{const a=document.getAnimations().find(a=>a.id==="week-theme-live-fill");return {time:performance.now(),elapsed:a?.currentTime,playing:a?.playState};});
+     await p.emulateMedia({reducedMotion:"reduce"});
+     await p.waitForFunction(()=>window.__prefChanged!==null);
+     const at=await p.evaluate(()=>({changed:window.__prefChanged,settings:!!document.querySelector("#configModal.show"),palette:document.querySelector("#app-container").dataset.weekBackground}));
+     const actual=before.playing==="running"&&before.elapsed<240&&at.changed-before.time<150&&at.changed>=before.time;
+     if(actual){
+       const cleared=await p.waitForFunction(()=>!document.getAnimations().some(a=>a.id==="week-theme-live-fill")&&!document.querySelector("[data-week-live-fill]"),{},{timeout:120}).then(()=>true,()=>false);
+       live=await p.evaluate(({before,at,cleared})=>({before,at,cleared,after:performance.now(),running:document.getAnimations().filter(a=>a.id==="week-theme-live-fill").map(a=>a.currentTime),paint:document.querySelectorAll("[data-week-live-fill]").length,inline:document.querySelector("#app-container").style.getPropertyValue("background-image")}),{before,at,cleared});
+       console.log("LIVE FILL RUNNING PREFERENCE CHANGE",engine,width,JSON.stringify(live));
+       if(live.after-at.changed<230){await settled();await p.waitForFunction(()=>!document.querySelector("[data-week-live-fill]"));break;}
+       live=null;
+     }
+     await settled();await p.waitForFunction(()=>!document.querySelector("[data-week-live-fill]"));
+   }
+   assert.ok(live,"need actual running fill during preference change");
+   preferenceFindings.push({width,mode:"running",ok:live.cleared&&live.at.settings&&!live.inline,detail:live});
+   await p.emulateMedia({reducedMotion:"no-preference"});
+   await p.evaluate(()=>{window.__freezeFill=false;window.__fillTargets=[];});
+   if(await p.locator("#app-container").getAttribute("data-week-background")==="glassRose"){await card("glassFrost").click();await settled();}
    // The system motion preference can change while a 600 ms reveal is
    // already painting. Keep the settings open; neither resize nor close
    // may be the reason the decorative animation is cancelled.
@@ -99,7 +127,9 @@ async function reviewLiveThemeFill(browser,engine,{url=process.env.PREVIEW_URL||
    const cleared=await p.waitForFunction(()=>matchMedia("(prefers-reduced-motion: reduce)").matches&&!document.getAnimations().some(a=>a.id==="week-theme-live-fill")&&!document.querySelector("[data-week-live-fill]"),{},{timeout:650}).then(()=>true,()=>false);
    const activePreference=await p.evaluate(()=>({reduce:matchMedia("(prefers-reduced-motion: reduce)").matches,fill:document.getAnimations().filter(a=>a.id==="week-theme-live-fill").length,paint:document.querySelectorAll("[data-week-live-fill]").length,inline:document.querySelector("#app-container").style.getPropertyValue("background-image"),settings:!!document.querySelector("#configModal.show"),palette:document.querySelector("#app-container").dataset.weekBackground}));
    console.log("LIVE FILL PREFERENCE CHANGE",engine,width,JSON.stringify({cleared,...activePreference}));
-   assert.ok(cleared&&activePreference.settings&&activePreference.palette==="glassRose"&&!activePreference.inline,"changing motion preference must end decorative paint without closing settings or reverting selection");
+   preferenceFindings.push({width,mode:"paused",ok:cleared&&activePreference.settings&&activePreference.palette==="glassRose"&&!activePreference.inline,detail:activePreference});
+   // If the old code did not cancel, close and reopen only after recording the failed check.
+   if(!cleared){await settings.locator(".settings-close").click();await settings.waitFor({state:"hidden"});await p.waitForFunction(()=>!document.querySelector("[data-week-live-fill]"));if(mobile)await p.locator(".phone-toolbar button",{has:p.locator(".bi-gear")}).click();else await p.locator('[data-bs-target="#configModal"]').filter({visible:true}).first().click();await settings.locator("#config-display-tab").click();if(await modern.getAttribute("aria-pressed")==="false")await modern.click();}
    await p.evaluate(()=>{window.__freezeFill=false;window.__fillTargets=[];});
    await card("glassJade").click();await p.waitForFunction(()=>document.querySelector("#app-container").dataset.weekBackground==="glassJade");assert.deepEqual(await p.evaluate(()=>window.__fillTargets),[]);
    await p.evaluate(()=>{window.__freezeFill=false;});if(isolatedPreview)assert.equal(await p.evaluate(()=>localStorage.getItem("config")),null);assert.deepEqual(errors,[]);
@@ -107,6 +137,7 @@ async function reviewLiveThemeFill(browser,engine,{url=process.env.PREVIEW_URL||
    console.log("LIVE FILL PASS",engine,width,JSON.stringify({actualRadii:radii.slice(0,5),last:radii.at(-1),origin:trace.click,root:root.frames,surfaces:trace.targets.length,frozenRadius:frozen.radius}));
   }finally{await ctx.close();}
  }
+ console.log("LIVE FILL PREFERENCE RESULTS",engine,JSON.stringify(preferenceFindings));assert.deepEqual(preferenceFindings.filter(f=>!f.ok),[],"active theme fill must stop promptly when reduced motion is enabled");
 }
 module.exports={reviewLiveThemeFill};
 if(require.main===module){const {chromium,firefox}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),engine=process.env.BROWSER_ENGINE||"chromium";(async()=>{const browser=await(engine==="firefox"?firefox.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}));try{await reviewLiveThemeFill(browser,engine)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});}

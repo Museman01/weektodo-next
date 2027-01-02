@@ -1,7 +1,7 @@
-name: Visual preference change audit
+name: Visual active motion preference baseline
 on:
   push:
-    branches: [qa/live-theme-motion-preference-20270102]
+    branches: [qa/live-theme-motion-preference-unpaused-20270102]
 permissions:
   contents: read
 jobs:
