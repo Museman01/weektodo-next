@@ -57,6 +57,35 @@ async function reviewArchiveReversal(browser,engine,{url=process.env.PREVIEW_URL
     }
     if(await summary.getAttribute("aria-expanded")==="false"){await summary.click();await settled();}
     const focus=archive.locator(".phone-task-detail").filter({hasText:"Archive done two"});await focus.focus();await summary.press("Enter");await settled();assert.equal(await summary.getAttribute("aria-expanded"),"false");assert.ok(await summary.evaluate(el=>document.activeElement===el));await summary.press("Enter");await settled();assert.ok(await focus.isVisible());
+    // The parent archive and its open row menu close together. On a quick
+    // reopen the row menu should still retire, with no late jump when its
+    // reserved height has disappeared.
+    const row=archive.locator(".phone-task").filter({has:p.getByText(titles[2],{exact:true})}),toggle=row.locator(".phone-row-action-toggle");
+    const allSettled=()=>p.waitForFunction(()=>!document.querySelector(".phone-actions-enter-active,.phone-actions-leave-active,.phone-completed-panel-enter-active,.phone-completed-panel-leave-active"));
+    let nested=null;
+    for(const delay of [45,25,65,85,105,15,125,0,145,35,55,75]){
+     if(await summary.getAttribute("aria-expanded")==="false"){await summary.press("Enter");await allSettled();}
+     await toggle.press("Enter");await allSettled();
+     const rowMenu=row.locator(".phone-row-actions");assert.ok(await rowMenu.isVisible());
+     const nestedFull=await panel.evaluate(el=>el.getBoundingClientRect().height);assert.ok(nestedFull>full+30);
+     const head=await summary.elementHandle(),detail=await archive.elementHandle();
+     await summary.focus();
+     await p.evaluate(({d,h})=>{
+       let clicks=0;window._nestedArchive=null;
+       const snap=()=>{const a=d.querySelector(".phone-completed-panel"),m=d.querySelector(".phone-row-actions");return {height:a?.getBoundingClientRect().height||0,menu:m?.getBoundingClientRect().height||0,active:!!m&&!m.inert,expanded:h.getAttribute("aria-expanded"),time:performance.now()};};
+       const listener=e=>{if(!e.isTrusted||!h.contains(e.target)||++clicks!==2)return;document.removeEventListener("click",listener,true);const before=snap(),frames=[];window._nestedArchive={before,frames};const frame=()=>{if(frames.length===1){const until=performance.now()+85;while(performance.now()<until){}}frames.push(snap());if(frames.length<32)requestAnimationFrame(frame);else window._nestedArchive.done=true;};requestAnimationFrame(frame);};document.addEventListener("click",listener,true);
+     },{d:detail,h:head});
+     await summary.press("Enter");if(delay)await p.waitForTimeout(delay);await summary.press("Enter");
+     await p.waitForFunction(()=>window._nestedArchive?.done);const rec=await p.evaluate(()=>window._nestedArchive);await allSettled();
+     const actual=rec.before.height>nestedFull*.12&&rec.before.height<nestedFull*.95&&rec.before.menu>3&&!rec.before.active;
+     console.log("NESTED ARCHIVE SAMPLE",engine,width,delay,JSON.stringify({actual,...rec}));
+     if(actual){nested=rec;break;}
+    }
+    assert.ok(nested,"need actual nested archive reversal");
+    const lateFrames=[nested.before,...nested.frames];const lateJump=lateFrames.slice(1).some((f,i)=>f.menu<1&&lateFrames[i].menu<1&&f.height+4<lateFrames[i].height);
+    assert.equal(await summary.getAttribute("aria-expanded"),"true");assert.equal(await panel.locator(".phone-task").count(),rowCount);assert.equal(await row.locator(".phone-row-actions").count(),0);
+    assert.ok(Math.abs(nested.frames.at(-1).height-full)<1);assert.ok(!lateJump,"archive must not snap smaller after the retiring row menu has gone");
+    console.log("NESTED ARCHIVE PASS",engine,width,JSON.stringify({before:nested.before,first:nested.frames[0],lateJump}));
     // After changing the motion preference, the archive still has no hidden
     // interactive controls and all completed tasks survive reopening.
     await p.emulateMedia({reducedMotion:"reduce"});

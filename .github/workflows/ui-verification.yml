@@ -1,7 +1,7 @@
-name: Mobile disclosure continuous reversal
+name: Nested mobile disclosure continuity
 on:
   push:
-    branches: [qa/mobile-disclosure-continuous-20270102]
+    branches: [qa/mobile-disclosure-nested-20270102]
 permissions:
   contents: read
 jobs:
