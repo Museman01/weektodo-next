@@ -1,7 +1,7 @@
-name: Quick inline calendar surface continuity
+name: Quick inline calendar single reveal
 on:
   push:
-    branches: [qa/quick-inline-calendar-stress-baseline-20270102]
+    branches: [qa/quick-inline-calendar-continuous-20270102]
 permissions:
   contents: read
 jobs:
