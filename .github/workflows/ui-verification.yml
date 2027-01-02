@@ -1,0 +1,36 @@
+name: Schedule disclosure under delayed frames
+on:
+  push:
+    branches: [qa/schedule-disclosure-stress-baseline-20270102]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --ignore-engines --non-interactive
+      - run: NODE_OPTIONS=--openssl-legacy-provider npm run build:web
+      - run: npm install --prefix /tmp/planner-qa --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - if: matrix.engine == 'firefox'
+        run: node /tmp/planner-qa/node_modules/playwright/cli.js install --with-deps firefox
+      - name: Browser targeted audit
+        env:
+          PREVIEW_URL: http://127.0.0.1:8765/
+          PLAYWRIGHT_MODULE: /tmp/planner-qa/node_modules/playwright
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          BROWSER_ENGINE: ${{ matrix.engine }}
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist > /tmp/planner-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS "$PREVIEW_URL" >/dev/null && break; sleep 1; done
+          node tests/plannerScheduleStress.browser.cjs
