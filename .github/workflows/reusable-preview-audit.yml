@@ -1,7 +1,7 @@
 name: Reusable preview acceptance check
 on:
   push:
-    branches: [qa/reusable-preview-audit]
+    branches: [qa/schedule-time-preview-20270102]
 permissions:
   contents: read
   actions: read
