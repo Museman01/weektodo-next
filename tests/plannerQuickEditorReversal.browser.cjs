@@ -7,7 +7,7 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
    const p=await ctx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(url);
    if(isolatedPreview){await p.locator(mobile?".phone-demo-note":".desktop-demo-label").waitFor();}
    if(!isolatedPreview){const w=p.locator("#welcomeModal");await w.getByRole("button",{name:/Next/}).waitFor();for(let i=0;i<3;i++)await w.getByRole("button",{name:/Next/}).click();await w.getByRole("button",{name:"Start planning"}).click();await w.waitFor({state:"hidden"});}
-   if(mobile)await p.locator(".phone-planner .phone-add").click();else await p.keyboard.press("Control+Shift+Enter");
+   if(mobile)await p.locator(".phone-planner .phone-add").click();else if(isolatedPreview)await p.locator(".desktop-quick-add").click();else await p.keyboard.press("Control+Shift+Enter");
    const form=p.locator(".quick-add"),title=form.locator("#quick-add-title"),slot=form.locator(".quick-add-editor-slot");await form.waitFor();await title.fill("Quick editor draft continuity");await p.waitForTimeout(400);
    const date=form.locator(".quick-add-chip").nth(0).locator("button").first(),time=form.locator(".quick-add-chip").nth(1).locator("button").first();
    const settled=()=>p.waitForFunction(()=>{const slot=document.querySelector(".quick-add[open] .quick-add-editor-slot");return slot&&!slot.getAnimations().some(a=>a.playState==="running")&&!slot.querySelector(".quick-editor-enter-active,.quick-editor-leave-active");});
@@ -18,7 +18,7 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
      const wantOpen=reverse==="reopen";
      if((await trigger.getAttribute("aria-expanded")==="true")!==wantOpen){await trigger.press("Enter");await settled();}
      let rec=null;
-     for(let attempt=1;attempt<=8;attempt++){
+     for(let attempt=1;attempt<=20;attempt++){
       if(wantOpen){if(kind==="date"){await slot.locator(".planner-date-header button").last().click();await p.waitForTimeout(260);assert.notEqual(await slot.locator(".planner-date-heading").innerText(),initialHeading);}else await slot.locator("#quick-add-time-editor-manual").fill("23:59");}
       await trigger.focus();
       const h=await trigger.elementHandle(),s=await slot.elementHandle();
@@ -29,7 +29,7 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
        document.addEventListener("click",listen,true);
       },{h,s,full,stressFrames});
       await trigger.press("Enter");
-      const delay=[45,20,65,85,105,125,145,0][attempt-1];if(delay)await p.waitForTimeout(delay);
+      const delay=[45,20,65,85,105,125,145,0,8,12,28,35,52,75,95,115,135,155,165,180][attempt-1];if(delay)await p.waitForTimeout(delay);
       await trigger.press("Enter");
       await p.waitForFunction(()=>window._qeTrace?.done,{},{timeout:4000});rec=await p.evaluate(()=>window._qeTrace);await settled();
       assert.equal(await trigger.getAttribute("aria-expanded"),String(wantOpen));const b=rec.before;
@@ -44,8 +44,8 @@ async function reviewQuickEditorReversal(browser,engine,{url=process.env.PREVIEW
      // reversed while the previous content was still clearly visible.
      const blank=wantOpen&&frames.slice(0,3).some(f=>f.height>full*.12&&f.surfaceOpacity<.03);
      const jump=wantOpen&&first.height===0;
-     const dip=wantOpen&&frames.slice(1,5).some((f,i)=>f.surfaceOpacity+.05<frames[i].surfaceOpacity&&f.height>full*.12);
-     results.push({width,kind,reverse,before:before.height,first:first.height,beforeOpacity:before.visibleOpacity,firstOpacity:first.visibleOpacity,firstSurface:first.surfaceOpacity,beforeSurface:before.surfaceOpacity,firstElapsed:first.time-before.time,sameNode:first.sameNode,stateOK,blank,jump,dip});
+     const early=[before,...frames.slice(0,5)];const dip=early.slice(1).some((f,i)=>f.height>full*.12&&(wantOpen?f.surfaceOpacity+.05<early[i].surfaceOpacity:f.surfaceOpacity-.05>early[i].surfaceOpacity));
+     results.push({width,kind,reverse,before:before.height,first:first.height,beforeOpacity:before.visibleOpacity,firstOpacity:first.visibleOpacity,firstSurface:first.surfaceOpacity,beforeSurface:before.surfaceOpacity,firstElapsed:first.time-before.time,sameNode:first.sameNode,stateOK,blank,jump,dip,early:early.map(f=>({height:f.height,opacity:f.visibleOpacity,surface:f.surfaceOpacity,time:f.time}))});
      assert.ok(stateOK);assert.equal(await title.inputValue(),"Quick editor draft continuity");
      if(wantOpen){if(kind==="date")assert.equal(await slot.locator(".planner-date-heading").innerText(),initialHeading);else assert.equal(await slot.locator("#quick-add-time-editor-manual").inputValue(),"");}
      else await slot.locator(".quick-add-editor-content").waitFor({state:"detached"});
