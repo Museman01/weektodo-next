@@ -1,7 +1,7 @@
-name: Visual active motion preference continuity
+name: Visual active preference immediate cleanup
 on:
   push:
-    branches: [qa/live-theme-motion-preference-continuous-20270102]
+    branches: [qa/live-theme-motion-preference-immediate-20270102]
 permissions:
   contents: read
 jobs:

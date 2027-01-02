@@ -168,9 +168,14 @@ function finishLiveFill(record) {
   }
   // Do not let a normal background transition fade through transparency
   // when the final radial frame is handed back to the actual theme paint.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
+  const clearMarker = () => {
     if (!revealPaints.some(item => item.el === record.el)) record.el.removeAttribute("data-week-live-fill");
-  }));
+  };
+  // With reduced motion enabled the normal transition is already disabled.
+  // Remove the noninteractive paint marker immediately, even if the next
+  // rendering frame is delayed by a busy browser.
+  if (!allowsMotion()) clearMarker();
+  else requestAnimationFrame(() => requestAnimationFrame(clearMarker));
 }
 
 function playLiveFill(snapshot, geometry) {
