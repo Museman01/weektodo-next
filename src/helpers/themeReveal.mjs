@@ -5,6 +5,7 @@ let visualVersion = 0;
 let active = null;
 let revealPaints = [];
 let modePaints = [];
+let motionPreference = null;
 const atomicClass = "week-colors-switching";
 const fadeClass = "week-color-mode-fading";
 const revealClass = "week-theme-revealing";
@@ -38,6 +39,17 @@ export function cancelThemeTransition() {
   modePaints.forEach(animation => animation.cancel());
   modePaints = [];
   document.documentElement.classList.remove(fadeClass, revealClass);
+}
+
+// System motion preferences can change while a live paint or native view
+// transition is already running. Cancel only the visual effect, not the
+// pending update that chooses the palette. One listener per document.
+function watchMotionPreference() {
+  if (motionPreference || typeof window === "undefined") return;
+  motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const changed = event => { if (event.matches) cancelThemeTransition(); };
+  if (typeof motionPreference.addEventListener === "function") motionPreference.addEventListener("change", changed);
+  else motionPreference.addListener(changed);
 }
 
 async function applyColors(update, request) {
@@ -156,9 +168,14 @@ function finishLiveFill(record) {
   }
   // Do not let a normal background transition fade through transparency
   // when the final radial frame is handed back to the actual theme paint.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
+  const clearMarker = () => {
     if (!revealPaints.some(item => item.el === record.el)) record.el.removeAttribute("data-week-live-fill");
-  }));
+  };
+  // With reduced motion enabled the normal transition is already disabled.
+  // Remove the noninteractive paint marker immediately, even if the next
+  // rendering frame is delayed by a busy browser.
+  if (!allowsMotion()) clearMarker();
+  else requestAnimationFrame(() => requestAnimationFrame(clearMarker));
 }
 
 function playLiveFill(snapshot, geometry) {
@@ -230,6 +247,7 @@ async function switchLiveSettings(update, request, visualRequest, effectClass, a
 }
 
 function switchColors(update, effectClass, geometry, anchor) {
+  watchMotionPreference();
   const request = ++version;
   const root = document.documentElement;
   const settingsOpen = !!anchor?.closest("#configModal") || !!document.querySelector('#configModal.show,#configModal[aria-modal="true"]');
